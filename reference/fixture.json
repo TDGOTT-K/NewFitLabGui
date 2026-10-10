@@ -1,0 +1,9 @@
+{
+  "fits": [{
+    "id": "visual-rifter", "name": "裂谷级 · 参考装配", "shipId": 587,
+    "characterName": "无技能 · 基础对照", "characterId": "none", "skills": [],
+    "slots": [], "drones": [], "cargo": [], "tags": ["参考"],
+    "notes": "固定视觉样例，不含个人存档", "revision": 1, "updatedAt": "2026-10-01T00:00:00Z"
+  }],
+  "characters": []
+}

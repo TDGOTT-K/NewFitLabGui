@@ -1,0 +1,44 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: gui-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ci:
+    # Never route untrusted PR code to the operator's machine.
+    if: >-
+      github.repository_id == '1413368826' && github.event.repository.private &&
+      github.actor_id == '256029873' && github.triggering_actor == 'TDGOTT-K' &&
+      (github.event_name == 'push' ||
+       (github.event.pull_request.head.repo.id == github.event.repository.id &&
+        !github.event.pull_request.head.repo.fork &&
+        github.event.pull_request.user.id == 256029873 &&
+        github.event.pull_request.author_association == 'OWNER'))
+    runs-on: [self-hosted, Windows, newfitlabgui]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run ci
+      - run: npm run test:visual -- --workers=1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visual-failures
+          path: test-results/
+          retention-days: 7

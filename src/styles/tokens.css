@@ -1,0 +1,48 @@
+/*
+ * Design tokens. Values are copied from the frozen EVE-FitLab style.css so the new UI
+ * looks the same. Components use only these variables; tools/check-tokens.mjs rejects
+ * raw hex colors anywhere else in src/.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #090e13;
+  --panel: #111a22;
+  --row: #15212b;
+  --text: #d3e0e9;
+  --muted: #7d929f;
+  --line: #283844;
+  --accent: #86cbd0;
+  --hot: #e9b479;
+  --danger: #ef8e8c;
+  --glow: #1a2d39;
+  --close-hover: #c42b1c;
+  --on-close-hover: #ffffff;
+
+  --font-ui: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --font-brand: Rajdhani, sans-serif;
+  --font-size: 13px;
+  --font-size-small: 11px;
+  --font-size-tiny: 10px;
+
+  --header-min-height: 68px;
+  --nav-slash-height: 23px;
+  --nav-slash-height-hover: 29px;
+}
+
+:root.light {
+  color-scheme: light;
+  --bg: #dce4e8;
+  --panel: #f1f5f6;
+  --row: #e3ebee;
+  --text: #203540;
+  --muted: #566e7b;
+  --line: #becdd3;
+  --accent: #176d78;
+  --hot: #84521a;
+  --danger: #ad3939;
+  --glow: #f4fafc;
+}
+
+:root:lang(en) { --font-ui: 'Segoe UI', sans-serif; }
+:root:lang(ja) { --font-ui: 'Yu Gothic UI', 'Meiryo', sans-serif; }
+:root:lang(zh-TW) { --font-ui: 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
