@@ -1,4 +1,10 @@
-import type { Rack } from '../engine/types'
+import type { ModuleState, Rack } from '../engine/types'
+
+export interface FittingLayout {
+  source: 'display-fixture' | 'engine'
+  racks: Record<Rack, number>
+  hardpoints?: { turret: number; launcher: number }
+}
 
 /** Normalized UI contract; wire details stay inside the catalog adapter. */
 export interface CatalogItem {
@@ -9,7 +15,7 @@ export interface CatalogItem {
   path: string[]
 }
 export type Availability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: string }
-export type CatalogFilter = { rack: Rack; index: number } | { moduleTypeId: number } | { path: string[] } | null
+export type CatalogFilter = { rack: Rack; index: number } | { moduleTypeId: number; rack?: Rack; index?: number } | { path: string[] } | { bay: 'drone' | 'cargo' } | null
 export interface CatalogQuery { query: string; mode?: 'contains' | 'prefix'; filter?: CatalogFilter }
 export interface CatalogResults { items: CatalogItem[]; source: 'display-fixture' | 'engine' | 'unavailable'; unavailable?: string }
 export interface CatalogClient {
@@ -18,6 +24,10 @@ export interface CatalogClient {
   charges(typeId: number): Promise<Availability<number[]>>
   rack(typeId: number): Promise<Availability<Rack>>
   requirements(typeId: number): Promise<Availability<{ typeId: number; level: number }[]>>
+  /** Optional until the published Host schema supplies these metadata capabilities. */
+  layout?(hullTypeId: number): Promise<Availability<FittingLayout>>
+  states?(typeId: number): Promise<Availability<ModuleState[]>>
+  inventory?(typeId: number): Promise<Availability<'drone' | 'cargo'>>
 }
 
 export interface CatalogBranch { key: string; name: string; path: string[]; children: CatalogBranch[]; items: CatalogItem[] }
