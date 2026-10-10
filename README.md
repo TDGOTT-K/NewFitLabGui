@@ -1,7 +1,8 @@
 # NewFitLabGui
 
 EVE FitLab desktop UI for the NewFitlab engine. Svelte 5, TypeScript, Vite and Electron.
-The header and fitting library (tree, rows and light theme) are implemented; other regions
+The header, fitting library (tree, rows and light theme), workbench title/editing actions
+and status footer are implemented; other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 The engine adapter is currently a mock.
 
@@ -9,8 +10,12 @@ The library uses the fixed non-personal `reference/fixture.json` examples and a 
 display-only snapshot of public ship names and categories in `src/lib/library/catalog.json`.
 It supports category expansion/filtering, tag filtering, search and keyboard selection.
 Expansion preferences use a separate `fitlab.examples.*` key; personal saves are never read
-or written. Selecting an example opens the pending workbench placeholder, not a completed
-editor. Valuations remain unavailable until an engine catalog/client is connected. The
+or written. Selecting an example opens the workbench title and footer. Name, tags and notes
+support editing, undo/redo and local draft saving under `newfitlab.gui.fixture-drafts.v1`.
+Drafts survive reloads but never replace the frozen library example or write legacy saves.
+Browser, slots and inspector remain explicit pending panels with component extension points;
+pilot/loadout selection, export and scenario controls explain that they are not connected.
+Valuations remain unavailable until an engine catalog/client is connected. The
 reference Rifter icon is bundled from the public EVE image service for deterministic rows.
 
 ```sh

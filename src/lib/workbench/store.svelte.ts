@@ -1,0 +1,53 @@
+import { exampleFits, type LibraryFit } from '../library/model'
+import { metadata, readDraft, writeDraft, type FitMetadata } from './drafts'
+
+class WorkbenchStore {
+  fit = $state<LibraryFit>({ ...structuredClone(exampleFits[0]!), ...readDraft(localStorage, exampleFits[0]!) })
+  past = $state<FitMetadata[]>([])
+  future = $state<FitMetadata[]>([])
+  saveLabel = $state('草稿')
+  message = $state('装配已保留，计算不可用：参考环境不连接计算引擎，也不修改存档')
+
+  open(source: LibraryFit) {
+    if (this.fit.id !== source.id) {
+      this.fit = { ...structuredClone(source), ...readDraft(localStorage, source) }
+      this.past = []; this.future = []
+    }
+    this.retain()
+  }
+
+  edit(next: FitMetadata, message: string) {
+    if (JSON.stringify(metadata(this.fit)) === JSON.stringify(next)) return
+    this.past = [...this.past.slice(-99), metadata(this.fit)]
+    this.future = []
+    this.fit = { ...this.fit, ...metadata(next) }
+    this.message = message
+    this.retain()
+  }
+
+  undo() {
+    const previous = this.past.at(-1)
+    if (!previous) return
+    this.future = [...this.future, metadata(this.fit)]
+    this.past = this.past.slice(0, -1)
+    this.fit = { ...this.fit, ...metadata(previous) }
+    this.message = '已撤销编辑'; this.retain()
+  }
+
+  redo() {
+    const next = this.future.at(-1)
+    if (!next) return
+    this.past = [...this.past, metadata(this.fit)]
+    this.future = this.future.slice(0, -1)
+    this.fit = { ...this.fit, ...metadata(next) }
+    this.message = '已重做编辑'; this.retain()
+  }
+
+  retain(explicit = false) {
+    const saved = writeDraft(localStorage, this.fit)
+    this.saveLabel = saved ? (explicit ? '草稿已保存 · 仅存于本机 GUI' : '草稿已保留 · 独立 GUI 本机草稿') : '草稿存储失败 · 编辑仍保留在此窗口'
+    if (explicit || !saved) this.message = saved ? 'GUI 草稿已保存，不会修改固定样例或个人存档' : 'GUI 草稿存储失败，请勿关闭窗口'
+  }
+}
+
+export const workbench = new WorkbenchStore()

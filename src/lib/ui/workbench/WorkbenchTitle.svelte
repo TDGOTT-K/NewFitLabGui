@@ -1,0 +1,201 @@
+<script lang="ts">
+  import { tick } from 'svelte'
+  import { workbench } from '../../workbench/store.svelte'
+  import { metadata } from '../../workbench/drafts'
+
+  let renaming = $state(false)
+  let name = $state('')
+  let notes = $state('')
+  let tagIndex = $state<number | null>(null)
+  let tag = $state('')
+  let nameInput = $state<HTMLInputElement>()
+  let tagInput = $state<HTMLInputElement>()
+  let renameButton = $state<HTMLButtonElement>()
+  let addTagButton: HTMLButtonElement
+  let notesButton: HTMLButtonElement
+  let notesDialog: HTMLDialogElement
+  let notesInput: HTMLTextAreaElement
+  let unavailableDialog: HTMLDialogElement
+  let unavailable = $state('')
+
+  async function rename() {
+    name = workbench.fit.name; renaming = true
+    await tick(); nameInput?.focus(); nameInput?.select()
+  }
+  function finishName(commit: boolean) {
+    if (!renaming) return
+    if (commit && name.trim()) workbench.edit({ ...metadata(workbench.fit), name: name.trim() }, '已修改装配名称')
+    renaming = false
+  }
+  async function editTag(index: number) {
+    tagIndex = index; tag = workbench.fit.tags[index] ?? ''
+    await tick(); tagInput?.focus(); tagInput?.select()
+  }
+  function finishTag(commit: boolean) {
+    if (tagIndex === null) return
+    if (commit) {
+      const tags = [...workbench.fit.tags]
+      const value = tag.trim()
+      if (!value) tags.splice(tagIndex, 1)
+      else tags[tagIndex] = value
+      workbench.edit({ ...metadata(workbench.fit), tags: [...new Set(tags)] }, '已修改装配标签')
+    }
+    tagIndex = null
+  }
+  function editNotes() {
+    notes = workbench.fit.notes
+    notesDialog.showModal(); notesInput.focus()
+  }
+  function applyNotes(event: SubmitEvent) {
+    event.preventDefault()
+    workbench.edit({ ...metadata(workbench.fit), notes: notes.trim() }, '已修改装配备注')
+    notesDialog.close()
+  }
+  function explain(feature: string) {
+    unavailable = `${feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。`
+    unavailableDialog.showModal()
+  }
+  function shortcut(event: KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
+    if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], dialog')) return
+    const key = event.key.toLowerCase()
+    if (key === 'z') { event.preventDefault(); event.shiftKey ? workbench.redo() : workbench.undo() }
+    else if (key === 'y') { event.preventDefault(); workbench.redo() }
+    else if (key === 's') { event.preventDefault(); workbench.retain(true) }
+  }
+</script>
+
+<svelte:window onkeydown={shortcut} />
+
+{#snippet pencil()}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
+{/snippet}
+
+<div class="title">
+  <div>
+    <div class="fit-breadcrumb"><small>FITTING WORKBENCH / 装配工作台</small><a id="fit-library" href="#library">← 装配库</a></div>
+    <div class="fit-name-row">
+      {#if renaming}
+        <input class="fit-name-input" aria-label="装配名称" maxlength="120" bind:value={name} bind:this={nameInput}
+          onblur={() => finishName(true)} onkeydown={event => {
+            if (event.isComposing) return
+            if (event.key === 'Enter' || event.key === 'Escape') {
+              event.preventDefault(); event.stopPropagation(); finishName(event.key === 'Enter')
+              tick().then(() => renameButton?.focus())
+            }
+          }} />
+      {:else}
+        <h1 translate="no">{workbench.fit.name}</h1>
+        <button id="rename-fit" class="edit-name-icon" aria-label="编辑装配名称" title="编辑名称" bind:this={renameButton} onclick={rename}>{@render pencil()}</button>
+      {/if}
+    </div>
+    <div id="fit-tags" class="fit-tags-row" aria-label="装配标签">
+      {#each workbench.fit.tags as label, index}
+        {#if tagIndex !== index}<button class="fit-tag" title="点击编辑标签" onclick={() => editTag(index)}>{label}</button>{/if}
+      {/each}
+      {#if tagIndex !== null}
+        <input class="fit-tag-input" aria-label="装配标签" maxlength="40" bind:value={tag} bind:this={tagInput}
+          onblur={() => finishTag(true)} onkeydown={event => {
+            if (event.isComposing) return
+            if (event.key === 'Enter' || event.key === 'Escape') {
+              event.preventDefault(); event.stopPropagation(); finishTag(event.key === 'Enter')
+              tick().then(() => addTagButton.focus())
+            }
+          }} />
+      {/if}
+      <button class="add-fit-tag" aria-label="添加标签" title="添加标签" bind:this={addTagButton}
+        disabled={workbench.fit.tags.length >= 30} onclick={() => editTag(workbench.fit.tags.length)}>＋</button>
+    </div>
+  </div>
+  <section class="fit-notes" aria-label="装配备注">
+    <div class="fit-notes-heading"><span>备注</span><button id="edit-fit-notes" class="edit-name-icon" aria-label="编辑装配备注" title="编辑备注" bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
+    <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || '暂无备注'}</div>
+  </section>
+  <div class="fit-actions">
+    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={'切换驾驶员：' + workbench.fit.characterName} title={workbench.fit.characterName} onclick={() => explain('角色技能选择')}>
+      <span class="pilot-portrait">
+        <svg viewBox="0 0 36 36" role="img" aria-label="无技能"><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" /><text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">0</text>{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
+      </span>
+      <span class="pilot-copy"><span class="pilot-caption">驾驶员</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
+      <svg class="pilot-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+    </button>
+    <button id="implant-config" aria-haspopup="dialog" aria-label="脑插与增效剂" title="脑插与增效剂 · 选择方案" onclick={() => explain('脑插与增效剂选择')}>
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
+      <span class="pilot-copy"><span class="pilot-caption">脑插与增效剂</span><span class="pilot-name">未选择方案</span></span>
+    </button>
+    <span id="save">{workbench.saveLabel}</span>
+    <div id="fit-action-bottom">
+      <div class="fit-edit-tools" role="group" aria-label="装配编辑操作">
+        <button id="undo" disabled={!workbench.past.length} title="撤销 · Ctrl+Z" onclick={() => workbench.undo()}>↶ 撤销</button>
+        <button id="redo" disabled={!workbench.future.length} title="重做 · Ctrl+Shift+Z / Ctrl+Y" onclick={() => workbench.redo()}>↷ 重做</button>
+        <button id="save-fit" title="保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S" onclick={() => workbench.retain(true)}>保存装配</button>
+        <button id="export-fit" aria-haspopup="dialog" onclick={() => explain('装配导出')}>导出</button>
+      </div>
+      <button class="scenario-context" aria-haspopup="dialog" title="计算引擎尚未接入，情景不可用" onclick={() => explain('情景计算')}>计算不可用 · 不应用情景 ▾</button>
+    </div>
+  </div>
+</div>
+
+<dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title" onclose={() => notesButton.focus()}>
+  <div class="dialog-heading"><b id="notes-title">装配备注</b><button aria-label="关闭装配备注" onclick={() => notesDialog.close()}>×</button></div>
+  <form id="fit-notes-form" onsubmit={applyNotes}>
+    <label for="notes-input">备注</label>
+    <textarea id="notes-input" aria-label="装配备注" maxlength="4000" rows="7" placeholder="用途、操作要点、适用场景…" bind:value={notes} bind:this={notesInput}></textarea>
+    <button type="submit">应用</button><button type="button" onclick={() => notesDialog.close()}>取消</button>
+  </form>
+</dialog>
+<dialog bind:this={unavailableDialog} aria-label="功能尚未接入"><p>{unavailable}</p><button onclick={() => unavailableDialog.close()}>关闭</button></dialog>
+
+<style>
+  .title { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(180px, 1fr) 360px; gap: 12px; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
+  .title > div:first-child { min-width: 0; }
+  .title small { font-size: 10px; letter-spacing: 2px; color: var(--accent); }
+  .fit-breadcrumb { display: flex; align-items: center; gap: 16px; min-height: 30px; }
+  .fit-breadcrumb small { white-space: nowrap; }
+  #fit-library { font-size: 11px; padding: 5px 7px; white-space: nowrap; color: var(--text); text-decoration: none; border: 1px solid var(--line); }
+  #fit-library:hover { background: var(--row); border-color: var(--accent); }
+  #fit-library:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .fit-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; }
+  h1 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+  .edit-name-icon { display: grid; place-items: center; width: 25px; height: 25px; padding: 4px; border-color: transparent; color: var(--muted); flex-shrink: 0; }
+  .edit-name-icon svg { width: 16px; height: 16px; }
+  .edit-name-icon:hover { color: var(--accent); border-color: var(--line); }
+  .fit-name-input { font: inherit; font-size: 18px; max-width: 100%; width: 340px; background: var(--bg); border: 1px solid var(--accent); color: var(--text); padding: 3px 6px; }
+  .fit-tags-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-height: 22px; margin-top: 2px; }
+  .fit-tag { font-size: 10px; padding: 2px 7px; color: var(--muted); background: color-mix(in srgb, var(--accent) 5%, transparent); line-height: 16px; }
+  .add-fit-tag { font-size: 15px; line-height: 16px; padding: 1px 5px; border-color: transparent; color: var(--muted); }
+  .add-fit-tag:hover { color: var(--accent); border-color: var(--line); }
+  .fit-tag-input { width: 170px; max-width: 100%; font: inherit; font-size: 11px; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--accent); }
+  .fit-notes { min-width: 0; align-self: stretch; padding: 3px 8px; display: flex; flex-direction: column; max-height: 108px; }
+  .fit-notes-heading { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+  .fit-notes-heading .edit-name-icon { width: 24px; height: 24px; padding: 3px; }
+  #fit-notes-text { font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; scrollbar-width: thin; min-height: 0; }
+  #fit-notes-text.is-empty { color: var(--muted); }
+  .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  #save { width: 100%; text-align: right; font-size: 11px; color: var(--muted); }
+  .pilot-identity { display: flex; align-items: center; gap: 10px; border: 0; padding: 5px 8px; text-align: left; background: transparent; max-width: 190px; min-width: 0; }
+  .pilot-identity:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .pilot-portrait { width: 34px; height: 38px; display: grid; place-items: center; color: var(--accent); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent); flex-shrink: 0; }
+  .pilot-portrait svg { width: 36px; height: 36px; }
+  .pilot-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .pilot-caption { font-size: 10px; letter-spacing: 2px; color: var(--muted); }
+  .pilot-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pilot-chevron { width: 14px; height: 14px; color: var(--muted); margin-left: 7px; flex-shrink: 0; }
+  #implant-config { display: inline-flex; align-items: center; font-size: 11px; color: var(--accent); width: auto; max-width: 195px; min-height: 46px; gap: 8px; padding: 5px 8px; border: 0; text-align: left; justify-content: flex-start; }
+  #implant-config > svg { width: 28px; height: 28px; flex: 0 0 28px; }
+  #implant-config .pilot-caption { letter-spacing: 1px; white-space: nowrap; }
+  #fit-action-bottom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
+  .fit-edit-tools { display: flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; }
+  .fit-edit-tools button { white-space: nowrap; font-size: 11px; padding: 4px 6px; }
+  .scenario-context { font-size: 11px; color: var(--accent); padding: 3px 8px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 18px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 18px 60px var(--shadow); }
+  .notes-dialog { padding: 0; }
+  dialog::backdrop { background: var(--shadow); }
+  .dialog-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: var(--row); border-bottom: 1px solid var(--line); }
+  .dialog-heading button { padding: 0 6px; font-size: 22px; border-color: transparent; }
+  form { padding: 20px; }
+  textarea { display: block; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 10px; font: inherit; margin: 8px 0 12px; }
+  form > button + button { margin-left: 8px; }
+  @media (max-width: 900px) { .title { grid-template-columns: minmax(240px, 1fr) 360px; } .fit-notes { grid-column: 1; grid-row: 2; max-height: 90px; } .fit-actions { grid-column: 2; grid-row: 1 / 3; } }
+  @media (max-width: 650px) { .title { grid-template-columns: minmax(0, 1fr); } .fit-notes { grid-column: 1; grid-row: 2; } .fit-actions { grid-column: 1; grid-row: 3; width: 100%; } #fit-action-bottom { justify-content: flex-start; flex-wrap: wrap; } }
+</style>

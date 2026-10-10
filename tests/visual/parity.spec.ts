@@ -17,8 +17,7 @@ for (const region of REGIONS) {
       if (region.hash === '#library') await expect(page.locator('#library-count')).not.toHaveText('')
     }
     if (region.action === 'fitting' || region.action === 'info') {
-      if (testInfo.project.name === 'old') await page.locator('.library-row').first().click()
-      else await page.goto('/#fitting')
+      await page.locator('.library-row').first().click()
     }
     if (region.action === 'settings') await page.getByRole('link', { name: '设置', exact: true }).click()
     if (region.action === 'about') await page.getByRole('link', { name: '开发者介绍', exact: true }).click()

@@ -1,0 +1,38 @@
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte'
+  import { workbench } from '../../workbench/store.svelte'
+  import WorkbenchTitle from './WorkbenchTitle.svelte'
+  import WorkbenchStatus from './WorkbenchStatus.svelte'
+  import PendingPanel from './PendingPanel.svelte'
+
+  // Future region components mount here without owning navigation, metadata or status.
+  let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
+  onMount(() => workbench.retain())
+</script>
+
+<main id="editor-page" aria-label="装配工作台 · 固定演示样例">
+  <WorkbenchTitle />
+  <div class="workspace">
+    <aside class="browser" aria-label="装备浏览器">
+      {#if browser}{@render browser()}{:else}<PendingPanel title="装备浏览器" description="装备浏览器尚未实现。" />{/if}
+    </aside>
+    <section class="fitting" aria-label="舰船配置">
+      {#if slots}{@render slots()}{:else}<PendingPanel title="舰船配置" description="槽位编辑尚未实现。当前仅可编辑固定样例的名称、标签和备注，并保存独立 GUI 草稿。" />{/if}
+    </section>
+    <aside class="inspector" aria-label="装配检查器">
+      {#if inspector}{@render inspector()}{:else}<PendingPanel title="装配资源" description="演示模式：尚未接入计算引擎。资源、属性与估价暂不可用。" />{/if}
+    </aside>
+  </div>
+  <WorkbenchStatus />
+</main>
+
+<style>
+  main, main :global(*) { box-sizing: border-box; }
+  main { height: calc(100vh - 68px); display: flex; flex-direction: column; padding: 12px 14px 10px; min-height: 0; width: 100%; margin: 0; }
+  .workspace { display: grid; grid-template-columns: 300px minmax(330px, 1fr) 260px; min-height: 0; flex: 1; border: 1px solid var(--line); background: var(--panel); }
+  .browser, .fitting, .inspector { min-width: 0; min-height: 0; overflow: auto; }
+  .browser { border-right: 1px solid var(--line); }
+  .inspector { border-left: 1px solid var(--line); }
+  @media (max-width: 1100px) { .workspace { grid-template-columns: 260px minmax(300px, 1fr) 220px; } }
+  @media (max-width: 820px) { .workspace { grid-template-columns: 240px minmax(0, 1fr); } .inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); } }
+</style>
