@@ -25,7 +25,7 @@ export const REGIONS: Region[] = [
   // Frozen dark parity only. Light is checked separately against the isolated live fixture;
   // a frozen light region requires an operator-supplied reference image, not a test-generated one.
   { name: 'equipment-browser', hash: '#library', action: 'fitting', theme: 'dark', selector: '.browser', implemented: true },
-  { name: 'fitting-slots', hash: '#library', action: 'fitting', selector: '.fitting', implemented: false },
+  { name: 'fitting-slots', hash: '#library', action: 'fitting', selector: '.fitting', implemented: true },
   { name: 'fitting-inspector', hash: '#library', action: 'fitting', selector: '.inspector', implemented: false },
   { name: 'fitting-status', hash: '#library', action: 'fitting', selector: 'footer.status', implemented: true },
   { name: 'characters', hash: '#characters', selector: '#characters-page', implemented: false },

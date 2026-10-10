@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
-  import { defaultCatalogClient, CATALOG_UNAVAILABLE } from '../../catalog/adapter'
+  import { CATALOG_UNAVAILABLE } from '../../catalog/adapter'
   import { buildCatalogTree } from '../../catalog/tree'
   import displayIcons from '../../catalog/display-icons.json'
   import type { CatalogBranch, CatalogClient, CatalogItem, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
   import { workbench } from '../../workbench/store.svelte'
 
-  let { client = defaultCatalogClient }: { client?: CatalogClient } = $props()
+  let { client = workbench.catalogClient }: { client?: CatalogClient } = $props()
   let query = $state('')
   let results = $state<CatalogResults>({ items: [], source: 'unavailable' })
   let loading = $state(true)
@@ -28,8 +28,12 @@
   const q = $derived(query.trim().toLocaleLowerCase())
   const filter = $derived(workbench.catalogFilter)
   const filterLabel = $derived(!filter ? '' : 'path' in filter ? filter.path.join(' / ') :
+    'bay' in filter ? (filter.bay === 'drone' ? '无人机仓' : '货舱') :
     'moduleTypeId' in filter ? `兼容弹药 · ${filter.moduleTypeId}` : `${({ high: '高槽', med: '中槽', low: '低槽', rig: '改装件', sub: '子系统' })[filter.rack]} · 槽位 ${filter.index + 1}`)
   const icons: Record<string, string> = displayIcons
+
+  // One catalog owns both browser intent and fitting compatibility/layout metadata.
+  $effect(() => { workbench.catalogClient = client })
 
   $effect(() => {
     const request = { query, filter }
@@ -63,7 +67,7 @@
   }
   function requestEdit(item: CatalogItem, gesture: EquipmentEditRequest['gesture']) {
     selected = item.typeId
-    workbench.requestEquipmentEdit({ typeId: item.typeId, gesture, target: filter })
+    void workbench.requestEquipmentEdit({ typeId: item.typeId, gesture, target: filter }, client)
     closeMenu()
   }
   function drag(event: DragEvent, item: CatalogItem) {
@@ -95,6 +99,7 @@
   }
   async function filterPath(path: string[]) {
     closeMenu(false)
+    workbench.selectedTarget = null
     workbench.catalogFilter = { path: [...path] }
     await tick(); searchInput.focus()
   }
@@ -206,7 +211,7 @@
     <small id="count" title={results.source === 'display-fixture' ? '固定演示目录计数；不含未接入的铁骑舰载机和子系统' : results.source === 'engine' ? '引擎目录' : '目录服务未连接'}>{loading ? '读取目录…' : results.unavailable ? '不可用' : `${results.items.length.toLocaleString('zh-CN')} 件`}</small>
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder="使用名称、分类、ID 搜索" aria-label="搜索装备或弹药" /></div>
-  <div id="filter">{#if filter}<button aria-label="清除装备筛选" onclick={() => { workbench.catalogFilter = null; searchInput.focus() }}>{filterLabel}　×</button>{/if}</div>
+  <div id="filter">{#if filter}<button aria-label="清除装备筛选" onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{filterLabel}　×</button>{/if}</div>
   <div id="tree" bind:this={treeElement} aria-busy={loading}>
     {#if loading}<div class="hint" role="status">读取目录…</div>
     {:else if results.unavailable}<div class="hint" role="status">{results.unavailable}</div>

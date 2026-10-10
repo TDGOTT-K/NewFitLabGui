@@ -20,6 +20,11 @@
   --shadow: #0008;
   --abyss-entry: #df9b82;
   --item-icon-bg: #080d12;
+  --limit-free: #75c99e;
+  --limit-full: #ebc878;
+  --state-active: #81cda8;
+  --state-overload-border: #d79a56;
+  --state-overload-text: #efb468;
 
   --font-ui: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   --font-brand: Rajdhani, sans-serif;

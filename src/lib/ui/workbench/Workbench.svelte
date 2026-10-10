@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte'
+  import { onDestroy, onMount, type Snippet } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import WorkbenchTitle from './WorkbenchTitle.svelte'
   import WorkbenchStatus from './WorkbenchStatus.svelte'
   import PendingPanel from './PendingPanel.svelte'
   import EquipmentBrowser from './EquipmentBrowser.svelte'
+  import FittingSlots from './FittingSlots.svelte'
 
   // Future region components mount here without owning navigation, metadata or status.
   let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
   onMount(() => workbench.retain())
+  onDestroy(() => workbench.cancelPending())
 </script>
 
 <main id="editor-page" aria-label="装配工作台 · 固定演示样例">
@@ -19,7 +21,7 @@
     </aside>
     <section class="fitting" aria-label="舰船配置" ondrop={event => workbench.dropEquipment(event)}
       ondragover={event => { if (workbench.equipmentDrag !== null) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' } }}>
-      {#if slots}{@render slots()}{:else}<PendingPanel title="舰船配置" description="槽位编辑尚未实现。当前仅可编辑固定样例的名称、标签和备注，并保存独立 GUI 草稿。" />{/if}
+      {#if slots}{@render slots()}{:else}<FittingSlots />{/if}
     </section>
     <aside class="inspector" aria-label="装配检查器">
       {#if inspector}{@render inspector()}{:else}<PendingPanel title="装配资源" description="演示模式：尚未接入计算引擎。资源、属性与估价暂不可用。" />{/if}
@@ -33,6 +35,7 @@
   main { height: calc(100vh - 68px); display: flex; flex-direction: column; padding: 12px 14px 10px; min-height: 0; width: 100%; margin: 0; }
   .workspace { display: grid; grid-template-columns: 300px minmax(330px, 1fr) 260px; min-height: 0; flex: 1; border: 1px solid var(--line); background: var(--panel); }
   .browser, .fitting, .inspector { min-width: 0; min-height: 0; overflow: auto; }
+  .fitting { scrollbar-width: thin; scrollbar-gutter: stable; overflow-anchor: none; }
   .browser { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--line); }
   .inspector { border-left: 1px solid var(--line); }
   @media (max-width: 1100px) { .workspace { grid-template-columns: 260px minmax(300px, 1fr) 220px; } }
