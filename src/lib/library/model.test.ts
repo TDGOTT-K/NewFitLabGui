@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { buildTree, exampleCatalog, exampleFits, filterFits, libraryTree, matchesScope, scopedTags, UNTAGGED } from './model'
+
+describe('fixed example library', () => {
+  it('uses only the non-personal reference fitting', () => {
+    expect(exampleFits.map(fit => fit.id)).toEqual(['visual-rifter'])
+    expect(exampleFits[0]?.notes).toBe('固定视觉样例，不含个人存档')
+    expect(exampleCatalog.every(hull => Object.keys(hull).sort().join(',') === 'en,id,name,path')).toBe(true)
+  })
+
+  it('groups and sorts the public display-only catalog, with unlisted hulls last', () => {
+    expect(libraryTree.children.map(branch => branch.name)).toEqual(['舰船', '未列入市场'])
+    expect(libraryTree.children[0]?.children.map(branch => branch.name)).toEqual([
+      '采矿驳船', '穿梭机', '护卫舰', '旗舰', '轻型护卫舰', '驱逐舰', '特别版舰船', '巡洋舰',
+      '运载舰和工业舰', '战列舰', '战列巡洋舰',
+    ])
+    expect(buildTree([]).children).toEqual([])
+  })
+
+  it('filters by category prefixes and explicit hull identity', () => {
+    const fit = exampleFits[0]!
+    expect(matchesScope(fit, { path: ['舰船', '护卫舰'] })).toBe(true)
+    expect(matchesScope(fit, { path: ['舰船', '巡洋舰'] })).toBe(false)
+    expect(matchesScope(fit, { hullId: 587 })).toBe(true)
+    expect(matchesScope(fit, { hullId: 999999 })).toBe(false)
+  })
+
+  it('searches fitting, localized hull, English hull, tags and notes', () => {
+    for (const query of ['参考装配', '裂谷', ' RIFTER ', '参考', '不含个人存档', '']) {
+      expect(filterFits(exampleFits, null, [], query)).toEqual(exampleFits)
+    }
+    expect(filterFits(exampleFits, null, [], 'unmatched')).toEqual([])
+    expect(filterFits(exampleFits, { path: ['舰船', '巡洋舰'] }, ['参考'], 'rifter')).toEqual([])
+  })
+
+  it('combines scope, search and all selected tags without changing examples', () => {
+    expect(filterFits(exampleFits, { hullId: 587 }, ['参考'], 'rifter')).toEqual(exampleFits)
+    expect(filterFits(exampleFits, null, ['参考', 'missing'], '')).toEqual([])
+    expect(scopedTags(exampleFits, { hullId: 587 })).toEqual(['参考'])
+    expect(scopedTags(exampleFits, { hullId: 999999 })).toEqual([])
+    const untagged = { ...exampleFits[0]!, id: 'test-only', tags: [] }
+    expect(scopedTags([...exampleFits, untagged], null)).toEqual(['参考', UNTAGGED])
+    expect(filterFits([...exampleFits, untagged], null, [UNTAGGED], '')).toEqual([untagged])
+    expect(exampleFits[0]?.tags).toEqual(['参考'])
+  })
+})
