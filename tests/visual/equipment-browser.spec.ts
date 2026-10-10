@@ -148,10 +148,10 @@ test('light theme preserves frozen dimensions/styles and working search', async 
 test('slow/stale or failed catalog queries do not replace newer results', async ({ page }) => {
   await page.evaluate(async () => {
     const path = '/src/lib/catalog/adapter.ts'
-    const { exampleCatalogClient } = await import(/* @vite-ignore */ path)
-    const search = exampleCatalogClient.search.bind(exampleCatalogClient)
+    const { defaultCatalogClient } = await import(/* @vite-ignore */ path)
+    const search = defaultCatalogClient.search.bind(defaultCatalogClient)
     const controls = window as unknown as { releaseCatalogQuery?: () => void }
-    exampleCatalogClient.search = async (request: { query: string }) => {
+    defaultCatalogClient.search = async (request: { query: string }) => {
       if (request.query === 'slow-empty') {
         await new Promise<void>(resolve => { controls.releaseCatalogQuery = resolve })
         return { items: [], source: 'display-fixture' }

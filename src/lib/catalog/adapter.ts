@@ -2,7 +2,7 @@ import fixture from './display-fixture.json'
 import type { Rack } from '../engine/types'
 import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults } from './types'
 
-export const CATALOG_UNAVAILABLE = '演示目录：尚未接入 NewFitlab 目录服务，安装槽位、兼容弹药和技能需求暂不可用'
+export const CATALOG_UNAVAILABLE = '尚未接入 NewFitlab 目录服务，安装槽位、兼容弹药和技能需求暂不可用'
 const unavailable = <T>(): Availability<T> => ({ status: 'unavailable', reason: CATALOG_UNAVAILABLE })
 
 /** Public display snapshot only. No attributes, effects, compatibility or game rules. */
@@ -22,6 +22,17 @@ export class DisplayCatalogAdapter implements CatalogClient {
     const item = fixture.find(item => item.typeId === typeId)
     return item ? { status: 'available', value: item } : unavailable()
   }
+  async charges(_typeId: number): Promise<Availability<number[]>> { return unavailable() }
+  async rack(_typeId: number): Promise<Availability<Rack>> { return unavailable() }
+  async requirements(_typeId: number): Promise<Availability<{ typeId: number; level: number }[]>> { return unavailable() }
+}
+
+/** Packaged builds must not silently substitute display fixtures for a catalog. */
+export class UnavailableCatalogClient implements CatalogClient {
+  async search(_request: CatalogQuery): Promise<CatalogResults> {
+    return { items: [], source: 'unavailable', unavailable: CATALOG_UNAVAILABLE }
+  }
+  async type(_typeId: number): Promise<Availability<CatalogItem>> { return unavailable() }
   async charges(_typeId: number): Promise<Availability<number[]>> { return unavailable() }
   async rack(_typeId: number): Promise<Availability<Rack>> { return unavailable() }
   async requirements(_typeId: number): Promise<Availability<{ typeId: number; level: number }[]>> { return unavailable() }
@@ -50,6 +61,9 @@ export class HostCatalogAdapter implements CatalogClient {
   async requirements(typeId: number) { return this.codec.requirements(await this.rpc('catalog.type', this.codec.typeRequest(typeId))) }
 }
 
-// Mock catalog is limited to the fixed example workbench, including packaged previews.
-// It cannot calculate or submit a fit and is never presented as a live engine service.
-export const exampleCatalogClient: CatalogClient = new DisplayCatalogAdapter()
+// Vite folds this branch at build time: production never constructs the mock,
+// and its display-fixture data is tree-shaken out of the renderer bundle.
+// A connected HostCatalogAdapter can later be supplied through the browser's client prop.
+export const defaultCatalogClient: CatalogClient = import.meta.env.DEV
+  ? new DisplayCatalogAdapter()
+  : new UnavailableCatalogClient()

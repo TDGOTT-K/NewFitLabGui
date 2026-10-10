@@ -11,7 +11,7 @@ export interface CatalogItem {
 export type Availability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: string }
 export type CatalogFilter = { rack: Rack; index: number } | { moduleTypeId: number } | { path: string[] } | null
 export interface CatalogQuery { query: string; mode?: 'contains' | 'prefix'; filter?: CatalogFilter }
-export interface CatalogResults { items: CatalogItem[]; source: 'display-fixture' | 'engine'; unavailable?: string }
+export interface CatalogResults { items: CatalogItem[]; source: 'display-fixture' | 'engine' | 'unavailable'; unavailable?: string }
 export interface CatalogClient {
   search(query: CatalogQuery): Promise<CatalogResults>
   type(typeId: number): Promise<Availability<CatalogItem>>

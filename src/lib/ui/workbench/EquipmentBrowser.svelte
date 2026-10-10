@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
-  import { exampleCatalogClient, CATALOG_UNAVAILABLE } from '../../catalog/adapter'
+  import { defaultCatalogClient, CATALOG_UNAVAILABLE } from '../../catalog/adapter'
   import { buildCatalogTree } from '../../catalog/tree'
   import displayIcons from '../../catalog/display-icons.json'
   import type { CatalogBranch, CatalogClient, CatalogItem, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
   import { workbench } from '../../workbench/store.svelte'
 
-  let { client = exampleCatalogClient }: { client?: CatalogClient } = $props()
+  let { client = defaultCatalogClient }: { client?: CatalogClient } = $props()
   let query = $state('')
-  let results = $state<CatalogResults>({ items: [], source: 'display-fixture' })
+  let results = $state<CatalogResults>({ items: [], source: 'unavailable' })
   let loading = $state(true)
   let expanded = $state(new Set<string>())
   let searchCollapsed = $state(new Set<string>())
@@ -42,7 +42,7 @@
       results = response; loading = false
     }).catch(() => {
       if (current !== sequence) return
-      results = { items: [], source: 'display-fixture', unavailable: '目录查询失败，当前物品不可用。请修改搜索后重试。' }
+      results = { items: [], source: 'unavailable', unavailable: '目录查询失败，当前物品不可用。请修改搜索后重试。' }
       loading = false
     })
     return () => { sequence++ }
@@ -197,13 +197,13 @@
 {/snippet}
 
 <div class="catalog-browser" role="group" aria-label="装备目录" aria-describedby="catalog-source">
-  <span id="catalog-source" class="sr-only">固定演示目录，非实时引擎；兼容性与安装暂不可用</span>
+  <span id="catalog-source" class="sr-only">{results.source === 'display-fixture' ? '固定演示目录，非实时引擎；兼容性与安装暂不可用' : results.source === 'engine' ? 'NewFitlab 引擎目录' : CATALOG_UNAVAILABLE}</span>
   <div class="panel-title equipment-browser-heading">
     <span class="equipment-browser-name">装备浏览器</span>
     <button class="equipment-browser-switch" aria-label="进入深渊" data-availability="unavailable" title="深渊目录暂不可用 · 查看说明" onclick={() => explain('深渊目录暂不可用。' + CATALOG_UNAVAILABLE)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m12 2 7 5 2 7-7 8-9-5-2-7Z" opacity=".5" /><path d="m12 4-4 6 5 2-3 8 7-9-5-2 2-5Z" fill="currentColor" stroke="none" /></svg><span>进入深渊</span>
     </button>
-    <small id="count" title={results.source === 'display-fixture' ? '固定演示目录计数；不含未接入的铁骑舰载机和子系统' : '引擎目录'}>{loading ? '读取目录…' : results.unavailable ? '不可用' : `${results.items.length.toLocaleString('zh-CN')} 件`}</small>
+    <small id="count" title={results.source === 'display-fixture' ? '固定演示目录计数；不含未接入的铁骑舰载机和子系统' : results.source === 'engine' ? '引擎目录' : '目录服务未连接'}>{loading ? '读取目录…' : results.unavailable ? '不可用' : `${results.items.length.toLocaleString('zh-CN')} 件`}</small>
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder="使用名称、分类、ID 搜索" aria-label="搜索装备或弹药" /></div>
   <div id="filter">{#if filter}<button aria-label="清除装备筛选" onclick={() => { workbench.catalogFilter = null; searchInput.focus() }}>{filterLabel}　×</button>{/if}</div>

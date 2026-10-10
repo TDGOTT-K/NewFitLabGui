@@ -20,7 +20,8 @@ reference Rifter icon is bundled from the public EVE image service for determini
 
 The equipment browser supports name (Chinese/English), category and ID search, category
 expansion/filtering, item selection, keyboard navigation, context menus and edit-request
-gestures. It uses a public display-only catalog snapshot, never legacy attributes or rules.
+gestures. In development only, it uses a public display-only catalog snapshot, never legacy
+attributes or rules.
 The snapshot allowlists identities, names and navigation paths from the frozen public
 catalog; market icons come from its public assets. No engine results or private data are copied.
 Its 5,085 display entries exclude unconnected fighters and subsystems; the count describes
@@ -33,8 +34,10 @@ show explicit unavailable notices. These intents are not saved in metadata draft
 `src/lib/catalog/adapter.ts` isolates the normalized UI catalog from NewFitlab #316's
 `catalog.search`, `catalog.type` and `catalog.charges` methods. The Host payload schema is
 not yet published; an explicit codec/transport must be supplied when it lands. No speculative
-wire format or legacy session/output fields are used. The fixed example catalog remains
-display-only in development and packaged previews, never live engine calculations.
+wire format or legacy session/output fields are used. The fixed example catalog is gated by
+`import.meta.env.DEV` and excluded from the production renderer bundle. Packaged Electron
+builds explicitly show the catalog unavailable until a real catalog client is connected;
+they never fall back to the display fixture or present mock results as live calculations.
 
 ```sh
 npm ci

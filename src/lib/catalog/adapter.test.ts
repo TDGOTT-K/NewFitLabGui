@@ -1,7 +1,38 @@
-import { describe, expect, it, vi } from 'vitest'
-import { DisplayCatalogAdapter, HostCatalogAdapter, type CatalogCodec, type CatalogRpc } from './adapter'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DisplayCatalogAdapter, HostCatalogAdapter, UnavailableCatalogClient, type CatalogCodec, type CatalogRpc } from './adapter'
 import { buildCatalogTree } from './tree'
 import type { Availability, CatalogItem } from './types'
+
+describe('default catalog mode', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules() })
+  it('uses display fixtures in development', async () => {
+    vi.stubEnv('DEV', true); vi.resetModules()
+    const { defaultCatalogClient } = await import('./adapter')
+    const result = await defaultCatalogClient.search({ query: '' })
+    expect(result.source).toBe('display-fixture')
+    expect(result.items).toHaveLength(5085)
+  })
+  it('defaults to explicitly unavailable outside development', async () => {
+    vi.stubEnv('DEV', false); vi.resetModules()
+    const { defaultCatalogClient } = await import('./adapter')
+    const result = await defaultCatalogClient.search({ query: '碳铅弹 S' })
+    expect(result.source).toBe('unavailable')
+    expect(result.items).toEqual([])
+    expect(result.unavailable).toContain('暂不可用')
+    for (const method of ['type', 'rack', 'charges', 'requirements'] as const) {
+      expect((await defaultCatalogClient[method](178)).status).toBe('unavailable')
+    }
+  })
+  it('unavailable queries never claim engine or mock catalog results', async () => {
+    const client = new UnavailableCatalogClient()
+    for (const query of ['', '178', '射弹弹药']) {
+      const result = await client.search({ query })
+      expect(result.source).toBe('unavailable')
+      expect(result.items).toEqual([])
+      expect(result.unavailable).toBeTruthy()
+    }
+  })
+})
 
 describe('display catalog adapter', () => {
   const client = new DisplayCatalogAdapter()
