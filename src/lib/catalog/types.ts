@@ -1,0 +1,28 @@
+import type { Rack } from '../engine/types'
+
+/** Normalized UI contract; wire details stay inside the catalog adapter. */
+export interface CatalogItem {
+  typeId: number
+  name: string
+  englishName: string
+  groupId: number
+  path: string[]
+}
+export type Availability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: string }
+export type CatalogFilter = { rack: Rack; index: number } | { moduleTypeId: number } | { path: string[] } | null
+export interface CatalogQuery { query: string; mode?: 'contains' | 'prefix'; filter?: CatalogFilter }
+export interface CatalogResults { items: CatalogItem[]; source: 'display-fixture' | 'engine'; unavailable?: string }
+export interface CatalogClient {
+  search(query: CatalogQuery): Promise<CatalogResults>
+  type(typeId: number): Promise<Availability<CatalogItem>>
+  charges(typeId: number): Promise<Availability<number[]>>
+  rack(typeId: number): Promise<Availability<Rack>>
+  requirements(typeId: number): Promise<Availability<{ typeId: number; level: number }[]>>
+}
+
+export interface CatalogBranch { key: string; name: string; path: string[]; children: CatalogBranch[]; items: CatalogItem[] }
+export interface EquipmentEditRequest {
+  typeId: number
+  gesture: 'double-click' | 'keyboard' | 'drag' | 'menu'
+  target: CatalogFilter
+}

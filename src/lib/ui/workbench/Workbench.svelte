@@ -4,6 +4,7 @@
   import WorkbenchTitle from './WorkbenchTitle.svelte'
   import WorkbenchStatus from './WorkbenchStatus.svelte'
   import PendingPanel from './PendingPanel.svelte'
+  import EquipmentBrowser from './EquipmentBrowser.svelte'
 
   // Future region components mount here without owning navigation, metadata or status.
   let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
@@ -14,9 +15,10 @@
   <WorkbenchTitle />
   <div class="workspace">
     <aside class="browser" aria-label="装备浏览器">
-      {#if browser}{@render browser()}{:else}<PendingPanel title="装备浏览器" description="装备浏览器尚未实现。" />{/if}
+      {#if browser}{@render browser()}{:else}<EquipmentBrowser />{/if}
     </aside>
-    <section class="fitting" aria-label="舰船配置">
+    <section class="fitting" aria-label="舰船配置" ondrop={event => workbench.dropEquipment(event)}
+      ondragover={event => { if (workbench.equipmentDrag !== null) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' } }}>
       {#if slots}{@render slots()}{:else}<PendingPanel title="舰船配置" description="槽位编辑尚未实现。当前仅可编辑固定样例的名称、标签和备注，并保存独立 GUI 草稿。" />{/if}
     </section>
     <aside class="inspector" aria-label="装配检查器">
@@ -31,7 +33,7 @@
   main { height: calc(100vh - 68px); display: flex; flex-direction: column; padding: 12px 14px 10px; min-height: 0; width: 100%; margin: 0; }
   .workspace { display: grid; grid-template-columns: 300px minmax(330px, 1fr) 260px; min-height: 0; flex: 1; border: 1px solid var(--line); background: var(--panel); }
   .browser, .fitting, .inspector { min-width: 0; min-height: 0; overflow: auto; }
-  .browser { border-right: 1px solid var(--line); }
+  .browser { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--line); }
   .inspector { border-left: 1px solid var(--line); }
   @media (max-width: 1100px) { .workspace { grid-template-columns: 260px minmax(300px, 1fr) 220px; } }
   @media (max-width: 820px) { .workspace { grid-template-columns: 240px minmax(0, 1fr); } .inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); } }

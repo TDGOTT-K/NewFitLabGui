@@ -1,8 +1,8 @@
 # NewFitLabGui
 
 EVE FitLab desktop UI for the NewFitlab engine. Svelte 5, TypeScript, Vite and Electron.
-The header, fitting library (tree, rows and light theme), workbench title/editing actions
-and status footer are implemented; other regions
+The header, fitting library (tree, rows and light theme), workbench title/editing actions,
+equipment browser and status footer are implemented; other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 The engine adapter is currently a mock.
 
@@ -13,10 +13,28 @@ Expansion preferences use a separate `fitlab.examples.*` key; personal saves are
 or written. Selecting an example opens the workbench title and footer. Name, tags and notes
 support editing, undo/redo and local draft saving under `newfitlab.gui.fixture-drafts.v1`.
 Drafts survive reloads but never replace the frozen library example or write legacy saves.
-Browser, slots and inspector remain explicit pending panels with component extension points;
+Slots and inspector remain explicit pending panels with component extension points;
 pilot/loadout selection, export and scenario controls explain that they are not connected.
 Valuations remain unavailable until an engine catalog/client is connected. The
 reference Rifter icon is bundled from the public EVE image service for deterministic rows.
+
+The equipment browser supports name (Chinese/English), category and ID search, category
+expansion/filtering, item selection, keyboard navigation, context menus and edit-request
+gestures. It uses a public display-only catalog snapshot, never legacy attributes or rules.
+The snapshot allowlists identities, names and navigation paths from the frozen public
+catalog; market icons come from its public assets. No engine results or private data are copied.
+Its 5,085 display entries exclude unconnected fighters and subsystems; the count describes
+the fixture, not a live engine catalog. Public market category icons are bundled for the tree.
+Search expands matches; clearing search restores the manually expanded tree. Right-click
+an item or category (Shift+F10 on keyboard) to filter its category. Enter/double-click or
+dropping into the fitting panel sends an intent to GUI state; unavailable installation never
+mutates a fit or pretends to succeed. Compatibility, skill requirements and abyssal catalogs
+show explicit unavailable notices. These intents are not saved in metadata drafts.
+`src/lib/catalog/adapter.ts` isolates the normalized UI catalog from NewFitlab #316's
+`catalog.search`, `catalog.type` and `catalog.charges` methods. The Host payload schema is
+not yet published; an explicit codec/transport must be supplied when it lands. No speculative
+wire format or legacy session/output fields are used. The fixed example catalog remains
+display-only in development and packaged previews, never live engine calculations.
 
 ```sh
 npm ci
