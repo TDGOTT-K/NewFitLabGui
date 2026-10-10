@@ -1,8 +1,15 @@
 import { exampleFits, type LibraryFit } from '../library/model'
-import { metadata, readDraft, writeDraft, type FitMetadata } from './drafts'
+import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
+
+// Acquire storage lazily inside readDraft/writeDraft's try blocks: even the
+// window.localStorage getter can throw when browser persistence is denied.
+const guiStorage: DraftStorage = {
+  getItem(key) { return localStorage.getItem(key) },
+  setItem(key, value) { localStorage.setItem(key, value) },
+}
 
 class WorkbenchStore {
-  fit = $state<LibraryFit>({ ...structuredClone(exampleFits[0]!), ...readDraft(localStorage, exampleFits[0]!) })
+  fit = $state<LibraryFit>({ ...structuredClone(exampleFits[0]!), ...readDraft(guiStorage, exampleFits[0]!) })
   past = $state<FitMetadata[]>([])
   future = $state<FitMetadata[]>([])
   saveLabel = $state('草稿')
@@ -10,7 +17,7 @@ class WorkbenchStore {
 
   open(source: LibraryFit) {
     if (this.fit.id !== source.id) {
-      this.fit = { ...structuredClone(source), ...readDraft(localStorage, source) }
+      this.fit = { ...structuredClone(source), ...readDraft(guiStorage, source) }
       this.past = []; this.future = []
     }
     this.retain()
@@ -44,7 +51,7 @@ class WorkbenchStore {
   }
 
   retain(explicit = false) {
-    const saved = writeDraft(localStorage, this.fit)
+    const saved = writeDraft(guiStorage, this.fit)
     this.saveLabel = saved ? (explicit ? '草稿已保存 · 仅存于本机 GUI' : '草稿已保留 · 独立 GUI 本机草稿') : '草稿存储失败 · 编辑仍保留在此窗口'
     if (explicit || !saved) this.message = saved ? 'GUI 草稿已保存，不会修改固定样例或个人存档' : 'GUI 草稿存储失败，请勿关闭窗口'
   }
