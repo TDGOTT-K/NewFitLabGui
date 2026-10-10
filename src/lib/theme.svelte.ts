@@ -1,11 +1,17 @@
 const KEY = 'fitlab.theme'
 
+function readLightPreference(): boolean {
+  try { return localStorage.getItem(KEY) === 'light' }
+  catch { return false } // Optional persistence must not prevent app startup.
+}
+
 class Theme {
-  light = $state(localStorage.getItem(KEY) === 'light')
+  light = $state(readLightPreference())
   constructor() { this.apply() }
   toggle() {
     this.light = !this.light
-    localStorage.setItem(KEY, this.light ? 'light' : 'dark')
+    try { localStorage.setItem(KEY, this.light ? 'light' : 'dark') }
+    catch { /* Theme switching remains available without persistence. */ }
     this.apply()
   }
   private apply() { document.documentElement.classList.toggle('light', this.light) }

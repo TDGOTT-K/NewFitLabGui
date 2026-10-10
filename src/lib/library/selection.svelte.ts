@@ -1,10 +1,9 @@
 import type { LibraryFit } from './model'
+import { workbench } from '../workbench/store.svelte'
 
 class LibrarySelection {
-  fit = $state<LibraryFit | null>(null)
-
   open(fit: LibraryFit) {
-    this.fit = fit
+    workbench.open(fit)
     location.hash = 'fitting'
   }
 }
