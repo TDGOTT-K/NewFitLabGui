@@ -29,7 +29,7 @@
     origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
     feature = name
     dialog.showModal()
-    void tick().then(() => dialog.querySelector<HTMLButtonElement>('button')?.focus())
+    void tick().then(() => { if (dialog.open) dialog.querySelector<HTMLButtonElement>('button')?.focus() })
   }
 </script>
 
@@ -53,7 +53,7 @@
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
 <div id="resources" aria-label="CPU、能量栅格与其他资源数值不可用"></div>
-<div class="notice">{client === defaultEngineClient && import.meta.env.DEV
+<div class="notice">{evaluation?.status === 'received' ? '已收到引擎结果，正常数值显示尚未验收' : client === defaultEngineClient && import.meta.env.DEV
   ? '演示模式：尚未接入计算引擎，不会修改存档'
   : '尚未接入可用计算结果，不会修改存档'}</div>
 <div id="ship-stats">
@@ -70,7 +70,11 @@
   </section>
 </div>
 
-<dialog bind:this={dialog} aria-labelledby="inspector-dialog-title" onclose={() => origin?.focus()}>
+<dialog bind:this={dialog} aria-labelledby="inspector-dialog-title" onclose={() => {
+  // Native dialog focus restoration happens before the queued close event. Do not
+  // steal focus back if the user has already moved to another workbench control.
+  if (!dialog.open && (document.activeElement === document.body || dialog.contains(document.activeElement))) origin?.focus()
+}}>
   <div class="dialog-title"><b id="inspector-dialog-title">功能尚未接入</b><button aria-label="关闭" onclick={() => dialog.close()}>×</button></div>
   <p>{feature}尚未接入。资源、属性与估价暂不可用；不会读取或修改个人存档。</p>
 </dialog>

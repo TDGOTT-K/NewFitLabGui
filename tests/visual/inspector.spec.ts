@@ -76,3 +76,53 @@ test('narrow inspector places ship beside resources and stats below both', async
   expect(stats!.y).toBeGreaterThanOrEqual(ship!.bottom)
   await expect(page.locator('#ship-stats')).toContainText('资源、属性与估价暂不可用')
 })
+
+test('input changes evaluate through EngineClient; stale successes cannot replace a newer failure', async ({ page }) => {
+  await expect(page.locator('#engine-status')).toContainText('计算不可用')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const state = window as unknown as { inputs: import('../../src/lib/engine/types').FitInput[]; releaseOld: () => void }
+    state.inputs = []
+    workbench.engineClient = { async evaluateFit(input: import('../../src/lib/engine/types').FitInput) {
+      state.inputs.push(input)
+      if (input.modules.length) throw new Error('private transport detail')
+      return new Promise<import('../../src/lib/engine/types').FitResult>(resolve => {
+        state.releaseOld = () => resolve({ items: { hull: { 48: 123 } }, stats: {}, issues: [] })
+      })
+    } }
+  })
+  await expect(page.locator('#engine-status')).toContainText('计算中')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    // Synthetic input mutation tests the client boundary, not live installation capability.
+    workbench.fitting.input.modules = [{ rack: 'high', index: 0, typeId: 42, state: 'online' }]
+  })
+  await expect(page.locator('#engine-status')).toHaveText('计算不可用 · 当前数据不可用')
+  await page.evaluate(async () => {
+    (window as unknown as { releaseOld: () => void }).releaseOld()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  await expect(page.locator('#engine-status')).toHaveText('计算不可用 · 当前数据不可用')
+  await expect(page.locator('.inspector')).not.toContainText(/private transport|123|尚未验收/)
+  const inputs = await page.evaluate(() => (window as unknown as { inputs: import('../../src/lib/engine/types').FitInput[] }).inputs)
+  expect(inputs).toHaveLength(2)
+  expect(inputs[0]!.modules).toEqual([])
+  expect(inputs[1]!.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
+  expect(inputs[1]).not.toHaveProperty('cargo')
+})
+
+test('synthetic received results do not claim successful numeric-state acceptance', async ({ page }) => {
+  await expect(page.locator('#engine-status')).toContainText('计算不可用')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.engineClient = { evaluateFit: async () => ({ items: { hull: { 48: 0 } }, stats: { 'dps.total': 0 }, issues: [] }) }
+  })
+  await expect(page.locator('#engine-status')).toHaveText('数值显示尚未验收')
+  await expect(page.locator('.inspector .notice')).toHaveText('已收到引擎结果，正常数值显示尚未验收')
+  await expect(page.locator('#ship-stats')).toContainText('已收到结果，正常数值显示尚未验收')
+  await expect(page.locator('.inspector progress')).toHaveCount(0)
+  await expect(page.locator('#resources')).toBeEmpty()
+})
