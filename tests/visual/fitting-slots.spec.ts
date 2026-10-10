@@ -129,6 +129,28 @@ test('rack actions are atomic, mixed metadata/fitting undo restores full GUI sta
   await page.locator('#undo').click(); await expect(page.locator('.state-overload')).toHaveCount(2)
 })
 
+test('context-menu filtering is idempotent for an already selected slot or ammo row', async ({ page }) => {
+  await connectTestCatalog(page)
+  const module = slot(page).locator('.module')
+  await module.click()
+  await expect(slot(page)).toHaveClass(/selected/)
+  await module.press('Shift+F10')
+  await page.getByRole('menuitem', { name: '筛选槽位装备', exact: true }).click()
+  await expect(slot(page)).toHaveClass(/selected/)
+  await expect(page.locator('#filter')).toContainText('高槽 · 槽位 1')
+  await expect(module).toBeFocused()
+  await page.locator('#tree [data-id="42"]').dblclick()
+  const ammo = slot(page).locator('.ammo')
+  await ammo.click()
+  await expect(ammo).toHaveClass(/selected/)
+  await ammo.press('Shift+F10')
+  await page.getByRole('menuitem', { name: '筛选兼容弹药', exact: true }).click()
+  await expect(ammo).toHaveClass(/selected/)
+  await expect(page.locator('#filter')).toContainText('兼容弹药 · 42')
+  await expect(page.locator('#tree [data-id="99"]')).toBeVisible()
+  await expect(ammo).toBeFocused()
+})
+
 test('drone/cargo quantities and removal undo separately; cargo never enters FitInput', async ({ page }) => {
   await connectTestCatalog(page)
   await page.locator('[data-bay="drone"] .bay-config-empty').click()

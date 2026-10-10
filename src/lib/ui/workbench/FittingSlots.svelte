@@ -55,9 +55,9 @@
 
   const name = (id: number) => items[id]?.name ?? `物品 ${id} · 名称不可用`
   function selected(target: EditTarget) { return JSON.stringify(workbench.selectedTarget) === JSON.stringify(target) }
-  function select(target: EditTarget) {
+  function select(target: EditTarget, toggle = true) {
     closeMenu(false)
-    const next = selected(target) ? null : target
+    const next = toggle && selected(target) ? null : target
     workbench.selectedTarget = next
     if (next && 'rack' in next && next.ammo) {
       const module = workbench.fitting.input.modules.find(m => m.rack === next.rack && m.index === next.index)
@@ -195,7 +195,7 @@
     {:else if menuTarget && 'rack' in menuTarget}
       {@const target = menuTarget}
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
-      <button role="menuitem" onclick={() => { select(target); menuOrigin?.focus() }}>{target.ammo ? '筛选兼容弹药' : '筛选槽位装备'}</button>
+      <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? '筛选兼容弹药' : '筛选槽位装备'}</button>
       {#if module}
         {#if !target.ammo}{#each states as state}<button role="menuitem" disabled={!supportedStates[module.typeId]?.includes(state)}
           onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{stateLabels[state]}</button>{/each}{/if}
