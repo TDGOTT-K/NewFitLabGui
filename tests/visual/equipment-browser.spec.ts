@@ -130,7 +130,8 @@ test('rack/charge filters cannot invent compatibility; clearing restores the tre
   }
 })
 
-test('light theme preserves frozen dimensions/styles and working search', async ({ page }) => {
+// Supplemental computed-style/interaction check, not complete light pixel parity.
+test('light theme computed styles and working search (supplemental)', async ({ page }) => {
   await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
   const styles = await page.locator('.browser').evaluate(element => {
     const panel = getComputedStyle(element)

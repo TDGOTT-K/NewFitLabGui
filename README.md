@@ -1,8 +1,10 @@
 # NewFitLabGui
 
 EVE FitLab desktop UI for the NewFitlab engine. Svelte 5, TypeScript, Vite and Electron.
-The header, fitting library (tree, rows and light theme), workbench title/editing actions,
-equipment browser and status footer are implemented; other regions
+The header, fitting library (tree, rows and light theme), workbench title/editing actions
+and status footer are implemented. The equipment browser has search/tree/filtering and
+edit-intent interactions with frozen dark visual parity; light validation is supplemental.
+Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 The engine adapter is currently a mock.
 
@@ -38,6 +40,18 @@ wire format or legacy session/output fields are used. The fixed example catalog 
 `import.meta.env.DEV` and excluded from the production renderer bundle. Packaged Electron
 builds explicitly show the catalog unavailable until a real catalog client is connected;
 they never fall back to the display fixture or present mock results as live calculations.
+
+The frozen `equipment-browser` region covers the complete dark browser. There is no
+committed light-browser reference, so the light computed-style/search test is not a pixel
+parity claim. For supplemental complete light-browser comparisons, start the isolated
+`python tools/reference-server.py` and `npm run dev -- --host 127.0.0.1`, then run
+`node tools/check-browser-light.mjs` on Windows. It compares the complete browser in
+collapsed, header-button-hover, category-hover, expanded-category and search states using
+the pinned Playwright screenshot comparator and the unchanged 2% limit at 1440x900.
+Images stay in memory; API state reads use only `reference/fixture.json`, and calculations
+and writes are blocked. This live-fixture check is not part of frozen-reference CI and does
+not compare unavailable capability menus. Enabling a frozen light-browser CI region
+requires an operator-supplied immutable reference; this PR does not create or refresh one.
 
 ```sh
 npm ci

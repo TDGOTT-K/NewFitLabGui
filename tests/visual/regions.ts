@@ -22,7 +22,9 @@ export const REGIONS: Region[] = [
   { name: 'library-row', hash: '#library', selector: '.library-row', implemented: true },
   { name: 'library-light', hash: '#library', theme: 'light', selector: '#library-page', implemented: true },
   { name: 'fitting-title', hash: '#library', action: 'fitting', selector: '#editor-page .title', implemented: true },
-  { name: 'equipment-browser', hash: '#library', action: 'fitting', selector: '.browser', implemented: true },
+  // Frozen dark parity only. Light is checked separately against the isolated live fixture;
+  // a frozen light region requires an operator-supplied reference image, not a test-generated one.
+  { name: 'equipment-browser', hash: '#library', action: 'fitting', theme: 'dark', selector: '.browser', implemented: true },
   { name: 'fitting-slots', hash: '#library', action: 'fitting', selector: '.fitting', implemented: false },
   { name: 'fitting-inspector', hash: '#library', action: 'fitting', selector: '.inspector', implemented: false },
   { name: 'fitting-status', hash: '#library', action: 'fitting', selector: 'footer.status', implemented: true },
