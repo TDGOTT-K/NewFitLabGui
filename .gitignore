@@ -28,3 +28,4 @@ playwright-report/
 release/
 output/
 .playwright-cli/
+.cache/
