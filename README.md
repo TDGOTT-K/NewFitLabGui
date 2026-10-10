@@ -4,6 +4,9 @@ EVE FitLab desktop UI for the NewFitlab engine. Svelte 5, TypeScript, Vite and E
 The header, fitting library (tree, rows and light theme), workbench title/editing actions
 and status footer are implemented. The equipment browser has search/tree/filtering and
 edit-intent interactions with frozen dark visual parity; light validation is supplemental.
+The ship image and inspector resource/stat layout are implemented for unavailable-engine
+results only, with frozen dark parity and supplemental light checks. Normal numeric
+resource/stat rendering is not accepted or claimed complete.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 The engine adapter is currently a mock.
@@ -15,10 +18,16 @@ Expansion preferences use a separate `fitlab.examples.*` key; personal saves are
 or written. Selecting an example opens the workbench title and footer. Name, tags and notes
 support editing, undo/redo and local draft saving under `newfitlab.gui.fixture-drafts.v1`.
 Drafts survive reloads but never replace the frozen library example or write legacy saves.
-Slots and inspector remain explicit pending panels with component extension points;
+Slots remain an explicit pending panel with component extension points;
 pilot/loadout selection, export and scenario controls explain that they are not connected.
 Valuations remain unavailable until an engine catalog/client is connected. The
 reference Rifter icon is bundled from the public EVE image service for deterministic rows.
+The inspector also bundles its public Rifter render; it never fetches ship art or private
+data at runtime. Resource, attribute and price values remain unavailable, without zero
+fallbacks or internal transport error text. Inspector evaluation uses only `EngineClient`;
+development uses an explicitly labelled mock, while production uses a disconnected client.
+Ship actions and scenario settings explain their unavailable capabilities rather than
+pretending that equipment installation or scenario calculations succeeded.
 
 The equipment browser supports name (Chinese/English), category and ID search, category
 expansion/filtering, item selection, keyboard navigation, context menus and edit-request
@@ -71,9 +80,16 @@ defaults to `D:/AI/GPT6/EVE-FitLab`; override `FITLAB_OLD_ROOT` if necessary.
 Reference generation is a deliberate operator action, never a CI repair.
 `npm run test:visual` compares implemented regions against committed old screenshots;
 pending regions are listed as skipped, not counted as completed work.
-The inspector reference currently shows unavailable calculations: it validates layout only,
-not the normal numeric result state. Add a successful fixed engine fixture before accepting
-that region's normal resource/stat display. The legacy source is never a production API.
+The implemented inspector reference shows unavailable calculations: it validates geometry
+and that state only, not normal numeric results. After the Host adapter and NewFitlab #316
+land, a separate scoped issue must add a successful fixed engine fixture and numeric-state
+acceptance. New baseline capture requires operator review. The legacy source is never a
+production API.
+With the isolated reference server and GUI dev server running, run
+`node tools/check-inspector-light.mjs` on Windows for a complete light unavailable-state
+comparison at the same 2% limit. Images stay in memory, calculation/write requests are
+blocked, and state reads use only the fixed fixture. This supplemental check does not
+claim frozen light-reference coverage or successful numeric-state acceptance.
 
 CI runs on the dedicated Windows runner tagged `newfitlabgui`. Only owner-originated
 events from this private repository may execute on the operator's computer.

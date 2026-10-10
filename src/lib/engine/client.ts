@@ -16,3 +16,17 @@ export class MockEngineClient implements EngineClient {
     }] }
   }
 }
+
+/** A disconnected production client never substitutes a development calculation. */
+export class UnavailableEngineClient implements EngineClient {
+  async evaluateFit(_input: FitInput): Promise<FitResult> {
+    return { items: {}, stats: {}, issues: [{
+      severity: 'warning', code: 'ENGINE_UNAVAILABLE', path: null,
+      message: '尚未接入计算引擎',
+    }] }
+  }
+}
+
+export const defaultEngineClient: EngineClient = import.meta.env.DEV
+  ? new MockEngineClient()
+  : new UnavailableEngineClient()
