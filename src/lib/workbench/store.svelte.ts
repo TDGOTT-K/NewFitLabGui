@@ -1,7 +1,12 @@
 import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
-import type { CatalogFilter, EquipmentEditRequest } from '../catalog/types'
-import { CATALOG_UNAVAILABLE } from '../catalog/adapter'
+import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
+import { defaultCatalogClient } from '../catalog/adapter'
+import { changeState, emptyFitting, engineInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
+import type { FitModule, ModuleState, Rack } from '../engine/types'
+import { defaultEngineClient, type EngineClient } from '../engine/client'
+
+interface Snapshot { metadata: FitMetadata; fitting: FittingState }
 
 // Acquire storage lazily inside readDraft/writeDraft's try blocks: even the
 // window.localStorage getter can throw when browser persistence is denied.
@@ -12,62 +17,129 @@ const guiStorage: DraftStorage = {
 
 class WorkbenchStore {
   fit = $state<LibraryFit>({ ...structuredClone(exampleFits[0]!), ...readDraft(guiStorage, exampleFits[0]!) })
-  past = $state<FitMetadata[]>([])
-  future = $state<FitMetadata[]>([])
+  fitting = $state<FittingState>(emptyFitting(exampleFits[0]!.shipId))
+  input = $derived(engineInput($state.snapshot(this.fitting)))
+  past = $state<Snapshot[]>([])
+  future = $state<Snapshot[]>([])
   saveLabel = $state('草稿')
   message = $state('装配已保留，计算不可用：参考环境不连接计算引擎，也不修改存档')
   catalogFilter = $state<CatalogFilter>(null)
   equipmentRequest = $state<EquipmentEditRequest | null>(null)
   equipmentDrag = $state<number | null>(null)
+  catalogClient = $state.raw<CatalogClient>(defaultCatalogClient)
+  engineClient = $state.raw<EngineClient>(defaultEngineClient)
+  selectedTarget = $state<EditTarget | null>(null)
+  private revision = 0
+  cancelPending() { this.revision++; this.equipmentDrag = null }
 
-  dropEquipment(event: DragEvent) {
+  dropEquipment(event: DragEvent, target: EditTarget | null = this.selectedTarget) {
     const typeId = this.equipmentDrag
     if (typeId === null || event.dataTransfer?.getData('application/x-newfitlab-catalog-type') !== String(typeId)) return
     event.preventDefault()
-    this.requestEquipmentEdit({ typeId, gesture: 'drag', target: this.catalogFilter })
+    event.stopPropagation()
+    const filter: CatalogFilter = target && 'rack' in target && target.ammo
+      ? { moduleTypeId: this.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)?.typeId ?? -1, rack: target.rack, index: target.index }
+      : target
+    void this.requestEquipmentEdit({ typeId, gesture: 'drag', target: filter })
     this.equipmentDrag = null
   }
 
-  requestEquipmentEdit(request: EquipmentEditRequest) {
-    // A gesture is an intent, not a successful installation. Slot/state ownership
-    // stays here; no slot guessing, compatibility formulas or engine calls in views.
+  async requestEquipmentEdit(request: EquipmentEditRequest, client = this.catalogClient) {
     this.equipmentRequest = { ...request, target: request.target ? structuredClone($state.snapshot(request.target)) : null }
-    this.message = `装备编辑请求 · ${request.typeId} · ${CATALOG_UNAVAILABLE}；装配未修改`
+    this.message = `装备编辑请求 · ${request.typeId} · 正在查询目录元数据；装配未修改`
+    const revision = this.revision
+    const current = $state.snapshot(this.fitting)
+    try {
+      const next = await install(current, client, request.typeId, filterTarget(request.target, this.selectedTarget))
+      if (revision !== this.revision || client !== this.catalogClient) return
+      this.commit({ metadata: metadata(this.fit), fitting: next }, '装备编辑已应用 · 仅保留于本窗口 GUI；计算不可用')
+    } catch (error) {
+      if (revision !== this.revision || client !== this.catalogClient) return
+      this.message = `装备编辑请求 · ${request.typeId} · ${error instanceof Error ? error.message : '目录查询失败'}；装配未修改`
+    }
+  }
+
+  snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting) } }
+  commit(next: Snapshot, message: string) {
+    if (JSON.stringify(this.snapshot()) === JSON.stringify(next)) return
+    this.past = [...this.past.slice(-99), this.snapshot()]; this.future = []
+    this.restore(next); this.message = message; this.retain()
+  }
+  private restore(next: Snapshot) {
+    this.revision++
+    this.fit = { ...this.fit, ...metadata(next.metadata) }
+    this.fitting = structuredClone($state.snapshot(next.fitting))
+  }
+  removeEquipment(target: EditTarget) {
+    this.commit({ metadata: metadata(this.fit), fitting: remove($state.snapshot(this.fitting), target) }, '已卸载装备或弹药 · 可撤销；计算不可用')
+  }
+  removeRack(rack: Rack) {
+    const next = $state.snapshot(this.fitting)
+    next.input.modules = next.input.modules.filter(m => m.rack !== rack)
+    this.commit({ metadata: metadata(this.fit), fitting: next }, '已卸载整组装备及弹药 · 可撤销；计算不可用')
+  }
+  async setRackState(rack: Rack, state: ModuleState) {
+    const revision = this.revision, client = this.catalogClient
+    let next = $state.snapshot(this.fitting)
+    try {
+      for (const module of next.input.modules.filter(m => m.rack === rack)) next = await changeState(next, client, module, state)
+      if (revision === this.revision && client === this.catalogClient) this.commit({ metadata: metadata(this.fit), fitting: next }, '整组装备状态已修改 · 可撤销；计算不可用')
+    } catch (error) { if (revision === this.revision) this.message = error instanceof Error ? error.message : '目录查询失败；装配未修改' }
+  }
+  async setModuleState(module: FitModule, state: ModuleState) {
+    const revision = this.revision, client = this.catalogClient
+    try {
+      const next = await changeState($state.snapshot(this.fitting), client, { ...module }, state)
+      if (revision === this.revision && client === this.catalogClient) this.commit({ metadata: metadata(this.fit), fitting: next }, '装备状态已修改 · 可撤销；计算不可用')
+    } catch (error) { if (revision === this.revision) this.message = error instanceof Error ? error.message : '目录查询失败；装配未修改' }
+  }
+  editInventory(bay: 'drone' | 'cargo', typeId: number, count: number, active?: number) {
+    if (!Number.isSafeInteger(count) || count < 0 || count > 100000 ||
+      active !== undefined && (!Number.isSafeInteger(active) || active < 0 || active > count)) return
+    const next = $state.snapshot(this.fitting)
+    if (bay === 'drone') {
+      const entry = next.drones.find(entry => entry.typeId === typeId)
+      if (!entry) return
+      entry.count = count; entry.active = Math.min(active ?? entry.active, count)
+      next.drones = next.drones.filter(entry => entry.count > 0).map((entry, index) => ({ ...entry, index }))
+    } else {
+      const entry = next.cargo.find(entry => entry.typeId === typeId)
+      if (!entry) return
+      entry.count = count; next.cargo = next.cargo.filter(entry => entry.count > 0)
+    }
+    this.commit({ metadata: metadata(this.fit), fitting: next }, 'GUI 库存已修改 · 可撤销；容量与出动限制未计算')
   }
 
   open(source: LibraryFit) {
+    this.revision++; this.selectedTarget = null
     this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     if (this.fit.id !== source.id) {
       this.fit = { ...structuredClone(source), ...readDraft(guiStorage, source) }
+      this.fitting = emptyFitting(source.shipId)
       this.past = []; this.future = []
     }
     this.retain()
   }
 
   edit(next: FitMetadata, message: string) {
-    if (JSON.stringify(metadata(this.fit)) === JSON.stringify(next)) return
-    this.past = [...this.past.slice(-99), metadata(this.fit)]
-    this.future = []
-    this.fit = { ...this.fit, ...metadata(next) }
-    this.message = message
-    this.retain()
+    this.commit({ metadata: metadata(next), fitting: $state.snapshot(this.fitting) }, message)
   }
 
   undo() {
     const previous = this.past.at(-1)
     if (!previous) return
-    this.future = [...this.future, metadata(this.fit)]
+    this.future = [...this.future, this.snapshot()]
     this.past = this.past.slice(0, -1)
-    this.fit = { ...this.fit, ...metadata(previous) }
+    this.restore(previous)
     this.message = '已撤销编辑'; this.retain()
   }
 
   redo() {
     const next = this.future.at(-1)
     if (!next) return
-    this.past = [...this.past, metadata(this.fit)]
+    this.past = [...this.past, this.snapshot()]
     this.future = this.future.slice(0, -1)
-    this.fit = { ...this.fit, ...metadata(next) }
+    this.restore(next)
     this.message = '已重做编辑'; this.retain()
   }
 
@@ -75,6 +147,9 @@ class WorkbenchStore {
     const saved = writeDraft(guiStorage, this.fit)
     this.saveLabel = saved ? (explicit ? '草稿已保存 · 仅存于本机 GUI' : '草稿已保留 · 独立 GUI 本机草稿') : '草稿存储失败 · 编辑仍保留在此窗口'
     if (explicit || !saved) this.message = saved ? 'GUI 草稿已保存，不会修改固定样例或个人存档' : 'GUI 草稿存储失败，请勿关闭窗口'
+    if (explicit && saved && (this.fitting.input.modules.length || this.fitting.drones.length || this.fitting.cargo.length)) {
+      this.message = '名称、标签和备注草稿已保存；装备及库存仅保留于本窗口 GUI，不写入存档'
+    }
   }
 }
 

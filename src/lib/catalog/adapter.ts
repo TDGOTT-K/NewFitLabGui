@@ -1,12 +1,20 @@
 import fixture from './display-fixture.json'
-import type { Rack } from '../engine/types'
-import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults } from './types'
+import type { ModuleState, Rack } from '../engine/types'
+import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, FittingLayout } from './types'
 
 export const CATALOG_UNAVAILABLE = '尚未接入 NewFitlab 目录服务，安装槽位、兼容弹药和技能需求暂不可用'
 const unavailable = <T>(): Availability<T> => ({ status: 'unavailable', reason: CATALOG_UNAVAILABLE })
 
 /** Public display snapshot only. No attributes, effects, compatibility or game rules. */
 export class DisplayCatalogAdapter implements CatalogClient {
+  async layout(hullTypeId: number): Promise<Availability<FittingLayout>> {
+    // Fixed presentation of reference/fixture.json, NOT fitting compatibility or calculations.
+    // These visible counts reproduce the frozen screenshot only. Editing requires engine metadata.
+    return hullTypeId === 587 ? { status: 'available', value: {
+      source: 'display-fixture', racks: { high: 3, med: 3, low: 4, rig: 3, sub: 0 },
+      hardpoints: { turret: 3, launcher: 2 },
+    } } : unavailable()
+  }
   async search(request: CatalogQuery): Promise<CatalogResults> {
     if (request.filter && !('path' in request.filter)) {
       return { items: [], source: 'display-fixture', unavailable: CATALOG_UNAVAILABLE }
@@ -50,6 +58,9 @@ export interface CatalogCodec {
   chargesResult(response: unknown): Availability<number[]>
   rack(response: unknown): Availability<Rack>
   requirements(response: unknown): Availability<{ typeId: number; level: number }[]>
+  layout?(response: unknown): Availability<FittingLayout>
+  states?(response: unknown): Availability<ModuleState[]>
+  inventory?(response: unknown): Availability<'drone' | 'cargo'>
 }
 export type CatalogRpc = (method: 'catalog.search' | 'catalog.type' | 'catalog.charges', params: unknown) => Promise<unknown>
 export class HostCatalogAdapter implements CatalogClient {
@@ -59,6 +70,9 @@ export class HostCatalogAdapter implements CatalogClient {
   async charges(typeId: number) { return this.codec.chargesResult(await this.rpc('catalog.charges', this.codec.chargesRequest(typeId))) }
   async rack(typeId: number) { return this.codec.rack(await this.rpc('catalog.type', this.codec.typeRequest(typeId))) }
   async requirements(typeId: number) { return this.codec.requirements(await this.rpc('catalog.type', this.codec.typeRequest(typeId))) }
+  async layout(typeId: number) { return this.codec.layout ? this.codec.layout(await this.rpc('catalog.type', this.codec.typeRequest(typeId))) : unavailable<FittingLayout>() }
+  async states(typeId: number) { return this.codec.states ? this.codec.states(await this.rpc('catalog.type', this.codec.typeRequest(typeId))) : unavailable<ModuleState[]>() }
+  async inventory(typeId: number) { return this.codec.inventory ? this.codec.inventory(await this.rpc('catalog.type', this.codec.typeRequest(typeId))) : unavailable<'drone' | 'cargo'>() }
 }
 
 // Vite folds this branch at build time: production never constructs the mock,

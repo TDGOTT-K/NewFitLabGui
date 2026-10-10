@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
 import { MockEngineClient, UnavailableEngineClient, type EngineClient } from '../engine/client'
-import { evaluateInspector, inspectorFixtureInput } from './inspector'
+import { evaluateInspector } from './inspector'
+import { emptyFitting, engineInput } from './fitting'
 import type { FitResult } from '../engine/types'
+
+const inspectorFixtureInput = () => engineInput(emptyFitting(fixture.fits[0]!.shipId))
 
 describe('inspector evaluation boundary', () => {
   it('uses the fixed empty fit and no-skill profile, not invented game attributes', () => {

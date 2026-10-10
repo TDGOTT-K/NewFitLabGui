@@ -1,0 +1,210 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { ModuleState } from '../../src/lib/engine/types'
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'GUI fitting interactions only')
+  await page.goto('/#library'); await page.locator('.library-row').click()
+})
+
+async function connectTestCatalog(page: Page) {
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const items = [
+      { typeId: 42, name: '测试装备', englishName: 'Test Module', groupId: 0, path: ['测试'] },
+      { typeId: 99, name: '测试弹药', englishName: 'Test Charge', groupId: 0, path: ['测试'] },
+      { typeId: 100, name: '测试不兼容弹药', englishName: 'Test Incompatible', groupId: 0, path: ['测试'] },
+      { typeId: 123, name: '测试无人机', englishName: 'Test Drone', groupId: 0, path: ['测试'] },
+    ]
+    const available = <T,>(value: T) => ({ status: 'available' as const, value })
+    // Tests supply synthetic catalog metadata; the default display catalog still cannot install.
+    workbench.catalogClient = {
+      type: async (id: number) => { const item = items.find(item => item.typeId === id); return item ? available(item) : { status: 'unavailable', reason: 'unknown' } },
+      rack: async () => available('high' as const), charges: async () => available([99]),
+      states: async () => available(['offline', 'online', 'active', 'overload'] as ModuleState[]),
+      inventory: async () => available('drone' as const), requirements: async () => available([]),
+      layout: async () => available({ source: 'engine' as const, racks: { high: 3, med: 3, low: 4, rig: 3, sub: 0 } }),
+      search: async (request: { query: string; filter?: import('../../src/lib/catalog/types').CatalogFilter }) => {
+        let found = items
+        if (request.filter && 'rack' in request.filter && !('moduleTypeId' in request.filter)) found = items.filter(item => item.typeId === 42)
+        if (request.filter && 'moduleTypeId' in request.filter) found = items.filter(item => item.typeId === 99)
+        if (request.filter && 'bay' in request.filter && request.filter.bay === 'drone') found = items.filter(item => item.typeId === 123)
+        return { source: 'engine', items: found.filter(item => item.name.includes(request.query) || item.englishName.includes(request.query)) }
+      },
+    }
+  })
+  await page.locator('#search').fill('测试')
+  await expect(page.locator('#tree [data-id="42"]')).toBeVisible()
+}
+async function readState(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ input: workbench.input, fitting: workbench.fitting, past: workbench.past.length, future: workbench.future.length }))
+  })
+}
+const slot = (page: Page, index = 0) => page.locator(`.slot[data-rack="high"][data-index="${index}"]`)
+
+test('fixed layout, slot/bay selection, default unavailable capabilities and legacy isolation', async ({ page }) => {
+  await expect(page.locator('.slot')).toHaveCount(13)
+  await expect(page.locator('#fitting-source')).toContainText('固定视觉样例，非实时引擎')
+  await page.evaluate(() => localStorage.setItem('fitlab-working-draft', '{"slots":[{"item":999}],"cargo":[{"item":999}]}'))
+  await slot(page).locator('.module').click()
+  await expect(page.locator('#filter')).toContainText('高槽 · 槽位 1')
+  await expect(slot(page)).toHaveClass(/selected/)
+  await slot(page).locator('.module').press('Enter')
+  await expect(page.locator('#filter button')).toHaveCount(0)
+  await page.locator('#search').fill('碳铅弹 S'); await page.locator('#tree [data-id="178"]').dblclick()
+  await expect(page.locator('#message')).toContainText('装配未修改')
+  expect((await readState(page)).input.modules).toEqual([])
+  await page.locator('[data-bay="drone"] .bay-config-empty').click()
+  await expect(page.locator('#filter')).toContainText('无人机仓')
+  await expect(page.locator('[data-bay="drone"]')).toContainText('— / —')
+  await expect(page.locator('#undo')).toBeDisabled()
+  await page.reload()
+  expect((await readState(page)).fitting.cargo).toEqual([])
+  expect(await page.evaluate(() => localStorage.getItem('fitlab-working-draft'))).toContain('999')
+})
+
+test('install by keyboard/drag, state changes, compatible ammo and module removal share GUI history', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.locator('#tree [data-id="42"]').press('Enter')
+  await expect(slot(page).locator('.module')).toContainText('测试装备在线')
+  expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
+  await slot(page).locator('.module').press('Shift+F10')
+  await page.getByRole('menuitem', { name: '激活', exact: true }).click()
+  await expect(slot(page)).toHaveClass(/state-active/)
+  await expect(slot(page).locator('.module')).toBeFocused()
+  await slot(page).locator('.ammo').click()
+  await expect(page.locator('#filter')).toContainText('兼容弹药 · 42')
+  await page.locator('#tree [data-id="99"]').dblclick()
+  await expect(slot(page).locator('.ammo')).toContainText('测试弹药')
+  expect((await readState(page)).input.modules[0]).toEqual({ rack: 'high', index: 0, typeId: 42, state: 'active', chargeTypeId: 99 })
+  const beforeRejectedAmmo = await readState(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    await workbench.requestEquipmentEdit({ typeId: 100, gesture: 'keyboard', target: { moduleTypeId: 42, rack: 'high', index: 0 } })
+  })
+  await expect(page.locator('#message')).toContainText('未声明此弹药与装备兼容')
+  expect(await readState(page)).toEqual(beforeRejectedAmmo)
+  await slot(page).locator('.ammo').press('Delete')
+  await expect(slot(page).locator('.ammo')).toContainText('弹药槽 · 点击筛选')
+  await page.keyboard.press('Control+z')
+  await expect(slot(page).locator('.ammo')).toContainText('测试弹药')
+  await slot(page).locator('.module').press('Delete')
+  await expect(slot(page).locator('.module')).toContainText('高槽')
+  expect((await readState(page)).input.modules).toEqual([])
+  await page.locator('#undo').click()
+  expect((await readState(page)).input.modules[0]?.chargeTypeId).toBe(99)
+  await page.locator('#redo').click()
+  expect((await readState(page)).input.modules).toEqual([])
+  await page.getByRole('button', { name: '清除装备筛选' }).click()
+  await page.locator('#tree [data-id="42"]').dragTo(slot(page, 2).locator('.module'))
+  expect((await readState(page)).input.modules[0]?.index).toBe(2)
+  await expect(page.locator('#redo')).toBeDisabled()
+})
+
+test('rack actions are atomic, mixed metadata/fitting undo restores full GUI state', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.locator('#tree [data-id="42"]').dblclick(); await expect(slot(page).locator('.module')).toContainText('测试装备')
+  await page.locator('#tree [data-id="42"]').dblclick(); await expect(slot(page, 1).locator('.module')).toContainText('测试装备')
+  await page.getByRole('button', { name: '高槽批量操作' }).click()
+  await page.getByRole('menuitem', { name: '整组超载' }).click()
+  await expect(page.locator('.state-overload')).toHaveCount(2)
+  const past = (await readState(page)).past
+  await page.getByRole('button', { name: '编辑装配名称' }).click()
+  await page.getByRole('textbox', { name: '装配名称', exact: true }).fill('Mixed edit')
+  await page.getByRole('textbox', { name: '装配名称', exact: true }).press('Enter')
+  await page.locator('#undo').click()
+  await expect(page.locator('#editor-page h1')).toHaveText('裂谷级 · 参考装配')
+  await expect(page.locator('.state-overload')).toHaveCount(2)
+  await page.locator('#undo').click()
+  await expect(page.locator('.state-overload')).toHaveCount(0)
+  expect((await readState(page)).past).toBe(past - 1)
+  await page.locator('#redo').click(); await expect(page.locator('.state-overload')).toHaveCount(2)
+  await page.getByRole('button', { name: '高槽批量操作' }).click()
+  await page.getByRole('menuitem', { name: '卸载整组装备及弹药' }).click()
+  expect((await readState(page)).input.modules).toEqual([])
+  await page.locator('#undo').click(); await expect(page.locator('.state-overload')).toHaveCount(2)
+})
+
+test('context-menu filtering is idempotent for an already selected slot or ammo row', async ({ page }) => {
+  await connectTestCatalog(page)
+  const module = slot(page).locator('.module')
+  await module.click()
+  await expect(slot(page)).toHaveClass(/selected/)
+  await module.press('Shift+F10')
+  await page.getByRole('menuitem', { name: '筛选槽位装备', exact: true }).click()
+  await expect(slot(page)).toHaveClass(/selected/)
+  await expect(page.locator('#filter')).toContainText('高槽 · 槽位 1')
+  await expect(module).toBeFocused()
+  await page.locator('#tree [data-id="42"]').dblclick()
+  const ammo = slot(page).locator('.ammo')
+  await ammo.click()
+  await expect(ammo).toHaveClass(/selected/)
+  await ammo.press('Shift+F10')
+  await page.getByRole('menuitem', { name: '筛选兼容弹药', exact: true }).click()
+  await expect(ammo).toHaveClass(/selected/)
+  await expect(page.locator('#filter')).toContainText('兼容弹药 · 42')
+  await expect(page.locator('#tree [data-id="99"]')).toBeVisible()
+  await expect(ammo).toBeFocused()
+})
+
+test('drone/cargo quantities and removal undo separately; cargo never enters FitInput', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.locator('[data-bay="drone"] .bay-config-empty').click()
+  await page.locator('#tree [data-id="123"]').dblclick()
+  await expect(page.locator('[data-bay="drone"] [data-type-id="123"]')).toContainText('测试无人机')
+  const count = page.getByRole('spinbutton', { name: '测试无人机携带数量' })
+  await count.fill('3'); await count.press('Tab')
+  const active = page.getByRole('spinbutton', { name: '测试无人机出动数量' })
+  await active.fill('2'); await active.press('Tab')
+  expect((await readState(page)).input.drones).toEqual([{ typeId: 123, index: 0, count: 3, active: 2 }])
+  await count.fill('1'); await count.press('Tab')
+  await expect(active).toHaveValue('1')
+  await page.locator('#undo').click(); await expect(active).toHaveValue('2')
+  await page.locator('[data-bay="cargo"] .bay-config-empty').click()
+  await page.locator('#tree [data-id="99"]').dblclick()
+  const cargo = page.getByRole('spinbutton', { name: '测试弹药携带数量' })
+  await cargo.fill('50'); await cargo.press('Tab')
+  const state = await readState(page)
+  expect(state.fitting.cargo).toEqual([{ typeId: 99, count: 50 }])
+  expect(state.input).not.toHaveProperty('cargo')
+  expect(state.input.modules).toEqual([])
+  await page.getByRole('button', { name: '移除测试弹药' }).click()
+  await expect(cargo).not.toBeVisible()
+  await page.locator('#undo').click(); await expect(cargo).toHaveValue('50')
+  await page.locator('#save-fit').click()
+  await expect(page.locator('#message')).toContainText('装备及库存仅保留于本窗口')
+  await page.reload(); expect((await readState(page)).input.drones).toEqual([])
+})
+
+test('delayed catalog replies cannot overwrite a later edit or navigation', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const rack = workbench.catalogClient.rack
+    workbench.catalogClient.rack = async (id: number) => {
+      await new Promise<void>(resolve => { (window as unknown as { release: () => void }).release = resolve })
+      return rack(id)
+    }
+  })
+  await page.locator('#tree [data-id="42"]').dblclick()
+  await page.getByRole('button', { name: '编辑装配名称' }).click()
+  await page.getByRole('textbox', { name: '装配名称', exact: true }).fill('Later edit')
+  await page.getByRole('textbox', { name: '装配名称', exact: true }).press('Enter')
+  await page.evaluate(() => (window as unknown as { release: () => void }).release())
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  expect((await readState(page)).input.modules).toEqual([])
+  await expect(page.locator('#editor-page h1')).toHaveText('Later edit')
+  await page.locator('#tree [data-id="42"]').dblclick()
+  await page.getByRole('link', { name: '← 装配库', exact: true }).click()
+  await expect(page.locator('#editor-page')).not.toBeVisible()
+  await page.evaluate(() => (window as unknown as { release: () => void }).release())
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  expect((await readState(page)).input.modules).toEqual([])
+  await page.locator('.library-row').click()
+  expect((await readState(page)).input.modules).toEqual([])
+})

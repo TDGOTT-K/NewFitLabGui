@@ -64,6 +64,12 @@ describe('display catalog adapter', () => {
       expect(result.unavailable).toContain('暂不可用')
     }
   })
+  it('exposes a labeled fixture layout only, which cannot authorize installation', async () => {
+    const result = await client.layout(587)
+    expect(result).toEqual({ status: 'available', value: { source: 'display-fixture',
+      racks: { high: 3, med: 3, low: 4, rig: 3, sub: 0 }, hardpoints: { turret: 3, launcher: 2 } } })
+    expect((await client.layout(999)).status).toBe('unavailable')
+  })
 })
 
 describe('Host catalog adapter', () => {
@@ -93,5 +99,26 @@ describe('Host catalog adapter', () => {
     const codec = { typeRequest: () => ({}), typeResult: () => missing } as unknown as CatalogCodec
     const client = new HostCatalogAdapter(async () => ({}), codec)
     expect(await client.type(999)).toBe(missing)
+    expect((await client.layout(999)).status).toBe('unavailable')
+    expect((await client.states(999)).status).toBe('unavailable')
+    expect((await client.inventory(999)).status).toBe('unavailable')
+  })
+  it('decodes optional fitting metadata through catalog.type, without speculative wire fields', async () => {
+    const response = { opaque: true }, request = { published: true }
+    const codec = {
+      typeRequest: () => request,
+      layout: vi.fn(() => ({ status: 'available' as const, value: { source: 'engine' as const,
+        racks: { high: 1, med: 0, low: 0, rig: 0, sub: 0 } } })),
+      states: vi.fn(() => ({ status: 'available' as const, value: ['offline', 'online'] })),
+      inventory: vi.fn(() => ({ status: 'available' as const, value: 'drone' as const })),
+    } as unknown as CatalogCodec
+    const rpc = vi.fn<CatalogRpc>(async () => response), client = new HostCatalogAdapter(rpc, codec)
+    expect((await client.layout(587)).status).toBe('available')
+    expect((await client.states(42)).status).toBe('available')
+    expect((await client.inventory(123)).status).toBe('available')
+    expect(rpc.mock.calls).toEqual(Array.from({ length: 3 }, () => ['catalog.type', request]))
+    expect(codec.layout).toHaveBeenCalledWith(response)
+    expect(codec.states).toHaveBeenCalledWith(response)
+    expect(codec.inventory).toHaveBeenCalledWith(response)
   })
 })

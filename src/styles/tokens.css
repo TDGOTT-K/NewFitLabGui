@@ -26,6 +26,11 @@
   --ship-caption: #e1ecef;
   --ship-hint: #8fabba;
   --ship-caption-bg: #090e13e6;
+  --limit-free: #75c99e;
+  --limit-full: #ebc878;
+  --state-active: #81cda8;
+  --state-overload-border: #d79a56;
+  --state-overload-text: #efb468;
 
   --font-ui: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   --font-brand: Rajdhani, sans-serif;

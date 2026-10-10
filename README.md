@@ -7,6 +7,8 @@ edit-intent interactions with frozen dark visual parity; light validation is sup
 The ship image and inspector resource/stat layout are implemented for unavailable-engine
 results only, with frozen dark parity and supplemental light checks. Normal numeric
 resource/stat rendering is not accepted or claimed complete.
+The fitting-slots region is implemented with frozen dark parity and supplemental dark/light
+layout checks, including the scrolled drone/cargo area.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 The engine adapter is currently a mock.
@@ -18,8 +20,7 @@ Expansion preferences use a separate `fitlab.examples.*` key; personal saves are
 or written. Selecting an example opens the workbench title and footer. Name, tags and notes
 support editing, undo/redo and local draft saving under `newfitlab.gui.fixture-drafts.v1`.
 Drafts survive reloads but never replace the frozen library example or write legacy saves.
-Slots remain an explicit pending panel with component extension points;
-pilot/loadout selection, export and scenario controls explain that they are not connected.
+Pilot/loadout selection, export and scenario controls explain that they are not connected.
 Valuations remain unavailable until an engine catalog/client is connected. The
 reference Rifter icon is bundled from the public EVE image service for deterministic rows.
 The inspector also bundles its public Rifter render; it never fetches ship art or private
@@ -61,6 +62,31 @@ Images stay in memory; API state reads use only `reference/fixture.json`, and ca
 and writes are blocked. This live-fixture check is not part of frozen-reference CI and does
 not compare unavailable capability menus. Enabling a frozen light-browser CI region
 requires an operator-supplied immutable reference; this PR does not create or refresh one.
+
+Fitting modules use `FitInput` rack/index/state/chargeTypeId; drones and cargo use separate
+GUI inventory state. Install/remove, module and rack states, ammo association, inventory
+counts and undo/redo share the same history as name/tags/notes. Empty slots and ammo rows
+select browser filters; Enter/double-click and internal drag/drop apply edits only when
+the supplied catalog provides the required metadata. External drops are ignored.
+Rack layout, supported module states, drone identity and compatible ammo come from the
+catalog adapter, never renderer game formulas. Optional Host codec capabilities decode
+published `catalog.type` metadata when available; missing capabilities remain unavailable.
+The development-only fixed Rifter slot/hardpoint presentation reproduces the visual fixture,
+not live fitting capability, and cannot authorize installation. Production has no layout mock.
+Cargo may carry catalog-resolved items; drone activation is a GUI request count, not engine
+confirmation. Calibration, resource usage, capacities and prices are unavailable until an
+engine is connected; no computed zeroes are invented. The public turret/launcher heading
+icons are bundled from the frozen UI assets.
+Equipment/inventory edits are in-memory only. Save/reload continues to persist only
+name/tags/notes under the independent GUI draft key, and the save message explains this
+boundary when equipment or inventory is present. No legacy saved-session fields are read.
+
+For supplemental fitting comparisons, start the same isolated reference server and GUI dev
+server described above, then run `node tools/check-fitting-parity.mjs` on Windows. It checks
+the complete fitting panel in dark/light initial, selected-slot and scrolled-inventory states
+at 1440x900 using the pinned comparator and unchanged 2% limit. Screenshots stay in memory,
+API reads are fixture-only and calculations/writes are blocked. This supplements, but does
+not replace, the enabled frozen `fitting-slots` CI check. No baselines are created or refreshed.
 
 ```sh
 npm ci

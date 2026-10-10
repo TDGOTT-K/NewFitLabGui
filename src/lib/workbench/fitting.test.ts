@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { DisplayCatalogAdapter } from '../catalog/adapter'
+import type { Availability, CatalogClient, FittingLayout } from '../catalog/types'
+import type { ModuleState, Rack } from '../engine/types'
+import { changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
+
+const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
+// Intentionally synthetic: UI trusts supplied catalog metadata, not EVE IDs/names/rules.
+const catalog: CatalogClient = {
+  search: async () => ({ items: [], source: 'engine' }),
+  type: async typeId => available({ typeId, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] }),
+  rack: async () => available<Rack>('med'),
+  charges: async () => available([99]),
+  requirements: async () => available([]),
+  layout: async () => available<FittingLayout>({ source: 'engine', racks: { high: 1, med: 2, low: 0, rig: 0, sub: 0 } }),
+  states: async () => available<ModuleState[]>(['offline', 'online', 'active']),
+  inventory: async () => available('drone'),
+}
+
+describe('catalog-driven GUI fitting edits', () => {
+  it('installs using rack/index/state and counts empty slots; input is immutable', async () => {
+    const original = emptyFitting(587)
+    const next = await install(original, catalog, 42, { rack: 'med', index: 1 })
+    expect(next.input.modules).toEqual([{ rack: 'med', index: 1, typeId: 42, state: 'online' }])
+    expect(original.input.modules).toEqual([])
+    const filled = await install(next, catalog, 43, null)
+    expect(filled.input.modules[1]?.index).toBe(0)
+    await expect(install(filled, catalog, 44, null)).rejects.toThrow('没有可用')
+    await expect(install(next, catalog, 42, { rack: 'high', index: 0 })).rejects.toThrow('不匹配')
+    await expect(install(next, catalog, 42, { rack: 'med', index: 1 })).rejects.toThrow('已占用')
+    await expect(install(original, catalog, 42, { rack: 'med', index: -1 })).rejects.toThrow('没有可用')
+    await expect(install(original, catalog, 42, { rack: 'med', index: 2 })).rejects.toThrow('没有可用')
+  })
+  it('associates only catalog-compatible charges and removes them with the module', async () => {
+    const module = await install(emptyFitting(587), catalog, 42, null)
+    const target = { rack: 'med' as const, index: 0, ammo: true }
+    const loaded = await install(module, catalog, 99, target)
+    expect(loaded.input.modules[0]?.chargeTypeId).toBe(99)
+    await expect(install(module, catalog, 100, target)).rejects.toThrow('未声明')
+    expect(remove(loaded, target).input.modules).toEqual(module.input.modules)
+    expect(remove(loaded, { rack: 'med', index: 0 }).input.modules).toEqual([])
+    await expect(install(emptyFitting(587), catalog, 99, target)).rejects.toThrow('空槽')
+  })
+  it('accepts only states declared by the catalog and keeps unavailable data unavailable', async () => {
+    const state = await install(emptyFitting(587), catalog, 42, null)
+    expect((await changeState(state, catalog, state.input.modules[0]!, 'active')).input.modules[0]?.state).toBe('active')
+    await expect(changeState(state, catalog, state.input.modules[0]!, 'overload')).rejects.toThrow('未声明')
+    await expect(install(emptyFitting(587), new DisplayCatalogAdapter(), 519, null)).rejects.toThrow('暂不可用')
+    await expect(install(emptyFitting(587), { ...catalog, layout: undefined }, 42, null)).rejects.toThrow('不可用')
+    await expect(install(emptyFitting(587), { ...catalog, states: undefined }, 42, null)).rejects.toThrow('不可用')
+    await expect(install(emptyFitting(587), { ...catalog, layout: async () => available({ source: 'display-fixture', racks: { high: 1, med: 2, low: 0, rig: 0, sub: 0 } }) }, 42, null)).rejects.toThrow('不可用')
+  })
+  it('keeps inventories separate and projects drones, but never cargo, into FitInput', async () => {
+    let state = await install(emptyFitting(587), catalog, 123, { bay: 'drone' })
+    state = await install(state, catalog, 123, { bay: 'drone' })
+    state = await install(state, catalog, 99, { bay: 'cargo' })
+    expect(state.drones).toEqual([{ index: 0, typeId: 123, count: 2, active: 0 }])
+    expect(state.cargo).toEqual([{ typeId: 99, count: 1 }])
+    const input = engineInput(state)
+    expect(input.drones).toEqual(state.drones)
+    expect(input.modules).toEqual([])
+    expect(input).not.toHaveProperty('cargo')
+    input.drones[0]!.count = 999
+    expect(state.drones[0]?.count).toBe(2)
+    await expect(install(state, { ...catalog, inventory: async () => available('cargo') }, 99, { bay: 'drone' })).rejects.toThrow('不是')
+  })
+  it('preserves explicit ammo/bay selection and never treats a category as a rack', () => {
+    expect(filterTarget({ moduleTypeId: 42, rack: 'med', index: 1 }, null)).toEqual({ rack: 'med', index: 1, ammo: true })
+    expect(filterTarget({ moduleTypeId: 42 }, null)).toBeNull()
+    expect(filterTarget({ bay: 'drone' }, null)).toEqual({ bay: 'drone' })
+    expect(filterTarget({ path: ['High Slots'] }, null)).toBeNull()
+  })
+})
