@@ -1,4 +1,7 @@
 {
+  "catalog.loadMore": "Charger plus d’objets",
+  "catalog.loadingMore": "Chargement d’objets supplémentaires…",
+  "catalog.moreFailed": "Impossible de charger plus d’objets. Veuillez réessayer.",
   "settings.title": "Paramètres",
   "settings.close": "Fermer",
   "settings.language": "Langue de l’interface",

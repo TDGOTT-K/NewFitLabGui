@@ -18,13 +18,26 @@ export interface CatalogItem {
 }
 export type Availability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: string }
 export type CatalogFilter = { rack: Rack; index: number } | { moduleTypeId: number; rack?: Rack; index?: number } | { path: string[] } | { bay: 'drone' | 'cargo' } | null
-export interface CatalogQuery { query: string; mode?: 'contains' | 'prefix'; filter?: CatalogFilter }
-export interface CatalogResults { items: CatalogItem[]; source: 'display-fixture' | 'engine' | 'unavailable'; unavailable?: string }
+export interface CatalogQuery {
+  query: string
+  mode?: 'contains' | 'prefix'
+  filter?: CatalogFilter
+  /** Interactive searches request one page at a time. */
+  offset?: number
+  signal?: AbortSignal
+}
+export interface CatalogResults {
+  items: CatalogItem[]
+  source: 'display-fixture' | 'engine' | 'unavailable'
+  unavailable?: string
+  /** Host offset, before any local filtering; absent when there are no more pages. */
+  nextOffset?: number
+}
 export interface CatalogClient {
   readonly source?: CatalogResults['source']
   search(query: CatalogQuery): Promise<CatalogResults>
   type(typeId: number): Promise<Availability<CatalogItem>>
-  charges(typeId: number): Promise<Availability<number[]>>
+  charges(typeId: number, signal?: AbortSignal): Promise<Availability<number[]>>
   rack(typeId: number): Promise<Availability<Rack>>
   requirements(typeId: number): Promise<Availability<{ typeId: number; level: number }[]>>
   /** Optional until the published Host schema supplies these metadata capabilities. */

@@ -1,4 +1,7 @@
 {
+  "catalog.loadMore": "加載更多物品",
+  "catalog.loadingMore": "加載更多物品…",
+  "catalog.moreFailed": "加載更多物品失敗。請重試。",
   "settings.title": "設定",
   "settings.close": "關閉",
   "settings.language": "界面語言",

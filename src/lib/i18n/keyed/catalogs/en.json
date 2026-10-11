@@ -1,4 +1,7 @@
 {
+  "catalog.loadMore": "Load more items",
+  "catalog.loadingMore": "Loading more items…",
+  "catalog.moreFailed": "Could not load more items. Please retry.",
   "settings.title": "Settings",
   "settings.close": "Close",
   "settings.language": "Interface language",

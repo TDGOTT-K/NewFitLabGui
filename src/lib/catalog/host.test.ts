@@ -32,18 +32,84 @@ describe('published Host catalog adapter', () => {
     expect(api.engineInfo).toHaveBeenCalledTimes(1)
     expect((await client.info()).dataBuild).toBe(3503375)
   })
-  it('loads every page and applies category/group, drone, and compatible-charge filters', async () => {
+  it('loads one page at a time and applies category/group, drone, and compatible-charge filters', async () => {
     const api = bridge(), client = new HostCatalogAdapter(api)
     api.searchCatalog = vi.fn(async request => ok({ total: 2, offset: request.offset, types: [
       { ...gun, typeId: request.offset === 0 ? 2889 : 42 },
     ] }))
-    expect((await client.search({ query: '', filter: { path: ['Category 7', 'Projectile Weapon'] } })).items).toHaveLength(2)
+    const first = await client.search({ query: '', filter: { path: ['Category 7', 'Projectile Weapon'] } })
+    expect(first.items).toHaveLength(1)
+    expect(first.nextOffset).toBe(1)
+    expect(api.searchCatalog).toHaveBeenCalledTimes(1)
+    const second = await client.search({ query: '', filter: { path: ['Category 7', 'Projectile Weapon'] }, offset: first.nextOffset })
+    expect(second.items.map(item => item.typeId)).toEqual([42])
+    expect(second.nextOffset).toBeUndefined()
     expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: '', prefix: false, categoryId: 7, groupId: 55, offset: 1, limit: 500 })
     await client.search({ query: 'Hob', filter: { bay: 'drone' } })
-    expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: 'Hob', prefix: false, categoryId: 18, offset: 1, limit: 500 })
+    expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: 'Hob', prefix: false, categoryId: 18, offset: 0, limit: 500 })
     expect((await client.search({ query: 'hail', filter: { moduleTypeId: gun.typeId } })).items[0]?.typeId).toBe(charge.typeId)
     expect((await client.search({ query: 'nonmatching', filter: { moduleTypeId: gun.typeId } })).items).toEqual([])
     expect((await client.search({ query: '', filter: { path: ['unknown'] } })).items).toEqual([])
+  })
+  it('pages full charge lists, but aborts between pages without cancelling the in-flight RPC', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api)
+    api.catalogCharges = vi.fn(async request => ok({ total: 2, offset: request.offset,
+      types: [{ ...charge, typeId: request.offset === 0 ? charge.typeId : 178 }] }))
+    expect(await client.charges(gun.typeId)).toEqual({ status: 'available', value: [charge.typeId, 178] })
+    const controller = new AbortController()
+    let release!: (value: HostReply) => void
+    api.catalogCharges = vi.fn(() => new Promise<HostReply>(resolve => { release = resolve }))
+    const pending = client.charges(gun.typeId, controller.signal)
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    controller.abort()
+    expect(api.catalogCharges).toHaveBeenCalledTimes(1)
+    release(ok({ total: 2, offset: 0, types: [charge] }))
+    await rejected
+    expect(api.catalogCharges).toHaveBeenCalledTimes(1)
+  })
+  it('does not send requests for aborted searches or after metadata arrives for a superseded search', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api), controller = new AbortController()
+    controller.abort()
+    await expect(client.search({ query: 'old', signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(api.engineInfo).not.toHaveBeenCalled()
+    let release!: (value: HostReply) => void
+    api.engineInfo = vi.fn(() => new Promise<HostReply>(resolve => { release = resolve }))
+    const next = new AbortController()
+    const pending = client.search({ query: 'old', signal: next.signal })
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    next.abort(); release(ok(info))
+    await rejected
+    expect(api.searchCatalog).not.toHaveBeenCalled()
+    await expect(client.charges(gun.typeId, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(api.catalogCharges).not.toHaveBeenCalled()
+  })
+  it('discards an aborted page and never starts its continuation while a newer search succeeds', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api), controller = new AbortController()
+    let release!: (value: HostReply) => void
+    api.searchCatalog = vi.fn(request => request.query === 'old'
+      ? new Promise<HostReply>(resolve => { release = resolve })
+      : Promise.resolve(ok({ total: 1, offset: 0, types: [gun] })))
+    await client.info()
+    const pending = client.search({ query: 'old', signal: controller.signal })
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(api.searchCatalog).toHaveBeenCalledTimes(1))
+    controller.abort()
+    expect((await client.search({ query: 'latest' })).items[0]?.typeId).toBe(gun.typeId)
+    release(ok({ total: 1000, offset: 0, types: [gun] }))
+    await rejected
+    await expect(client.search({ query: 'old', offset: 1, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(api.searchCatalog).toHaveBeenCalledTimes(2)
+  })
+  it('uses the raw Host offset when a charge page contains no name matches', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api)
+    api.catalogCharges = vi.fn(async request => ok({ total: 2, offset: request.offset,
+      types: [request.offset === 0 ? { ...charge, typeId: 178, name: 'Carbonized Lead S' } : charge] }))
+    const first = await client.search({ query: 'hail', filter: { moduleTypeId: gun.typeId } })
+    expect(first.items).toEqual([])
+    expect(first.nextOffset).toBe(1)
+    const second = await client.search({ query: 'hail', filter: { moduleTypeId: gun.typeId }, offset: first.nextOffset })
+    expect(second.items[0]?.typeId).toBe(charge.typeId)
+    expect(second.nextOffset).toBeUndefined()
   })
   it('keeps null racks and undeclared editing capabilities unavailable; empty charges remain a real empty list', async () => {
     const api = bridge(), client = new HostCatalogAdapter(api)

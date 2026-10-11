@@ -26,13 +26,25 @@ export class HostCatalogAdapter implements CatalogClient {
     return { typeId: type.typeId, name: type.name, englishName: type.name, groupId: type.groupId,
       path: [`Category ${type.categoryId}`, group] }
   }
-  private async pages(query: (offset: number) => Promise<unknown>): Promise<HostTypeSummary[]> {
+  private async page(query: (offset: number) => Promise<unknown>, offset: number, signal?: AbortSignal): Promise<HostCatalogPage> {
+    signal?.throwIfAborted()
+    // stdio cannot cancel an in-flight RPC. Abort only prevents subsequent requests/results.
+    const page = decodeCatalogPage(await query(offset))
+    signal?.throwIfAborted()
+    if (page.offset !== offset || !page.types.length && page.offset < page.total) {
+      throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned inconsistent catalog paging.')
+    }
+    if (new Set(page.types.map(type => type.typeId)).size !== page.types.length) {
+      throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned duplicate catalog entries.')
+    }
+    return page
+  }
+  private async pages(query: (offset: number) => Promise<unknown>, signal?: AbortSignal): Promise<HostTypeSummary[]> {
     const types: HostTypeSummary[] = []
     let total: number | undefined
     while (total === undefined || types.length < total) {
-      const page: HostCatalogPage = decodeCatalogPage(await query(types.length))
-      if (page.offset !== types.length || total !== undefined && page.total !== total ||
-        !page.types.length && page.offset < page.total) {
+      const page = await this.page(query, types.length, signal)
+      if (total !== undefined && page.total !== total) {
         throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned inconsistent catalog paging.')
       }
       total = page.total
@@ -44,7 +56,9 @@ export class HostCatalogAdapter implements CatalogClient {
     return types
   }
   async search(request: CatalogQuery): Promise<CatalogResults> {
+    request.signal?.throwIfAborted()
     const info = await this.info(), filter = request.filter
+    request.signal?.throwIfAborted()
     const query = request.query.trim()
     if (filter && 'rack' in filter && !('moduleTypeId' in filter)) {
       return { items: [], source: 'engine', unavailable: 'fit-eval-v1 尚未提供按槽位搜索；可按名称查询装备槽位' }
@@ -59,13 +73,16 @@ export class HostCatalogAdapter implements CatalogClient {
     }
     // This is the catalog's explicit category identity, not inferred fitting compatibility.
     if (filter && 'bay' in filter && filter.bay === 'drone') parameters.categoryId = 18
-    const types = filter && 'moduleTypeId' in filter
-      ? await this.pages(offset => this.bridge.catalogCharges({ moduleTypeId: filter.moduleTypeId, offset, limit: 500 }).then(unwrapHost))
-      : await this.pages(offset => this.bridge.searchCatalog({ ...parameters, offset }).then(unwrapHost))
+    const page = await this.page(filter && 'moduleTypeId' in filter
+      ? offset => this.bridge.catalogCharges({ moduleTypeId: filter.moduleTypeId, offset, limit: 500 }).then(unwrapHost)
+      : offset => this.bridge.searchCatalog({ ...parameters, offset }).then(unwrapHost), request.offset ?? 0, request.signal)
+    const types = page.types
     const matches = filter && 'moduleTypeId' in filter && query
       ? types.filter(type => request.mode === 'prefix' ? type.name.toLocaleLowerCase().startsWith(query.toLocaleLowerCase())
         : type.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) : types
-    return { items: matches.map(type => this.item(type, info)), source: 'engine' }
+    const nextOffset = page.offset + types.length
+    return { items: matches.map(type => this.item(type, info)), source: 'engine',
+      ...(nextOffset < page.total ? { nextOffset } : {}) }
   }
   private async details(typeId: number) {
     const info = decodeTypeInfo(unwrapHost(await this.bridge.catalogType({ typeId })))
@@ -76,8 +93,8 @@ export class HostCatalogAdapter implements CatalogClient {
     const [type, info] = await Promise.all([this.details(typeId), this.info()])
     return available(this.item(type.type, info, type.groupName))
   }
-  async charges(typeId: number): Promise<Availability<number[]>> {
-    const types = await this.pages(offset => this.bridge.catalogCharges({ moduleTypeId: typeId, offset, limit: 500 }).then(unwrapHost))
+  async charges(typeId: number, signal?: AbortSignal): Promise<Availability<number[]>> {
+    const types = await this.pages(offset => this.bridge.catalogCharges({ moduleTypeId: typeId, offset, limit: 500 }).then(unwrapHost), signal)
     return available(types.map(type => type.typeId))
   }
   async rack(typeId: number): Promise<Availability<Rack>> {

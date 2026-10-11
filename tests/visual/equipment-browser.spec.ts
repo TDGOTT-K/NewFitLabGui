@@ -164,6 +164,7 @@ test('slow/stale or failed catalog queries do not replace newer results', async 
   const search = page.locator('#search')
   await search.fill('slow-empty')
   await expect(page.locator('#tree')).toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { releaseCatalogQuery?: () => void }).releaseCatalogQuery)).toBe('function')
   await search.fill('碳铅弹 S')
   await expect(page.locator('#tree [data-id="178"]')).toBeVisible()
   await page.evaluate(async () => {

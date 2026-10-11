@@ -37,6 +37,7 @@
   })
   $effect(() => {
     const client = workbench.catalogClient, fit = $state.snapshot(workbench.fitting)
+    const controller = new AbortController()
     let current = true
     const ids = [...new Set([...fit.input.modules.flatMap(m => [m.typeId, ...(m.chargeTypeId ? [m.chargeTypeId] : [])]),
       ...fit.drones.map(e => e.typeId), ...fit.cargo.map(e => e.typeId)])]
@@ -47,12 +48,12 @@
       if (current && item.status === 'available') items = { ...items, [id]: item.value }
     })).catch(() => {})
     void Promise.all(moduleIds.map(async id => {
-      const [s, c] = await Promise.all([client.states?.(id).catch(() => undefined), client.charges(id).catch(() => undefined)])
+      const [s, c] = await Promise.all([client.states?.(id).catch(() => undefined), client.charges(id, controller.signal).catch(() => undefined)])
       if (!current) return
       if (s?.status === 'available') supportedStates = { ...supportedStates, [id]: s.value }
       if (c?.status === 'available') supportedCharges = { ...supportedCharges, [id]: c.value }
     })).catch(() => {})
-    return () => { current = false }
+    return () => { current = false; controller.abort() }
   })
 
   const name = (id: number) => items[id] ? language.name(items[id]!.name, items[id]!.englishName) : language.text('物品') + ` ${id} · ` + language.text('名称不可用')

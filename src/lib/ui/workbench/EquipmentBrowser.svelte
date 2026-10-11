@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { language } from "../../settings/language.svelte"
+  import { language, t } from "../../settings/language.svelte"
   import { onDestroy, tick } from 'svelte'
   import { CATALOG_UNAVAILABLE } from '../../catalog/adapter'
-  import { hostFailureMessage } from '../../engine/host-contract'
+  import { HostClientError, hostFailureMessage } from '../../engine/host-contract'
   import { buildCatalogTree } from '../../catalog/tree'
   import displayIcons from '../../catalog/display-icons.json'
-  import type { CatalogBranch, CatalogClient, CatalogItem, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
+  import type { CatalogBranch, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
 
@@ -13,6 +13,8 @@
   let query = $state('')
   let results = $state<CatalogResults>({ items: [], source: 'unavailable' })
   let loading = $state(true)
+  let loadingMore = $state(false)
+  let pageError = $state<string | null>(null)
   let expanded = $state(new Set<string>())
   let searchCollapsed = $state(new Set<string>())
   let selected = $state<number | null>(null)
@@ -25,6 +27,7 @@
   let notice: HTMLDialogElement
   let noticeText = $state('')
   let sequence = 0
+  let activeSearch: { adapter: CatalogClient; request: CatalogQuery; controller: AbortController; current: number } | undefined
   let mounted = true
   onDestroy(() => { mounted = false; workbench.equipmentDrag = null })
   const tree = $derived(buildCatalogTree(results.items))
@@ -39,22 +42,50 @@
   $effect(() => { workbench.catalogClient = client })
 
   $effect(() => {
-    const request = { query, filter }
+    const controller = new AbortController()
+    const request = { query, filter, signal: controller.signal }
     const adapter = client
     const current = ++sequence
+    activeSearch = { adapter, request, controller, current }
     loading = true
+    loadingMore = false; pageError = null
+    results = { items: [], source: adapter.source ?? 'unavailable' }
     selected = null; menuItem = null; menuPath = null
-    void adapter.search(request).then(response => {
-      if (current !== sequence) return
-      results = response; loading = false
-    }).catch(error => {
-      if (current !== sequence) return
-      results = { items: [], source: 'unavailable', unavailable: hostFailureMessage(error) ?? '目录查询失败，当前物品不可用。请修改搜索后重试。' }
-      loading = false
-    })
-    return () => { sequence++ }
+    // Abort superseded work immediately; only sending the replacement is debounced (200 ms).
+    const timer = setTimeout(() => {
+      void adapter.search(request).then(response => {
+        if (controller.signal.aborted || current !== sequence) return
+        results = response; loading = false
+      }).catch(error => {
+        if (controller.signal.aborted || current !== sequence) return
+        results = { items: [], source: 'unavailable', unavailable: hostFailureMessage(error) ?? '目录查询失败，当前物品不可用。请修改搜索后重试。' }
+        loading = false
+      })
+    }, 200)
+    return () => { clearTimeout(timer); controller.abort(); sequence++ }
   })
   $effect(() => { q; searchCollapsed = new Set() })
+
+  async function loadMore() {
+    const search = activeSearch, offset = results.nextOffset
+    if (!search || search.controller.signal.aborted || loading || loadingMore || offset === undefined) return
+    loadingMore = true; pageError = null
+    try {
+      const response = await search.adapter.search({ ...search.request, offset })
+      if (search.controller.signal.aborted || search.current !== sequence) return
+      if (response.unavailable) { pageError = response.unavailable; return }
+      const items = [...results.items, ...response.items]
+      if (new Set(items.map(item => item.typeId)).size !== items.length) {
+        throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned duplicate catalog entries.')
+      }
+      results = { ...response, items }
+    } catch (error) {
+      if (search.controller.signal.aborted || search.current !== sequence) return
+      pageError = hostFailureMessage(error) ?? ''
+    } finally {
+      if (!search.controller.signal.aborted && search.current === sequence) loadingMore = false
+    }
+  }
 
   function isOpen(branch: CatalogBranch) { return q ? !searchCollapsed.has(branch.key) : expanded.has(branch.key) }
   function setOpen(branch: CatalogBranch, open: boolean) {
@@ -109,7 +140,7 @@
   async function capability(kind: 'charges' | 'rack' | 'requirements', item: CatalogItem) {
     const current = sequence
     try {
-      const result = await client[kind](item.typeId)
+      const result = kind === 'charges' ? await client.charges(item.typeId, activeSearch?.controller.signal) : await client[kind](item.typeId)
       if (!mounted || current !== sequence) return
       if (result.status === 'unavailable') { await explain(result.reason); return }
       // Installing and interpreting requirements belong to future fit/state clients.
@@ -216,11 +247,15 @@
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder={language.text("使用名称、分类、ID 搜索")} aria-label={language.text("搜索装备或弹药")} /></div>
   <div id="filter">{#if filter}<button aria-label={language.text("清除装备筛选")} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{language.text(filterLabel)}　×</button>{/if}</div>
-  <div id="tree" bind:this={treeElement} aria-busy={loading}>
+  <div id="tree" bind:this={treeElement} aria-busy={loading || loadingMore}>
     {#if loading}<div class="hint" role="status">{language.text("读取目录…")}</div>
     {:else if results.unavailable}<div class="hint" role="status">{language.text(results.unavailable)}</div>
     {:else if !loading && !results.items.length}<div class="hint" role="status">{language.text("没有匹配物品。试试清除搜索或筛选标签。")}</div>
     {:else}{@render branch(tree)}{/if}
+    {#if !loading && results.nextOffset !== undefined}
+      {#if pageError !== null}<div class="hint" role="status">{pageError || t('catalog.moreFailed')}</div>{/if}
+      <button class="load-more" disabled={loadingMore} onclick={loadMore}>{loadingMore ? t('catalog.loadingMore') : t('catalog.loadMore')}</button>
+    {/if}
   </div>
   <footer title={CATALOG_UNAVAILABLE}>{language.text("拖动安装 · 双击快速安装 · 右键操作")}</footer>
   {#if menuItem || menuPath}
@@ -275,6 +310,7 @@
   .item em { font: 10px Rajdhani; color: var(--hot); }
   footer { padding: 11px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); }
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }
+  .load-more { display: block; width: 100%; margin-top: 8px; font-size: 11px; }
   .catalog-menu { position: absolute; z-index: 10; left: 10px; right: 10px; top: 110px; max-height: calc(100% - 120px); overflow: auto; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 14px 50px var(--shadow); padding: 5px; }
   .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .catalog-menu button { display: block; text-align: left; width: 100%; border: 0; padding: 9px; font-size: 12px; }

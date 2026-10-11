@@ -1,7 +1,7 @@
 {
   "ownership": "Repository-owned UI messages; no official game terminology or user data",
   "sourceLocale": "zh-CN",
-  "source": "Existing SettingsDialog UI copy, preserved for zh-CN parity",
+  "source": "Existing SettingsDialog UI copy, preserved for zh-CN parity; repository-owned catalog pagination labels and retry notice",
   "translations": {
     "en": { "method": "machine-assisted", "review": "needs native-language review" },
     "ja": { "method": "machine-assisted", "review": "needs native-language review" },
