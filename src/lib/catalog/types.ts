@@ -13,12 +13,15 @@ export interface CatalogItem {
   englishName: string
   groupId: number
   path: string[]
+  /** Plain display text only; absent unless supplied by the catalog. */
+  description?: string
 }
 export type Availability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: string }
 export type CatalogFilter = { rack: Rack; index: number } | { moduleTypeId: number; rack?: Rack; index?: number } | { path: string[] } | { bay: 'drone' | 'cargo' } | null
 export interface CatalogQuery { query: string; mode?: 'contains' | 'prefix'; filter?: CatalogFilter }
 export interface CatalogResults { items: CatalogItem[]; source: 'display-fixture' | 'engine' | 'unavailable'; unavailable?: string }
 export interface CatalogClient {
+  readonly source?: CatalogResults['source']
   search(query: CatalogQuery): Promise<CatalogResults>
   type(typeId: number): Promise<Availability<CatalogItem>>
   charges(typeId: number): Promise<Availability<number[]>>

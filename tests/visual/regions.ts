@@ -32,5 +32,6 @@ export const REGIONS: Region[] = [
   { name: 'characters', hash: '#characters', selector: '#characters-page', implemented: true },
   { name: 'settings', hash: '#library', action: 'settings', selector: '#flow-dialog', implemented: true },
   { name: 'about', hash: '#library', action: 'about', selector: '#flow-dialog', implemented: true },
-  { name: 'item-info', hash: '#library', action: 'info', selector: '#info-window', implemented: false },
+  // Unavailable attributes only. Successful content and a frozen light fixture remain pending.
+  { name: 'item-info', hash: '#library', action: 'info', selector: '#info-window', implemented: true },
 ]

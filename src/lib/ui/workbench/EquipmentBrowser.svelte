@@ -6,6 +6,7 @@
   import displayIcons from '../../catalog/display-icons.json'
   import type { CatalogBranch, CatalogClient, CatalogItem, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
   import { workbench } from '../../workbench/store.svelte'
+  import { itemInfo } from '../../item-info/state.svelte'
 
   let { client = workbench.catalogClient }: { client?: CatalogClient } = $props()
   let query = $state('')
@@ -137,6 +138,7 @@
     }
     if (event.key === 'Escape') {
       if (menuItem || menuPath) { event.preventDefault(); closeMenu(); return }
+      if (itemInfo.request) return // The non-modal info window owns Escape until it closes.
       workbench.equipmentDrag = null
       if (target === searchInput) { query = ''; return }
       selected = null; searchInput.focus(); return
@@ -230,6 +232,10 @@
         <button role="menuitem" onclick={() => capability('rack', item)}>安装槽位</button>
         <button role="menuitem" onclick={() => capability('requirements', item)}>技能需求</button>
         <button role="menuitem" onclick={() => filterPath(item.path)}>筛选此分类</button>
+        <button role="menuitem" onclick={() => {
+          const typeId = item.typeId
+          closeMenu(); itemInfo.open(typeId, client, menuOrigin)
+        }}>查看信息</button>
       {:else if menuPath}<button role="menuitem" onclick={() => filterPath(menuPath!)}>筛选此分类</button>{/if}
       <button role="menuitem" onclick={() => explain(CATALOG_UNAVAILABLE)}>目录能力 · 演示</button>
     </div>

@@ -9,6 +9,7 @@ const undeclared = 'fit-eval-v1 目录未声明此编辑能力，当前数据不
 
 /** Published Host catalog. Category labels expose IDs because the Host has no category names. */
 export class HostCatalogAdapter implements CatalogClient {
+  readonly source = 'engine' as const
   private metadata?: Promise<HostEngineInfo>
   constructor(private bridge: HostBridge) {}
   info() {

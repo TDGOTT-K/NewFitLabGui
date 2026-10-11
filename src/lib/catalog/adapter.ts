@@ -10,6 +10,7 @@ const unavailable = <T>(): Availability<T> => ({ status: 'unavailable', reason: 
 
 /** Public display snapshot only. No attributes, effects, compatibility or game rules. */
 export class DisplayCatalogAdapter implements CatalogClient {
+  readonly source = 'display-fixture' as const
   async layout(hullTypeId: number): Promise<Availability<FittingLayout>> {
     // Fixed presentation of reference/fixture.json, NOT fitting compatibility or calculations.
     // These visible counts reproduce the frozen screenshot only. Editing requires engine metadata.
@@ -30,6 +31,13 @@ export class DisplayCatalogAdapter implements CatalogClient {
     return { items, source: 'display-fixture' }
   }
   async type(typeId: number): Promise<Availability<CatalogItem>> {
+    // Public identity/description of reference/fixture.json's sole ship. No attributes,
+    // effects, traits, prices or skill requirements; this adapter is development-only.
+    if (typeId === 587) return { status: 'available', value: {
+      typeId: 587, name: '裂谷级', englishName: 'Rifter', groupId: 25,
+      path: ['舰船', '护卫舰', '标准护卫舰', '米玛塔尔'],
+      description: '裂谷级是一种非常强大的战斗护卫舰，可以轻松和当今最出色的护卫舰一较高下。它诞生于米玛塔尔起义期间，其后经历了许多次重大设计调整。裂谷级护卫舰具有多种多样的攻击能力，因此是战场上难以琢磨而又致命的对手。',
+    } }
     const item = fixture.find(item => item.typeId === typeId)
     return item ? { status: 'available', value: item } : unavailable()
   }
@@ -40,6 +48,7 @@ export class DisplayCatalogAdapter implements CatalogClient {
 
 /** Packaged builds must not silently substitute display fixtures for a catalog. */
 export class UnavailableCatalogClient implements CatalogClient {
+  readonly source = 'unavailable' as const
   async search(_request: CatalogQuery): Promise<CatalogResults> {
     return { items: [], source: 'unavailable', unavailable: CATALOG_UNAVAILABLE }
   }

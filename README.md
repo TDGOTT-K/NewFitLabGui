@@ -20,6 +20,18 @@ supplements the frozen dark check with full-dialog dark/light comparisons at the
 2% limit. Images stay in memory, state reads are fixture-only and backend writes are blocked.
 The character skills region is implemented with frozen dark parity, supplemental dark/light
 fixture checks, roster/search, grouped level selection and independent custom-character storage.
+The item information window is implemented for unavailable attributes, with frozen dark
+parity and supplemental dark/light checks. Ship, equipment-browser and fitted-module/ammo
+context menus open it; close/Escape return focus, and titlebar dragging stays inside the viewport.
+Metadata uses the catalog adapter (`catalog.type` in Electron). The fixed development Rifter
+has a public display-only identity/description, labelled as a non-live example; production
+does not substitute it for Host data. Prices stay unavailable, never "loading" indefinitely.
+Attributes, traits, skill content and effects remain unavailable pending a successful fixed
+fixture; no numeric-state completion is claimed and no EVE formulas are rendered.
+With the isolated reference and GUI dev servers running, `node tools/check-item-info-parity.mjs`
+checks the complete dark/light unavailable window at 1440x900 in initial, close-hover and
+dragged states at the unchanged 2% limit. Images stay in memory; state reads are fixture-only
+and calculations/writes are blocked. A frozen light reference still requires operator input.
 The developer introduction dialog is implemented with frozen dark parity and supplemental
 dark/light full-content checks. It preserves public attribution, contact links and donation
 content, with close/Escape/focus return and address copying. Its version is this GUI's package
