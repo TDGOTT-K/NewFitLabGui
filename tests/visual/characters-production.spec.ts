@@ -24,6 +24,7 @@ test('packaged character page excludes mock catalogs and does not contact SSO or
   await expect(page.locator('.character-skill-group')).toHaveCount(0)
   await page.getByRole('button',{name:'新增角色或文件夹'}).click()
   await page.getByRole('menuitem',{name:'从 EVE 官网导入',exact:true}).click()
-  await expect(page.locator('#character-status')).toContainText('SSO 尚未启用')
+  await expect(page.locator('#character-status')).toContainText('EVE SSO 未连接')
+  await expect(page.locator('#character-status')).toContainText('OAuth 注册和授权确认（#36）')
   expect(requests).toEqual([])
 })

@@ -159,11 +159,17 @@ test('about and the unavailable game entry leave an unsaved character and storag
 })
 
 test('real sandboxed Electron preload opens only fixed shell links without renderer navigation', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'newfitlab-about-fixture-'))
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
   delete env.ELECTRON_RUN_AS_NODE
   env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_about_test_engine__'
   delete env.FITLAB_ENGINE_DLL
+  delete env.FITLAB_MARKET_CONSENT
+  env.FITLAB_GUI_DATA_ROOT = fixtureRoot
   const app = await _electron.launch({ args: ['.'], env })
   try {
     await app.evaluate(({ shell }) => {
@@ -186,5 +192,5 @@ test('real sandboxed Electron preload opens only fixed shell links without rende
       process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })
     await page.keyboard.press('Escape')
     await expect(page.getByRole('link', { name: '开发者介绍', exact: true })).toBeFocused()
-  } finally { await app.close() }
+  } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
 })

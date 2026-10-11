@@ -5,7 +5,12 @@ const path = require('node:path')
 const { HostTransport, hostOptions } = require('./host-transport.cjs')
 const { registerHostIpc } = require('./host-ipc.cjs')
 const { registerExternalLinks, handleExternalPopup } = require('./external-links.cjs')
+const { MarketProvider } = require('./providers.cjs')
+const { registerProviderIpc } = require('./provider-ipc.cjs')
+const { configureGuiStorage } = require('./gui-storage.cjs')
+configureGuiStorage(app, process.env.FITLAB_GUI_DATA_ROOT)
 const engine = new HostTransport(hostOptions())
+const market = new MarketProvider({ consent: process.env.FITLAB_MARKET_CONSENT })
 const windows = new Set()
 
 const isTrusted = event => {
@@ -14,6 +19,7 @@ const isTrusted = event => {
 }
 registerHostIpc(ipcMain, engine, isTrusted)
 registerExternalLinks(ipcMain, shell, isTrusted)
+registerProviderIpc(ipcMain, market, isTrusted)
 
 function createWindow() {
   const win = new BrowserWindow({

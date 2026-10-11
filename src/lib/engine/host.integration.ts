@@ -92,9 +92,15 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
   })
 
   it('connects the sandboxed Electron renderer through its real preload IPC', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const fixtureRoot = mkdtempSync(join(tmpdir(), 'newfitlab-host-fixture-'))
     const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
     delete env.ELECTRON_RUN_AS_NODE
     delete env.FITLAB_DEV_URL
+    delete env.FITLAB_MARKET_CONSENT
+    env.FITLAB_GUI_DATA_ROOT = fixtureRoot
     const app = await _electron.launch({ args: ['.'], env })
     try {
       const page = await app.firstWindow()
@@ -116,6 +122,6 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
       await page.locator('#catalog-source').filter({ hasText: 'NewFitlab 引擎目录' }).waitFor()
       expect(await page.locator('.inspector .notice').textContent()).not.toContain('演示模式')
       expect(await page.locator('#count').textContent()).toMatch(/件$/)
-    } finally { await app.close() }
+    } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
   })
 })
