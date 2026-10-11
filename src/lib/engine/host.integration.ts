@@ -246,9 +246,12 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       const overflow = async (selector: string) => page.locator(selector).evaluate(root => {
         const bounds = root.getBoundingClientRect()
         if (bounds.left < 0 || bounds.right > innerWidth || bounds.top < 0 || bounds.bottom > innerHeight) return ['outside viewport']
-        return [root, ...root.querySelectorAll<HTMLElement>('summary, .item, .item span, h2, .info-titlebar, .info-tabs, th, td, p')]
+        // Parent #45 requires zero horizontal overflow on labels and controls.
+        return [root, ...root.querySelectorAll<HTMLElement>(
+          'summary, button, input, select, textarea, label, [role="button"], [role="menuitem"], .item, .item span, .equipment-browser-name, #count, #info-title, h2, .info-identity small, .info-titlebar, .info-tabs, th, td, p, footer',
+        )]
           .filter(element => element.getBoundingClientRect().width > 0)
-          .filter(element => element.scrollWidth > element.clientWidth + 1 || element.getBoundingClientRect().right > bounds.right + 1 || element.getBoundingClientRect().left < bounds.left - 1)
+          .filter(element => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > bounds.right || element.getBoundingClientRect().left < bounds.left)
           .map(element => element.id || element.className || element.tagName)
       })
       expect(await overflow('.catalog-browser')).toEqual([])
