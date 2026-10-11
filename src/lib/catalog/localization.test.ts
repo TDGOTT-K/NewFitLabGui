@@ -3,6 +3,7 @@ import { matchesOfficialName, officialName } from './localization'
 import { decodeCatalogPage, decodeTypeInfo } from '../engine/host-contract'
 import { HostCatalogAdapter } from './host'
 import { buildCatalogTree } from './tree'
+import { exampleFits, filterFits } from '../library/model'
 import type { HostBridge, HostReply } from '../engine/host-contract'
 
 const type = { typeId: 587, name: 'Rifter', groupId: 25, categoryId: 6, published: true,
@@ -36,6 +37,23 @@ describe('official additive Host localization', () => {
     expect(matchesOfficialName(type.names, type.name, '谷')).toBe(true)
     expect(matchesOfficialName(type.names, type.name, '谷', true)).toBe(false)
     expect(matchesOfficialName(type.names, type.name, '裂谷級')).toBe(false) // Host zh, not a synthetic search alias
+  })
+  it('finds the displayed English fallback in local charge and library filters when the map lacks en', async () => {
+    const partial = { ...type, names: { zh: '裂谷级' } }
+    expect(officialName(partial.names, 'en', partial.name)).toBe('Rifter')
+    expect(matchesOfficialName(partial.names, partial.name, 'RIF', true)).toBe(true)
+    expect(matchesOfficialName(partial.names, partial.name, 'ift')).toBe(true)
+    expect(matchesOfficialName(partial.names, partial.name, 'ift', true)).toBe(false)
+    const client = new HostCatalogAdapter({ ...bridge,
+      catalogCharges: async () => ok({ total: 1, offset: 0, types: [partial] }),
+      catalogType: async () => ok({ ...details, type: partial }),
+    })
+    expect((await client.search({ query: 'Rifter', filter: { moduleTypeId: 2889 } })).items.map(item => item.typeId)).toEqual([587])
+    const item = await client.type(587)
+    expect(item.status).toBe('available')
+    if (item.status !== 'available') throw new Error('Expected public identity')
+    const fit = { ...exampleFits[0]!, name: 'opaque', notes: 'opaque', tags: [] }
+    expect(filterFits([fit], null, [], 'Rifter', { 587: item.value })).toEqual([fit])
   })
   it('retains raw metadata and canonical paths while tree labels keep independent official maps', async () => {
     const client = new HostCatalogAdapter(bridge)
