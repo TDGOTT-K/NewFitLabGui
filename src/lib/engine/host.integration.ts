@@ -108,6 +108,9 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
       expect(result.node).toBe('undefined'); expect(result.process).toBe('undefined')
       expect(result.info).toMatchObject({ ok: true, result: { schemaVersion: 'fit-eval-v1' } })
       expect(result.fit).toMatchObject({ ok: true, result: { stats: { 'cpu.total': 162.5 }, issues: [] } })
+      expect(await page.evaluate(async input => window.fitlabEngine!.evaluateFit({ ...input,
+        hullTypeId: -1, schemaVersion: 'fit-eval-v1' }), rifter())).toEqual({ ok: false,
+        error: { code: -32602, message: 'NewFitlab rejected the request.' } })
       await page.locator('.library-row').first().click()
       await page.locator('#engine-status').filter({ hasText: '数值显示尚未验收' }).waitFor()
       await page.locator('#catalog-source').filter({ hasText: 'NewFitlab 引擎目录' }).waitFor()

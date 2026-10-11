@@ -92,7 +92,7 @@ describe('Electron main stdio lifecycle', () => {
 })
 
 describe('narrow main IPC boundary', () => {
-  it('allows fixed operations only from the registered main frame, preserving serializable faults', async () => {
+  it('allows fixed operations only from the registered main frame, preserving stable fault codes', async () => {
     const ipc = { handle: vi.fn() }, transport = { request: vi.fn(async () => ({ value: true })) }
     registerHostIpc(ipc, transport, (event: { trusted: boolean }) => event.trusted)
     const handler = ipc.handle.mock.calls[0]![1]
@@ -103,6 +103,28 @@ describe('narrow main IPC boundary', () => {
     expect(await handler({ trusted: true }, 'engineInfo', {})).toEqual({ ok: true, result: { value: true } })
     transport.request.mockRejectedValueOnce(Object.assign(new Error('Invalid params.'), { code: -32602, data: { field: 'hullTypeId' } }))
     expect(await handler({ trusted: true }, 'evaluateFit', {})).toEqual({ ok: false,
-      error: { code: -32602, message: 'Invalid params.', data: { field: 'hullTypeId' } } })
+      error: { code: -32602, message: 'NewFitlab rejected the request.' } })
+  })
+  it('never exposes stderr, local paths or arbitrary error data to direct bridge callers', async () => {
+    const ipc = { handle: vi.fn() }, transport = { request: vi.fn() }
+    registerHostIpc(ipc, transport, () => true)
+    const handler = ipc.handle.mock.calls[0]![1]
+    const diagnostic = 'C:/private/engine/data.bin: private process diagnostics'
+    for (const [code, expected] of [
+      ['ENGINE_START', { code: 'ENGINE_START', message: 'Cannot start NewFitlab.' }],
+      ['ENGINE_EXIT', { code: 'ENGINE_EXIT', message: 'NewFitlab exited.' }],
+      [-32602, { code: -32602, message: 'NewFitlab rejected the request.' }],
+      [diagnostic, { code: 'ENGINE_FAILURE', message: 'NewFitlab operation failed.' }],
+      [undefined, { code: 'ENGINE_FAILURE', message: 'NewFitlab operation failed.' }],
+    ] as const) {
+      const fault = Object.assign(new Error(diagnostic), { code, data: { diagnostic } })
+      transport.request.mockRejectedValueOnce(fault)
+      expect(await handler({}, 'engineInfo', {})).toEqual({ ok: false, error: expected })
+      expect(fault.message).toBe(diagnostic)
+      expect(fault.data).toEqual({ diagnostic })
+    }
+    transport.request.mockRejectedValueOnce(null)
+    expect(await handler({}, 'engineInfo', {})).toEqual({ ok: false,
+      error: { code: 'ENGINE_FAILURE', message: 'NewFitlab operation failed.' } })
   })
 })

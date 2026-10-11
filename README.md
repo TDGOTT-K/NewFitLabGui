@@ -110,7 +110,8 @@ Without that variable Electron opens the build in `dist/`.
 Electron main starts one long-lived `ne serve --stdio` child with JSON-RPC request IDs
 and correlated newline-delimited responses. The sandboxed renderer has only five fixed
 preload operations; it cannot select executables, IPC channels or Node APIs. Startup,
-process exit, timeout, protocol and RPC errors are propagated; a broken stream is retired
+process exit, timeout, protocol and RPC errors expose stable codes and sanitized messages;
+raw diagnostics and RPC error data stay in main. A broken stream is retired
 until app restart. Unsupported stats remain absent, with `schemaVersion`, `engineVersion`,
 `dataBuild` and `unsupported` preserved from the Host.
 
