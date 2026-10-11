@@ -9,6 +9,15 @@ results only, with frozen dark parity and supplemental light checks. Normal nume
 resource/stat rendering is not accepted or claimed complete.
 The fitting-slots region is implemented with frozen dark parity and supplemental dark/light
 layout checks, including the scrolled drone/cargo area.
+The settings dialog is implemented with frozen dark parity. Its language selector persists
+the selected settings locale and localizes settings headings; language markers are scoped
+to translated content without changing shell fonts. Translation of other regions remains
+pending. Theme selection shares the header preference and survives reloads. Storage,
+updates and announcements are explicitly unavailable: no current directory, version or
+announcement counts are invented, no backend actions run, and personal storage is unchanged.
+With the isolated reference server and GUI dev server running, `node tools/check-settings-parity.mjs`
+supplements the frozen dark check with full-dialog dark/light comparisons at the unchanged
+2% limit. Images stay in memory, state reads are fixture-only and backend writes are blocked.
 The character skills region is implemented with frozen dark parity, supplemental dark/light
 fixture checks, roster/search, grouped level selection and independent custom-character storage.
 Other regions

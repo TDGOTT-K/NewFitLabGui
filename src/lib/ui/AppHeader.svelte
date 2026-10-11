@@ -2,6 +2,9 @@
   import { route, type Route } from '../router.svelte'
   import { theme } from '../theme.svelte'
   import WindowControls from './WindowControls.svelte'
+  import SettingsDialog from './SettingsDialog.svelte'
+
+  let settings: SettingsDialog
 
   const primary: { route: Route; label: string }[] = [
     { route: 'characters', label: '角色管理' },
@@ -28,7 +31,8 @@
     <button class="download-entry" type="button" aria-label="下载中心" title="下载中心">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
     </button>
-    <a href="#settings" aria-haspopup="dialog">设置</a>
+    <!-- A modal is not navigation: keep the fallback URL on the current page, including unsaved characters. -->
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); settings.open() }}>设置</a>
     <a href="#about" aria-haspopup="dialog">开发者介绍</a>
   </nav>
   <div class="head-actions">
@@ -36,6 +40,7 @@
   </div>
   <WindowControls />
 </header>
+<SettingsDialog bind:this={settings} />
 
 <style>
   header {
