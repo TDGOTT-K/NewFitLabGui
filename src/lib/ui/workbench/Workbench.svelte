@@ -6,11 +6,13 @@
   import EquipmentBrowser from './EquipmentBrowser.svelte'
   import FittingInspector from './FittingInspector.svelte'
   import FittingSlots from './FittingSlots.svelte'
+  import ItemInfoWindow from '../ItemInfoWindow.svelte'
+  import { itemInfo } from '../../item-info/state.svelte'
 
   // Future region components mount here without owning navigation, metadata or status.
   let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
   onMount(() => workbench.retain())
-  onDestroy(() => workbench.cancelPending())
+  onDestroy(() => { workbench.cancelPending(); itemInfo.close(false) })
 </script>
 
 <main id="editor-page" aria-label="装配工作台 · 固定演示样例">
@@ -29,6 +31,7 @@
   </div>
   <WorkbenchStatus />
 </main>
+<ItemInfoWindow />
 
 <style>
   main, main :global(*) { box-sizing: border-box; }

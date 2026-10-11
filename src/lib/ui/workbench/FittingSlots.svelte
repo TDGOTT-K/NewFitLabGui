@@ -4,6 +4,7 @@
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
   import type { ModuleState, Rack } from '../../engine/types'
   import type { EditTarget } from '../../workbench/fitting'
+  import { itemInfo } from '../../item-info/state.svelte'
 
   const racks: Rack[] = ['high', 'med', 'low', 'rig', 'sub']
   const labels: Record<Rack, string> = { high: '高槽', med: '中槽', low: '低槽', rig: '改装件', sub: '子系统' }
@@ -200,6 +201,12 @@
         {#if !target.ammo}{#each states as state}<button role="menuitem" disabled={!supportedStates[module.typeId]?.includes(state)}
           onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{stateLabels[state]}</button>{/each}{/if}
         <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? '卸载弹药' : '卸载装备及弹药'}</button>
+        {#if !target.ammo || module.chargeTypeId}
+          <button role="menuitem" onclick={() => {
+            const typeId = target.ammo ? module.chargeTypeId! : module.typeId
+            closeMenu(); itemInfo.open(typeId, workbench.catalogClient, menuOrigin)
+          }}>查看信息</button>
+        {/if}
       {/if}
     {/if}
   </div>

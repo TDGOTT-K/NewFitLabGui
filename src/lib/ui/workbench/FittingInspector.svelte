@@ -5,6 +5,8 @@
   import type { FitInput } from '../../engine/types'
   import { hullIndex } from '../../library/model'
   import { evaluateInspector, type InspectorEvaluation } from '../../workbench/inspector'
+  import { workbench } from '../../workbench/store.svelte'
+  import { itemInfo } from '../../item-info/state.svelte'
 
   let { input, client = defaultEngineClient }: { input: FitInput; client?: EngineClient } = $props()
   let evaluation = $state<InspectorEvaluation | null>(null)
@@ -12,6 +14,9 @@
   let origin: HTMLElement | null = null
   let feature = $state('')
   let imageFailed = $state(false)
+  let shipElement: HTMLDivElement
+  let menu = $state<HTMLElement>()
+  let menuOpen = $state(false), menuLeft = $state(8), menuTop = $state(8)
   const hull = $derived(hullIndex.get(input.hullTypeId))
   const status = $derived(!evaluation ? '计算中 · 当前数据不可用' : evaluation.status === 'received'
     ? '数值显示尚未验收' : '计算不可用 · 当前数据不可用')
@@ -32,14 +37,40 @@
     dialog.showModal()
     void tick().then(() => { if (dialog.open) dialog.querySelector<HTMLButtonElement>('button')?.focus() })
   }
+  async function openShipMenu(event: MouseEvent | KeyboardEvent) {
+    event.preventDefault(); event.stopPropagation()
+    const bounds = shipElement.getBoundingClientRect()
+    menuOpen = true
+    await tick()
+    if (!menu) return
+    menuLeft = Math.max(8, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - menu.offsetWidth - 8))
+    menuTop = Math.max(8, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - menu.offsetHeight - 8))
+    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  }
+  function closeShipMenu(restore = true) {
+    if (!menuOpen) return
+    menuOpen = false
+    if (restore) shipElement.focus({ preventScroll: true })
+  }
+  function menuKeys(event: KeyboardEvent) {
+    if (event.key === 'Escape' || event.key === 'Tab') { if (event.key === 'Escape') event.preventDefault(); closeShipMenu(); return }
+    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault(); menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    }
+  }
 </script>
 
-<div id="ship" tabindex="0" role="button" aria-label={`${hull?.name ?? '舰船'} · 操作尚未接入`}
-  onclick={() => explain('舰船信息与装备安装')}
-  oncontextmenu={event => { event.preventDefault(); explain('舰船信息与装备安装') }}
+<svelte:window onpointerdown={event => {
+  if (event.target instanceof Element && !event.target.closest('.ship-menu')) closeShipMenu(false)
+}} onblur={() => closeShipMenu(false)} />
+
+<div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={`${hull?.name ?? '舰船'} · 查看信息与操作`}
+  onclick={() => explain('装备安装与弹药装填')}
+  oncontextmenu={openShipMenu}
   onkeydown={event => {
-    if (event.key === 'Enter' || event.key === ' ' || (event.shiftKey && event.key === 'F10')) {
-      event.preventDefault(); explain('舰船信息与装备安装')
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { void openShipMenu(event); return }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault(); explain('装备安装与弹药装填')
     }
   }}>
   <div class="ship-label" translate="no">{hull?.en ?? 'Ship'}</div>
@@ -50,6 +81,16 @@
   {/if}
   <div class="ship-caption">{hull?.name ?? '舰船'}<small>装备安装与弹药装填暂不可用</small></div>
 </div>
+{#if menuOpen}
+  <div class="ship-menu" role="menu" aria-label="舰船操作" tabindex="-1" bind:this={menu}
+    style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
+    <div class="menu-title">{hull?.name ?? '舰船'}</div>
+    <button role="menuitem" disabled title="弹药操作未接入">卸载所有弹药</button>
+    <button role="menuitem" onclick={() => {
+      closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
+    }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>查看信息</span></button>
+  </div>
+{/if}
 <div class="panel-title"><span>装配资源</span><small id="engine-status" role="status">{status}</small></div>
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
@@ -81,6 +122,11 @@
 </dialog>
 
 <style>
+  .ship-menu { position: fixed; z-index: 100; width: 250px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 5px; background: var(--panel); border: 1px solid var(--floating-border); box-shadow: 0 14px 50px var(--shadow); }
+  .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .ship-menu button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; padding: 9px; font-size: 12px; text-align: left; }
+  .ship-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
+  .ship-menu svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   #ship { position: relative; background: radial-gradient(ellipse, var(--ship-glow), var(--ship-bg) 70%); border-bottom: 1px solid var(--line); cursor: default; }
   #ship img { width: 100%; display: block; aspect-ratio: 1; object-fit: contain; }
   .image-unavailable { aspect-ratio: 1; display: grid; place-items: center; color: var(--muted); font-size: 11px; }
