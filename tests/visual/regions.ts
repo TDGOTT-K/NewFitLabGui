@@ -31,6 +31,6 @@ export const REGIONS: Region[] = [
   { name: 'fitting-status', hash: '#library', action: 'fitting', selector: 'footer.status', implemented: true },
   { name: 'characters', hash: '#characters', selector: '#characters-page', implemented: true },
   { name: 'settings', hash: '#library', action: 'settings', selector: '#flow-dialog', implemented: true },
-  { name: 'about', hash: '#library', action: 'about', selector: '#flow-dialog', implemented: false },
+  { name: 'about', hash: '#library', action: 'about', selector: '#flow-dialog', implemented: true },
   { name: 'item-info', hash: '#library', action: 'info', selector: '#info-window', implemented: false },
 ]

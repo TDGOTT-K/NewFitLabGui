@@ -1,10 +1,25 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { route, type Route } from '../router.svelte'
   import { theme } from '../theme.svelte'
   import WindowControls from './WindowControls.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
+  import AboutDialog from './AboutDialog.svelte'
 
-  let settings: SettingsDialog
+  let settings = $state<SettingsDialog>()
+  let about = $state<AboutDialog>()
+  let showingAbout = $state(false)
+
+  async function openSettings() {
+    showingAbout = false
+    await tick()
+    settings?.open()
+  }
+  async function openAbout(opener: HTMLElement) {
+    showingAbout = true
+    await tick()
+    about?.open(opener)
+  }
 
   const primary: { route: Route; label: string }[] = [
     { route: 'characters', label: '角色管理' },
@@ -32,15 +47,19 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
     </button>
     <!-- A modal is not navigation: keep the fallback URL on the current page, including unsaved characters. -->
-    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); settings.open() }}>设置</a>
-    <a href="#about" aria-haspopup="dialog">开发者介绍</a>
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openSettings() }}>设置</a>
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openAbout(event.currentTarget) }}>开发者介绍</a>
   </nav>
   <div class="head-actions">
     <button onclick={() => theme.toggle()}>{theme.light ? '☾ 夜间' : '☼ 日间'}</button>
   </div>
   <WindowControls />
 </header>
-<SettingsDialog bind:this={settings} />
+{#if showingAbout}
+  <AboutDialog bind:this={about} />
+{:else}
+  <SettingsDialog bind:this={settings} />
+{/if}
 
 <style>
   header {

@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('fitlabWindow', {
   close: () => ipcRenderer.send('window', 'close'),
 })
 
+contextBridge.exposeInMainWorld('fitlabExternal', {
+  open: destination => ipcRenderer.invoke('fitlab:external', destination),
+})
+
 // Fixed operations only. No arbitrary IPC channels, commands, paths or process access.
 contextBridge.exposeInMainWorld('fitlabEngine', {
   evaluateFit: params => ipcRenderer.invoke('fitlab:engine', 'evaluateFit', params),
