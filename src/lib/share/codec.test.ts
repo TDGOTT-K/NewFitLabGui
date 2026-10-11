@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
 import codes from './fixtures.json'
 import { Reader, Writer, digest, from64, to64 } from './binary'
-import { crc32c, decodeFrames, splitCodes } from './frames'
-import { decodeFitCodes, evaluationLimit, exportV2, fittingFromShare } from './codec'
+import { crc32c, decodeFrames, encodeV2Frames, splitCodes } from './frames'
+import { decodeFitCodes, evaluationLimit, exportV2, fittingFromShare, parsedShareMessage } from './codec'
+import { ShareError, shareDiagnostic } from './diagnostics'
+import { catalogs, renderMessage, t, type Message } from '../i18n/keyed/messages'
+import { languages, type Language } from '../i18n/languages'
+import type { PortableFit } from './types'
 import { applyV3, projectLegacy, unpackV2, unpackV4 } from './payload'
 import { emptyFitting, engineInput } from '../workbench/fitting'
 
@@ -36,7 +40,7 @@ describe('frozen share format compatibility', () => {
     expect(fit.tags).toEqual(key === 'evf4' ? [] : base.tags)
     expect(fit.pilot).toBe(key === 'evf4' ? '' : base.characterName)
     expect(state.share).toEqual(fit)
-    expect(evaluationLimit(fit)).toBe(key === 'evf4' ? 'EVF4 规则指纹未验证；当前 Host 不提供对应规则绑定，计算不可用' : undefined)
+    expect(evaluationLimit(fit)).toEqual(key === 'evf4' ? { key: 'share.limitFingerprint', params: {} } : undefined)
   })
   for (const key of ['extended3', 'extended4'] as const) it(`preserves all portable extended inputs in ${key}, not native identity`, async () => {
     const fit = await decodeFitCodes(codes[key]), state = fittingFromShare(fit)
@@ -52,16 +56,16 @@ describe('frozen share format compatibility', () => {
     expect(fit.plan?.boosters).toEqual([{ typeId: 9950, slot: 1, enabledSideEffects: [2737] }])
     expect(fit.plan?.pilot).toEqual(key === 'extended4' ? undefined : { name: '合成角色', levels: { 3300: 2 } })
     expect(fit.options).toEqual({ outputMetric: 'loadedCycleDps', defenseMode: 'targeted', damageProfile: [25, 12.125, 30, 32.875], capacitorHorizon: 900, tacticalModeTypeId: null })
-    expect(evaluationLimit(fit)).toContain('计算不可用')
+    expect(evaluationLimit(fit)?.key).toBe(key === 'extended4' ? 'share.limitFingerprint' : 'share.limitUnsupported')
     expect(JSON.stringify(state)).not.toMatch(/nativeFitId|synthetic-native|sourceBinding|revision|fitHash|rollReceipt|share-crystal|characterId/)
-    await expect(exportV2(fit, state, fit.pilot)).rejects.toThrow('不会降级')
+    await expect(exportV2(fit, state, fit.pilot)).rejects.toThrow('share.errorExportLoss')
   })
   it('preserves absent versus explicitly empty inventories and unspecified state', async () => {
     const absent = await decodeFitCodes(codes.empty4), declared = await decodeFitCodes(codes.declared4), defaults = await decodeFitCodes(codes.default4)
     expect(Object.hasOwn(absent, 'cargo')).toBe(false); expect(Object.hasOwn(absent, 'crystals')).toBe(false)
     expect(declared.cargo).toEqual([]); expect(declared.crystals).toEqual([])
     expect(defaults.slots[0]?.state).toBeNull()
-    expect(evaluationLimit(defaults)).toContain('指纹未验证')
+    expect(evaluationLimit(defaults)).toEqual({ key: 'share.limitFingerprint', params: {} })
     expect(Object.hasOwn(engineInput(fittingFromShare(absent)), 'cargo')).toBe(false)
   })
   it('maps every rack and state without game-rule inference and supports compressed EVF2', async () => {
@@ -69,7 +73,7 @@ describe('frozen share format compatibility', () => {
     p.slots = ['high', 'mid', 'low', 'rig', 'subsystem'].map((rack, i) => [rack + '-9', 455, null, [null, 'Offline', 'Online', 'Active', 'Overload'][i]])
     const fit = await decodeFitCodes(await legacyJson(p))
     expect(fit.slots.map(s => [s.rack, s.index, s.state])).toEqual([['high', 9, null], ['med', 9, 'offline'], ['low', 9, 'online'], ['rig', 9, 'active'], ['sub', 9, 'overload']])
-    expect(evaluationLimit(fit)).toContain('未指定')
+    expect(evaluationLimit(fit)).toEqual({ key: 'share.limitUnspecified', params: {} })
     const exported = await exportV2(fit, fittingFromShare(fit), fit.pilot)
     expect((await decodeFitCodes(exported)).slots).toEqual(fit.slots)
     const { raw: binary } = await decodeFrames(codes.evf2), reader = new Blob([binary]).stream().pipeThrough(new CompressionStream('gzip')).getReader()
@@ -82,16 +86,16 @@ describe('frozen share format compatibility', () => {
   it('reorders parts and accepts identical duplicates; rejects missing, mixed and conflicting parts', async () => {
     const expected = await decodeFitCodes(codes.extended3)
     expect(await decodeFitCodes([...codes.extended3].reverse().concat(codes.extended3[0]!))).toEqual(expected)
-    await expect(decodeFitCodes(codes.extended3.slice(1))).rejects.toThrow('不完整')
-    await expect(decodeFitCodes([...codes.evf2, ...codes.evf3])).rejects.toThrow('不同')
-    await expect(decodeFitCodes([...codes.evf4, ...codes.extended4])).rejects.toThrow('不同')
+    await expect(decodeFitCodes(codes.extended3.slice(1))).rejects.toThrow('share.errorIncomplete')
+    await expect(decodeFitCodes([...codes.evf2, ...codes.evf3])).rejects.toThrow('share.errorMixed')
+    await expect(decodeFitCodes([...codes.evf4, ...codes.extended4])).rejects.toThrow('share.errorMixed')
     const b = from64(codes.extended3[0]!.slice(5)); b[40]! ^= 1
-    await expect(decodeFitCodes([...codes.extended3, 'EVFB:' + to64(b)])).rejects.toThrow('冲突')
+    await expect(decodeFitCodes([...codes.extended3, 'EVFB:' + to64(b)])).rejects.toThrow('share.errorConflict')
     const packet = from64(codes.extended4[0]!.slice(5)), parts = await v4Parts(packet)
     expect(await decodeFitCodes([...parts].reverse().concat(parts[0]!))).toEqual(await decodeFitCodes(codes.extended4))
-    await expect(decodeFitCodes(parts.slice(1))).rejects.toThrow('不完整')
+    await expect(decodeFitCodes(parts.slice(1))).rejects.toThrow('share.errorIncomplete')
     const wrong = from64(parts[1]!.slice(5)); wrong[wrong.length - 5]! ^= 1
-    await expect(decodeFitCodes([parts[0]!, 'EVF4:' + to64(seal(wrong.subarray(0, -4)))])).rejects.toThrow('校验')
+    await expect(decodeFitCodes([parts[0]!, 'EVF4:' + to64(seal(wrong.subarray(0, -4)))])).rejects.toThrow('share.errorChecksum')
   })
 })
 describe('strict malformed-input admission', () => {
@@ -102,14 +106,14 @@ describe('strict malformed-input admission', () => {
       const { raw } = await decodeFrames(codes[key])
       const unpack = key === 'evf4' ? unpackV4 : unpackV2
       for (let i = 0; i < raw.length; i++) expect(() => unpack(raw.slice(0, i))).toThrow()
-      expect(() => unpack(Uint8Array.from([...raw, 0]))).toThrow('尾部')
+      expect(() => unpack(Uint8Array.from([...raw, 0]))).toThrow('share.errorTrailing')
     }
     const { raw } = await decodeFrames(codes.evf4)
-    await expect(decodeFitCodes(raw4(raw, 12))).rejects.toThrow('类型')
-    await expect(decodeFitCodes(raw4(raw, 68))).rejects.toThrow('版本')
+    await expect(decodeFitCodes(raw4(raw, 12))).rejects.toThrow('share.errorKind')
+    await expect(decodeFitCodes(raw4(raw, 68))).rejects.toThrow('share.errorVersion')
     await expect(decodeFitCodes(raw4(raw, 36))).rejects.toThrow()
     const b = from64(codes.evf4[0]!.slice(5)); b[b.length - 1]! ^= 1
-    await expect(decodeFitCodes(['EVF4:' + to64(b)])).rejects.toThrow('校验')
+    await expect(decodeFitCodes(['EVF4:' + to64(b)])).rejects.toThrow('share.errorChecksum')
     expect(() => new Reader(Uint8Array.of(128, 0)).u()).toThrow()
     expect(() => new Reader(Uint8Array.of(255, 255, 255, 255, 31)).u()).toThrow()
     const w = new Writer(); w.u(1001); expect(() => new Reader(w.end()).u(1000)).toThrow()
@@ -135,11 +139,11 @@ describe('strict malformed-input admission', () => {
     for (const bad of [ { ...extra, slots: [] }, { ...extra, slots: [{ ...extra.slots[0], key: 'low-0' }, extra.slots[1]] }, { ...extra, crystals: [{ typeId: 247, damage: 2 }] }, { ...extra, crystals: [{ typeId: 247, damage: 0, moduleId: 'high-9' }] }, { ...extra, capacitorHorizon: 0 }, { ...extra, damageProfile: [-1, 0, 0, 1] }, { ...extra, fighterLoadout: { tubes: [{ typeId: 23055, quantity: 0 }], reserve: [] } }, { ...extra, loadoutPlan: { name: 'test', implants: [{ typeId: 19540, slot: 1 }, { typeId: 19540, slot: 1 }], boosters: [] } }, { ...extra, slots: [{ ...extra.slots[0], mutation: { attributes: { 54: null } } }, extra.slots[1]] } ]) expect(() => applyV3(fit(), bad)).toThrow()
   })
   it('bounds caller input and decompression; checks declared raw length', async () => {
-    expect(splitCodes(' \n ')).toEqual([]); expect(() => splitCodes('x'.repeat(60001))).toThrow('过大')
+    expect(splitCodes(' \n ')).toEqual([]); expect(() => splitCodes('x'.repeat(60001))).toThrow('share.errorTooLarge')
     await expect(decodeFitCodes(Array(49).fill(codes.evf2[0]))).rejects.toThrow()
     const w = new Writer(); w.u(1); w.raw(Uint8Array.of(0x03, 0x00)) // valid empty raw-deflate, wrong length
-    await expect(decodeFitCodes(raw4(w.end(), 20))).rejects.toThrow('长度')
-    await expect(decodeFitCodes(await legacyJson({ data: 'x'.repeat(200001) }))).rejects.toThrow('过大')
+    await expect(decodeFitCodes(raw4(w.end(), 20))).rejects.toThrow('share.errorLength')
+    await expect(decodeFitCodes(await legacyJson({ data: 'x'.repeat(200001) }))).rejects.toThrow('share.errorTooLarge')
   })
 })
 describe('explicit EVF2 export', () => {
@@ -151,12 +155,12 @@ describe('explicit EVF2 export', () => {
   })
   it('refuses unavailable EVF4 binding, extended fields, stale equipment and unsupported skill defaults', async () => {
     for (const key of ['evf4', 'extended3', 'extended4', 'empty4'] as const) {
-      const f = await decodeFitCodes(codes[key]); await expect(exportV2(f, fittingFromShare(f), f.pilot)).rejects.toThrow('无法完整表达')
+      const f = await decodeFitCodes(codes[key]); await expect(exportV2(f, fittingFromShare(f), f.pilot)).rejects.toThrow('share.errorExportLoss')
     }
     const f = await decodeFitCodes(codes.evf2), state = fittingFromShare(f); state.input.modules[0]!.state = 'offline'
-    await expect(exportV2(f, state, f.pilot)).rejects.toThrow('已变化')
+    await expect(exportV2(f, state, f.pilot)).rejects.toThrow('share.errorExportChanged')
     state.input.skills.defaultLevel = 5
-    await expect(exportV2(f, state, f.pilot)).rejects.toThrow('默认技能')
+    await expect(exportV2(f, state, f.pilot)).rejects.toThrow('share.errorExportUnsupported')
   })
   it('exports multipart notes without truncation, also accepting duplicate/reordered parts', async () => {
     const f = await decodeFitCodes(codes.evf2); f.notes = 'synthetic '.repeat(400).slice(0, 4000)
@@ -168,5 +172,81 @@ describe('explicit EVF2 export', () => {
     const f = await decodeFitCodes(codes.evf2); f.pilot = ''
     const exported = await exportV2(f, fittingFromShare(f), '分享技能快照')
     expect((await decodeFitCodes(exported)).pilot).toBe('')
+  })
+})
+
+describe('keyed share diagnostics and legacy model compatibility', () => {
+  it('retains safe descriptors for re-rendering in any locale, not runtime exception text', async () => {
+    let failure: unknown
+    try { await decodeFitCodes(['EVF4:broken']) } catch (error) { failure = error }
+    expect(failure).toBeInstanceOf(ShareError)
+    expect(failure).toMatchObject({ message: 'share.errorStructure', diagnostic: { key: 'share.errorStructure', params: {} } })
+    const fallback = { key: 'share.errorInvalid', params: {} } satisfies Message
+    const diagnostic = shareDiagnostic(failure, fallback)
+    const privateText = 'synthetic-private-token <script> {format}'
+    // Malformed EVF3 JSON can make a native parser echo the input. Admission
+    // must replace that unknown exception with a safe key-only diagnostic.
+    const malformed = await encodeV2Frames(new TextEncoder().encode('{"synthetic-private-token":'))
+    const packet = from64(malformed[0]!.slice(5)); packet[3] = 51
+    await expect(decodeFitCodes(['EVFB:' + to64(packet)])).rejects.toMatchObject({
+      message: 'share.errorInvalid', diagnostic: { key: 'share.errorInvalid', params: {} },
+    })
+    for (const error of [new Error(privateText), { message: privateText }, privateText]) {
+      expect(shareDiagnostic(error, fallback)).toBe(fallback)
+    }
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(renderMessage(locale, diagnostic)).toBe(catalogs[locale]['share.errorStructure'])
+      expect(renderMessage(locale, fallback)).not.toContain(privateText)
+    }
+  })
+  it('returns complete parse notices for all compatibility guards without altering input', async () => {
+    const fit = await decodeFitCodes(codes.evf2)
+    const cases: [PortableFit, string][] = [
+      [fit, 'share.parsedValid'],
+      [{ ...fit, sourceFingerprint: 'opaque' }, 'share.parsedFingerprint'],
+      [{ ...fit, crystals: [] }, 'share.parsedUnsupported'],
+      [{ ...fit, slots: [{ ...fit.slots[0]!, state: null }] }, 'share.parsedUnspecified'],
+    ]
+    for (const [input, key] of cases) {
+      const snapshot = JSON.stringify(input)
+      expect(parsedShareMessage(input)).toEqual({ key, params: { format: input.format } })
+      for (const locale of Object.keys(languages) as Language[]) {
+        expect(renderMessage(locale, parsedShareMessage(input))).toContain(input.format)
+        expect(JSON.stringify(input)).toBe(snapshot)
+      }
+    }
+  })
+  it('preserves the exact legacy EVF3 model name for implant-only, missing/empty and explicit names', async () => {
+    // This source value is a frozen compatibility constant, not editable UI copy.
+    expect(catalogs['zh-CN']['share.legacyPlanName']).toBe('分享方案')
+    const portable = await decodeFitCodes(await exportV2(base, emptyFitting(587), base.characterName))
+    const implants = [{ typeId: 19540, slot: 1 }]
+    const cases = [
+      { implantPlan: implants },
+      { loadoutPlan: { implants, boosters: [] } },
+      { loadoutPlan: { name: '', implants, boosters: [] } },
+      { loadoutPlan: { name: '用户 {count} <script> $&', implants, boosters: [] } },
+    ].map(extra => ({ slots: [], drones: [], cargo: [], cargoDeclared: true, ...extra }))
+    for (const extra of cases) {
+      const expected = applyV3({ ...structuredClone(portable), format: 'EVF3' }, extra)
+      expect(expected.plan).toEqual({ name: extra.loadoutPlan?.name || '分享方案', implants, boosters: [] })
+      const snapshot = JSON.stringify({ portable: expected, projected: fittingFromShare(expected) })
+      for (const locale of Object.keys(languages) as Language[]) {
+        // Presentation language cannot become a codec/model input.
+        t(locale, 'share.importTitle')
+        const actual = applyV3({ ...structuredClone(portable), format: 'EVF3' }, extra)
+        expect(JSON.stringify({ portable: actual, projected: fittingFromShare(actual) })).toBe(snapshot)
+      }
+    }
+  })
+  it('uses locale plurals/Intl preview counts, preserving declared empty versus missing cargo', () => {
+    for (const locale of Object.keys(languages) as Language[]) {
+      for (const count of [0, 1, 2, 5, 21, 1234]) {
+        const value = t(locale, 'share.preview', { hull: 587, modules: count, drones: count, cargo: count })
+        expect(value).toContain(new Intl.NumberFormat(locale).format(count))
+        expect(value).not.toMatch(/\{(?:modules|drones|cargo)/)
+        expect(t(locale, 'share.previewMissingCargo', { hull: 587, modules: count, drones: count })).not.toBe(value)
+      }
+    }
   })
 })

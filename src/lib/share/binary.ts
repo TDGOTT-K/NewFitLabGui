@@ -1,16 +1,22 @@
+import type { Message } from '../i18n/keyed/messages'
+import { ShareError } from './diagnostics'
 /** Frozen share wire primitives; no engine rules or legacy state transport. */
-export const invalid = (): never => { throw new Error('分享数据结构无效') }
+export const invalid = (): never => { throw new ShareError({ key: 'share.errorStructure', params: {} } satisfies Message) }
 export function uint(value: unknown, max = 0xffffffff): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > max) return invalid()
   return value
 }
 export class Reader {
   at = 0
-  constructor(readonly bytes: Uint8Array, private readonly canonical = true) {
+  readonly bytes: Uint8Array
+  private readonly canonical: boolean
+  constructor(bytes: Uint8Array, canonical = true) {
+    this.bytes = bytes
+    this.canonical = canonical
     if (bytes.length > 200000) invalid()
   }
   bits(n: number): number {
-    if (this.at + n > this.bytes.length * 8) throw new Error('分享数据不完整')
+    if (this.at + n > this.bytes.length * 8) throw new ShareError({ key: 'share.errorTruncated', params: {} } satisfies Message)
     let value = 0
     for (let i = 0; i < n; i++) { const at = this.at++; value += ((this.bytes[at >> 3]! >> (at % 8)) & 1) * 2 ** i }
     return value
@@ -26,7 +32,7 @@ export class Reader {
   }
   raw(n: number): Uint8Array {
     uint(n, 200000)
-    if (this.at + n * 8 > this.bytes.length * 8) throw new Error('分享数据不完整')
+    if (this.at + n * 8 > this.bytes.length * 8) throw new ShareError({ key: 'share.errorTruncated', params: {} } satisfies Message)
     return Uint8Array.from({ length: n }, () => this.bits(8))
   }
   text(max: number): string {
@@ -44,7 +50,7 @@ export class Reader {
     return v
   }
   align() { while (this.at % 8) if (this.bits(1) !== 0) invalid() }
-  end() { this.align(); if (this.at !== this.bytes.length * 8) throw new Error('分享数据含未知尾部') }
+  end() { this.align(); if (this.at !== this.bytes.length * 8) throw new ShareError({ key: 'share.errorTrailing', params: {} } satisfies Message) }
 }
 export class Writer {
   private bytes: number[] = []
@@ -72,7 +78,7 @@ export async function inflate(bytes: Uint8Array, format: CompressionFormat, limi
   const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader()
   const chunks: Uint8Array[] = []; let n = 0
   try {
-    for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > limit) throw new Error('分享数据过大'); chunks.push(value) }
+    for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > limit) throw new ShareError({ key: 'share.errorTooLarge', params: {} } satisfies Message); chunks.push(value) }
   } finally { await reader.cancel() }
   const result = new Uint8Array(n); let at = 0
   for (const b of chunks) { result.set(b, at); at += b.length }

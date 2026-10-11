@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { language } from "../../settings/language.svelte"
+  import { language, renderMessage } from "../../settings/language.svelte"
+  import type { Message } from '../../i18n/keyed/messages'
   import { tick } from 'svelte'
   import { defaultEngineClient, type EngineClient } from '../../engine/client'
   import { desktopHost } from '../../engine/host-contract'
@@ -9,7 +10,7 @@
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
 
-  let { input, client = defaultEngineClient, unavailable }: { input: FitInput; client?: EngineClient; unavailable?: string } = $props()
+  let { input, client = defaultEngineClient, unavailable }: { input: FitInput; client?: EngineClient; unavailable?: Message } = $props()
   let evaluation = $state<InspectorEvaluation | null>(null)
   let dialog: HTMLDialogElement
   let origin: HTMLElement | null = null
@@ -28,7 +29,7 @@
     let active = true
     evaluation = null
     imageFailed = false
-    if (unavailable) { evaluation = { status: 'unavailable', result: null, error: unavailable }; return }
+    if (unavailable) { evaluation = { status: 'unavailable', result: null }; return }
     void evaluateInspector(currentClient, currentInput).then(value => { if (active) evaluation = value })
     return () => { active = false }
   })
@@ -97,7 +98,7 @@
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
 <div id="resources" aria-label={language.text("CPU、能量栅格与其他资源数值不可用")}></div>
-<div class="notice">{evaluation?.error ? language.text(evaluation.error) : (evaluation?.status === 'received' ? language.text("已收到引擎结果，正常数值显示尚未验收") : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
+  <div class="notice">{unavailable ? renderMessage(unavailable) : evaluation?.error ? language.text(evaluation.error) : (evaluation?.status === 'received' ? language.text("已收到引擎结果，正常数值显示尚未验收") : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
   ? language.text("演示模式：尚未接入计算引擎，不会修改存档")
   : language.text("尚未接入可用计算结果，不会修改存档"))}</div>
 <div id="ship-stats">

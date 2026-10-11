@@ -29,6 +29,49 @@ export interface MessageParams {
   'settings.updates.title': Record<string, never>
   'settings.updates.unavailable': Record<string, never>
   'settings.updates.versionUnavailable': Record<string, never>
+  'share.apply': Record<string, never>
+  'share.changed': Record<string, never>
+  'share.close': Record<string, never>
+  'share.codeLabel': Record<string, never>
+  'share.ephemeral': Record<string, never>
+  'share.errorChecksum': Record<string, never>
+  'share.errorConflict': Record<string, never>
+  'share.errorExport': Record<string, never>
+  'share.errorExportChanged': Record<string, never>
+  'share.errorExportLoss': Record<string, never>
+  'share.errorExportUnsupported': Record<string, never>
+  'share.errorIncomplete': Record<string, never>
+  'share.errorInvalid': Record<string, never>
+  'share.errorKind': Record<string, never>
+  'share.errorLength': Record<string, never>
+  'share.errorMixed': Record<string, never>
+  'share.errorStructure': Record<string, never>
+  'share.errorTooLarge': Record<string, never>
+  'share.errorTrailing': Record<string, never>
+  'share.errorTruncated': Record<string, never>
+  'share.errorV2TooLarge': Record<string, never>
+  'share.errorVersion': Record<string, never>
+  'share.exportGenerated': Record<string, never>
+  'share.exportNote': Record<string, never>
+  'share.exportTitle': Record<string, never>
+  'share.importNote': Record<string, never>
+  'share.importSafety': Record<string, never>
+  'share.importTitle': Record<string, never>
+  'share.imported': { format: string | number }
+  'share.importedCancelled': { format: string | number }
+  'share.legacyPlanName': Record<string, never>
+  'share.limitFingerprint': Record<string, never>
+  'share.limitUnspecified': Record<string, never>
+  'share.limitUnsupported': Record<string, never>
+  'share.parse': Record<string, never>
+  'share.parsedFingerprint': { format: string | number }
+  'share.parsedUnspecified': { format: string | number }
+  'share.parsedUnsupported': { format: string | number }
+  'share.parsedValid': { format: string | number }
+  'share.parsing': Record<string, never>
+  'share.preview': { cargo: number; drones: number; hull: string | number; modules: number }
+  'share.previewMissingCargo': { drones: number; hull: string | number; modules: number }
+  'share.previewTitle': Record<string, never>
 }
 export type MessageKey = keyof MessageParams
 export type MessageArgs<K extends MessageKey> = MessageParams[K] extends Record<string, never> ? [params?: MessageParams[K]] : [params: MessageParams[K]]
