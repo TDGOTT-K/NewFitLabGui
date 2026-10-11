@@ -74,6 +74,9 @@
       const response = await search.adapter.search({ ...search.request, offset })
       if (search.controller.signal.aborted || search.current !== sequence) return
       if (response.unavailable) { pageError = response.unavailable; return }
+      if (results.total !== undefined && response.total !== results.total) {
+        throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned inconsistent catalog paging.')
+      }
       const items = [...results.items, ...response.items]
       if (new Set(items.map(item => item.typeId)).size !== items.length) {
         throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned duplicate catalog entries.')
@@ -243,14 +246,14 @@
     <button class="equipment-browser-switch" aria-label={language.text("进入深渊")} data-availability="unavailable" title={language.text("深渊目录暂不可用 · 查看说明")} onclick={() => explain('深渊目录暂不可用。' + CATALOG_UNAVAILABLE)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m12 2 7 5 2 7-7 8-9-5-2-7Z" opacity=".5" /><path d="m12 4-4 6 5 2-3 8 7-9-5-2 2-5Z" fill="currentColor" stroke="none" /></svg><span>{language.text("进入深渊")}</span>
     </button>
-    <small id="count" title={results.source === 'display-fixture' ? language.text("固定演示目录计数；不含未接入的铁骑舰载机和子系统") : results.source === 'engine' ? language.text("引擎目录") : language.text("目录服务未连接")}>{loading ? language.text("读取目录…") : results.unavailable ? language.text("不可用") : language.t('library.itemCount', { count: results.items.length })}</small>
+    <small id="count" title={results.source === 'display-fixture' ? language.text("固定演示目录计数；不含未接入的铁骑舰载机和子系统") : results.source === 'engine' ? language.text("引擎目录") : language.text("目录服务未连接")}>{loading ? language.text("读取目录…") : results.unavailable ? language.text("不可用") : results.total === undefined && results.nextOffset !== undefined ? t('catalog.loadedItemCount', { count: results.items.length }) : language.t('library.itemCount', { count: results.total ?? results.items.length })}</small>
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder={language.text("使用名称、分类、ID 搜索")} aria-label={language.text("搜索装备或弹药")} /></div>
   <div id="filter">{#if filter}<button aria-label={language.text("清除装备筛选")} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{language.text(filterLabel)}　×</button>{/if}</div>
   <div id="tree" bind:this={treeElement} aria-busy={loading || loadingMore}>
     {#if loading}<div class="hint" role="status">{language.text("读取目录…")}</div>
     {:else if results.unavailable}<div class="hint" role="status">{language.text(results.unavailable)}</div>
-    {:else if !loading && !results.items.length}<div class="hint" role="status">{language.text("没有匹配物品。试试清除搜索或筛选标签。")}</div>
+    {:else if !results.items.length}<div class="hint" role="status">{results.nextOffset !== undefined ? t('catalog.noLoadedMatches') : language.text("没有匹配物品。试试清除搜索或筛选标签。")}</div>
     {:else}{@render branch(tree)}{/if}
     {#if !loading && results.nextOffset !== undefined}
       {#if pageError !== null}<div class="hint" role="status">{pageError || t('catalog.moreFailed')}</div>{/if}

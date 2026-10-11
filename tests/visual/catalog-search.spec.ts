@@ -12,6 +12,8 @@ declare global {
       hold(key: string): void
       release(key: string): void
       failNextPage: boolean
+      total: number
+      inconsistentNextPage: boolean
     }
   }
 }
@@ -26,7 +28,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.addInitScript(shipId => {
     const holds = new Set<string>(), releases = new Map<string, () => void>()
     window.catalogTest = {
-      calls: [], settled: [], failNextPage: false,
+      calls: [], settled: [], failNextPage: false, total: 3, inconsistentNextPage: false,
       hold: key => { holds.add(key) },
       release: key => { releases.get(key)!(); releases.delete(key); holds.delete(key) },
     }
@@ -43,11 +45,13 @@ test.beforeEach(async ({ page }, testInfo) => {
           controls.failNextPage = false
           return { ok: false, error: { code: 'ENGINE_TIMEOUT', message: 'Fake page failure' } }
         }
-        return { ok: true, result: { total: request.query ? 3 : 0, offset, types: request.query ? [{
+        return { ok: true, result: { total: request.query ? controls.total + (offset && controls.inconsistentNextPage ? 1 : 0) : 0, offset, types: request.query ? [{
           typeId: shipId + offset, name: `${request.query} item ${offset}`, categoryId: 6, groupId: 25, published: true,
         }] : [] } }
       },
-      catalogCharges: async () => ({ ok: true, result: { total: 0, offset: 0, types: [] } }),
+      catalogCharges: async ({ offset = 0 }: { offset?: number }) => ({ ok: true, result: { total: 3, offset, types: [{
+        typeId: shipId + offset, name: offset === 1 ? 'Hail S' : 'Other charge', categoryId: 6, groupId: 25, published: true,
+      }] } }),
       catalogType: async ({ typeId }: { typeId: number }) => ({ ok: true, result: { type: { typeId, name: 'Rifter',
         categoryId: 6, groupId: 25, published: true }, groupName: 'Frigate', rack: null, attributes: {}, requiredSkills: [] } }),
       evaluateFit: async () => ({ ok: false, error: { code: 'ENGINE_UNAVAILABLE', message: 'Fake catalog only' } }),
@@ -61,11 +65,14 @@ test.beforeEach(async ({ page }, testInfo) => {
 test('five quick keystrokes debounce to one query and only load subsequent pages on demand', async ({ page }) => {
   await page.locator('#search').pressSequentially('rifte', { delay: 20 })
   await expect(page.locator('#tree .item')).toHaveText('rifte item 0')
+  await expect(page.locator('#count')).toHaveText('3 件')
   expect(await calls(page)).toEqual([{ query: 'rifte', prefix: false, limit: 500, offset: 0 }])
   await page.getByRole('button', { name: '加载更多物品', exact: true }).click()
   await expect(page.locator('#tree .item')).toHaveCount(2)
+  await expect(page.locator('#count')).toHaveText('3 件')
   await page.getByRole('button', { name: '加载更多物品', exact: true }).click()
   await expect(page.locator('#tree .item')).toHaveCount(3)
+  await expect(page.locator('#count')).toHaveText('3 件')
   await expect(page.locator('.load-more')).toHaveCount(0)
   const requests = await calls(page)
   expect(requests.map(request => request.offset)).toEqual([0, 1, 2])
@@ -110,4 +117,45 @@ test('a failed continuation preserves the first page and retries the same offset
   await expect(page.locator('#tree .item')).toHaveCount(2)
   await expect(page.locator('#tree [role="status"]')).toHaveCount(0)
   expect((await calls(page)).map(request => request.offset)).toEqual([0, 1, 1])
+})
+
+test('Host total above the page limit remains the count while only requested pages are loaded', async ({ page }) => {
+  await page.evaluate(() => { window.catalogTest.total = 1000 })
+  await page.locator('#search').fill('large')
+  await expect(page.locator('#tree .item')).toHaveCount(1)
+  await expect(page.locator('#count')).toHaveText('1,000 件')
+  await page.locator('.load-more').click()
+  await expect(page.locator('#tree .item')).toHaveCount(2)
+  await expect(page.locator('#count')).toHaveText('1,000 件')
+  expect((await calls(page)).map(request => request.offset)).toEqual([0, 1])
+})
+
+test('locally filtered charges label partial counts and allow loading beyond an empty matching page', async ({ page }) => {
+  await page.locator('#search').fill('Hail')
+  await expect(page.locator('#tree .item')).toHaveText('Hail item 0')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogFilter = { moduleTypeId: 2889 }
+  })
+  await expect(page.locator('#count')).toHaveText('已加载 0 件')
+  await expect(page.locator('#tree [role="status"]')).toContainText('加载更多以继续搜索')
+  await page.locator('.load-more').click()
+  await expect(page.locator('#tree .item')).toHaveText('Hail S')
+  await expect(page.locator('#count')).toHaveText('已加载 1 件')
+  await page.locator('.load-more').click()
+  await expect(page.locator('.load-more')).toHaveCount(0)
+  await expect(page.locator('#tree .item')).toHaveText('Hail S')
+  await expect(page.locator('#count')).toHaveText('1 件')
+})
+
+test('inconsistent Host totals reject a continuation without replacing the known count or items', async ({ page }) => {
+  await page.locator('#search').fill('rifter')
+  await expect(page.locator('#count')).toHaveText('3 件')
+  await page.evaluate(() => { window.catalogTest.inconsistentNextPage = true })
+  await page.locator('.load-more').click()
+  await expect(page.locator('#tree [role="status"]')).toContainText('ENGINE_SCHEMA')
+  await expect(page.locator('#count')).toHaveText('3 件')
+  await expect(page.locator('#tree .item')).toHaveText('rifter item 0')
+  await expect(page.locator('.load-more')).toBeEnabled()
 })

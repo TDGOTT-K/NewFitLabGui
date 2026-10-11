@@ -22,7 +22,7 @@ describe('published Host catalog adapter', () => {
     const api = bridge(), client = new HostCatalogAdapter(api)
     const result = await client.search({ query: ' 200mm ', mode: 'prefix' })
     expect(api.searchCatalog).toHaveBeenCalledWith({ query: '200mm', prefix: true, limit: 500, offset: 0 })
-    expect(result).toEqual({ source: 'engine', items: [{ typeId: gun.typeId, name: gun.name, englishName: gun.name,
+    expect(result).toEqual({ source: 'engine', total: 1, items: [{ typeId: gun.typeId, name: gun.name, englishName: gun.name,
       groupId: 55, path: ['Category 7', 'Projectile Weapon'] }] })
     expect(await client.type(gun.typeId)).toEqual({ status: 'available', value: result.items[0] })
     expect(await client.rack(gun.typeId)).toEqual({ status: 'available', value: 'high' })
@@ -40,10 +40,12 @@ describe('published Host catalog adapter', () => {
     const first = await client.search({ query: '', filter: { path: ['Category 7', 'Projectile Weapon'] } })
     expect(first.items).toHaveLength(1)
     expect(first.nextOffset).toBe(1)
+    expect(first.total).toBe(2)
     expect(api.searchCatalog).toHaveBeenCalledTimes(1)
     const second = await client.search({ query: '', filter: { path: ['Category 7', 'Projectile Weapon'] }, offset: first.nextOffset })
     expect(second.items.map(item => item.typeId)).toEqual([42])
     expect(second.nextOffset).toBeUndefined()
+    expect(second.total).toBe(2)
     expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: '', prefix: false, categoryId: 7, groupId: 55, offset: 1, limit: 500 })
     await client.search({ query: 'Hob', filter: { bay: 'drone' } })
     expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: 'Hob', prefix: false, categoryId: 18, offset: 0, limit: 500 })
@@ -107,6 +109,7 @@ describe('published Host catalog adapter', () => {
     const first = await client.search({ query: 'hail', filter: { moduleTypeId: gun.typeId } })
     expect(first.items).toEqual([])
     expect(first.nextOffset).toBe(1)
+    expect(first.total).toBeUndefined() // Raw charge total is not the number of name matches.
     const second = await client.search({ query: 'hail', filter: { moduleTypeId: gun.typeId }, offset: first.nextOffset })
     expect(second.items[0]?.typeId).toBe(charge.typeId)
     expect(second.nextOffset).toBeUndefined()

@@ -30,6 +30,8 @@ export interface CatalogResults {
   items: CatalogItem[]
   source: 'display-fixture' | 'engine' | 'unavailable'
   unavailable?: string
+  /** Authoritative match count; absent when name filtering is local to loaded charge pages. */
+  total?: number
   /** Host offset, before any local filtering; absent when there are no more pages. */
   nextOffset?: number
 }

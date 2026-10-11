@@ -77,11 +77,13 @@ export class HostCatalogAdapter implements CatalogClient {
       ? offset => this.bridge.catalogCharges({ moduleTypeId: filter.moduleTypeId, offset, limit: 500 }).then(unwrapHost)
       : offset => this.bridge.searchCatalog({ ...parameters, offset }).then(unwrapHost), request.offset ?? 0, request.signal)
     const types = page.types
-    const matches = filter && 'moduleTypeId' in filter && query
+    const localFilter = filter && 'moduleTypeId' in filter && query
+    const matches = localFilter
       ? types.filter(type => request.mode === 'prefix' ? type.name.toLocaleLowerCase().startsWith(query.toLocaleLowerCase())
         : type.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) : types
     const nextOffset = page.offset + types.length
     return { items: matches.map(type => this.item(type, info)), source: 'engine',
+      ...(!localFilter ? { total: page.total } : {}),
       ...(nextOffset < page.total ? { nextOffset } : {}) }
   }
   private async details(typeId: number) {

@@ -1,4 +1,6 @@
 {
+  "catalog.loadedItemCount": "{count, plural, one {# item loaded} other {# items loaded}}",
+  "catalog.noLoadedMatches": "No matches in the loaded items. Load more to continue searching.",
   "catalog.loadMore": "Load more items",
   "catalog.loadingMore": "Loading more items…",
   "catalog.moreFailed": "Could not load more items. Please retry.",
