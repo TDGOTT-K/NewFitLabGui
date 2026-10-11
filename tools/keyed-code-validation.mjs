@@ -43,6 +43,13 @@ export function inspectKeyedSource(filename, source, keys, legacy = false) {
   if (svelte) {
     function renderedExpression(node) {
       if (!node || typeof node !== 'object') return
+      // The conditional's test selects UI; it is not rendered copy. Still inspect
+      // both rendered branches, so a raw label in either branch remains forbidden.
+      if (node.type === 'ConditionalExpression') {
+        renderedExpression(node.consequent)
+        renderedExpression(node.alternate)
+        return
+      }
       // Typed keyed calls own their complete message; parameters are opaque data.
       if (node.type === 'CallExpression' && node.callee?.type === 'Identifier' &&
         (keyedImports.has(node.callee.name) || node.callee.name === 'renderMessage')) return

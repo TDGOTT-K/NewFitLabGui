@@ -1,4 +1,5 @@
 import { Reader, invalid, uint } from './binary'
+import { t } from '../i18n/keyed/messages'
 import type { ModuleState, Rack } from '../engine/types'
 import type { ItemPlan, Mutation, PortableFit, ShareFighter, ShareSlot } from './types'
 
@@ -6,6 +7,9 @@ export const racks: Rack[] = ['high', 'med', 'low', 'rig', 'sub']
 export const states: (ModuleState | null)[] = [null, 'offline', 'online', 'active', 'overload']
 const wireRacks = ['high', 'mid', 'low', 'rig', 'subsystem']
 const wireStates = [null, 'Offline', 'Online', 'Active', 'Overload']
+// Frozen legacy projection/model constant, NOT UI copy. Never use the selected
+// locale here: changing this name would rewrite preserved EVF3 portable inputs.
+const legacyPlanName = t('zh-CN', 'share.legacyPlanName')
 export const record = (v: unknown): Record<string, unknown> => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return invalid()
   return v as Record<string, unknown>
@@ -212,13 +216,13 @@ export function applyV3(f: PortableFit, value: unknown): PortableFit {
     if ([...f.fighters.tubes, ...f.fighters.reserve].filter(Boolean).length > 200) invalid()
   }
   if (e.loadoutPlan !== undefined || e.implantPlan !== undefined) {
-    const p = e.loadoutPlan !== undefined ? record(e.loadoutPlan) : { name: '分享方案', implants: e.implantPlan, boosters: [] }
+    const p = e.loadoutPlan !== undefined ? record(e.loadoutPlan) : { name: legacyPlanName, implants: e.implantPlan, boosters: [] }
     const occupied = { implants: new Set<number>(), boosters: new Set<number>() }
     const items = (kind: 'implants' | 'boosters') => list(p[kind] ?? [], 32).map(v => {
       const x = record(v), slot = id(uint(x.slot, kind === 'implants' ? 10 : 1000)); if (occupied[kind].has(slot)) invalid(); occupied[kind].add(slot)
       return { typeId: id(x.typeId), slot, enabledSideEffects: kind === 'boosters' ? idSet(x.enabledSideEffects ?? []) : [] }
     })
-    f.plan = { name: text(p.name || '分享方案', 80, true), implants: items('implants').map(({ typeId, slot }) => ({ typeId, slot })), boosters: items('boosters') }
+    f.plan = { name: text(p.name || legacyPlanName, 80, true), implants: items('implants').map(({ typeId, slot }) => ({ typeId, slot })), boosters: items('boosters') }
     if (p.pilot !== undefined) { const pilot = record(p.pilot); f.plan.pilot = { name: text(pilot.name ?? '', 200), levels: levels(list(pilot.skills, 2000).map(v => { const s = record(v); return [s.skillTypeId, s.level] })) } }
   }
   const o: NonNullable<PortableFit['options']> = {}

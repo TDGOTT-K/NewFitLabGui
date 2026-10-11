@@ -5,8 +5,9 @@ import { defaultCatalogClient } from '../catalog/adapter'
 import { changeState, emptyFitting, engineInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
-import { fittingFromShare, evaluationLimit } from '../share/codec'
+import { fittingFromShare } from '../share/codec'
 import type { PortableFit } from '../share/types'
+import type { Message } from '../i18n/keyed/messages'
 
 type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'>
 const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName })
@@ -26,7 +27,7 @@ export class WorkbenchStore {
   past = $state<Snapshot[]>([])
   future = $state<Snapshot[]>([])
   saveLabel = $state('草稿')
-  message = $state('装配已保留，计算不可用：参考环境不连接计算引擎，也不修改存档')
+  message = $state<string | Message>('装配已保留，计算不可用：参考环境不连接计算引擎，也不修改存档')
   catalogFilter = $state<CatalogFilter>(null)
   equipmentRequest = $state<EquipmentEditRequest | null>(null)
   equipmentDrag = $state<number | null>(null)
@@ -90,8 +91,11 @@ export class WorkbenchStore {
   importShare(fit: PortableFit) {
     const fitting = fittingFromShare(fit)
     const cancelled = this.cancelPending('切换装配')
+    const message = cancelled
+      ? { key: 'share.importedCancelled', params: { format: fit.format } } satisfies Message
+      : { key: 'share.imported', params: { format: fit.format } } satisfies Message
     this.commit({ metadata: metadata(fit), fitting, identity: { id: 'gui-share-' + crypto.randomUUID(), shipId: fit.hullTypeId,
-      characterName: fit.pilot || (fit.levels ? '分享技能快照' : '无技能 · 接收方未选择角色') } }, `${fit.format} 已导入本窗口 · ${evaluationLimit(fit) ?? '结构已解析；物品身份及装配合法性以 Host 校验为准'}；不写入存档${cancelled ? '；待处理装备编辑已取消' : ''}`)
+      characterName: fit.pilot || (fit.levels ? '分享技能快照' : '无技能 · 接收方未选择角色') } }, message)
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
   }
 
@@ -119,7 +123,7 @@ export class WorkbenchStore {
   }
 
   snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: { id: this.fit.id, shipId: this.fit.shipId, characterName: this.fit.characterName } } }
-  commit(next: Snapshot, message: string) {
+  commit(next: Snapshot, message: string | Message) {
     next = { ...next, identity: next.identity ?? this.snapshot().identity }
     if (JSON.stringify(this.snapshot()) === JSON.stringify(next)) return
     this.past = [...this.past.slice(-99), this.snapshot()]; this.future = []
@@ -183,7 +187,7 @@ export class WorkbenchStore {
       this.past = []; this.future = []
     }
     this.retain()
-    if (cancelled && !this.message.includes('待处理装备编辑已取消')) this.message += ' · 待处理装备编辑已取消'
+    if (cancelled && typeof this.message === 'string' && !this.message.includes('待处理装备编辑已取消')) this.message += ' · 待处理装备编辑已取消'
   }
 
   edit(next: FitMetadata, message: string) {

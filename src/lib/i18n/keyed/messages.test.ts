@@ -7,7 +7,7 @@ import { languages, type Language } from '../translator'
 
 describe('keyed seven-locale foundation', () => {
   it('has complete, nonempty, semantically used catalogs with matching parameters', () => {
-    expect(Object.keys(validateCatalogs(catalogs))).toHaveLength(29)
+    expect(Object.keys(validateCatalogs(catalogs))).toEqual(Object.keys(catalogs['zh-CN']).sort())
     for (const locale of Object.keys(languages) as Language[]) {
       expect(t(locale, 'settings.title')).toBe(catalogs[locale]['settings.title'])
       for (const key of ['catalog.loadMore', 'catalog.loadingMore', 'catalog.moreFailed'] as const) {
@@ -92,6 +92,8 @@ describe('keyed seven-locale foundation', () => {
     expect(inspect(script + '<p>Save</p>').errors.join()).toContain('Raw rendered')
     expect(inspect(script + '<button aria-label="Save" />').errors.join()).toContain('Raw user-facing')
     expect(inspect(script + "<p>{ready ? 'Save' : t('settings.title')}</p>").errors.join()).toContain('Raw rendered')
+    expect(inspect(script + "<p>{mode === 'import' ? t('settings.title') : t('settings.title')}</p>").errors).toEqual([])
+    expect(inspect(script + "<p>{mode === 'import' ? t('settings.title') : 'Export'}</p>").errors.join()).toContain('Raw rendered')
     expect(inspect(script + "<p>{t('settings.title') + t('settings.title')}</p>").errors.join()).toContain('concatenate')
     expect(inspect(script + "<p>{ready ? '设置' : t('settings.title')}</p>").errors.join()).toContain('CJK')
     expect(inspect(script + "<p>{language.text('设置')}</p>").errors.join()).toContain('Legacy lookup')

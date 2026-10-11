@@ -29,15 +29,16 @@ license and third-party notices remain at the paths listed in metadata.
 
 ## Deliberate migration boundary
 
-SettingsDialog is fully keyed, including appearance labels, locale selection,
+SettingsDialog and ShareDialog are fully keyed. Settings includes appearance
+labels, locale selection,
 disabled backend notices, accessible descriptions and buttons. Locale option
 names remain stable native autonyms from `languages`, not translated game names.
-Its new screen-reader description exercises a full plural/interpolated message
+The settings screen-reader description exercises a full plural/interpolated message
 without changing the visible zh-CN reference. Storage, updates and announcements
 remain disabled; locale/theme preferences retain their existing storage keys.
 
 `legacy-boundary.json` names the pre-existing production files that have **not**
-been migrated. The gate checks SettingsDialog and automatically includes new
+been migrated. The gate checks migrated share/settings files and includes new
 TS/Svelte files outside that fixed list. It rejects CJK literals outside catalogs,
 legacy lookup calls, raw Svelte text/user-facing attributes, and unknown literal
 semantic keys; actual imported t() calls and typed Message descriptors must use
@@ -51,8 +52,9 @@ The old raw-text translator, dictionaries, aliases and development-only game
 terms still exist and their strings remain visible in source. This child does
 not complete #45's whole-src no-raw-text/CJK gate, full migration, Host-localized
 names, or whole-application seven-locale overflow/screenshot coverage. Official
-game terminology is not hand-translated here. Host metadata integration remains
-behind the actual merged upstream #379. No frozen reference images are refreshed.
+game terminology is not hand-translated here. Host metadata still requires GUI
+integration with the merged upstream #379 contract and a reviewed runtime artifact.
+No frozen reference images are refreshed.
 
 `keyed-settings.spec.ts` verifies every migrated label/notice, reactive switching,
 theme changes, persistence, opaque fixture content, and overflow at 1440×900 in
@@ -60,3 +62,30 @@ all seven locales and both themes. It attaches review screenshots, not baselines
 CI publishes these screenshots as `keyed-settings-seven-locale-review`, including
 the bottom scroll position when needed. Existing routing, security, Host and
 frozen-reference checks are unchanged.
+
+## Share migration (#49, child of #45)
+
+Share framing/binary/payload/codec and ShareDialog no longer use raw-text lookup.
+Admission failures carry `ShareError.diagnostic` (`Message` key/params); the Error
+message is only the semantic key, never payload text or runtime exception copy.
+Compatibility limits and parse/import statuses retain descriptors and render at
+the UI edge. The unmigrated workbench status and inspector accept share messages
+without changing their remaining legacy UI. Complete parse-status templates avoid
+concatenating translated fragments. Preview counts use ICU plurals/Intl, and
+names, notes, tags, pilots and wire-format prefixes remain opaque data.
+
+`keyed-share.spec.ts` covers seven locales and both themes at 1440x900, including
+valid/invalid previews, absent cargo, EVF4/extended-input guards, import, supported
+EVF2 export, refused lossy export and reactive retained diagnostics. It attaches
+review screenshots and fails labelled-control overflow/clipping. Existing share
+compatibility/security/fixture tests remain enabled. Share sources have been
+removed from the legacy exemption list; remaining app migration and Host names
+still belong to #45. No runtime artifact rotation or baseline updates are included.
+
+The single `share.legacyPlanName` key is **not UI copy**: it preserves the exact
+canonical legacy EVF3 plan-name fallback. `payload.ts` reads it explicitly with
+`t('zh-CN', ...)`, never the selected locale; neither fallback truthiness nor the
+portable shape changes. Regression tests protect the source value and projected
+snapshots for implantPlan-only, absent/empty plan names and explicit user names in
+all seven UI preferences. Translations/zh-TW generation never rewrite that model
+value. Do not reuse this compatibility exception for visible errors or statuses.

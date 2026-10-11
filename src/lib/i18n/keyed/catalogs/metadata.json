@@ -1,7 +1,7 @@
 {
   "ownership": "Repository-owned UI messages; no official game terminology or user data",
   "sourceLocale": "zh-CN",
-  "source": "Existing SettingsDialog UI copy, preserved for zh-CN parity; repository-owned catalog pagination labels and retry notice",
+  "source": "Existing SettingsDialog and share-code UI copy, preserved for zh-CN parity; repository-owned catalog pagination and complete share status/preview templates. Share translations are machine-assisted UI wording, not authoritative localized SDE metadata.",
   "translations": {
     "en": { "method": "machine-assisted", "review": "needs native-language review" },
     "ja": { "method": "machine-assisted", "review": "needs native-language review" },
@@ -11,5 +11,8 @@
     "zh-TW": { "method": "vendored pinned OpenCC plus explicit repository-owned overrides", "review": "needs native-language review" }
   },
   "notices": ["../../locales/LICENSE.txt", "../../vendor/LICENSE.txt", "../../vendor/THIRD-PARTY-LICENSES.md"],
-  "generator": "tools/generate-locales.mjs; zh-TW.json and schema.ts are generated and checked for staleness"
+  "generator": "tools/generate-locales.mjs; zh-TW.json and schema.ts are generated and checked for staleness",
+  "compatibilityConstants": {
+    "share.legacyPlanName": "Non-UI frozen EVF3 projection default, read explicitly from zh-CN only. Source value is protected by compatibility regression tests. Other locale entries are not UI translations; locale selection never rewrites this portable model name. Do not use this exception for errors/status/UI copy."
+  }
 }
