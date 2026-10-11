@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import { metadata } from '../../workbench/drafts'
+  import ShareDialog from '../ShareDialog.svelte'
 
   let renaming = $state(false)
   let name = $state('')
@@ -17,6 +18,7 @@
   let notesInput: HTMLTextAreaElement
   let unavailableDialog: HTMLDialogElement
   let unavailable = $state('')
+  let shareOpen = $state(false)
 
   async function rename() {
     name = workbench.fit.name; renaming = true
@@ -129,7 +131,7 @@
         <button id="undo" disabled={!workbench.past.length} title="撤销 · Ctrl+Z" onclick={() => workbench.undo()}>↶ 撤销</button>
         <button id="redo" disabled={!workbench.future.length} title="重做 · Ctrl+Shift+Z / Ctrl+Y" onclick={() => workbench.redo()}>↷ 重做</button>
         <button id="save-fit" title="保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S" onclick={() => workbench.retain(true)}>保存装配</button>
-        <button id="export-fit" aria-haspopup="dialog" onclick={() => explain('装配导出')}>导出</button>
+        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>导出</button>
       </div>
       <button class="scenario-context" aria-haspopup="dialog" title="计算引擎尚未接入，情景不可用" onclick={() => explain('情景计算')}>计算不可用 · 不应用情景 ▾</button>
     </div>
@@ -145,6 +147,7 @@
   </form>
 </dialog>
 <dialog bind:this={unavailableDialog} aria-label="功能尚未接入"><p>{unavailable}</p><button onclick={() => unavailableDialog.close()}>关闭</button></dialog>
+<ShareDialog bind:open={shareOpen} mode="export" />
 
 <style>
   .title { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(180px, 1fr) 360px; gap: 12px; align-items: center; margin-bottom: 12px; flex-shrink: 0; }

@@ -1,5 +1,6 @@
 import type { CatalogClient, CatalogFilter } from '../catalog/types'
 import type { FitDrone, FitInput, FitModule, ModuleState, Rack } from '../engine/types'
+import type { PortableFit } from '../share/types'
 
 export interface CargoEntry { typeId: number; count: number }
 /** GUI inventories project into the complete Host request at evaluation time. */
@@ -7,13 +8,15 @@ export interface FittingState {
   input: Omit<FitInput, 'drones' | 'cargo'>
   drones: FitDrone[]
   cargo: CargoEntry[]
+  /** Immutable portable import snapshot, including fields not expressible by fit-eval-v1. */
+  share?: PortableFit
 }
 export const emptyFitting = (hullTypeId: number): FittingState => ({
   input: { hullTypeId, modules: [], implants: [], boosters: [], skills: { levels: {}, defaultLevel: 0 } },
   drones: [], cargo: [],
 })
 export const engineInput = (state: FittingState): FitInput => structuredClone({ ...state.input, drones: state.drones,
-  cargo: state.cargo.map(entry => ({ typeId: entry.typeId, quantity: entry.count })) })
+  ...(state.share && state.share.cargo === undefined ? {} : { cargo: state.cargo.map(entry => ({ typeId: entry.typeId, quantity: entry.count })) }) })
 export type EditTarget = { rack: Rack; index: number; ammo?: boolean } | { bay: 'drone' | 'cargo' }
 export class FittingUnavailable extends Error {}
 const fail = (message: string): never => { throw new FittingUnavailable(message) }

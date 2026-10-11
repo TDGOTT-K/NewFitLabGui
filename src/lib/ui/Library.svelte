@@ -3,6 +3,7 @@
   import { exampleFits, filterFits, hullIndex, libraryTree, matchesScope, scopedTags, UNTAGGED,
     type LibraryBranch, type LibraryFilter } from '../library/model'
   import { librarySelection } from '../library/selection.svelte'
+  import ShareDialog from './ShareDialog.svelte'
 
   let { hidden = false }: { hidden?: boolean } = $props()
   const EXPANDED_KEY = 'fitlab.examples.library-expanded'
@@ -15,7 +16,7 @@
   let tagQuery = $state('')
   let tagSearch: HTMLInputElement
   let addTagButton: HTMLButtonElement
-  let importNotice: HTMLDialogElement
+  let shareOpen = $state(false)
   const visibleFits = $derived(filterFits(exampleFits, filter, tags, query))
   const availableTags = $derived(scopedTags(exampleFits, filter))
   const tagChoices = $derived(availableTags.filter(tag => !tags.includes(tag) &&
@@ -162,7 +163,7 @@
   <div class="library-heading">
     <div><small>FIT LIBRARY / 装配库</small><h1>装配库</h1></div>
     <button id="import-fit-image" class="scan-fit-image" aria-label="从图片导入装配" title="扫描分享图片中的装配码"
-      onclick={() => importNotice.showModal()}>
+      onclick={() => { shareOpen = true }}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M2 12h20" /><path d="M7 7h3v3H7zm7 0h3v3h-3zM7 15h3v3H7zm7 0h3v3h-3z" />
       </svg>
@@ -218,10 +219,7 @@
   </div>
 </main>
 
-<dialog bind:this={importNotice} aria-label="图片导入尚未接入">
-  <p>图片导入尚未接入。当前显示固定演示样例，不会修改个人存档。</p>
-  <button onclick={() => importNotice.close()}>关闭</button>
-</dialog>
+<ShareDialog bind:open={shareOpen} />
 
 <style>
   /* Layout and typography measured at 1440×900 in the isolated frozen UI. */
@@ -287,7 +285,6 @@
   .library-fit-price > small { font-size: 10px; margin: 0 0 5px; }
   .library-empty { padding: 50px 20px; color: var(--muted); text-align: center; }
   .library-paste-space { min-height: 72px; flex: 1 0 72px; }
-  dialog { padding: 16px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   @media (max-width: 850px) {
     .library-row { grid-template-columns: 40px minmax(100px, 1fr) auto; }
     .library-fit-notes { grid-column: 2 / -1; grid-row: 2; }

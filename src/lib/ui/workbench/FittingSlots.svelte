@@ -166,7 +166,7 @@
       <div class="slot-heading"><button class="bay-filter" onclick={() => select({ bay })}>{bay === 'drone' ? '无人机库' : '货舱'}</button>
         {#if bay === 'drone'}<span class="drone-bay-resources"><span class="bay-capacity">带宽 <b>—</b> / — Mbit/s</span><span class="bay-capacity">机库 <b>—</b> / — m³</span></span>
         {:else}<span class="bay-capacity" title="货舱占用与容量未连接引擎"><b>—</b> / — m³</span>{/if}</div>
-      {#each entries as entry (entry.typeId)}
+      {#each entries as entry, index (index)}
         <div class="bay-config-item" data-type-id={entry.typeId}>
           <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
           <label>{bay === 'drone' ? '数量' : '携带'}<input type="number" min="1" max="100000" value={entry.count}

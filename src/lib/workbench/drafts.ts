@@ -28,7 +28,7 @@ export function readDraft(storage: DraftStorage, fit: LibraryFit): FitMetadata {
   return metadata(fit)
 }
 
-export function writeDraft(storage: DraftStorage, fit: LibraryFit): boolean {
+export function writeDraft(storage: DraftStorage, fit: FitMetadata & { id: string }): boolean {
   try {
     if (!valid(fit)) return false
     storage.setItem(DRAFT_KEY, JSON.stringify({ fitId: fit.id, ...metadata(fit) }))

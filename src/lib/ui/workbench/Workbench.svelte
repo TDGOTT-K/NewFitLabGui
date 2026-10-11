@@ -6,6 +6,7 @@
   import EquipmentBrowser from './EquipmentBrowser.svelte'
   import FittingInspector from './FittingInspector.svelte'
   import FittingSlots from './FittingSlots.svelte'
+  import { evaluationLimit } from '../../share/codec'
   import ItemInfoWindow from '../ItemInfoWindow.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
 
@@ -26,7 +27,7 @@
       {#if slots}{@render slots()}{:else}<FittingSlots />{/if}
     </section>
     <aside class="inspector" aria-label="装配检查器">
-      {#if inspector}{@render inspector()}{:else}<FittingInspector input={workbench.input} client={workbench.engineClient} />{/if}
+      {#if inspector}{@render inspector()}{:else}<FittingInspector input={workbench.input} client={workbench.engineClient} unavailable={workbench.fitting.share ? evaluationLimit(workbench.fitting.share) : undefined} />{/if}
     </aside>
   </div>
   <WorkbenchStatus />

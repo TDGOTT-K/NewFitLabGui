@@ -70,7 +70,7 @@ test('selection, Enter/double-click and drag/drop submit intent only; external d
   const readState = async () => page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)
-    return { request: JSON.parse(JSON.stringify(workbench.equipmentRequest)), drag: workbench.equipmentDrag, slots: workbench.fit.slots }
+    return { request: JSON.parse(JSON.stringify(workbench.equipmentRequest)), drag: workbench.equipmentDrag, slots: workbench.fitting.input.modules }
   })
   expect((await readState()).request).toEqual({ typeId: 178, gesture: 'keyboard', target: null })
   await item.dblclick()

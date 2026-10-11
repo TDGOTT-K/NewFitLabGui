@@ -80,7 +80,14 @@ Expansion preferences use a separate `fitlab.examples.*` key; personal saves are
 or written. Selecting an example opens the workbench title and footer. Name, tags and notes
 support editing, undo/redo and local draft saving under `newfitlab.gui.fixture-drafts.v1`.
 Drafts survive reloads but never replace the frozen library example or write legacy saves.
-Pilot/loadout selection, export and scenario controls explain that they are not connected.
+Pilot/loadout selection and scenario controls explain that they are not connected.
+Share-code import supports EVF4, EVFL1, EVF2 and EVF3 via a paste-and-preview dialog.
+Imports are separate, in-memory drafts with read-only equipment snapshots and editable
+metadata; undo/redo preserves all portable inputs without legacy sessions or save writes.
+Unverified EVF4 rules and inputs the current Host cannot express explicitly block evaluation.
+Export is explicitly EVF2-only and refuses unsupported fields instead of dropping them.
+Image scanning, QR/image export and EVF4 export remain pending. See
+[the share-code audit and supported boundaries](docs/share-code.md).
 Valuations remain unavailable because the Host does not supply prices. The
 reference Rifter icon is bundled from the public EVE image service for deterministic rows.
 The inspector also bundles its public Rifter render; it never fetches ship art or private
