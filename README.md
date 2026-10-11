@@ -28,7 +28,8 @@ parity and supplemental dark/light checks. Ship, equipment-browser and fitted-mo
 context menus open it; close/Escape return focus, and titlebar dragging stays inside the viewport.
 Metadata uses the catalog adapter (`catalog.type` in Electron). The fixed development Rifter
 has a public display-only identity/description, labelled as a non-live example; production
-does not substitute it for Host data. Prices stay unavailable, never "loading" indefinitely.
+does not substitute it for Host data. Prices default to disconnected/unavailable, never "loading"
+indefinitely; consenting Electron users can display source-bound ESI unit quotes.
 Attributes, traits, skill content and effects remain unavailable pending a successful fixed
 fixture; no numeric-state completion is claimed and no EVE formulas are rendered.
 With the isolated reference and GUI dev servers running, `node tools/check-item-info-parity.mjs`
@@ -66,7 +67,17 @@ ranks, prerequisites, SP tables or game formulas. Mock level changes are GUI sel
 requirements, skill points and official skill descriptions remain unavailable. Production
 excludes the mock snapshot and shows unavailable catalogs/results until a real adapter is
 supplied. It still permits saving custom GUI profiles without claiming engine validation.
-EVE SSO remains disconnected pending its separate audit. The brain-implant/booster tab
+EVE SSO has been audited and remains disconnected pending GUI-owned OAuth registration
+and consent in [#36](https://github.com/TDGOTT-K/NewFitLabGui/issues/36). The import action
+explains the missing inputs without opening a login or reading/migrating old accounts.
+Electron owns a consent-gated public ESI average-price provider with source/timestamp/hash
+and fresh/cached/stale/missing/unavailable states; browser-only mode remains disconnected.
+Item information can display source-bound unit quotes after desktop consent; failures never
+invent zero prices. Fit/library totals remain unavailable. Electron uses a separate
+`%APPDATA%/newfitlab-gui` directory, preserving existing GUI drafts/preferences without
+automatic old-account migration. No OAuth tokens
+are exchanged or stored in this delivery. See [the audit and provider boundaries](docs/providers.md).
+The brain-implant/booster tab
 retains navigation and an explicit unavailable state; full loadout management is not claimed.
 
 For supplemental complete character comparisons, start the isolated reference and GUI servers
@@ -178,7 +189,8 @@ Without that variable Electron opens the build in `dist/`.
 
 Electron main starts one long-lived `ne serve --stdio` child with JSON-RPC request IDs
 and correlated newline-delimited responses. The sandboxed renderer has only five fixed
-preload operations; it cannot select executables, IPC channels or Node APIs. Startup,
+engine preload operations plus restricted external-link/provider operations; it cannot
+select executables, IPC channels or Node APIs. Startup,
 process exit, timeout, protocol and RPC errors expose stable codes and sanitized messages;
 raw diagnostics and RPC error data stay in main. A broken stream is retired
 until app restart. Unsupported stats remain absent, with `schemaVersion`, `engineVersion`,

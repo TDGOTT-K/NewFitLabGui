@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld('fitlabExternal', {
   open: destination => ipcRenderer.invoke('fitlab:external', destination),
 })
 
+// Status and public quotes only; no login URL, token, credentials or storage API.
+contextBridge.exposeInMainWorld('fitlabProviders', {
+  ssoStatus: () => ipcRenderer.invoke('fitlab:providers', 'ssoStatus'),
+  marketQuote: typeId => ipcRenderer.invoke('fitlab:providers', 'marketQuote', { typeId }),
+})
+
 // Fixed operations only. No arbitrary IPC channels, commands, paths or process access.
 contextBridge.exposeInMainWorld('fitlabEngine', {
   evaluateFit: params => ipcRenderer.invoke('fitlab:engine', 'evaluateFit', params),

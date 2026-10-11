@@ -3,10 +3,12 @@
   import { tick } from 'svelte'
   import { itemInfo } from '../item-info/state.svelte'
   import { readItemInformation, type ItemInformation } from '../item-info/model'
+  import { providerClient, unavailableQuote } from '../providers/client'
 
   let panel = $state<HTMLElement>()
   let closeButton = $state<HTMLButtonElement>()
   let information = $state<ItemInformation | null>(null)
+  let quote = $state(unavailableQuote(0))
   let tab = $state('traits')
   let left = $state<number | null>(null), top = $state(100)
   let drag: { id: number; dx: number; dy: number } | null = null
@@ -15,12 +17,22 @@
   const item = $derived(information?.item)
   const tabs = $derived(request?.ship ? ['traits', 'requirements', 'base', 'effects'] : ['base', 'effects'])
   const labels: Record<string, string> = { traits: '特性加成', requirements: '所需技能', base: '基础属性', effects: '效果定义' }
+  const quoteTitle = $derived([
+    quote.source.provider, language.text('单件市场均价，非即时采购价'),
+    quote.source.fetchedAt ? new Date(quote.source.fetchedAt).toLocaleString(language.current) : language.text('无可用快照'),
+    language.text(quote.source.cacheState === 'stale' ? '过期缓存' : quote.source.cacheState === 'cached' ? '缓存'
+      : quote.source.cacheState === 'fresh' ? '新快照' : '未连接价格来源'),
+    quote.source.reason === 'CONSENT_REQUIRED' || quote.source.reason === 'BROWSER_ONLY' ? language.text('需要桌面端价格来源同意')
+      : quote.source.reason ? language.text('价格来源读取失败') : '',
+  ].filter(Boolean).join(' · '))
 
   $effect(() => {
     const current = request
     if (!current) return
     let active = true
     information = null; imageFailed = false; tab = current.ship ? 'traits' : 'base'
+    quote = unavailableQuote(current.typeId)
+    void providerClient.quote(current.typeId).then(result => { if (active) quote = result })
     void tick().then(() => {
       if (!active || !panel || !closeButton) return
       if (left === null) left = Math.max(8, (innerWidth - panel.offsetWidth) / 2)
@@ -70,7 +82,8 @@
       <span id="info-title">{item?.path.map(label => language.text(label)).join(' › ') || `${language.text('物品信息')} · ${request.typeId}`}</span>
       <button id="info-close" bind:this={closeButton} aria-label={language.text("关闭物品信息")} onclick={() => itemInfo.close()}>×</button>
     </div>
-    <span id="info-source" class="sr-only">{information?.source === 'display-fixture'
+    <span id="info-source" class="sr-only">{quote.status === 'available'
+      ? language.text('物品目录元数据；单件价格来自独立 ESI 来源，不是装配估价。') : information?.source === 'display-fixture'
       ? language.text("固定演示物品信息，非实时引擎。属性、技能、特性、效果和估价不可用。")
       : information?.source === 'engine' ? language.text("NewFitlab 引擎目录元数据；成功属性内容尚未验收，估价不可用。") : language.text("物品目录暂不可用。")}</span>
     <div id="info-content" aria-busy={!information}>
@@ -79,8 +92,12 @@
         <div class="info-identity">
           {#if !imageFailed}<img src={item.typeId === 587 ? './rifter.png' : `https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" onerror={() => { imageFailed = true }} />
           {:else}<div class="icon-unavailable" aria-label={language.text("物品图像不可用")}></div>{/if}
-          <div><h2>{language.name(item.name, item.englishName)}</h2><small translate="no">{item.englishName}</small><p class="profile-note">{language.text("参考估价 · 暂不可用")}</p></div>
+          <div><h2>{language.name(item.name, item.englishName)}</h2><small translate="no">{item.englishName}</small><p class="profile-note" aria-label={language.text('物品参考估价')} data-cache-state={quote.source.cacheState}
+            title={quoteTitle} aria-describedby="info-price-source">
+            {quote.status === 'available' ? language.text('参考估价') + ' · ' + (quote.value! > 0 && quote.value! < 0.01 ? '<' + language.number(0.01) : language.number(quote.value!, { maximumFractionDigits: 2 })) + ' ISK' : language.text(quote.status === 'missing' ? '参考估价 · 暂无报价' : '参考估价 · 暂不可用')}
+          </p></div>
         </div>
+        <span id="info-price-source" class="sr-only">{quoteTitle}</span>
         {#if item.description}<p class="info-description">{language.text(item.description)}</p>{/if}
         <nav class="info-tabs" aria-label={language.text("物品信息分页")}>
           {#each tabs as value}<button aria-pressed={tab === value} onclick={() => { tab = value }}>{language.text(labels[value])}</button>{/each}

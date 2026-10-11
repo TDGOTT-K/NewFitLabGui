@@ -2,6 +2,7 @@
   import { language } from "../../settings/language.svelte"
   import { onMount } from 'svelte'
   import Portrait from './Portrait.svelte'
+  import { providerClient } from '../../providers/client'
   import { matchesName, type Parameters } from '../../i18n/translator'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
@@ -204,6 +205,12 @@
     draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+' · 副本'), profile: copyProfile(value.profile), folder: '' }; dirty = true; learned = false; search = ''; status = '副本已准备，保存后加入角色列表。'
   }
   async function switchView(next: 'skills' | 'plans') { if (!busy && await guard()) view = next }
+  async function importFromEve() {
+    menu = null
+    const result = await providerClient.sso()
+    status = result.reason === 'PROVIDER_UNAVAILABLE' ? 'EVE SSO 状态读取失败，未导入角色。'
+      : 'EVE SSO 未连接：需要新 GUI 的 OAuth 注册和授权确认（#36）。不会读取或迁移旧账号。'
+  }
   function tabKeys(event: KeyboardEvent) {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
     event.preventDefault()
@@ -280,7 +287,7 @@
     {#if menu.character}{@const c = menu.character}
       <button role="menuitem" disabled={builtin(c)} onclick={() => rename(c)}>{language.text("修改名称")}</button><button role="menuitem" onclick={() => create(c)}>{language.text("创建副本")}</button><button role="menuitem" disabled={builtin(c)} onclick={() => edit(c)}>{language.text("编辑角色")}</button><button role="menuitem" disabled={builtin(c)} onclick={() => remove(c)}>{language.text("删除角色")}</button>
       {#if !builtin(c)}<button role="menuitem" onclick={() => move(c,'')}>{language.text("移到未分组")}</button>{#each data.folders as f}<button role="menuitem" onclick={() => move(c,f.id)}>{language.text("移到")} {f.name}</button>{/each}{/if}
-    {:else}<button role="menuitem" onclick={() => create()}>{language.text("新建自定义角色")}</button><button role="menuitem" onclick={folder}>{language.text("新建文件夹")}</button><button role="menuitem" onclick={() => { menu = null; status = 'EVE SSO 尚未启用，官网导入等待独立安全审计。' }}>{language.text("从 EVE 官网导入")}</button>{/if}
+    {:else}<button role="menuitem" onclick={() => create()}>{language.text("新建自定义角色")}</button><button role="menuitem" onclick={folder}>{language.text("新建文件夹")}</button><button role="menuitem" onclick={importFromEve}>{language.text("从 EVE 官网导入")}</button>{/if}
   </div>
 {/if}
 <dialog class="character-action-dialog" bind:this={dialog} oncancel={() => answer(null)}>
