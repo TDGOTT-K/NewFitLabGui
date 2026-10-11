@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../../settings/language.svelte"
   import { tick } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
@@ -54,7 +55,7 @@
     return () => { current = false }
   })
 
-  const name = (id: number) => items[id]?.name ?? `物品 ${id} · 名称不可用`
+  const name = (id: number) => items[id] ? language.name(items[id]!.name, items[id]!.englishName) : language.text('物品') + ` ${id} · ` + language.text('名称不可用')
   function selected(target: EditTarget) { return JSON.stringify(workbench.selectedTarget) === JSON.stringify(target) }
   function select(target: EditTarget, toggle = true) {
     closeMenu(false)
@@ -107,28 +108,28 @@
   if (event.target instanceof Element && !event.target.closest('.fitting-menu, .rack-operations')) closeMenu(false)
 }} onblur={() => closeMenu(false)} />
 
-<div class="panel-title">舰船配置 <small>右键查看对象操作</small></div>
+<div class="panel-title">{language.text("舰船配置")} <small>{language.text("右键查看对象操作")}</small></div>
 <span class="sr-only" id="fitting-source">{layout?.source === 'display-fixture'
-  ? '固定视觉样例，非实时引擎；槽位兼容性与安装暂不可用。装备与库存仅保留于本窗口 GUI。'
-  : layout ? '槽位由目录元数据提供；计算与容量不可用。装备与库存仅保留于本窗口 GUI。'
-  : '槽位目录未连接；布局与计算不可用。'}</span>
+  ? language.text("固定视觉样例，非实时引擎；槽位兼容性与安装暂不可用。装备与库存仅保留于本窗口 GUI。")
+  : layout ? language.text("槽位由目录元数据提供；计算与容量不可用。装备与库存仅保留于本窗口 GUI。")
+  : language.text("槽位目录未连接；布局与计算不可用。")}</span>
 <div id="slots" data-source={layout?.source ?? 'unavailable'} aria-describedby="fitting-source">
-  {#if !layout}<div class="hint" role="status">{layoutNotice}</div>{/if}
+  {#if !layout}<div class="hint" role="status">{language.text(layoutNotice)}</div>{/if}
   {#each racks as rack}
     {#if layout && layout.racks[rack] > 0}
       <div class="slot-heading">
-        <span>{labels[rack]}</span>
-        {#if ['high', 'med', 'low'].includes(rack)}<button class="rack-operations" aria-label={`${labels[rack]}批量操作`}
-          onclick={event => openMenu(event, null, rack)}>整组 ▾</button>{/if}
+        <span>{language.text(labels[rack])}</span>
+        {#if ['high', 'med', 'low'].includes(rack)}<button class="rack-operations" aria-label={`${language.text(labels[rack])}${language.text('批量操作')}`}
+          onclick={event => openMenu(event, null, rack)}>{language.text("整组 ▾")}</button>{/if}
         <span class="slot-limits">
           {#if rack === 'high' && layout.hardpoints}
             {#each ['turret', 'launcher'] as point}
-              <span class="hardpoint" title="固定样例挂点显示；未连接引擎读数"><img src={`${point}.png`} alt="" width="26" height="26" />
+              <span class="hardpoint" title={language.text("固定样例挂点显示；未连接引擎读数")}><img src={`${point}.png`} alt="" width="26" height="26" />
                 {#if layout.source === 'display-fixture' && !workbench.fitting.input.modules.length}<b class="limit-free">0</b>{:else}—{/if} / {layout.hardpoints[point as 'turret' | 'launcher']}</span>
             {/each}
           {/if}
-          {#if rack === 'rig'}<span title="校准值未连接引擎读数">校准 — / —</span>{/if}
-          <span title={layout.source === 'display-fixture' ? '固定视觉样例槽位，不用于兼容性判断' : 'GUI 已用槽位 / 目录槽位'}><b
+          {#if rack === 'rig'}<span title={language.text("校准值未连接引擎读数")}>{language.text("校准 — / —")}</span>{/if}
+          <span title={layout.source === 'display-fixture' ? language.text("固定视觉样例槽位，不用于兼容性判断") : language.text("GUI 已用槽位 / 目录槽位")}><b
             class:limit-free={workbench.fitting.input.modules.filter(m => m.rack === rack).length < layout.racks[rack]}
             class:limit-full={workbench.fitting.input.modules.filter(m => m.rack === rack).length === layout.racks[rack]}>{workbench.fitting.input.modules.filter(m => m.rack === rack).length}</b> / {layout.racks[rack]}</span>
         </span>
@@ -138,19 +139,19 @@
         {@const target = { rack, index }}
         <div class="slot" class:selected={selected(target)} class:offline={module?.state === 'offline'}
           class:state-active={module?.state === 'active'} class:state-overload={module?.state === 'overload'} data-rack={rack} data-index={index}
-          ondrop={event => drop(event, target)} role="group" aria-label={`${labels[rack]} ${index + 1}`}>
-          <div class="module" role="button" tabindex="0" aria-label={`${labels[rack]} ${index + 1} ${module ? name(module.typeId) : '空槽'}`}
+          ondrop={event => drop(event, target)} role="group" aria-label={`${language.text(labels[rack])} ${index + 1}`}>
+          <div class="module" role="button" tabindex="0" aria-label={`${language.text(labels[rack])} ${index + 1} ${module ? name(module.typeId) : language.text('空槽')}`}
             onclick={() => select(target)} onkeydown={event => keySelect(event, target)} oncontextmenu={event => openMenu(event, target)}>
             {#if module}<img src={`https://images.evetech.net/types/${module.typeId}/icon?size=64`} alt="" />{:else}<span class="empty-symbol">＋</span>{/if}
-            <span class="name" class:empty-text={!module}>{#if module}{name(module.typeId)}<small>{stateLabels[module.state]}</small>{:else}{labels[rack]}{/if}</span>
+            <span class="name" class:empty-text={!module}>{#if module}{name(module.typeId)}<small>{language.text(stateLabels[module.state])}</small>{:else}{language.text(labels[rack])}{/if}</span>
           </div>
           {#if module && (supportedCharges[module.typeId]?.length || module.chargeTypeId)}
             {@const ammoTarget = { rack, index, ammo: true }}
-            <div class="ammo" class:selected={selected(ammoTarget)} tabindex="0" role="button" aria-label={`${name(module.typeId)}弹药槽`}
+            <div class="ammo" class:selected={selected(ammoTarget)} tabindex="0" role="button" aria-label={`${name(module.typeId)}${language.text('弹药槽')}`}
               onclick={() => select(ammoTarget)} onkeydown={event => keySelect(event, ammoTarget)} oncontextmenu={event => openMenu(event, ammoTarget)}
               ondrop={event => drop(event, ammoTarget)}>
               {#if module.chargeTypeId}<img src={`https://images.evetech.net/types/${module.chargeTypeId}/icon?size=64`} alt="" /><span>{name(module.chargeTypeId)}</span>
-              {:else}<span>↳</span><span>弹药槽 · 点击筛选 / 拖入装填</span>{/if}
+              {:else}<span>↳</span><span>{language.text("弹药槽 · 点击筛选 / 拖入装填")}</span>{/if}
             </div>
           {/if}
         </div>
@@ -162,50 +163,50 @@
   {#each ['drone', 'cargo'] as kind}
     {@const bay = kind as 'drone' | 'cargo'}
     {@const entries = bay === 'drone' ? workbench.fitting.drones : workbench.fitting.cargo}
-    <section class="bay-config-section" role="group" aria-label={bay === 'drone' ? '无人机库存' : '货舱库存'} class:bay-selected={selected({ bay })} data-bay={bay} ondrop={event => drop(event, { bay })}>
-      <div class="slot-heading"><button class="bay-filter" onclick={() => select({ bay })}>{bay === 'drone' ? '无人机库' : '货舱'}</button>
-        {#if bay === 'drone'}<span class="drone-bay-resources"><span class="bay-capacity">带宽 <b>—</b> / — Mbit/s</span><span class="bay-capacity">机库 <b>—</b> / — m³</span></span>
-        {:else}<span class="bay-capacity" title="货舱占用与容量未连接引擎"><b>—</b> / — m³</span>{/if}</div>
+    <section class="bay-config-section" role="group" aria-label={bay === 'drone' ? language.text("无人机库存") : language.text("货舱库存")} class:bay-selected={selected({ bay })} data-bay={bay} ondrop={event => drop(event, { bay })}>
+      <div class="slot-heading"><button class="bay-filter" onclick={() => select({ bay })}>{bay === 'drone' ? language.text("无人机库") : language.text("货舱")}</button>
+        {#if bay === 'drone'}<span class="drone-bay-resources"><span class="bay-capacity">{language.text("带宽")} <b>—</b> / — Mbit/s</span><span class="bay-capacity">{language.text("机库")} <b>—</b> / — m³</span></span>
+        {:else}<span class="bay-capacity" title={language.text("货舱占用与容量未连接引擎")}><b>—</b> / — m³</span>{/if}</div>
       {#each entries as entry, index (index)}
         <div class="bay-config-item" data-type-id={entry.typeId}>
           <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
-          <label>{bay === 'drone' ? '数量' : '携带'}<input type="number" min="1" max="100000" value={entry.count}
-            aria-label={`${name(entry.typeId)}携带数量`} onchange={event => {
+          <label>{bay === 'drone' ? language.text("数量") : language.text("携带")}<input type="number" min="1" max="100000" value={entry.count}
+            aria-label={`${name(entry.typeId)}${language.text('携带数量')}`} onchange={event => {
               workbench.editInventory(bay, entry.typeId, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.count)
             }} /></label>
-          {#if 'active' in entry}<label>出动<input type="number" min="0" max={entry.count} value={entry.active} aria-label={`${name(entry.typeId)}出动数量`}
-            title="GUI 请求数量，不代表引擎确认的出动能力" onchange={event => {
+          {#if 'active' in entry}<label>{language.text("出动")}<input type="number" min="0" max={entry.count} value={entry.active} aria-label={`${name(entry.typeId)}${language.text('出动数量')}`}
+            title={language.text("GUI 请求数量，不代表引擎确认的出动能力")} onchange={event => {
               workbench.editInventory(bay, entry.typeId, entry.count, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.active)
             }} /></label>{/if}
-          <button aria-label={`移除${name(entry.typeId)}`} onclick={() => workbench.editInventory(bay, entry.typeId, 0)}>×</button>
+          <button aria-label={language.text('移除') + name(entry.typeId)} onclick={() => workbench.editInventory(bay, entry.typeId, 0)}>×</button>
         </div>
       {/each}
-      <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> 拖入{bay === 'drone' ? '无人机' : '物品'} · 点击筛选浏览器</button>
+      <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> {language.text("拖入")}{bay === 'drone' ? language.text("无人机") : language.text("物品")} {language.text("· 点击筛选浏览器")}</button>
     </section>
   {/each}
 </div>
-<div class="hint">点击槽位筛选装备 · 点击弹药槽筛选兼容弹药<br />按 Esc 关闭菜单 · Ctrl / ⌘ + Z 撤销最近一次操作</div>
+<div class="hint">{language.text("点击槽位筛选装备 · 点击弹药槽筛选兼容弹药")}<br />{language.text("按 Esc 关闭菜单 · Ctrl / ⌘ + Z 撤销最近一次操作")}</div>
 {#if menuTarget || menuRack}
-  <div class="fitting-menu" role="menu" tabindex="-1" aria-label="槽位操作" bind:this={menu} style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
+  <div class="fitting-menu" role="menu" tabindex="-1" aria-label={language.text("槽位操作")} bind:this={menu} style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
     {#if menuRack}
       {@const rack = menuRack}
       {#each states as state}<button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack) ||
         !workbench.fitting.input.modules.filter(m => m.rack === rack).every(m => supportedStates[m.typeId]?.includes(state))}
-        onclick={() => rackState(rack, state)}>整组{stateLabels[state]}</button>{/each}
-      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>卸载整组装备及弹药</button>
+        onclick={() => rackState(rack, state)}>{language.text("整组")}{language.text(stateLabels[state])}</button>{/each}
+      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{language.text("卸载整组装备及弹药")}</button>
     {:else if menuTarget && 'rack' in menuTarget}
       {@const target = menuTarget}
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
-      <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? '筛选兼容弹药' : '筛选槽位装备'}</button>
+      <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? language.text("筛选兼容弹药") : language.text("筛选槽位装备")}</button>
       {#if module}
         {#if !target.ammo}{#each states as state}<button role="menuitem" disabled={!supportedStates[module.typeId]?.includes(state)}
-          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{stateLabels[state]}</button>{/each}{/if}
-        <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? '卸载弹药' : '卸载装备及弹药'}</button>
+          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{language.text(stateLabels[state])}</button>{/each}{/if}
+        <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? language.text("卸载弹药") : language.text("卸载装备及弹药")}</button>
         {#if !target.ammo || module.chargeTypeId}
           <button role="menuitem" onclick={() => {
             const typeId = target.ammo ? module.chargeTypeId! : module.typeId
             closeMenu(); itemInfo.open(typeId, workbench.catalogClient, menuOrigin)
-          }}>查看信息</button>
+          }}>{language.text("查看信息")}</button>
         {/if}
       {/if}
     {/if}

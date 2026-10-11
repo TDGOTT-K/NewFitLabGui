@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../settings/language.svelte"
   import { tick } from 'svelte'
   import { route, type Route } from '../router.svelte'
   import { theme } from '../theme.svelte'
@@ -33,25 +34,25 @@
     <img class="mark" src="app-icon.png" alt="" width="30" height="30" />
     EVE <b>FITLAB</b>
     <a class="official-site" href="https://imfishman.com/" target="_blank" rel="noopener noreferrer">
-      <span>官网下载</span> · <span translate="no">imfishman.com</span> ↗
+      <span>{language.text("官网下载")}</span> · <span translate="no">imfishman.com</span> ↗
     </a>
   </div>
-  <nav class="main-navigation" aria-label="主导航">
+  <nav class="main-navigation" aria-label={language.text("主导航")}>
     {#each primary as item (item.route)}
       <a href="#{item.route}" aria-current={route.current === item.route ||
-        (route.current === 'fitting' && item.route === 'library') ? 'page' : undefined}>{item.label}</a>
+        (route.current === 'fitting' && item.route === 'library') ? 'page' : undefined}>{language.text(item.label)}</a>
     {/each}
   </nav>
-  <nav class="main-navigation utility-navigation" aria-label="设置与介绍">
-    <button class="download-entry" type="button" aria-label="下载中心" title="下载中心">
+  <nav class="main-navigation utility-navigation" aria-label={language.text("设置与介绍")}>
+    <button class="download-entry" type="button" aria-label={language.text("下载中心")} title={language.text("下载中心")}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
     </button>
     <!-- A modal is not navigation: keep the fallback URL on the current page, including unsaved characters. -->
-    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openSettings() }}>设置</a>
-    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openAbout(event.currentTarget) }}>开发者介绍</a>
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openSettings() }}>{language.text("设置")}</a>
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openAbout(event.currentTarget) }}>{language.text("开发者介绍")}</a>
   </nav>
   <div class="head-actions">
-    <button onclick={() => theme.toggle()}>{theme.light ? '☾ 夜间' : '☼ 日间'}</button>
+    <button onclick={() => theme.toggle()}>{theme.light ? language.text("☾ 夜间") : language.text("☼ 日间")}</button>
   </div>
   <WindowControls />
 </header>

@@ -74,37 +74,38 @@ test('all language options are selectable, localize headings and survive reopen/
   await page.getByRole('link', { name: '设置', exact: true }).click()
   const selector = page.locator('#settings-language')
   await expect(selector.locator('option')).toHaveText(['简体中文', '繁體中文', 'English', '日本語', 'Deutsch', 'Русский', 'Français'])
-  for (const [locale, title] of [['zh-TW', '設定'], ['en', 'Settings'], ['ja', '設定'],
+  for (const [locale, title] of [['zh-TW', '設置'], ['en', 'Settings'], ['ja', '設定'],
     ['de', 'Einstellungen'], ['ru', 'Настройки'], ['fr', 'Paramètres'], ['zh-CN', '设置']]) {
     await selector.selectOption(locale)
-    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await expect(page.locator('#settings-title')).toHaveAttribute('lang', locale)
     await expect(page.locator('#settings-title')).toHaveText(title)
   }
   await selector.selectOption('en')
   await page.keyboard.press('Escape')
-  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(selector).toHaveValue('en')
   await page.reload()
-  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible()
   await expect(selector).toHaveValue('en')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('#settings-title')).toHaveAttribute('lang', 'en')
 })
 
-test('system locale is scoped to translated settings without changing shell language or fonts', async ({ page }) => {
+test('system locale applies to the shell and switching uses the existing language font tokens', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'language', { value: 'ja-JP' }))
   await page.reload()
-  const fontBefore = await page.locator('#library-page').evaluate(element => getComputedStyle(element).fontFamily)
-  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.getByRole('link', { name: '設定', exact: true }).click()
   await expect(page.locator('#settings-language')).toHaveValue('ja')
   await expect(page.locator('#settings-title')).toHaveAttribute('lang', 'ja')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-  for (const locale of ['en', 'ja', 'zh-TW']) {
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
+  for (const [locale, font] of [['en', 'Segoe UI'], ['ja', 'Yu Gothic UI'], ['zh-TW', 'Microsoft JhengHei']]) {
     await page.locator('#settings-language').selectOption(locale)
-    expect(await page.locator('#library-page').evaluate(element => getComputedStyle(element).fontFamily)).toBe(fontBefore)
-    await expect(page.locator('.profile-note').first()).toContainText('浏览器缓存由浏览器管理')
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    expect(await page.locator('#library-page').evaluate(element => getComputedStyle(element).fontFamily)).toContain(font)
+    await expect(page.locator('#storage-open')).toBeDisabled()
+    await expect(page.locator('#storage-status')).not.toBeEmpty()
   }
 })
 

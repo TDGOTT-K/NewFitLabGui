@@ -28,12 +28,12 @@
 
 <dialog bind:this={dialog} id="flow-dialog" aria-labelledby="settings-title" onclose={restoreFocus} onkeydown={keepFocusInside}>
   <div class="flow-head">
-    <b id="settings-title" lang={language.current}>{language.labels[0]}</b>
-    <button type="button" lang={language.current} aria-label={language.labels[1]} onclick={() => dialog.close()}>×</button>
+    <b id="settings-title" lang={language.current}>{language.text('设置')}</b>
+    <button type="button" lang={language.current} aria-label={language.text('关闭')} onclick={() => dialog.close()}>×</button>
   </div>
   <div class="flow-body">
     <div class="app-settings-row">
-      <label for="settings-language" lang={language.current}>{language.labels[2]}</label>
+      <label for="settings-language" lang={language.current}>{language.text('界面语言')}</label>
       <select id="settings-language" translate="no" value={language.current}
         onchange={event => language.set(event.currentTarget.value)}>
         {#each Object.entries(languages) as [value, label] (value)}
@@ -42,43 +42,43 @@
       </select>
     </div>
     <div class="app-settings-row">
-      <label for="settings-theme" lang={language.current}>{language.labels[3]}</label>
+      <label for="settings-theme" lang={language.current}>{language.text('界面主题')}</label>
       <select id="settings-theme" lang={language.current} value={theme.light ? 'light' : 'dark'}
         onchange={event => theme.setLight(event.currentTarget.value === 'light')}>
-        <option value="dark">{language.labels[4]}</option>
-        <option value="light">{language.labels[5]}</option>
+        <option value="dark">{language.text('夜间')}</option>
+        <option value="light">{language.text('日间')}</option>
       </select>
     </div>
     <section class="storage-settings" aria-labelledby="storage-title">
-      <h3 id="storage-title" lang={language.current}>{language.labels[6]}</h3>
-      <p class="profile-note">装配、角色、授权配置和计算引擎状态存放于此。浏览器缓存由浏览器管理。</p>
-      <div id="storage-settings-form" title={storageUnavailable}>
+      <h3 id="storage-title" lang={language.current}>{language.text('数据存储目录')}</h3>
+      <p class="profile-note">{language.text("装配、角色、授权配置和计算引擎状态存放于此。浏览器缓存由浏览器管理。")}</p>
+      <div id="storage-settings-form" title={language.text(storageUnavailable)}>
         <input id="storage-directory" aria-labelledby="storage-title" aria-describedby="storage-status"
-          value="暂不可用" disabled />
+          value={language.text("暂不可用")} disabled />
         <div class="storage-actions">
-          <button type="button" id="storage-choose" hidden disabled>选择文件夹</button>
-          <button type="button" id="storage-open" disabled title={storageUnavailable}>在文件浏览器中打开</button>
-          <button type="button" id="storage-migrate" disabled title={storageUnavailable}>迁移到此目录</button>
+          <button type="button" id="storage-choose" hidden disabled>{language.text("选择文件夹")}</button>
+          <button type="button" id="storage-open" disabled title={language.text(storageUnavailable)}>{language.text("在文件浏览器中打开")}</button>
+          <button type="button" id="storage-migrate" disabled title={language.text(storageUnavailable)}>{language.text("迁移到此目录")}</button>
         </div>
       </div>
-      <p id="storage-status" class="sr-only">{storageUnavailable}</p>
+      <p id="storage-status" class="sr-only">{language.text(storageUnavailable)}</p>
     </section>
     <section class="storage-settings" id="app-update-settings" aria-labelledby="update-title">
-      <h3 id="update-title" lang={language.current}>{language.labels[7]}</h3>
-      <p data-update-version>版本暂不可用</p>
-      <p data-update-status role="status">{updatesUnavailable}</p>
+      <h3 id="update-title" lang={language.current}>{language.text('应用更新')}</h3>
+      <p data-update-version>{language.text("版本暂不可用")}</p>
+      <p data-update-status role="status">{language.text(updatesUnavailable)}</p>
       <ul data-update-notes></ul>
       <div class="storage-actions">
-        <button type="button" data-update-check disabled title={updatesUnavailable}>检查更新</button>
-        <button type="button" data-update-center disabled title={updatesUnavailable}>前往下载中心</button>
+        <button type="button" data-update-check disabled title={language.text(updatesUnavailable)}>{language.text("检查更新")}</button>
+        <button type="button" data-update-center disabled title={language.text(updatesUnavailable)}>{language.text("前往下载中心")}</button>
       </div>
-      <p class="profile-note">更新和备份尚未接入；不会下载、安装或修改数据。</p>
+      <p class="profile-note">{language.text("更新和备份尚未接入；不会下载、安装或修改数据。")}</p>
     </section>
     <section class="storage-settings" aria-labelledby="announcements-title">
-      <h3 id="announcements-title" lang={language.current}>{language.labels[8]}</h3>
-      <p class="announcement-status" data-announcement-status role="status">公告暂不可用，未读取公告或未读状态</p>
+      <h3 id="announcements-title" lang={language.current}>{language.text('公告')}</h3>
+      <p class="announcement-status" data-announcement-status role="status">{language.text("公告暂不可用，未读取公告或未读状态")}</p>
       <div class="storage-actions">
-        <button type="button" disabled title="公告后端尚未接入">查看公告</button>
+        <button type="button" disabled title={language.text("公告后端尚未接入")}>{language.text("查看公告")}</button>
       </div>
     </section>
   </div>

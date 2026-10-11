@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../../settings/language.svelte"
   import { onDestroy, tick } from 'svelte'
   import { CATALOG_UNAVAILABLE } from '../../catalog/adapter'
   import { hostFailureMessage } from '../../engine/host-contract'
@@ -182,14 +183,14 @@
       <summary onclick={event => { event.preventDefault(); setOpen(child, !isOpen(child)) }}
         oncontextmenu={event => openMenu(event, null, child.path)}
         onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, null, child.path) }}>
-        {#if icons[child.key]}<img class="tree-icon" src={icons[child.key]} alt="" />{/if}{child.name}
+        {#if icons[child.key]}<img class="tree-icon" src={icons[child.key]} alt="" />{/if}{language.text(child.name)}
       </summary>
       {#if isOpen(child)}{@render branch(child)}{/if}
     </details>
   {/each}
   {#each node.items as item (item.typeId)}
     <div class="item" class:selected={selected === item.typeId} draggable="true" tabindex="0" role="button"
-      data-id={item.typeId} aria-label={item.name} aria-pressed={selected === item.typeId}
+      data-id={item.typeId} aria-label={language.name(item.name, item.englishName)} aria-pressed={selected === item.typeId}
       onclick={() => selected = item.typeId} onfocus={() => selected = item.typeId}
       ondblclick={() => requestEdit(item, 'double-click')}
       onkeydown={event => {
@@ -199,51 +200,51 @@
       }} oncontextmenu={event => openMenu(event, item)}
       ondragstart={event => drag(event, item)} ondragend={() => workbench.equipmentDrag = null}>
       <img src={`https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" loading="lazy" draggable="false" />
-      <span>{item.name}</span><em>{item.englishName.endsWith(' II') ? 'II' : ''}</em>
+      <span>{language.name(item.name, item.englishName)}</span><em>{item.englishName.endsWith(' II') ? 'II' : ''}</em>
     </div>
   {/each}
 {/snippet}
 
-<div class="catalog-browser" role="group" aria-label="装备目录" aria-describedby="catalog-source">
-  <span id="catalog-source" class="sr-only">{results.source === 'display-fixture' ? '固定演示目录，非实时引擎；兼容性与安装暂不可用' : results.source === 'engine' ? 'NewFitlab 引擎目录' : CATALOG_UNAVAILABLE}</span>
+<div class="catalog-browser" role="group" aria-label={language.text("装备目录")} aria-describedby="catalog-source">
+  <span id="catalog-source" class="sr-only">{results.source === 'display-fixture' ? language.text("固定演示目录，非实时引擎；兼容性与安装暂不可用") : results.source === 'engine' ? language.text("NewFitlab 引擎目录") : CATALOG_UNAVAILABLE}</span>
   <div class="panel-title equipment-browser-heading">
-    <span class="equipment-browser-name">装备浏览器</span>
-    <button class="equipment-browser-switch" aria-label="进入深渊" data-availability="unavailable" title="深渊目录暂不可用 · 查看说明" onclick={() => explain('深渊目录暂不可用。' + CATALOG_UNAVAILABLE)}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m12 2 7 5 2 7-7 8-9-5-2-7Z" opacity=".5" /><path d="m12 4-4 6 5 2-3 8 7-9-5-2 2-5Z" fill="currentColor" stroke="none" /></svg><span>进入深渊</span>
+    <span class="equipment-browser-name">{language.text("装备浏览器")}</span>
+    <button class="equipment-browser-switch" aria-label={language.text("进入深渊")} data-availability="unavailable" title={language.text("深渊目录暂不可用 · 查看说明")} onclick={() => explain('深渊目录暂不可用。' + CATALOG_UNAVAILABLE)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m12 2 7 5 2 7-7 8-9-5-2-7Z" opacity=".5" /><path d="m12 4-4 6 5 2-3 8 7-9-5-2 2-5Z" fill="currentColor" stroke="none" /></svg><span>{language.text("进入深渊")}</span>
     </button>
-    <small id="count" title={results.source === 'display-fixture' ? '固定演示目录计数；不含未接入的铁骑舰载机和子系统' : results.source === 'engine' ? '引擎目录' : '目录服务未连接'}>{loading ? '读取目录…' : results.unavailable ? '不可用' : `${results.items.length.toLocaleString('zh-CN')} 件`}</small>
+    <small id="count" title={results.source === 'display-fixture' ? language.text("固定演示目录计数；不含未接入的铁骑舰载机和子系统") : results.source === 'engine' ? language.text("引擎目录") : language.text("目录服务未连接")}>{loading ? language.text("读取目录…") : results.unavailable ? language.text("不可用") : language.t('library.itemCount', { count: results.items.length })}</small>
   </div>
-  <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder="使用名称、分类、ID 搜索" aria-label="搜索装备或弹药" /></div>
-  <div id="filter">{#if filter}<button aria-label="清除装备筛选" onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{filterLabel}　×</button>{/if}</div>
+  <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder={language.text("使用名称、分类、ID 搜索")} aria-label={language.text("搜索装备或弹药")} /></div>
+  <div id="filter">{#if filter}<button aria-label={language.text("清除装备筛选")} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{language.text(filterLabel)}　×</button>{/if}</div>
   <div id="tree" bind:this={treeElement} aria-busy={loading}>
-    {#if loading}<div class="hint" role="status">读取目录…</div>
-    {:else if results.unavailable}<div class="hint" role="status">{results.unavailable}</div>
-    {:else if !loading && !results.items.length}<div class="hint" role="status">没有匹配物品。试试清除搜索或筛选标签。</div>
+    {#if loading}<div class="hint" role="status">{language.text("读取目录…")}</div>
+    {:else if results.unavailable}<div class="hint" role="status">{language.text(results.unavailable)}</div>
+    {:else if !loading && !results.items.length}<div class="hint" role="status">{language.text("没有匹配物品。试试清除搜索或筛选标签。")}</div>
     {:else}{@render branch(tree)}{/if}
   </div>
-  <footer title={CATALOG_UNAVAILABLE}>拖动安装 · 双击快速安装 · 右键操作</footer>
+  <footer title={CATALOG_UNAVAILABLE}>{language.text("拖动安装 · 双击快速安装 · 右键操作")}</footer>
   {#if menuItem || menuPath}
-    <div class="catalog-menu" role="menu" aria-label="装备操作" bind:this={menu}>
-      <div class="menu-title">{menuItem?.name ?? menuPath?.join(' / ')}</div>
+    <div class="catalog-menu" role="menu" aria-label={language.text("装备操作")} bind:this={menu}>
+      <div class="menu-title">{menuItem ? language.name(menuItem.name, menuItem.englishName) : menuPath?.map(label => language.text(label)).join(' / ')}</div>
       {#if menuItem}
         {@const item = menuItem}
-        <button role="menuitem" onclick={() => requestEdit(item, 'menu')}>安装装备</button>
-        <button role="menuitem" onclick={() => capability('charges', item)}>筛选兼容弹药</button>
-        <button role="menuitem" onclick={() => capability('rack', item)}>安装槽位</button>
-        <button role="menuitem" onclick={() => capability('requirements', item)}>技能需求</button>
-        <button role="menuitem" onclick={() => filterPath(item.path)}>筛选此分类</button>
+        <button role="menuitem" onclick={() => requestEdit(item, 'menu')}>{language.text("安装装备")}</button>
+        <button role="menuitem" onclick={() => capability('charges', item)}>{language.text("筛选兼容弹药")}</button>
+        <button role="menuitem" onclick={() => capability('rack', item)}>{language.text("安装槽位")}</button>
+        <button role="menuitem" onclick={() => capability('requirements', item)}>{language.text("技能需求")}</button>
+        <button role="menuitem" onclick={() => filterPath(item.path)}>{language.text("筛选此分类")}</button>
         <button role="menuitem" onclick={() => {
           const typeId = item.typeId
           closeMenu(); itemInfo.open(typeId, client, menuOrigin)
-        }}>查看信息</button>
-      {:else if menuPath}<button role="menuitem" onclick={() => filterPath(menuPath!)}>筛选此分类</button>{/if}
-      <button role="menuitem" onclick={() => explain(CATALOG_UNAVAILABLE)}>目录能力 · 演示</button>
+        }}>{language.text("查看信息")}</button>
+      {:else if menuPath}<button role="menuitem" onclick={() => filterPath(menuPath!)}>{language.text("筛选此分类")}</button>{/if}
+      <button role="menuitem" onclick={() => explain(CATALOG_UNAVAILABLE)}>{language.text("目录能力 · 演示")}</button>
     </div>
   {/if}
 </div>
 <dialog bind:this={notice} aria-labelledby="catalog-notice-title" onclose={() => menuOrigin?.focus()}>
-  <div class="notice-heading"><b id="catalog-notice-title">目录能力</b><button aria-label="关闭目录提示" onclick={() => notice.close()}>×</button></div>
-  <p>{noticeText}</p>
+  <div class="notice-heading"><b id="catalog-notice-title">{language.text("目录能力")}</b><button aria-label={language.text("关闭目录提示")} onclick={() => notice.close()}>×</button></div>
+  <p>{language.text(noticeText)}</p>
 </dialog>
 
 <style>

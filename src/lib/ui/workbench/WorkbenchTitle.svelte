@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../../settings/language.svelte"
   import { tick } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import { metadata } from '../../workbench/drafts'
@@ -54,7 +55,7 @@
     notesDialog.close()
   }
   function explain(feature: string) {
-    unavailable = `${feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。`
+    unavailable = feature
     unavailableDialog.showModal()
   }
   function shortcut(event: KeyboardEvent) {
@@ -75,10 +76,10 @@
 
 <div class="title">
   <div>
-    <div class="fit-breadcrumb"><small>FITTING WORKBENCH / 装配工作台</small><a id="fit-library" href="#library">← 装配库</a></div>
+    <div class="fit-breadcrumb"><small>{language.text("FITTING WORKBENCH / 装配工作台")}</small><a id="fit-library" href="#library">{language.text("← 装配库")}</a></div>
     <div class="fit-name-row">
       {#if renaming}
-        <input class="fit-name-input" aria-label="装配名称" maxlength="120" bind:value={name} bind:this={nameInput}
+        <input class="fit-name-input" aria-label={language.text("装配名称")} maxlength="120" bind:value={name} bind:this={nameInput}
           onblur={() => finishName(true)} onkeydown={event => {
             if (event.isComposing) return
             if (event.key === 'Enter' || event.key === 'Escape') {
@@ -88,15 +89,15 @@
           }} />
       {:else}
         <h1 translate="no">{workbench.fit.name}</h1>
-        <button id="rename-fit" class="edit-name-icon" aria-label="编辑装配名称" title="编辑名称" bind:this={renameButton} onclick={rename}>{@render pencil()}</button>
+        <button id="rename-fit" class="edit-name-icon" aria-label={language.text("编辑装配名称")} title={language.text("编辑名称")} bind:this={renameButton} onclick={rename}>{@render pencil()}</button>
       {/if}
     </div>
-    <div id="fit-tags" class="fit-tags-row" aria-label="装配标签">
+    <div id="fit-tags" class="fit-tags-row" aria-label={language.text("装配标签")}>
       {#each workbench.fit.tags as label, index}
-        {#if tagIndex !== index}<button class="fit-tag" title="点击编辑标签" onclick={() => editTag(index)}>{label}</button>{/if}
+        {#if tagIndex !== index}<button class="fit-tag" title={language.text("点击编辑标签")} onclick={() => editTag(index)}>{label}</button>{/if}
       {/each}
       {#if tagIndex !== null}
-        <input class="fit-tag-input" aria-label="装配标签" maxlength="40" bind:value={tag} bind:this={tagInput}
+        <input class="fit-tag-input" aria-label={language.text("装配标签")} maxlength="40" bind:value={tag} bind:this={tagInput}
           onblur={() => finishTag(true)} onkeydown={event => {
             if (event.isComposing) return
             if (event.key === 'Enter' || event.key === 'Escape') {
@@ -105,48 +106,48 @@
             }
           }} />
       {/if}
-      <button class="add-fit-tag" aria-label="添加标签" title="添加标签" bind:this={addTagButton}
+      <button class="add-fit-tag" aria-label={language.text("添加标签")} title={language.text("添加标签")} bind:this={addTagButton}
         disabled={workbench.fit.tags.length >= 30} onclick={() => editTag(workbench.fit.tags.length)}>＋</button>
     </div>
   </div>
-  <section class="fit-notes" aria-label="装配备注">
-    <div class="fit-notes-heading"><span>备注</span><button id="edit-fit-notes" class="edit-name-icon" aria-label="编辑装配备注" title="编辑备注" bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
-    <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || '暂无备注'}</div>
+  <section class="fit-notes" aria-label={language.text("装配备注")}>
+    <div class="fit-notes-heading"><span>{language.text("备注")}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={language.text("编辑装配备注")} title={language.text("编辑备注")} bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
+    <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || language.text("暂无备注")}</div>
   </section>
   <div class="fit-actions">
-    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={'切换驾驶员：' + workbench.fit.characterName} title={workbench.fit.characterName} onclick={() => explain('角色技能选择')}>
+    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={language.text("切换驾驶员：") + workbench.fit.characterName} title={workbench.fit.characterName} onclick={() => explain('角色技能选择')}>
       <span class="pilot-portrait">
-        <svg viewBox="0 0 36 36" role="img" aria-label="无技能"><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" /><text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">0</text>{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
+        <svg viewBox="0 0 36 36" role="img" aria-label={language.text("无技能")}><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" /><text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">0</text>{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
       </span>
-      <span class="pilot-copy"><span class="pilot-caption">驾驶员</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
+      <span class="pilot-copy"><span class="pilot-caption">{language.text("驾驶员")}</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
       <svg class="pilot-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
     </button>
-    <button id="implant-config" aria-haspopup="dialog" aria-label="脑插与增效剂" title="脑插与增效剂 · 选择方案" onclick={() => explain('脑插与增效剂选择')}>
+    <button id="implant-config" aria-haspopup="dialog" aria-label={language.text("脑插与增效剂")} title={language.text("脑插与增效剂 · 选择方案")} onclick={() => explain('脑插与增效剂选择')}>
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
-      <span class="pilot-copy"><span class="pilot-caption">脑插与增效剂</span><span class="pilot-name">未选择方案</span></span>
+      <span class="pilot-copy"><span class="pilot-caption">{language.text("脑插与增效剂")}</span><span class="pilot-name">{language.text("未选择方案")}</span></span>
     </button>
-    <span id="save">{workbench.saveLabel}</span>
+    <span id="save">{language.text(workbench.saveLabel)}</span>
     <div id="fit-action-bottom">
-      <div class="fit-edit-tools" role="group" aria-label="装配编辑操作">
-        <button id="undo" disabled={!workbench.past.length} title="撤销 · Ctrl+Z" onclick={() => workbench.undo()}>↶ 撤销</button>
-        <button id="redo" disabled={!workbench.future.length} title="重做 · Ctrl+Shift+Z / Ctrl+Y" onclick={() => workbench.redo()}>↷ 重做</button>
-        <button id="save-fit" title="保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S" onclick={() => workbench.retain(true)}>保存装配</button>
-        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>导出</button>
+      <div class="fit-edit-tools" role="group" aria-label={language.text("装配编辑操作")}>
+        <button id="undo" disabled={!workbench.past.length} title={language.text("撤销 · Ctrl+Z")} onclick={() => workbench.undo()}>{language.text("↶ 撤销")}</button>
+        <button id="redo" disabled={!workbench.future.length} title={language.text("重做 · Ctrl+Shift+Z / Ctrl+Y")} onclick={() => workbench.redo()}>{language.text("↷ 重做")}</button>
+        <button id="save-fit" title={language.text("保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S")} onclick={() => workbench.retain(true)}>{language.text("保存装配")}</button>
+        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>{language.text("导出")}</button>
       </div>
-      <button class="scenario-context" aria-haspopup="dialog" title="计算引擎尚未接入，情景不可用" onclick={() => explain('情景计算')}>计算不可用 · 不应用情景 ▾</button>
+      <button class="scenario-context" aria-haspopup="dialog" title={language.text("计算引擎尚未接入，情景不可用")} onclick={() => explain('情景计算')}>{language.text("计算不可用 · 不应用情景 ▾")}</button>
     </div>
   </div>
 </div>
 
 <dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title" onclose={() => notesButton.focus()}>
-  <div class="dialog-heading"><b id="notes-title">装配备注</b><button aria-label="关闭装配备注" onclick={() => notesDialog.close()}>×</button></div>
+  <div class="dialog-heading"><b id="notes-title">{language.text("装配备注")}</b><button aria-label={language.text("关闭装配备注")} onclick={() => notesDialog.close()}>×</button></div>
   <form id="fit-notes-form" onsubmit={applyNotes}>
-    <label for="notes-input">备注</label>
-    <textarea id="notes-input" aria-label="装配备注" maxlength="4000" rows="7" placeholder="用途、操作要点、适用场景…" bind:value={notes} bind:this={notesInput}></textarea>
-    <button type="submit">应用</button><button type="button" onclick={() => notesDialog.close()}>取消</button>
+    <label for="notes-input">{language.text("备注")}</label>
+    <textarea id="notes-input" aria-label={language.text("装配备注")} maxlength="4000" rows="7" placeholder={language.text("用途、操作要点、适用场景…")} bind:value={notes} bind:this={notesInput}></textarea>
+    <button type="submit">{language.text("应用")}</button><button type="button" onclick={() => notesDialog.close()}>{language.text("取消")}</button>
   </form>
 </dialog>
-<dialog bind:this={unavailableDialog} aria-label="功能尚未接入"><p>{unavailable}</p><button onclick={() => unavailableDialog.close()}>关闭</button></dialog>
+<dialog bind:this={unavailableDialog} aria-label={language.text("功能尚未接入")}><p>{language.t('{feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。', { feature: language.text(unavailable) })}</p><button onclick={() => unavailableDialog.close()}>{language.text("关闭")}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
 
 <style>
