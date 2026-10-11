@@ -9,7 +9,10 @@ class Theme {
   light = $state(readLightPreference())
   constructor() { this.apply() }
   toggle() {
-    this.light = !this.light
+    this.setLight(!this.light)
+  }
+  setLight(light: boolean) {
+    this.light = light
     try { localStorage.setItem(KEY, this.light ? 'light' : 'dark') }
     catch { /* Theme switching remains available without persistence. */ }
     this.apply()

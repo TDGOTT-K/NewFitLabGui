@@ -1,0 +1,170 @@
+import { expect, test } from '@playwright/test'
+
+test.beforeEach(async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'new', 'Settings interactions target the new UI')
+  await page.goto('/#library')
+})
+
+test('opens over the current page, traps focus and restores the opener on Escape or close', async ({ page }) => {
+  await page.locator('.library-row').click()
+  const settings = page.getByRole('link', { name: '设置', exact: true })
+  await settings.focus()
+  await settings.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(page).toHaveURL(/#fitting$/)
+  await expect(page.locator('#settings-theme')).toHaveValue('dark')
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('#settings-theme')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(settings).toBeFocused()
+  await expect(page.locator('#editor-page')).toBeVisible()
+  await settings.click()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(settings).toBeFocused()
+})
+
+test('theme selector and header share a persisted preference in both directions', async ({ page }) => {
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.locator('#settings-theme').selectOption('light')
+  await expect(page.locator('html')).toHaveClass(/light/)
+  await expect(page.getByRole('button', { name: '☾ 夜间', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/light/)
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.locator('#settings-theme')).toHaveValue('light')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '☾ 夜间', exact: true }).click()
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.locator('#settings-theme')).toHaveValue('dark')
+  await page.locator('#settings-theme').selectOption('light')
+  const styles = await page.locator('#flow-dialog').evaluate(element => {
+    const dialog = getComputedStyle(element)
+    const root = getComputedStyle(document.documentElement)
+    return { background: dialog.backgroundColor, text: dialog.color,
+      panel: root.getPropertyValue('--panel').trim(), tokenText: root.getPropertyValue('--text').trim() }
+  })
+  expect(styles).toEqual({ background: 'rgb(241, 245, 246)', text: 'rgb(32, 53, 64)', panel: '#f1f5f6', tokenText: '#203540' })
+})
+
+test('opening settings preserves an unsaved character without a navigation confirmation', async ({ page }) => {
+  await page.getByRole('link', { name: '角色管理', exact: true }).click()
+  await page.getByRole('button', { name: '新增角色或文件夹' }).click()
+  await page.getByRole('menuitem', { name: '新建自定义角色', exact: true }).click()
+  await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('设置测试草稿')
+  await page.getByRole('button', { name: '创建', exact: true }).click()
+  await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled()
+  const storageBefore = await page.evaluate(() => ({ ...localStorage }))
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '设置', exact: true })).toBeVisible()
+  await expect(page.locator('dialog[open]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#characters$/)
+  await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled()
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(storageBefore)
+})
+
+test('all language options are selectable, localize headings and survive reopen/reload', async ({ page }) => {
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  const selector = page.locator('#settings-language')
+  await expect(selector.locator('option')).toHaveText(['简体中文', '繁體中文', 'English', '日本語', 'Deutsch', 'Русский', 'Français'])
+  for (const [locale, title] of [['zh-TW', '設定'], ['en', 'Settings'], ['ja', '設定'],
+    ['de', 'Einstellungen'], ['ru', 'Настройки'], ['fr', 'Paramètres'], ['zh-CN', '设置']]) {
+    await selector.selectOption(locale)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(page.locator('#settings-title')).toHaveAttribute('lang', locale)
+    await expect(page.locator('#settings-title')).toHaveText(title)
+  }
+  await selector.selectOption('en')
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(selector).toHaveValue('en')
+  await page.reload()
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(selector).toHaveValue('en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page.locator('#settings-title')).toHaveAttribute('lang', 'en')
+})
+
+test('system locale is scoped to translated settings without changing shell language or fonts', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'language', { value: 'ja-JP' }))
+  await page.reload()
+  const fontBefore = await page.locator('#library-page').evaluate(element => getComputedStyle(element).fontFamily)
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.locator('#settings-language')).toHaveValue('ja')
+  await expect(page.locator('#settings-title')).toHaveAttribute('lang', 'ja')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  for (const locale of ['en', 'ja', 'zh-TW']) {
+    await page.locator('#settings-language').selectOption(locale)
+    expect(await page.locator('#library-page').evaluate(element => getComputedStyle(element).fontFamily)).toBe(fontBefore)
+    await expect(page.locator('.profile-note').first()).toContainText('浏览器缓存由浏览器管理')
+  }
+})
+
+test('backend actions remain disabled without network, private reads or storage writes', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', request => {
+    if (/\/api\/(storage|version|updates?)|announcements|feed\.json/.test(request.url())) requests.push(request.url())
+  })
+  await page.addInitScript(() => {
+    const reads: string[] = [], writes: string[] = []
+    const get = Storage.prototype.getItem, set = Storage.prototype.setItem
+    Storage.prototype.getItem = function (key: string) { reads.push(key); return get.call(this, key) }
+    Storage.prototype.setItem = function (key: string, value: string) { writes.push(key); return set.call(this, key, value) }
+    Object.assign(window, { settingsStorageAudit: { reads, writes } })
+  })
+  await page.reload()
+  const before = await page.evaluate(() => ({ ...localStorage }))
+  const baselineReads = await page.evaluate(() => (window as unknown as {
+    settingsStorageAudit: { reads: string[] }
+  }).settingsStorageAudit.reads.length)
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  const directory = page.locator('#storage-directory')
+  await expect(directory).toBeDisabled()
+  await expect(directory).toHaveValue('暂不可用')
+  for (const selector of ['#storage-choose', '#storage-open', '#storage-migrate', '[data-update-check]', '[data-update-center]']) {
+    await expect(page.locator(selector)).toBeDisabled()
+  }
+  await expect(page.getByRole('button', { name: '查看公告', exact: true })).toBeDisabled()
+  await expect(page.locator('#storage-status')).toContainText('不会读取、打开或迁移当前目录')
+  await expect(page.locator('[data-update-status]')).toContainText('尚未接入')
+  await expect(page.locator('[data-announcement-status]')).toContainText('暂不可用')
+  await expect(page.locator('#flow-dialog')).not.toContainText(/v0\.1\.5|D:\\FitLab\\Data|共 0 条|最新版本|迁移成功/)
+  // Even a programmatic click cannot start a disconnected backend operation.
+  await page.locator('#flow-dialog').evaluate(dialog => {
+    dialog.querySelectorAll<HTMLButtonElement>('.storage-actions button').forEach(button => button.click())
+  })
+  await page.keyboard.press('Escape')
+  expect(requests).toEqual([])
+  const audit = await page.evaluate(() => (window as unknown as {
+    settingsStorageAudit: { reads: string[]; writes: string[] }
+  }).settingsStorageAudit)
+  expect(audit.writes).toEqual([])
+  expect(audit.reads.slice(baselineReads)).toEqual([])
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before)
+})
+
+test('invalid preference and blocked persistence do not prevent appearance changes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key: string) {
+      if (key === 'fitlab-language') return '__proto__'
+      return get.call(this, key)
+    }
+    Storage.prototype.setItem = function () { throw new Error('Storage blocked') }
+  })
+  await page.reload()
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.locator('#settings-language')).toHaveValue('zh-CN')
+  await page.locator('#settings-language').selectOption('en')
+  await expect(page.locator('#settings-title')).toHaveText('Settings')
+  await page.locator('#settings-theme').selectOption('light')
+  await expect(page.locator('html')).toHaveClass(/light/)
+})
