@@ -8,8 +8,10 @@ import reviewedLock from '../../tools/host-artifact-lock.json'
 
 type Pin = typeof reviewedLock
 const require = createRequire(import.meta.url)
-const { verifyArtifact, verifyEnvironment, requiredFiles } = require('../../tools/verify-host-artifact.cjs') as {
+const { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles } = require('../../tools/verify-host-artifact.cjs') as {
   verifyArtifact(root: string, pin: Pin): Promise<number>
+  verifyCliOutput(root: string, evidence: { format: number; commit: string; sdk: string;
+    files: { path: string; bytes: number; sha256: string }[] }): Promise<number>
   verifyEnvironment(root: string, env: Record<string, string>): void
   requiredFiles(pin: Pin): string[]
 }
@@ -138,5 +140,20 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
       expect(() => verifyEnvironment(root, { ...env, [key]: '' })).toThrow(/Wrong\/missing artifact environment/)
       expect(() => verifyEnvironment(root, { ...env, [key]: join(root, 'other') })).toThrow(/Wrong\/missing artifact environment/)
     }
+  })
+  it.each(['NEngine.Host.dll', 'runtimes/win-x64/native/ClearScriptV8.win-x64.dll'])('authenticates ignored CLI dependencies before staging: %s', async path => {
+    const { root, pin, put, seal } = artifact()
+    const evidence = { format: 1, commit: pin.commit, sdk: pin.sdk,
+      files: seal().files.filter(file => file.path.startsWith('cli/')).map(file => ({ ...file, path: file.path.slice(4) })) }
+    expect(await verifyCliOutput(join(root, 'cli'), evidence)).toBe(evidence.files.length)
+    put('cli/' + path, readFileSync(join(root, 'cli', path), 'utf8').replace(/^./, 'X'))
+    await expect(verifyCliOutput(join(root, 'cli'), evidence)).rejects.toThrow(/Unauthenticated CLI output/)
+  })
+  it('rejects extra CLI files before staging', async () => {
+    const { root, pin, put, seal } = artifact()
+    const evidence = { format: 1, commit: pin.commit, sdk: pin.sdk,
+      files: seal().files.filter(file => file.path.startsWith('cli/')).map(file => ({ ...file, path: file.path.slice(4) })) }
+    put('cli/unreviewed.dll', 'extra ignored dependency')
+    await expect(verifyCliOutput(join(root, 'cli'), evidence)).rejects.toThrow(/Incomplete\/unreviewed CLI output/)
   })
 })

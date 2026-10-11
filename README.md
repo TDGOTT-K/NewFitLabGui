@@ -245,6 +245,18 @@ One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <is
 It requires the exact clean commit and matching PR #22 CLI/public-data hashes, copies the
 complete CLI output, checks the official runtime archive, and refuses an existing destination.
 It does not build or modify the source checkout. This is a provisioning tool, never a CI step.
+Before creating the destination or copying any CLI file, it authenticates the **complete**
+CLI inventory, sizes and SHA-256 hashes against `tools/host-cli-files.json`. Git's clean-tree
+check does not authenticate ignored build output. This separate evidence was independently
+reproduced from a fresh isolated clone of the exact commit with SDK 10.0.401 and a fresh
+locked NuGet restore: all 27 Release files matched PR #22 byte-for-byte, including managed
+and native dependencies, PDBs, configuration and signature sidecars. Windows `PathMap`
+restored the original proof's debug/source paths for deterministic PE/PDB comparison only;
+no code/game-rule changes or shared checkout/configuration writes were needed. CI also
+checks this independent inventory. Stale/tampered or extra dependencies are rejected, even
+if the source tree is clean; never create this evidence solely from unchecked staging bytes.
+For CLI upgrades, independently reproduce/review a complete build and update this evidence
+alongside the artifact lock and workflow; do not regenerate it to bless a mismatch.
 Review the resulting provenance and every file in `manifest.json`, then pin the manifest's
 SHA-256 in `tools/host-artifact-lock.json` through code review. The manifest covers all
 artifact files, including provenance and the official runtime ZIP; the manifest itself is

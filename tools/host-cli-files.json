@@ -1,0 +1,145 @@
+{
+  "format": 1,
+  "commit": "2469ce99e9351601cd6fdfa421e5d408f25d5fc8",
+  "sdk": "10.0.401",
+  "evidence": "Independent clean-clone Release rebuild with a fresh locked NuGet restore; all 27 files reproduced PR #22 output byte-for-byte.",
+  "buildCommand": "dotnet build src/NEngine.Cli -c Release -m:1 --nologo -v:minimal -p:RestoreLockedMode=true -p:UseSharedCompilation=false -p:PathMap=<isolated-source>=<PR22-proof-source>",
+  "pathMap": "Use resolved Windows backslash paths; map only debug/source paths to reproduce the original deterministic PDB/PE bytes. No source or engine logic changes.",
+  "files": [
+    {
+      "path": "ClearScript.Core.dll",
+      "bytes": 493192,
+      "sha256": "ac5aabf46ea4c8ba5f92f887b974b2b2102e69d954b9b3cbcf5ed54132d4db91"
+    },
+    {
+      "path": "ClearScript.V8.dll",
+      "bytes": 470152,
+      "sha256": "2cf8c4327d1b67a402a7385665872400023297f61507509531569640adc1d030"
+    },
+    {
+      "path": "ClearScript.V8.ICUData.dll",
+      "bytes": 10833544,
+      "sha256": "4c4c0d32c1186a3b8955ae5c32a034b2a801bbb6bdde9947492fc8584df22a07"
+    },
+    {
+      "path": "NEngine.Cli.deps.json",
+      "bytes": 7827,
+      "sha256": "d58d623f977d9539ef725654c5923b0e7023ac45c0e35328343ac1c8580eaead"
+    },
+    {
+      "path": "NEngine.Cli.dll",
+      "bytes": 7168,
+      "sha256": "5a18644ba0c435b07e0ab48e0e3ab89de7b7322f54ea1ccf628ebac1c8a05c2e"
+    },
+    {
+      "path": "NEngine.Cli.exe",
+      "bytes": 162304,
+      "sha256": "9e1dcc70438af590d78eceef6a454533ffbeb440d2500bd22fc3948effc12d0a"
+    },
+    {
+      "path": "NEngine.Cli.pdb",
+      "bytes": 12320,
+      "sha256": "fc9d890e6b10f6a15638ead5676ceb309f68ccfa80162f3df9155e91d2500756"
+    },
+    {
+      "path": "NEngine.Cli.runtimeconfig.json",
+      "bytes": 449,
+      "sha256": "2ca90a18bac3b48286c20acd3c1ae4f83fa38de5acf4b2f8cdd277bf90dc9bd7"
+    },
+    {
+      "path": "NEngine.Data.dll",
+      "bytes": 70144,
+      "sha256": "21882d20dd9098b5d90f0a825a184b0a673107610a34f8f0d7daf02c84b34033"
+    },
+    {
+      "path": "NEngine.Data.pdb",
+      "bytes": 27780,
+      "sha256": "87709c4e09d4197a2696f7039b83ad498f55d66f4707b20633d0be37fe27894c"
+    },
+    {
+      "path": "NEngine.Dogma.dll",
+      "bytes": 171008,
+      "sha256": "da4317d8b58204410d5888f6c87bb39ed89f56e23e7bec59fa5e65ca9eebfa06"
+    },
+    {
+      "path": "NEngine.Dogma.pdb",
+      "bytes": 49476,
+      "sha256": "b466d977ad1bffa4066f71c1beb46f402d063fa53a10b663e286a004d836fe8f"
+    },
+    {
+      "path": "NEngine.Host.dll",
+      "bytes": 155648,
+      "sha256": "ce16f5659c4b67145308c0ed1f14be2bd6cce0fd71d10482745a53ef56f0ab2c"
+    },
+    {
+      "path": "NEngine.Host.pdb",
+      "bytes": 41144,
+      "sha256": "83a9c41c6d659005ec52413740b7188bfb260689c54b70d402b89bde5a340ac7"
+    },
+    {
+      "path": "NEngine.Kernel.dll",
+      "bytes": 130560,
+      "sha256": "9f7e001140242aa32db8a421b60943e1d110c90f93ab2efe03aa714767e226f3"
+    },
+    {
+      "path": "NEngine.Kernel.pdb",
+      "bytes": 51896,
+      "sha256": "d9f1b1c84e094bd7144de15cace504c89f210881125ece1dccac7223161d34e2"
+    },
+    {
+      "path": "NEngine.Rules.Eve.dll",
+      "bytes": 248832,
+      "sha256": "46afdef32a7216d65ab536b46bedb15e765c946e026fb57361d6930d12c042d8"
+    },
+    {
+      "path": "NEngine.Rules.Eve.pdb",
+      "bytes": 75832,
+      "sha256": "e6bbf45f5f9ca671d8c9d5f04e7ee862bff4ac621edc76f7319c151ecfe2f85d"
+    },
+    {
+      "path": "NEngine.Rules.Sample.dll",
+      "bytes": 14336,
+      "sha256": "3d848c7d6bb5ff820d6562a073c6c5bc71881a1f7fee2ff1c9b58cf829a2a90c"
+    },
+    {
+      "path": "NEngine.Rules.Sample.pdb",
+      "bytes": 13748,
+      "sha256": "6d31910dfd40184400f0612714527a9cc46ee86763c154a319cfb915c23595e4"
+    },
+    {
+      "path": "NEngine.Scripting.dll",
+      "bytes": 13824,
+      "sha256": "53564d95aa12e791d4108c0ae8964e5ce4b03c818692fca652b53f942a2d0701"
+    },
+    {
+      "path": "NEngine.Scripting.pdb",
+      "bytes": 13940,
+      "sha256": "c8e438f5dcec83c39c331f0aa0a3332c6de5620474dcdad30660a4be2ebfe58f"
+    },
+    {
+      "path": "Newtonsoft.Json.dll",
+      "bytes": 712464,
+      "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+    },
+    {
+      "path": "runtimes/linux-x64/native/ClearScriptV8.linux-x64.so",
+      "bytes": 58851096,
+      "sha256": "9922e919800682dac39c32b213f5049bd58ca3244be853f4b80834ff763cc93a"
+    },
+    {
+      "path": "runtimes/linux-x64/native/ClearScriptV8.linux-x64.so.pem",
+      "bytes": 214,
+      "sha256": "e0d3e2dfc532e8e37bde69cb047c05ebae309f2d30d1c6206924fcb53c739df2"
+    },
+    {
+      "path": "runtimes/linux-x64/native/ClearScriptV8.linux-x64.so.sig",
+      "bytes": 96,
+      "sha256": "ddac86df0c49a0ff80b1f60c58c7d7c95410264ca6e6d84a987a8d1ec015862d"
+    },
+    {
+      "path": "runtimes/win-x64/native/ClearScriptV8.win-x64.dll",
+      "bytes": 29893768,
+      "sha256": "23f7b297c59cd77e103e5c3e39eb784e7d43d50670d2dd9ae51bdcefe51a883a"
+    }
+  ]
+}

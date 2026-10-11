@@ -42,11 +42,7 @@ function requiredFiles(pin) {
     `provenance/dotnet-runtime-${pin.dotnetVersion}-win-x64.zip`]
 }
 
-async function verifyArtifact(root, pin = lock) {
-  const actual = await inventory(root)
-  const manifestPath = join(root, 'manifest.json')
-  if (await hashFile(manifestPath) !== pin.manifestSha256) throw new Error('Unreviewed/hash-invalid artifact manifest')
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+function manifestEntries(manifest) {
   if (manifest.format !== 1 || !Array.isArray(manifest.files) || !manifest.files.length) throw new Error('Invalid artifact manifest')
   const entries = new Map()
   for (const file of manifest.files) {
@@ -56,6 +52,29 @@ async function verifyArtifact(root, pin = lock) {
       !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('Unsafe/duplicate artifact manifest entry')
     entries.set(file.path.toLowerCase(), file)
   }
+  return entries
+}
+
+async function verifyCliOutput(root, evidence = require('./host-cli-files.json')) {
+  if (evidence.commit !== lock.commit || evidence.sdk !== lock.sdk) throw new Error('Wrong CLI build evidence')
+  const entries = manifestEntries(evidence), actual = await inventory(root)
+  if (JSON.stringify(actual.sort()) !== JSON.stringify([...entries.values()].map(file => file.path).sort())) {
+    throw new Error('Incomplete/unreviewed CLI output inventory')
+  }
+  for (const file of entries.values()) {
+    const path = join(root, file.path)
+    if ((await lstat(path)).size !== file.bytes || await hashFile(path) !== file.sha256) {
+      throw new Error(`Unauthenticated CLI output: ${file.path}`)
+    }
+  }
+  return entries.size
+}
+
+async function verifyArtifact(root, pin = lock) {
+  const actual = await inventory(root)
+  const manifestPath = join(root, 'manifest.json')
+  if (await hashFile(manifestPath) !== pin.manifestSha256) throw new Error('Unreviewed/hash-invalid artifact manifest')
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')), entries = manifestEntries(manifest)
   const expected = [...entries.values()].map(file => file.path).concat('manifest.json').sort()
   if (JSON.stringify(actual.sort()) !== JSON.stringify(expected)) throw new Error('Missing or unmanifested artifact files')
   for (const path of requiredFiles(pin)) if (!entries.has(path.toLowerCase())) throw new Error(`Incomplete artifact: ${path}`)
@@ -98,6 +117,7 @@ function verifyEnvironment(root, env) {
 
 async function main() {
   const count = await verifyArtifact(lock.root)
+  await verifyCliOutput(join(lock.root, 'cli'))
   verifyEnvironment(lock.root, process.env)
   const runtime = spawnSync(join(lock.root, 'dotnet/dotnet.exe'), ['--list-runtimes'],
     { cwd: lock.root, env: process.env, encoding: 'utf8', windowsHide: true, timeout: 10000 })
@@ -115,5 +135,10 @@ async function main() {
   console.log(`Verified ${count} artifact files; ${lock.commit}, ${lock.schemaVersion}, data ${lock.dataBuild}, .NET ${lock.dotnetVersion}.`)
 }
 
-module.exports = { verifyArtifact, verifyEnvironment, requiredFiles }
-if (require.main === module) main().catch(error => { console.error(`Host artifact verification FAILED: ${error.message}`); process.exitCode = 1 })
+module.exports = { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles }
+if (require.main === module) {
+  const check = process.argv[2] === '--cli-output' && process.argv.length === 4
+    ? verifyCliOutput(process.argv[3]).then(count => console.log(`Authenticated all ${count} CLI output files against independent build evidence.`))
+    : main()
+  check.catch(error => { console.error(`Host artifact verification FAILED: ${error.message}`); process.exitCode = 1 })
+}

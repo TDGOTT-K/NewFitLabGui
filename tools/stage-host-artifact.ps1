@@ -18,7 +18,7 @@ function Assert-Hash([string]$Path, [string]$Algorithm, [string]$Expected) {
 $Source = (Resolve-Path -LiteralPath $Source).Path
 $revision = git -C $Source rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $revision -ne $commit) { throw 'Wrong upstream commit' }
-$changes = git -C $Source status --porcelain --untracked-files=normal
+$changes = git --no-optional-locks -C $Source status --porcelain --untracked-files=normal
 if ($LASTEXITCODE -ne 0 -or $changes) { throw 'Upstream source must be clean' }
 $cli = Join-Path $Source 'src/NEngine.Cli/bin/Release/net10.0'
 $data = Join-Path $Source '.cache/static/3503375.bin'
@@ -26,6 +26,8 @@ $sde = Join-Path $Source '.cache/sde/eve-online-static-data-3503375-jsonl.zip'
 Assert-Hash "$cli/NEngine.Cli.dll" 'SHA256' $cliSha256
 Assert-Hash $data 'SHA256' $dataSha256
 Assert-Hash $sde 'SHA256' $sourceSha256
+& node "$PSScriptRoot/verify-host-artifact.cjs" --cli-output $cli
+if ($LASTEXITCODE -ne 0) { throw 'CLI output does not match independently reviewed complete build evidence' }
 if ((Get-Item -LiteralPath $sde).Length -ne 99102935 -or
     (Get-Item -LiteralPath $data).Length -ne 14287027) { throw 'Wrong public data size' }
 # Reject links rather than copying content from outside the reviewed sources.
