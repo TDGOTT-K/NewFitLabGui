@@ -6,6 +6,7 @@
   import { buildCatalogTree } from '../../catalog/tree'
   import displayIcons from '../../catalog/display-icons.json'
   import type { CatalogBranch, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
+  import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
 
@@ -27,16 +28,27 @@
   let notice: HTMLDialogElement
   let noticeText = $state('')
   let sequence = 0
+  let pathNames = $state<Record<string, HostNames>>({})
   let activeSearch: { adapter: CatalogClient; request: CatalogQuery; controller: AbortController; current: number } | undefined
   let mounted = true
   onDestroy(() => { mounted = false; workbench.equipmentDrag = null })
   const tree = $derived(buildCatalogTree(results.items))
   const q = $derived(query.trim().toLocaleLowerCase())
   const filter = $derived(workbench.catalogFilter)
-  const filterLabel = $derived(!filter ? '' : 'path' in filter ? filter.path.join(' / ') :
+  const filterLabel = $derived(!filter ? '' : 'path' in filter ? filter.path.map((key, index) => {
+    const names = pathNames[JSON.stringify(filter.path.slice(0, index + 1))]
+    return names ? language.official(names) ?? t('catalog.metadataUnavailable') : language.text(key)
+  }).join(' / ') :
     'bay' in filter ? (filter.bay === 'drone' ? '无人机仓' : '货舱') :
     'moduleTypeId' in filter ? `兼容弹药 · ${filter.moduleTypeId}` : `${({ high: '高槽', med: '中槽', low: '低槽', rig: '改装件', sub: '子系统' })[filter.rack]} · 槽位 ${filter.index + 1}`)
   const icons: Record<string, string> = displayIcons
+  $effect(() => {
+    const names: Record<string, HostNames> = {}
+    for (const item of results.items) item.pathNames?.forEach((map, index) => {
+      names[JSON.stringify(item.path.slice(0, index + 1))] = map
+    })
+    if (Object.keys(names).length) pathNames = { ...pathNames, ...names }
+  })
 
   // One catalog owns both browser intent and fitting compatibility/layout metadata.
   $effect(() => { workbench.catalogClient = client })
@@ -217,14 +229,14 @@
       <summary onclick={event => { event.preventDefault(); setOpen(child, !isOpen(child)) }}
         oncontextmenu={event => openMenu(event, null, child.path)}
         onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, null, child.path) }}>
-        {#if icons[child.key]}<img class="tree-icon" src={icons[child.key]} alt="" />{/if}{language.text(child.name)}
+        {#if icons[child.key]}<img class="tree-icon" src={icons[child.key]} alt="" />{/if}{child.names ? language.official(child.names) ?? t('catalog.metadataUnavailable') : language.text(child.name)}
       </summary>
       {#if isOpen(child)}{@render branch(child)}{/if}
     </details>
   {/each}
   {#each node.items as item (item.typeId)}
     <div class="item" class:selected={selected === item.typeId} draggable="true" tabindex="0" role="button"
-      data-id={item.typeId} aria-label={language.name(item.name, item.englishName)} aria-pressed={selected === item.typeId}
+      data-id={item.typeId} aria-label={language.item(item)} aria-pressed={selected === item.typeId}
       onclick={() => selected = item.typeId} onfocus={() => selected = item.typeId}
       ondblclick={() => requestEdit(item, 'double-click')}
       onkeydown={event => {
@@ -234,7 +246,7 @@
       }} oncontextmenu={event => openMenu(event, item)}
       ondragstart={event => drag(event, item)} ondragend={() => workbench.equipmentDrag = null}>
       <img src={`https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" loading="lazy" draggable="false" />
-      <span>{language.name(item.name, item.englishName)}</span><em>{item.englishName.endsWith(' II') ? 'II' : ''}</em>
+      <span>{language.item(item)}</span><em>{item.englishName.endsWith(' II') ? 'II' : ''}</em>
     </div>
   {/each}
 {/snippet}
@@ -263,7 +275,10 @@
   <footer title={CATALOG_UNAVAILABLE}>{language.text("拖动安装 · 双击快速安装 · 右键操作")}</footer>
   {#if menuItem || menuPath}
     <div class="catalog-menu" role="menu" aria-label={language.text("装备操作")} bind:this={menu}>
-      <div class="menu-title">{menuItem ? language.name(menuItem.name, menuItem.englishName) : menuPath?.map(label => language.text(label)).join(' / ')}</div>
+      <div class="menu-title">{menuItem ? language.item(menuItem) : menuPath?.map((label, index) => {
+        const node = findBranch(tree, JSON.stringify(menuPath!.slice(0, index + 1)))
+        return node?.names ? language.official(node.names) ?? t('catalog.metadataUnavailable') : language.text(label)
+      }).join(' / ')}</div>
       {#if menuItem}
         {@const item = menuItem}
         <button role="menuitem" onclick={() => requestEdit(item, 'menu')}>{language.text("安装装备")}</button>
@@ -309,7 +324,8 @@
   .item:hover { background: var(--row); border-color: var(--line); }
   .item.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
   .item img { height: 30px; width: 30px; background: var(--item-icon-bg); }
-  .item span { font-size: 12px; flex: 1; }
+  .item span { font-size: 12px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  summary, .menu-title { overflow-wrap: anywhere; }
   .item em { font: 10px Rajdhani; color: var(--hot); }
   footer { padding: 11px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); }
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }

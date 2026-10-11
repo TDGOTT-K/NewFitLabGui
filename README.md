@@ -129,9 +129,18 @@ undeclared capabilities and abyssal catalogs remain unavailable. These intents a
 saved in metadata drafts.
 `src/lib/catalog/host.ts` adapts the published `fit-eval-v1` Host `catalog.search`,
 `catalog.type`, `catalog.charges` and `engine.info` payloads to the UI catalog. It preserves
-actual type/group identities, requirements and compatible charges. Category labels use
-Host category IDs because category names are not declared. No legacy session/output
-fields are used. The fixed example catalog is gated by
+actual type/group identities, requirements and compatible charges. Exact upstream
+411430f9 supplies official type/group/category language maps and attribute/unit metadata.
+Labels react to all seven language preferences; zh-TW uses the pinned OpenCC converter,
+and absent selected entries fall back only to English. Stable IDs/path keys, English
+ordering, all-language query semantics and Host continuation offsets are preserved.
+Item-info displays explicitly labelled raw, unfitted static values, not fit calculations;
+absent metadata remains unavailable. User/fit/pilot/plan names, notes, tags and fitting
+inputs are opaque. Imported modules/charges can show identities even without a declared
+slot layout; no slot capacity or editing capability is inferred. No legacy session/output
+fields are used. Remaining development-only game-term consumers are recorded under
+[#45](https://github.com/TDGOTT-K/NewFitLabGui/issues/45) in the [localization boundary](src/lib/i18n/README.md).
+The fixed example catalog is gated by
 `import.meta.env.DEV` and excluded from the production renderer bundle. Packaged Electron
 builds use the preload Host catalog, with explicit errors when the engine is unavailable;
 they never fall back to the display fixture or present mock results as live calculations.
@@ -214,7 +223,7 @@ No personal saves or whole-engine rule tests are used.
 ### Reviewed persistent Host for GUI CI
 
 After the unchanged GUI checks/build and visual tests, CI verifies and runs `npm.cmd run
-test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-2469ce99`, outside the runner
+test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-411430f9`, outside the runner
 workspace. Only that step receives `DOTNET_ROOT=<root>/dotnet`,
 `FITLAB_ENGINE_EXECUTABLE=<root>/dotnet/dotnet.exe`,
 `FITLAB_ENGINE_DLL=<root>/cli/NEngine.Cli.dll`, `FITLAB_ENGINE_CWD=<root>` and
@@ -223,40 +232,51 @@ download or engine build occurs during CI. There are no machine-wide environment
 or service restarts. The owner-only runner guard, permissions and timeout remain unchanged.
 
 The artifact contains the **entire** CLI Release output from the clean isolated build of
-NewFitlab commit `2469ce99e9351601cd6fdfa421e5d408f25d5fc8` (upstream PR #324), the
+NewFitlab commit `411430f9433fff3971fb55bfa53fbd4441c5170b` (upstream PR #381), the
 actual `fit-eval-v1` schema and source contract, upstream SDK/source locks, public
 `3503375.bin`, a complete Microsoft Windows x64 .NET **10.0.12 runtime distribution**
 (not just `dotnet.exe`), and `provenance.json`. The build used SDK **10.0.401**;
-[PR #22](https://github.com/TDGOTT-K/NewFitLabGui/pull/22) records the isolated build and
-five live integration tests. The runtime ZIP is independently checked against Microsoft's
+two fresh detached clones with separate fresh locked NuGet restore caches independently
+reproduced all 29 managed/native/configuration/debug/signature output files byte-for-byte.
+`ContinuousIntegrationBuild` plus a common debug/source `PathMap` normalizes SourceLink
+metadata without modifying source or game rules. The runtime ZIP is independently checked against Microsoft's
 10.0 release metadata SHA-512 before extraction; its URL/digest are retained in provenance.
 No shared engine checkout/configuration, saves or accounts are copied.
 
 Public SDE provenance is upstream `data/source-lock.json`: build 3503375, source ZIP
 99,102,935 bytes, SHA-256
 `ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2`.
-The imported public binary is 14,287,027 bytes, SHA-256
-`35792c23262b1c6b13d73e27cd25101e1880830121d0555986f04c2e0f5f81ad`.
+The exact merged importer reimported that ZIP in isolation: the new localization-bearing
+binary is 32,594,851 bytes, SHA-256
+`9de8d06cbb2fcd623704b2a4120ffb358cab08b34a402bd66a3658b2951650e0`.
 The tested CLI DLL hash is
-`5a18644ba0c435b07e0ab48e0e3ab89de7b7322f54ea1ccf628ebac1c8a05c2e`;
+`14df7ed3e029fe8bcea20757ae12595b85672c36e0a740ecb91d91353983822b`;
 the DLL alone is **not** a complete artifact.
 
-One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <isolated-checkout>`.
-It requires the exact clean commit and matching PR #22 CLI/public-data hashes, copies the
-complete CLI output, checks the official runtime archive, and refuses an existing destination.
+One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <isolated-checkout>
+-RuntimeArchive <official-10.0.12-zip>`. It requires the exact clean commit and matching
+independently rebuilt CLI/public-data hashes, copies the complete CLI output, checks the
+complete official runtime archive/compatibility before staging, and refuses an existing destination.
 It does not build or modify the source checkout. This is a provisioning tool, never a CI step.
 Before creating the destination or copying any CLI file, it authenticates the **complete**
 CLI inventory, sizes and SHA-256 hashes against `tools/host-cli-files.json`. Git's clean-tree
 check does not authenticate ignored build output. This separate evidence was independently
-reproduced from a fresh isolated clone of the exact commit with SDK 10.0.401 and a fresh
-locked NuGet restore: all 27 Release files matched PR #22 byte-for-byte, including managed
+reproduced from an independent fresh isolated clone of the exact commit with SDK 10.0.401 and a fresh
+locked NuGet restore: all 29 Release files matched the first clean build byte-for-byte, including managed
 and native dependencies, PDBs, configuration and signature sidecars. Windows `PathMap`
-restored the original proof's debug/source paths for deterministic PE/PDB comparison only;
+normalized debug/source paths for deterministic PE/PDB comparison only;
 no code/game-rule changes or shared checkout/configuration writes were needed. CI also
 checks this independent inventory. Stale/tampered or extra dependencies are rejected, even
 if the source tree is clean; never create this evidence solely from unchecked staging bytes.
 For CLI upgrades, independently reproduce/review a complete build and update this evidence
 alongside the artifact lock and workflow; do not regenerate it to bless a mismatch.
+`tools/compare-host-builds.ps1` compares both complete outputs read-only and emits evidence
+only if every path/size/hash matches. `tools/host-artifact-manifest.json` separately exposes
+the complete reviewed manifest in Git. The manifest SHA-256 is
+`a74ef2cca36122710f24fc3019d99b635b80d7cd247f96d6cbdb97af98e37a6f`.
+The old `newfitlab-2469ce99` artifact was completely revalidated read-only and preserved
+unchanged; only its independently revalidated official Microsoft runtime ZIP was reused.
+Its old generated binary and all shared caches were **not** reused.
 Review the resulting provenance and every file in `manifest.json`, then pin the manifest's
 SHA-256 in `tools/host-artifact-lock.json` through code review. The manifest covers all
 artifact files, including provenance and the official runtime ZIP; the manifest itself is
@@ -266,7 +286,13 @@ With the five environment values above, `node tools/verify-host-artifact.cjs` pe
 read-only verification of the pinned manifest, exact inventory, sizes/hashes, schema,
 commit/data/runtime provenance, environment paths, runnable .NET and live `engine.info`
 identity. CI prints `whoami` and repeats this check under its actual runner account, then
-runs all five real Rifter/catalog/error/exit/sandboxed-Electron tests. Missing, unreadable,
+runs all real Rifter/catalog/error/exit/sandboxed-Electron tests, plus official maps,
+real missing-locale fallback, attribute/unit metadata, non-ASCII searches and continuation
+checks. Fourteen real sandboxed-Electron locale/theme cases verify reactive hull/fitted
+equipment/charge/inventory labels, unchanged portable inputs/user text, and overflow at
+1440×900. Browser/item-info screenshots are review-only Actions artifacts named
+`official-host-catalog-seven-locale-review`; they never replace frozen references.
+Missing, unreadable,
 incomplete, incompatible, linked, unmanifested or hash-invalid artifacts fail the job;
 there is no skip, mock fallback or invented engine value. Unit tests also demonstrate
 missing artifacts, incompatible runtime/provenance and byte/manifest tampering fail,

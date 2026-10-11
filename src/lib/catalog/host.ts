@@ -2,15 +2,17 @@ import { decodeCatalogPage, decodeEngineInfo, decodeTypeInfo, HostClientError, u
   type CatalogSearchRequest, type HostBridge, type HostCatalogPage, type HostEngineInfo, type HostTypeSummary } from '../engine/host-contract'
 import type { ModuleState, Rack } from '../engine/types'
 import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, FittingLayout } from './types'
+import { matchesOfficialName } from './localization'
 
 const missing = <T>(reason: string): Availability<T> => ({ status: 'unavailable', reason })
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 const undeclared = 'fit-eval-v1 目录未声明此编辑能力，当前数据不可用'
 
-/** Published Host catalog. Category labels expose IDs because the Host has no category names. */
+/** Published Host catalog: preserve canonical path keys, retain official maps as display data. */
 export class HostCatalogAdapter implements CatalogClient {
   readonly source = 'engine' as const
   private metadata?: Promise<HostEngineInfo>
+  private types = new Map<number, Promise<ReturnType<typeof decodeTypeInfo>>>()
   constructor(private bridge: HostBridge) {}
   info() {
     if (!this.metadata) {
@@ -24,7 +26,8 @@ export class HostCatalogAdapter implements CatalogClient {
     const group = groupName ?? category?.groups.find(group => group.groupId === type.groupId)?.name
     if (group === undefined) throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab catalog group is missing from engine.info.')
     return { typeId: type.typeId, name: type.name, englishName: type.name, groupId: type.groupId,
-      path: [`Category ${type.categoryId}`, group] }
+      path: [`Category ${type.categoryId}`, group],
+      ...(type.names ? { names: type.names, pathNames: [type.categoryNames!, type.groupNames!] } : {}) }
   }
   private async page(query: (offset: number) => Promise<unknown>, offset: number, signal?: AbortSignal): Promise<HostCatalogPage> {
     signal?.throwIfAborted()
@@ -79,21 +82,27 @@ export class HostCatalogAdapter implements CatalogClient {
     const types = page.types
     const localFilter = filter && 'moduleTypeId' in filter && query
     const matches = localFilter
-      ? types.filter(type => request.mode === 'prefix' ? type.name.toLocaleLowerCase().startsWith(query.toLocaleLowerCase())
-        : type.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) : types
+      ? types.filter(type => matchesOfficialName(type.names, type.name, query, request.mode === 'prefix')) : types
     const nextOffset = page.offset + types.length
     return { items: matches.map(type => this.item(type, info)), source: 'engine',
       ...(!localFilter ? { total: page.total } : {}),
       ...(nextOffset < page.total ? { nextOffset } : {}) }
   }
-  private async details(typeId: number) {
-    const info = decodeTypeInfo(unwrapHost(await this.bridge.catalogType({ typeId })))
-    if (info.type.typeId !== typeId) throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned the wrong catalog type.')
-    return info
+  private details(typeId: number) {
+    const cached = this.types.get(typeId)
+    if (cached) return cached
+    const pending = this.bridge.catalogType({ typeId }).then(unwrapHost).then(decodeTypeInfo).then(info => {
+      if (info.type.typeId !== typeId) throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned the wrong catalog type.')
+      return info
+    })
+    this.types.set(typeId, pending)
+    pending.catch(() => { if (this.types.get(typeId) === pending) this.types.delete(typeId) })
+    return pending
   }
   async type(typeId: number): Promise<Availability<CatalogItem>> {
     const [type, info] = await Promise.all([this.details(typeId), this.info()])
-    return available(this.item(type.type, info, type.groupName))
+    return available({ ...this.item(type.type, info, type.groupName),
+      ...(type.attributeInfo ? { attributes: type.attributes, attributeInfo: type.attributeInfo } : {}) })
   }
   async charges(typeId: number, signal?: AbortSignal): Promise<Availability<number[]>> {
     const types = await this.pages(offset => this.bridge.catalogCharges({ moduleTypeId: typeId, offset, limit: 500 }).then(unwrapHost), signal)

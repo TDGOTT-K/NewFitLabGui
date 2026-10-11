@@ -35,7 +35,7 @@ function artifact() {
     build: { sdk: pin.sdk, cliSha256: pin.cliSha256 },
     dotnet: { version: pin.dotnetVersion, rid: 'win-x64', sha512: pin.dotnetArchiveSha512 },
     data: { build: pin.dataBuild, sourceSha256: pin.dataSourceSha256, sourceBytes: pin.dataSourceBytes,
-      sha256: pin.dataSha256, bytes: pin.dataBytes } }
+      sha256: pin.dataSha256, bytes: pin.dataBytes, importerCommit: pin.commit } }
   put('provenance.json', provenance)
   put('provenance/source-lock.json', { buildNumber: pin.dataBuild, sha256: pin.dataSourceSha256, bytes: pin.dataSourceBytes })
   put('provenance/global.json', { sdk: { version: pin.sdk } })
@@ -155,5 +155,19 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
       files: seal().files.filter(file => file.path.startsWith('cli/')).map(file => ({ ...file, path: file.path.slice(4) })) }
     put('cli/unreviewed.dll', 'extra ignored dependency')
     await expect(verifyCliOutput(join(root, 'cli'), evidence)).rejects.toThrow(/Incomplete\/unreviewed CLI output/)
+  })
+  it('rejects missing CLI output and wrong independent build identity before staging', async () => {
+    const { root, pin, seal } = artifact()
+    const evidence = { format: 1, commit: pin.commit, sdk: pin.sdk,
+      files: seal().files.filter(file => file.path.startsWith('cli/')).map(file => ({ ...file, path: file.path.slice(4) })) }
+    await expect(verifyCliOutput(join(root, 'cli'), { ...evidence, commit: 'not-exact' })).rejects.toThrow(/Wrong CLI build evidence/)
+    await expect(verifyCliOutput(join(root, 'cli'), { ...evidence, sdk: '9.0.310' })).rejects.toThrow(/Wrong CLI build evidence/)
+    rmSync(join(root, 'cli/NEngine.Host.dll'))
+    await expect(verifyCliOutput(join(root, 'cli'), evidence)).rejects.toThrow(/Incomplete\/unreviewed CLI output/)
+  })
+  it('rejects reused public binary provenance even with a valid manifest', async () => {
+    const { root, pin, put, seal, provenance } = artifact()
+    put('provenance.json', { ...provenance, data: { ...provenance.data, importerCommit: '2469ce99' } }); seal()
+    await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible artifact/)
   })
 })

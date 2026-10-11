@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { language } from "../../settings/language.svelte"
+  import { language, t } from "../../settings/language.svelte"
   import { tick } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
@@ -56,7 +56,7 @@
     return () => { current = false; controller.abort() }
   })
 
-  const name = (id: number) => items[id] ? language.name(items[id]!.name, items[id]!.englishName) : language.text('物品') + ` ${id} · ` + language.text('名称不可用')
+  const name = (id: number) => items[id] ? language.item(items[id]!) : t('catalog.itemUnavailable', { typeId: id })
   function selected(target: EditTarget) { return JSON.stringify(workbench.selectedTarget) === JSON.stringify(target) }
   function select(target: EditTarget, toggle = true) {
     closeMenu(false)
@@ -115,7 +115,20 @@
   : layout ? language.text("槽位由目录元数据提供；计算与容量不可用。装备与库存仅保留于本窗口 GUI。")
   : language.text("槽位目录未连接；布局与计算不可用。")}</span>
 <div id="slots" data-source={layout?.source ?? 'unavailable'} aria-describedby="fitting-source">
-  {#if !layout}<div class="hint" role="status">{language.text(layoutNotice)}</div>{/if}
+  {#if !layout}
+    <div class="hint" role="status">{language.text(layoutNotice)}</div>
+    {#if workbench.fitting.input.modules.length}
+      <div class="fitted-identities">
+        <p class="hint">{t('catalog.fittedIdentities')}</p>
+        {#each workbench.fitting.input.modules as module (`${module.rack}:${module.index}`)}
+          <div class="module" data-fitted-type-id={module.typeId}>
+            <span class="name">{name(module.typeId)}<small>{language.text(stateLabels[module.state])}</small></span>
+          </div>
+          {#if module.chargeTypeId}<div class="ammo" data-fitted-type-id={module.chargeTypeId}><span>{name(module.chargeTypeId)}</span></div>{/if}
+        {/each}
+      </div>
+    {/if}
+  {/if}
   {#each racks as rack}
     {#if layout && layout.racks[rack] > 0}
       <div class="slot-heading">

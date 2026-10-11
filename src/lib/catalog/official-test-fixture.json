@@ -1,0 +1,481 @@
+{
+  "commit": "411430f9433fff3971fb55bfa53fbd4441c5170b",
+  "dataBuild": 3503375,
+  "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
+  "items": [
+    {
+      "type": {
+        "typeId": 587,
+        "name": "Rifter",
+        "groupId": 25,
+        "categoryId": 6,
+        "published": true,
+        "names": {
+          "en": "Rifter",
+          "zh": "裂谷级",
+          "ja": "リフター",
+          "de": "Rifter",
+          "ru": "Rifter",
+          "fr": "Rifter"
+        },
+        "groupNames": {
+          "en": "Frigate",
+          "zh": "护卫舰",
+          "ja": "フリゲート",
+          "de": "Fregatte",
+          "ru": "Фрегат",
+          "fr": "Frégate"
+        },
+        "categoryNames": {
+          "en": "Ship",
+          "zh": "舰船",
+          "ja": "艦船",
+          "de": "Schiff",
+          "ru": "Корабль",
+          "fr": "Vaisseau"
+        }
+      },
+      "groupName": "Frigate",
+      "rack": null,
+      "attributes": {
+        "9": 350,
+        "11": 41,
+        "37": 365,
+        "48": 130
+      },
+      "requiredSkills": [
+        {
+          "skillTypeId": 3329,
+          "level": 1
+        }
+      ],
+      "attributeInfo": {
+        "9": {
+          "name": "hp",
+          "displayName": {
+            "en": "Structure Hitpoints",
+            "zh": "结构值",
+            "ja": "ストラクチャのヒットポイント",
+            "de": "HP der Struktur",
+            "ru": "Запас прочности корпуса",
+            "fr": "PV de la structure"
+          },
+          "unitId": 113,
+          "unit": {
+            "displayName": {
+              "en": "HP",
+              "zh": "HP",
+              "ja": "HP",
+              "de": "HP",
+              "ru": "ед.",
+              "fr": "PV"
+            }
+          }
+        },
+        "11": {
+          "name": "powerOutput",
+          "displayName": {
+            "en": "Powergrid Output",
+            "zh": "能量栅格输出",
+            "ja": "パワーグリッド出力",
+            "de": "Stromnetzleistung",
+            "ru": "Мощность реактора",
+            "fr": "Puissance du réseau d'alimentation"
+          },
+          "unitId": 107,
+          "unit": {
+            "displayName": {
+              "en": "MW",
+              "zh": "MW",
+              "ja": "MW",
+              "de": "MW",
+              "ru": "МВт",
+              "fr": "MW"
+            }
+          }
+        },
+        "37": {
+          "name": "maxVelocity",
+          "displayName": {
+            "en": "Maximum Velocity",
+            "zh": "最大速度",
+            "ja": "最高速度",
+            "de": "Maximalgeschwindigkeit",
+            "ru": "Максимальная скорость",
+            "fr": "Vitesse maximale"
+          },
+          "unitId": 11,
+          "unit": {
+            "displayName": {
+              "en": "m/sec",
+              "zh": "m/s",
+              "ja": "m/sec",
+              "de": "m/s",
+              "ru": "м/с",
+              "fr": "m/sec"
+            }
+          }
+        },
+        "48": {
+          "name": "cpuOutput",
+          "displayName": {
+            "en": "CPU Output",
+            "zh": "CPU输出",
+            "ja": "CPU 出力",
+            "de": "CPU-Leistung",
+            "ru": "Мощность ЦПУ",
+            "fr": "Puissance CPU"
+          },
+          "unitId": 106,
+          "unit": {
+            "displayName": {
+              "en": "tf",
+              "zh": "tf",
+              "ja": "tf",
+              "de": "tf",
+              "ru": "Tф",
+              "fr": "tf"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": {
+        "typeId": 2889,
+        "name": "200mm AutoCannon II",
+        "groupId": 55,
+        "categoryId": 7,
+        "published": true,
+        "names": {
+          "en": "200mm AutoCannon II",
+          "zh": "200mm自动加农炮 II",
+          "ja": "200mmオートキャノンII",
+          "de": "200mm AutoCannon II",
+          "ru": "200mm AutoCannon II",
+          "fr": "Canon automatique 200mm II"
+        },
+        "groupNames": {
+          "en": "Projectile Weapon",
+          "zh": "射弹武器",
+          "ja": "プロジェクタイル兵器",
+          "de": "Projektilwaffe",
+          "ru": "Баллистическое орудие",
+          "fr": "Arme à projectiles"
+        },
+        "categoryNames": {
+          "en": "Module",
+          "zh": "装备",
+          "ja": "モジュール",
+          "de": "Modul",
+          "ru": "Модуль",
+          "fr": "Module"
+        }
+      },
+      "groupName": "Projectile Weapon",
+      "rack": "high",
+      "attributes": {
+        "6": 0,
+        "9": 40
+      },
+      "requiredSkills": [
+        {
+          "skillTypeId": 3302,
+          "level": 5
+        },
+        {
+          "skillTypeId": 3300,
+          "level": 2
+        },
+        {
+          "skillTypeId": 11084,
+          "level": 1
+        }
+      ],
+      "attributeInfo": {
+        "6": {
+          "name": "capacitorNeed",
+          "displayName": {
+            "en": "Activation Cost",
+            "zh": "启用耗电量",
+            "ja": "起動コスト",
+            "de": "Aktivierungskosten",
+            "ru": "Потребление энергии (за цикл)",
+            "fr": "Coût énergétique d'activation"
+          },
+          "unitId": 114,
+          "unit": {
+            "displayName": {
+              "en": "GJ",
+              "zh": "GJ",
+              "ja": "GJ",
+              "de": "GJ",
+              "ru": "ГДж",
+              "fr": "GJ"
+            }
+          }
+        },
+        "9": {
+          "name": "hp",
+          "displayName": {
+            "en": "Structure Hitpoints",
+            "zh": "结构值",
+            "ja": "ストラクチャのヒットポイント",
+            "de": "HP der Struktur",
+            "ru": "Запас прочности корпуса",
+            "fr": "PV de la structure"
+          },
+          "unitId": 113,
+          "unit": {
+            "displayName": {
+              "en": "HP",
+              "zh": "HP",
+              "ja": "HP",
+              "de": "HP",
+              "ru": "ед.",
+              "fr": "PV"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": {
+        "typeId": 12608,
+        "name": "Hail S",
+        "groupId": 372,
+        "categoryId": 8,
+        "published": true,
+        "names": {
+          "en": "Hail S",
+          "zh": "冰雹 S",
+          "ja": "ヘイル弾S",
+          "de": "Hail S",
+          "ru": "Hail S",
+          "fr": "Grêle S"
+        },
+        "groupNames": {
+          "en": "Advanced Autocannon Ammo",
+          "zh": "高级自动加农炮弹药",
+          "ja": "高性能オートキャノン弾",
+          "de": "Fortgeschrittene Maschinenkanonenmunition",
+          "ru": "Спецбоеприпасы для автопушек",
+          "fr": "Munitions de canon automatique perfectionnées"
+        },
+        "categoryNames": {
+          "en": "Charge",
+          "zh": "弹药",
+          "ja": "チャージ",
+          "de": "Ladung",
+          "ru": "Заряд",
+          "fr": "Charge"
+        }
+      },
+      "groupName": "Advanced Autocannon Ammo",
+      "rack": null,
+      "attributes": {},
+      "requiredSkills": [
+        {
+          "skillTypeId": 11084,
+          "level": 1
+        }
+      ],
+      "attributeInfo": {}
+    },
+    {
+      "type": {
+        "typeId": 2456,
+        "name": "Hobgoblin II",
+        "groupId": 100,
+        "categoryId": 18,
+        "published": true,
+        "names": {
+          "en": "Hobgoblin II",
+          "zh": "地精灵 II",
+          "ja": "ホブゴブリンII",
+          "de": "Hobgoblin II",
+          "ru": "Hobgoblin II",
+          "fr": "Hobgoblin II"
+        },
+        "groupNames": {
+          "en": "Combat Drone",
+          "zh": "战斗无人机",
+          "ja": "戦闘用ドローン",
+          "de": "Kampfdrohne",
+          "ru": "Боевой дрон",
+          "fr": "Drone de combat"
+        },
+        "categoryNames": {
+          "en": "Drone",
+          "zh": "无人机",
+          "ja": "ドローン",
+          "de": "Drohne",
+          "ru": "Дрон",
+          "fr": "Drone"
+        }
+      },
+      "groupName": "Combat Drone",
+      "rack": null,
+      "attributes": {
+        "9": 240,
+        "37": 3360
+      },
+      "requiredSkills": [
+        {
+          "skillTypeId": 24241,
+          "level": 5
+        },
+        {
+          "skillTypeId": 12486,
+          "level": 1
+        },
+        {
+          "skillTypeId": 3436,
+          "level": 5
+        }
+      ],
+      "attributeInfo": {
+        "9": {
+          "name": "hp",
+          "displayName": {
+            "en": "Structure Hitpoints",
+            "zh": "结构值",
+            "ja": "ストラクチャのヒットポイント",
+            "de": "HP der Struktur",
+            "ru": "Запас прочности корпуса",
+            "fr": "PV de la structure"
+          },
+          "unitId": 113,
+          "unit": {
+            "displayName": {
+              "en": "HP",
+              "zh": "HP",
+              "ja": "HP",
+              "de": "HP",
+              "ru": "ед.",
+              "fr": "PV"
+            }
+          }
+        },
+        "37": {
+          "name": "maxVelocity",
+          "displayName": {
+            "en": "Maximum Velocity",
+            "zh": "最大速度",
+            "ja": "最高速度",
+            "de": "Maximalgeschwindigkeit",
+            "ru": "Максимальная скорость",
+            "fr": "Vitesse maximale"
+          },
+          "unitId": 11,
+          "unit": {
+            "displayName": {
+              "en": "m/sec",
+              "zh": "m/s",
+              "ja": "m/sec",
+              "de": "m/s",
+              "ru": "м/с",
+              "fr": "m/sec"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": {
+        "typeId": 34,
+        "name": "Tritanium",
+        "groupId": 18,
+        "categoryId": 4,
+        "published": true,
+        "names": {
+          "en": "Tritanium",
+          "zh": "三钛合金",
+          "ja": "トリタニウム",
+          "de": "Tritanium",
+          "ru": "Tritanium",
+          "fr": "Tritanium"
+        },
+        "groupNames": {
+          "en": "Mineral",
+          "zh": "矿物",
+          "ja": "無機物",
+          "de": "Mineralien",
+          "ru": "Минералы",
+          "fr": "Minéral"
+        },
+        "categoryNames": {
+          "en": "Material",
+          "zh": "材料",
+          "ja": "資源",
+          "de": "Material",
+          "ru": "Материал",
+          "fr": "Matériau"
+        }
+      },
+      "groupName": "Mineral",
+      "rack": null,
+      "attributes": {},
+      "requiredSkills": [],
+      "attributeInfo": {}
+    },
+    {
+      "type": {
+        "typeId": 94152,
+        "name": "Abaddon Mandate of Faith SKIN",
+        "groupId": 1950,
+        "categoryId": 91,
+        "published": true,
+        "names": {
+          "en": "Abaddon Mandate of Faith SKIN"
+        },
+        "groupNames": {
+          "en": "Permanent SKIN",
+          "zh": "永久涂装",
+          "ja": "永続SKIN",
+          "de": "Permanenter SKIN",
+          "ru": "Бессрочный шаблон",
+          "fr": "SKIN permanent"
+        },
+        "categoryNames": {
+          "en": "SKINs",
+          "zh": "涂装",
+          "ja": "SKIN",
+          "de": "SKINs",
+          "ru": "Окраски",
+          "fr": "SKINS"
+        }
+      },
+      "groupName": "Permanent SKIN",
+      "rack": null,
+      "attributes": {
+        "161": 0.01
+      },
+      "requiredSkills": [],
+      "attributeInfo": {
+        "161": {
+          "name": "volume",
+          "displayName": {
+            "en": "Volume",
+            "zh": "体积",
+            "ja": "体積",
+            "de": "Volumen",
+            "ru": "Занимаемый объём",
+            "fr": "Volume"
+          },
+          "unitId": 9,
+          "unit": {
+            "displayName": {
+              "en": "m3",
+              "zh": "m3",
+              "ja": "m3",
+              "de": "m3",
+              "ru": "м^3",
+              "fr": "m³"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

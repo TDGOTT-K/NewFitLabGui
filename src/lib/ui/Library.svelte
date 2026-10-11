@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { language } from "../settings/language.svelte"
+  import { language, t } from "../settings/language.svelte"
+  import { defaultCatalogClient } from '../catalog/adapter'
+  import type { CatalogItem } from '../catalog/types'
   import { tick } from 'svelte'
   import { exampleFits, filterFits, hullIndex, libraryTree, matchesScope, scopedTags, UNTAGGED,
     type LibraryBranch, type LibraryFilter } from '../library/model'
@@ -18,7 +20,34 @@
   let tagSearch: HTMLInputElement
   let addTagButton: HTMLButtonElement
   let shareOpen = $state(false)
-  const visibleFits = $derived(filterFits(exampleFits, filter, tags, query))
+  let officialHulls = $state<Record<number, CatalogItem>>({})
+  const official = defaultCatalogClient.source === 'engine'
+  const visibleFits = $derived(filterFits(exampleFits, filter, tags, query, official ? officialHulls : undefined))
+  const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!) : t('catalog.itemUnavailable', { typeId: id })
+    : language.name(hullIndex.get(id)?.name ?? '未知舰船', hullIndex.get(id)?.en)
+  // Load visible hulls and example-fit identities only, not the whole SDE. Preference
+  // changes read retained maps; they never reload, mutate user content, or reorder the tree.
+  $effect(() => {
+    if (!official) return
+    const ids = new Set(exampleFits.map(fit => fit.shipId))
+    const visit = (branch: LibraryBranch) => {
+      if (branch.key && !expanded.has(branch.key)) return
+      branch.hulls.forEach(hull => ids.add(hull.id))
+      branch.children.forEach(visit)
+    }
+    visit(libraryTree)
+    let active = true
+    void (async () => {
+      for (const id of ids) {
+        if (!active) break
+        try {
+          const result = await defaultCatalogClient.type(id)
+          if (active && result.status === 'available') officialHulls = { ...officialHulls, [id]: result.value }
+        } catch { /* Missing metadata stays unavailable, without legacy substitution. */ }
+      }
+    })()
+    return () => { active = false }
+  })
   const availableTags = $derived(scopedTags(exampleFits, filter))
   const tagChoices = $derived(availableTags.filter(tag => !tags.includes(tag) &&
     tagLabel(tag).toLocaleLowerCase().includes(tagQuery.trim().toLocaleLowerCase())))
@@ -155,7 +184,7 @@
       aria-pressed={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
       onclick={() => selectScope({ hullId: hull.id })}>
       <img src={hull.id === 587 ? 'rifter.png' : `https://images.evetech.net/types/${hull.id}/icon?size=32`} alt="" loading="lazy" />
-      <span>{language.name(hull.name, hull.en)}</span><small>{exampleFits.filter(fit => fit.shipId === hull.id).length}</small>
+      <span>{hullName(hull.id)}</span><small>{exampleFits.filter(fit => fit.shipId === hull.id).length}</small>
     </button>
   {/each}
 {/snippet}
@@ -207,7 +236,7 @@
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}>
             <img src={fit.shipId === 587 ? 'rifter.png' : `https://images.evetech.net/types/${fit.shipId}/icon?size=64`} alt="" />
             <span class="library-fit-identity"><b><span translate="no">{fit.name}</span></b>
-              <small>{language.name(hullIndex.get(fit.shipId)?.name ?? '未知舰船', hullIndex.get(fit.shipId)?.en)} · <span translate="no">{fit.characterName || '无技能'}</span></small>
+              <small>{hullName(fit.shipId)} · <span translate="no">{fit.characterName || '无技能'}</span></small>
               <span class="library-tags">{#each fit.tags as tag (tag)}<span>{tag}</span>{/each}</span>
             </span>
             <span class="library-fit-notes" class:is-empty={!fit.notes} title={fit.notes || language.text("暂无备注")}>{fit.notes || language.text("暂无备注")}</span>

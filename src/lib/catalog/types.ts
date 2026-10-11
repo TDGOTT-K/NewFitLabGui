@@ -1,4 +1,5 @@
 import type { ModuleState, Rack } from '../engine/types'
+import type { HostAttributeInfo, HostNames } from './metadata'
 
 export interface FittingLayout {
   source: 'display-fixture' | 'engine'
@@ -13,6 +14,11 @@ export interface CatalogItem {
   englishName: string
   groupId: number
   path: string[]
+  names?: HostNames
+  /** Stable path keys are independent of these display-only official maps. */
+  pathNames?: HostNames[]
+  attributes?: Record<number, number>
+  attributeInfo?: Record<number, HostAttributeInfo>
   /** Plain display text only; absent unless supplied by the catalog. */
   description?: string
 }
@@ -48,7 +54,7 @@ export interface CatalogClient {
   inventory?(typeId: number): Promise<Availability<'drone' | 'cargo'>>
 }
 
-export interface CatalogBranch { key: string; name: string; path: string[]; children: CatalogBranch[]; items: CatalogItem[] }
+export interface CatalogBranch { key: string; name: string; names?: HostNames; path: string[]; children: CatalogBranch[]; items: CatalogItem[] }
 export interface EquipmentEditRequest {
   typeId: number
   gesture: 'double-click' | 'keyboard' | 'drag' | 'menu'

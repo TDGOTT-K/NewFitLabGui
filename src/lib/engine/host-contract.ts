@@ -1,6 +1,8 @@
 import type { FitInput, HostFitResult, Rack } from './types'
+import type { HostAttributeInfo, HostNames } from '../catalog/metadata'
+export type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 
-// Source: TDGOTT-K/NewFitlab 2469ce99 / src/NEngine.Host/Fitting/.
+// Source: TDGOTT-K/NewFitlab 411430f9433fff3971fb55bfa53fbd4441c5170b / src/NEngine.Host/Fitting/.
 export const HOST_SCHEMA = 'fit-eval-v1' as const
 export type FitEvalRequest = FitInput & { schemaVersion: typeof HOST_SCHEMA }
 export interface CatalogSearchRequest {
@@ -8,11 +10,16 @@ export interface CatalogSearchRequest {
   publishedOnly?: boolean; offset?: number; limit?: number
 }
 export interface CatalogChargesRequest { moduleTypeId: number; publishedOnly?: boolean; offset?: number; limit?: number }
-export interface HostTypeSummary { typeId: number; name: string; groupId: number; categoryId: number; published: boolean }
+export interface HostTypeSummary {
+  typeId: number; name: string; groupId: number; categoryId: number; published: boolean
+  /** Additive v1 fields; absent only on the previously supported Host. */
+  names?: HostNames; groupNames?: HostNames; categoryNames?: HostNames
+}
 export interface HostCatalogPage { total: number; offset: number; types: HostTypeSummary[] }
 export interface HostTypeInfo {
   type: HostTypeSummary; groupName: string; rack: Rack | null
   attributes: Record<number, number>; requiredSkills: { skillTypeId: number; level: number }[]
+  attributeInfo?: Record<number, HostAttributeInfo>
 }
 export interface HostEngineInfo {
   schemaVersion: typeof HOST_SCHEMA; engineVersion: string; dataBuild: number; dataSourceSha256: string
@@ -96,7 +103,18 @@ export function decodeFitResult(value: unknown): HostFitResult {
 function summary(value: unknown): HostTypeSummary {
   const type = object(value)
   integer(type.typeId); integer(type.groupId); integer(type.categoryId); string(type.name); boolean(type.published)
+  // Admit the old additive-v1 boundary, but never silently accept malformed maps.
+  const maps = ['names', 'groupNames', 'categoryNames'] as const
+  if (maps.some(key => Object.hasOwn(type, key))) for (const key of maps) names(type[key])
   return type as unknown as HostTypeSummary
+}
+function names(value: unknown): HostNames {
+  const map = object(value)
+  for (const [key, entry] of Object.entries(map)) {
+    if (!['en', 'zh', 'ja', 'de', 'ru', 'fr'].includes(key)) invalid()
+    string(entry)
+  }
+  return map as HostNames
 }
 export function decodeCatalogPage(value: unknown): HostCatalogPage {
   const page = object(value)
@@ -107,6 +125,14 @@ export function decodeCatalogPage(value: unknown): HostCatalogPage {
 export function decodeTypeInfo(value: unknown): HostTypeInfo {
   const info = object(value)
   summary(info.type); string(info.groupName); numbers(info.attributes, true)
+  if (Object.hasOwn(info, 'attributeInfo')) for (const [key, value] of Object.entries(object(info.attributeInfo))) {
+    if (!/^[0-9]+$/.test(key) || !Object.hasOwn(object(info.attributes), key)) invalid()
+    const attribute = object(value)
+    string(attribute.name); names(attribute.displayName)
+    if (attribute.unitId !== null && integer(attribute.unitId) < 0) invalid()
+    if (attribute.unit !== null) names(object(attribute.unit).displayName)
+    if ((attribute.unitId === null) !== (attribute.unit === null)) invalid()
+  }
   if (info.rack !== null && !['high', 'med', 'low', 'rig', 'sub'].includes(string(info.rack))) invalid()
   for (const entry of list(info.requiredSkills)) {
     const skill = object(entry)
