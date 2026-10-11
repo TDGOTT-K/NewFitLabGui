@@ -44,6 +44,26 @@ test('opens above the current fit, wraps keyboard focus and returns focus on clo
   await expect(page.locator('#flow-dialog')).toHaveCount(1)
 })
 
+test('reopening after Escape or close always starts at the introduction', async ({ page }) => {
+  const about = page.getByRole('link', { name: '开发者介绍', exact: true })
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  const body = page.locator('#flow-dialog .flow-body')
+  for (const closeWithEscape of [true, false]) {
+    await about.click()
+    await page.locator('#developer-play-game').scrollIntoViewIfNeeded()
+    expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    if (closeWithEscape) await page.keyboard.press('Escape')
+    else await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    await about.click()
+    expect(await body.evaluate(element => element.scrollTop)).toBe(0)
+    await expect(page.locator('#developer-version')).toBeInViewport()
+    await expect(dialog.getByRole('heading', { name: '深海的鱼', exact: true })).toBeInViewport()
+    await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
+    await page.keyboard.press('Escape')
+  }
+})
+
 test('preserves attribution, public links, QR and read-only address with actual GUI version', async ({ page }) => {
   await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })

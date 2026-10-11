@@ -2,6 +2,7 @@
   import { version } from '../../../package.json'
 
   let dialog: HTMLDialogElement
+  let body: HTMLDivElement
   let addressInput: HTMLInputElement
   let opener: HTMLElement | null = null
   let copyStatus = $state('')
@@ -15,6 +16,8 @@
     error = ''
     dialog.showModal()
     dialog.querySelector('button')?.focus()
+    body.scrollTop = 0
+    dialog.scrollTop = 0
   }
   function restoreFocus() { opener?.focus() }
   function keepFocusInside(event: KeyboardEvent) {
@@ -54,7 +57,7 @@
     <b id="about-title">开发者介绍</b>
     <button type="button" aria-label="关闭" onclick={() => dialog.close()}>×</button>
   </div>
-  <div class="flow-body">
+  <div class="flow-body" bind:this={body}>
     <section class="developer-intro">
       <p id="developer-version" class="developer-version" translate="no">EVE FitLab · v{version}</p>
       <p class="developer-download"><a href="https://imfishman.com/" target="_blank" rel="noopener noreferrer"
