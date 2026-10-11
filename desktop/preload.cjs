@@ -5,3 +5,12 @@ contextBridge.exposeInMainWorld('fitlabWindow', {
   toggleMaximize: () => ipcRenderer.send('window', 'toggleMaximize'),
   close: () => ipcRenderer.send('window', 'close'),
 })
+
+// Fixed operations only. No arbitrary IPC channels, commands, paths or process access.
+contextBridge.exposeInMainWorld('fitlabEngine', {
+  evaluateFit: params => ipcRenderer.invoke('fitlab:engine', 'evaluateFit', params),
+  searchCatalog: params => ipcRenderer.invoke('fitlab:engine', 'searchCatalog', params),
+  catalogType: params => ipcRenderer.invoke('fitlab:engine', 'catalogType', params),
+  catalogCharges: params => ipcRenderer.invoke('fitlab:engine', 'catalogCharges', params),
+  engineInfo: () => ipcRenderer.invoke('fitlab:engine', 'engineInfo', {}),
+})
