@@ -212,6 +212,9 @@ export class WorkbenchStore {
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     this.personalStatus = { key: 'personal.saved', params: {} } satisfies Message
     this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
+    void personalLibrary.select(source.id).then(selected => {
+      if (!selected && this.fit.id === source.id && personalLibrary.error) this.message = personalLibrary.error
+    })
   }
 
   newPersonal(hullTypeId: number, name = 'Fit') {

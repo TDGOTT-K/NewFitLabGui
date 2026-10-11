@@ -139,6 +139,50 @@ describe('published Host catalog adapter', () => {
     const filtered = await client.search({ query: '', filter: { rack: 'high', index: 0 } })
     expect(filtered.items).toEqual([]); expect(filtered.total).toBeUndefined()
   })
+  it('bounds rack pages and metadata concurrency while preserving raw offsets, including empty matching pages', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api)
+    let inFlight = 0, maximum = 0
+    api.searchCatalog = vi.fn(async request => ok({ total: 120, offset: request.offset,
+      types: Array.from({ length: Math.min(request.limit!, 120 - request.offset!) }, (_, index) => ({ ...gun, typeId: 1000 + request.offset! + index })) }))
+    api.catalogType = vi.fn(async ({ typeId }) => {
+      maximum = Math.max(maximum, ++inFlight)
+      await Promise.resolve()
+      inFlight--
+      return ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: typeId < 1050 ? 'med' : 'high', attributes: {}, requiredSkills: [] })
+    })
+    const filter = { rack: 'high' as const, index: 0 }
+    const first = await client.search({ query: '', filter })
+    expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: '', prefix: false, offset: 0, limit: 50 })
+    expect(first.items).toEqual([])
+    expect(first.total).toBeUndefined()
+    expect(first.nextOffset).toBe(50)
+    const second = await client.search({ query: '', filter, offset: first.nextOffset })
+    expect(second.items.map(item => item.typeId)).toEqual(Array.from({ length: 50 }, (_, index) => 1050 + index))
+    expect(second.nextOffset).toBe(100)
+    const third = await client.search({ query: '', filter, offset: second.nextOffset })
+    expect(third.items).toHaveLength(20)
+    expect(third.nextOffset).toBeUndefined()
+    expect(maximum).toBe(1)
+  })
+  it('stops rack metadata requests after supersession without blocking a replacement search on the stale page', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api), controller = new AbortController()
+    let release!: (value: HostReply) => void
+    const oldTypes = Array.from({ length: 50 }, (_, index) => ({ ...gun, typeId: 1000 + index }))
+    api.searchCatalog = vi.fn(async request => ok({ total: request.query === '' ? 1000 : 1, offset: 0,
+      types: request.query === '' ? oldTypes : [gun] }))
+    api.catalogType = vi.fn(({ typeId }) => typeId === 1000
+      ? new Promise<HostReply>(resolve => { release = resolve })
+      : Promise.resolve(ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [] })))
+    const filter = { rack: 'high' as const, index: 0 }
+    const pending = client.search({ query: '', filter, signal: controller.signal })
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(api.catalogType).toHaveBeenCalledTimes(1))
+    controller.abort()
+    expect((await client.search({ query: 'latest', filter })).items[0]?.typeId).toBe(gun.typeId)
+    release(ok({ type: oldTypes[0], groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [] }))
+    await rejected
+    expect(api.catalogType).toHaveBeenCalledTimes(2) // One stale RPC and the replacement only, never the other 49.
+  })
   it('surfaces RPC and schema errors instead of manufacturing catalog values', async () => {
     const api = bridge(), client = new HostCatalogAdapter(api)
     api.catalogType = async () => ({ ok: false, error: { code: -32602, message: 'Unknown typeId -1.' } })

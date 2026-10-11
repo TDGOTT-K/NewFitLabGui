@@ -18,7 +18,8 @@ function mutation(v) {
   return keys(v, ['baseTypeId', 'mutaplasmidTypeId', 'ruleVersion', 'attributes']) && object(v.attributes) &&
     Object.entries(v.attributes).every(([id, value]) => /^[0-9]+$/.test(id) && Number.isFinite(value)) &&
     (v.baseTypeId === undefined || typeId(v.baseTypeId)) && (v.mutaplasmidTypeId === undefined || typeId(v.mutaplasmidTypeId)) &&
-    (v.ruleVersion === undefined || v.ruleVersion === 'native-mutated-instance-v2')
+    (v.ruleVersion === undefined || text(v.ruleVersion, 120) && !!v.ruleVersion.trim() &&
+      Buffer.from(v.ruleVersion, 'utf8').toString('utf8') === v.ruleVersion)
 }
 function validateShare(v) {
   if (!keys(v, ['format', 'hullTypeId', 'name', 'notes', 'tags', 'pilot', 'slots', 'drones', 'cargo', 'levels', 'sourceFingerprint', 'crystals', 'fighters', 'plan', 'options'])) return false
@@ -103,7 +104,7 @@ class PersonalFitLibrary {
     const next = this.queue.then(async () => {
       // Never overwrite a corrupt or unknown-version source file.
       const library = await this.read()
-      change(library)
+      if (change(library) === false) return library
       // EVF4 can carry signed-zero mutation values; ordinary stringify would lose them.
       const json = JSON.stringify(library, (_key, value) => Object.is(value, -0) ? JSON.rawJSON('-0') : value, 2)
       if (Buffer.byteLength(json) > MAX_BYTES) fail('LIBRARY_TOO_LARGE')
@@ -142,14 +143,22 @@ class PersonalFitLibrary {
       if (library.selectedId === id) library.selectedId = null
     })
   }
+  select(id) {
+    return this.mutate(library => {
+      if (!library.fits.some(fit => fit.id === id)) fail('LIBRARY_NOT_FOUND')
+      if (library.selectedId === id) return false
+      library.selectedId = id
+    })
+  }
   async list() { await this.queue; return this.read() }
 }
 
 function registerPersonalFitIpc(ipcMain, library, isTrusted) {
   ipcMain.handle('fitlab:personal-fits', async (event, operation, value) => {
-    if (!isTrusted(event) || !['list', 'save', 'delete'].includes(operation)) return { ok: false, code: 'IPC_DENIED' }
+    if (!isTrusted(event) || !['list', 'save', 'delete', 'select'].includes(operation)) return { ok: false, code: 'IPC_DENIED' }
     try {
-      const result = operation === 'list' ? await library.list() : operation === 'save' ? await library.save(value) : await library.delete(value)
+      const result = operation === 'list' ? await library.list() : operation === 'save' ? await library.save(value)
+        : operation === 'select' ? await library.select(value) : await library.delete(value)
       return { ok: true, library: result }
     } catch (error) {
       return { ok: false, code: /^LIBRARY_[A-Z_]+$/.test(error.code ?? '') ? error.code : 'LIBRARY_IO' }

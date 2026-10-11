@@ -41,6 +41,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProp
 describe('complete personal saves and edit ordering', () => {
   function desktop() {
     Object.defineProperty(personalLibrary, 'bridge', { value: {}, configurable: true })
+    vi.spyOn(personalLibrary, 'select').mockResolvedValue(true)
     return vi.spyOn(personalLibrary, 'save').mockResolvedValue(true)
   }
   it('waits for pending equipment edits and captures a concurrent rename in the full saved request', async () => {
@@ -89,6 +90,7 @@ describe('complete personal saves and edit ordering', () => {
       request: { schemaVersion: 'fit-eval-v1', hullTypeId: 587, modules: [{ rack: 'low', index: 0, typeId: 2048, state: 'active' }],
         drones: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} }, cargo: null } }
     store.openPersonal(fit)
+    expect(personalLibrary.select).toHaveBeenCalledWith(fit.id)
     expect(store.input.modules).toEqual(fit.request.modules)
     expect(store.input.cargo).toBeNull()
   })

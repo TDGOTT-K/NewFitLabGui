@@ -240,6 +240,43 @@ for (const [raw, code] of [['{bad json', 'LIBRARY_CORRUPT'], ['{"version":999,"f
   })
 }
 
+it('restarts on the last opened saved fit, not merely the last written fit, without changing either request', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'newfitlab-selected-fit-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
+  env.FITLAB_GUI_DATA_ROOT = directory
+  const first: PersonalFit = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Earlier saved, last opened', tags: [], notes: '', characterName: '',
+    request: { schemaVersion: 'fit-eval-v1', hullTypeId: fixture.fits[0]!.shipId, modules: [{ rack: 'high', index: 0, typeId: 2889, state: 'online' }],
+      drones: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} }, cargo: [] } }
+  const second: PersonalFit = { ...structuredClone(first), id: 'personal-22345678-1234-1234-1234-123456789abc', name: 'Most recently written', request: { ...first.request, modules: [] } }
+  const transport = new HostTransport(hostOptions())
+  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
+  try {
+    app = await _electron.launch({ args: ['.'], env })
+    let page = await app.firstWindow()
+    await page.waitForURL('**/dist/index.html')
+    for (const fit of [first, second]) expect(await page.evaluate(fit => window.fitlabPersonalFits!.save(fit), fit)).toMatchObject({ ok: true })
+    await app.close(); app = undefined
+    app = await _electron.launch({ args: ['.'], env })
+    page = await app.firstWindow()
+    await page.route('https://images.evetech.net/**', route => route.abort())
+    await browserExpect(page.locator('#editor-page h1')).toHaveText(second.name)
+    await page.locator('#fit-library').click()
+    await page.locator(`.library-row[data-fit-id="${first.id}"]`).click()
+    await browserExpect(page.locator('#editor-page h1')).toHaveText(first.name)
+    await browserExpect.poll(async () => (await library(page)).selectedId).toBe(first.id)
+    const result = decodeFitResult(await transport.request('fit.evaluate', first.request))
+    await assertStats(page, result)
+    await app.close(); app = undefined
+    app = await _electron.launch({ args: ['.'], env })
+    page = await app.firstWindow()
+    await page.route('https://images.evetech.net/**', route => route.abort())
+    await browserExpect(page.locator('#editor-page h1')).toHaveText(first.name)
+    expect(await library(page)).toEqual({ version: 1, fits: [first, second], selectedId: first.id })
+    await assertStats(page, result)
+  } finally { transport.dispose(); await app?.close(); await rm(directory, { recursive: true, force: true }) }
+})
+
 it('reopens explicit rejected module states and out-of-layout positions without clamping or hiding their Host diagnostics', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'newfitlab-rejected-input-'))
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))

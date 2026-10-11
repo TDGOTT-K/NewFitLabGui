@@ -9,6 +9,9 @@ import type { PersonalFit } from './personal.svelte'
 import fixture from '../../../reference/fixture.json'
 import codes from '../share/fixtures.json'
 import { decodeFitCodes, fittingFromShare } from '../share/codec'
+import { decodeFrames } from '../share/frames'
+import { from64 } from '../share/binary'
+import { applyV3, projectLegacy, unpackV2 } from '../share/payload'
 
 const require = createRequire(import.meta.url)
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('../../../desktop/personal-fits.cjs')
@@ -26,6 +29,23 @@ async function library() {
 afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
 
 describe('main-process personal library', () => {
+  it.each(['legacy-mutated-instance-v1 {name} $&', '旧规则版本', 'x'.repeat(120)])('preserves bounded opaque EVF3 mutation rule versions: %s', async ruleVersion => {
+    const { raw } = await decodeFrames(codes.extended3)
+    const extension = JSON.parse(new TextDecoder().decode(raw))
+    extension.extra.slots[0].mutation.ruleVersion = ruleVersion
+    extension.extra.drones[0].mutation.ruleVersion = ruleVersion
+    const share = applyV3(projectLegacy(unpackV2(from64(extension.base)), 'EVF3'), extension.extra)
+    const original = { ...fit(), name: share.name, notes: share.notes, tags: share.tags, share,
+      request: { ...engineInput(fittingFromShare(share)), schemaVersion: 'fit-eval-v1' as const } }
+    const { directory, store } = await library()
+    await store.save(original)
+    expect((await new PersonalFitLibrary(directory).list()).fits).toEqual([original])
+    for (const invalid of ['', ' ', 'x'.repeat(121), '\ud800']) {
+      const bad = structuredClone(original)
+      bad.share.slots[0]!.mutation!.ruleVersion = invalid
+      await expect(store.save(bad)).rejects.toMatchObject({ code: 'LIBRARY_INVALID' })
+    }
+  })
   it.each(['evfl1', 'evf2', 'evf3', 'evf4', 'extended3', 'extended4'] as const)('preserves complete %s portable inputs alongside the full Host request on restart', async kind => {
     const share = await decodeFitCodes(codes[kind])
     const original = { ...fit(), name: share.name, notes: share.notes, tags: share.tags, share,
@@ -85,6 +105,19 @@ describe('main-process personal library', () => {
     expect((await store.list()).selectedId).toBe(original.id)
     expect(JSON.stringify(fixture)).toBe(fixtureBefore)
   })
+  it('atomically remembers the selected saved fit without modifying records, including on process restart', async () => {
+    const { directory, store } = await library(), original = fit()
+    const copy = { ...fit(), id: 'personal-22345678-1234-1234-1234-123456789abc', name: 'Other saved fit' }
+    await store.save(original); await store.save(copy)
+    expect((await store.list()).selectedId).toBe(copy.id)
+    await store.select(original.id)
+    expect(await new PersonalFitLibrary(directory).list()).toEqual({ version: 1, fits: [original, copy], selectedId: original.id })
+    const before = await readFile(store.file, 'utf8')
+    await expect(store.select('missing')).rejects.toMatchObject({ code: 'LIBRARY_NOT_FOUND' })
+    expect(await readFile(store.file, 'utf8')).toBe(before)
+    await store.select(original.id)
+    expect(await readFile(store.file, 'utf8')).toBe(before)
+  })
   it('keeps the previous file after a failed atomic rename and cleans up the temporary file', async () => {
     const { directory, store } = await library(), original = fit()
     await store.save(original)
@@ -102,5 +135,7 @@ describe('main-process personal library', () => {
     expect(await invoke(true, 'readFile', 'arbitrary path')).toEqual({ ok: false, code: 'IPC_DENIED' })
     expect(await invoke(true, 'save', { name: 'incomplete' })).toEqual({ ok: false, code: 'LIBRARY_INVALID' })
     expect(await invoke(true, 'list')).toEqual({ ok: true, library: { version: 1, fits: [], selectedId: null } })
+    expect(await invoke(false, 'select', fit().id)).toEqual({ ok: false, code: 'IPC_DENIED' })
+    expect(await invoke(true, 'select', 'missing')).toEqual({ ok: false, code: 'LIBRARY_NOT_FOUND' })
   })
 })

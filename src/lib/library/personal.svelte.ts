@@ -16,6 +16,7 @@ export interface PersonalFitBridge {
   list(): Promise<LibraryReply>
   save(fit: PersonalFit): Promise<LibraryReply>
   delete(id: string): Promise<LibraryReply>
+  select(id: string): Promise<LibraryReply>
 }
 export const personalRow = (fit: PersonalFit): LibraryFit => ({ id: fit.id, shipId: fit.request.hullTypeId,
   name: fit.name, notes: fit.notes, tags: fit.tags, characterName: fit.characterName })
@@ -35,5 +36,6 @@ export class PersonalLibraryStore {
   async load() { return this.bridge ? this.receive(this.bridge.list()) : false }
   async save(fit: PersonalFit) { return this.bridge ? this.receive(this.bridge.save(fit)) : false }
   async delete(id: string) { return this.bridge ? this.receive(this.bridge.delete(id)) : false }
+  async select(id: string) { return this.bridge ? this.receive(this.bridge.select(id)) : false }
 }
 export const personalLibrary = new PersonalLibraryStore()

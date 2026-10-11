@@ -177,7 +177,8 @@ the supplied catalog provides the required metadata. External drops are ignored.
 Rack layout, supported module states, drone identity and compatible ammo come from the
 catalog adapter, never renderer game formulas. The Host supplies native layouts, meaningful
 and accepted module states, drone identities, rack and compatible-charge metadata.
-Rack-filtered search checks returned Host metadata and preserves raw continuation offsets.
+Rack-filtered search checks returned Host metadata in bounded 50-type pages with one lookup
+in flight, stops queuing metadata when superseded, and preserves raw continuation offsets.
 The development-only fixed Rifter slot/hardpoint presentation reproduces the visual fixture,
 not live fitting capability, and cannot authorize installation. Production has no layout mock.
 Cargo may carry catalog-resolved items and is sent as ordered `quantity` stacks, retaining
@@ -185,7 +186,9 @@ duplicates; drone activation is a GUI request count, not engine confirmation. Ho
 remain in the evaluation result and inspector; prices remain unavailable,
 and no computed zeroes are invented. The public turret/launcher heading
 icons are bundled from the frozen UI assets.
-Desktop save/reopen persists the entire request and metadata. The selected saved fit opens
+Desktop save/reopen persists the entire request and metadata. Opening a saved fit atomically
+remembers its selection without rewriting equipment or metadata, even without another save.
+The selected saved fit opens
 and evaluates after main-process restart. Equipment edits remain in-memory in browser
 development only; its metadata-only draft message explains that boundary.
 

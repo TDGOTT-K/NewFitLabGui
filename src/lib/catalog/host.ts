@@ -63,7 +63,8 @@ export class HostCatalogAdapter implements CatalogClient {
     const info = await this.info(), filter = request.filter
     request.signal?.throwIfAborted()
     const query = request.query.trim()
-    const parameters: CatalogSearchRequest = { query, prefix: request.mode === 'prefix', limit: 500 }
+    const rackFilter = filter && 'rack' in filter && !('moduleTypeId' in filter) ? filter.rack : null
+    const parameters: CatalogSearchRequest = { query, prefix: request.mode === 'prefix', limit: rackFilter ? 50 : 500 }
     if (filter && 'path' in filter && filter.path.length) {
       const category = info.categories.find(category => `Category ${category.categoryId}` === filter.path[0])
       const group = category?.groups.find(group => group.name === filter.path[1])
@@ -77,14 +78,19 @@ export class HostCatalogAdapter implements CatalogClient {
       ? offset => this.bridge.catalogCharges({ moduleTypeId: filter.moduleTypeId, offset, limit: 500 }).then(unwrapHost)
       : offset => this.bridge.searchCatalog({ ...parameters, offset }).then(unwrapHost), request.offset ?? 0, request.signal)
     const types = page.types
-    const rackFilter = filter && 'rack' in filter && !('moduleTypeId' in filter) ? filter.rack : null
     const localFilter = rackFilter || filter && 'moduleTypeId' in filter && query
     let matches = filter && 'moduleTypeId' in filter && query
       ? types.filter(type => matchesOfficialName(type.names, type.name, query, request.mode === 'prefix')) : types
     if (rackFilter) {
-      const racks = await Promise.all(types.map(type => this.details(type.typeId)))
-      request.signal?.throwIfAborted()
-      matches = types.filter((_type, index) => racks[index]!.rack === rackFilter)
+      matches = []
+      // Stdio RPCs cannot be cancelled. Keep only one lookup in flight for this
+      // bounded page, and never queue the rest after the search is superseded.
+      for (const type of types) {
+        request.signal?.throwIfAborted()
+        const details = await this.details(type.typeId)
+        request.signal?.throwIfAborted()
+        if (details.rack === rackFilter) matches.push(type)
+      }
     }
     const nextOffset = page.offset + types.length
     return { items: matches.map(type => this.item(type, info)), source: 'engine',
