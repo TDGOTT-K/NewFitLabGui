@@ -20,6 +20,15 @@ supplements the frozen dark check with full-dialog dark/light comparisons at the
 2% limit. Images stay in memory, state reads are fixture-only and backend writes are blocked.
 The character skills region is implemented with frozen dark parity, supplemental dark/light
 fixture checks, roster/search, grouped level selection and independent custom-character storage.
+The developer introduction dialog is implemented with frozen dark parity and supplemental
+dark/light full-content checks. It preserves public attribution, contact links and donation
+content, with close/Escape/focus return and address copying. Its version is this GUI's package
+version, not the legacy application's version. External links use only fixed Electron shell
+destinations; browser-only mode explains their unavailability without navigating. The game
+entry remains explicitly unavailable and does not change drafts.
+With the isolated reference and GUI dev servers running, `node tools/check-about-parity.mjs`
+checks the initial and scrolled donation content in both themes at the unchanged 2% limit.
+Images stay in memory, state reads are fixture-only and calculations/writes are blocked.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 Electron connects to the versioned NewFitlab `fit-eval-v1` stdio Host. Browser-only

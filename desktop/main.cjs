@@ -4,13 +4,16 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const path = require('node:path')
 const { HostTransport, hostOptions } = require('./host-transport.cjs')
 const { registerHostIpc } = require('./host-ipc.cjs')
+const { registerExternalLinks, handleExternalPopup } = require('./external-links.cjs')
 const engine = new HostTransport(hostOptions())
 const windows = new Set()
 
-registerHostIpc(ipcMain, engine, event => {
+const isTrusted = event => {
   const win = BrowserWindow.fromWebContents(event.sender)
   return windows.has(win) && event.senderFrame === event.sender.mainFrame
-})
+}
+registerHostIpc(ipcMain, engine, isTrusted)
+registerExternalLinks(ipcMain, shell, isTrusted)
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -31,10 +34,7 @@ function createWindow() {
   windows.add(win)
   win.on('closed', () => windows.delete(win))
   const dev = process.env.FITLAB_DEV_URL
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://') || url.startsWith('http://')) shell.openExternal(url)
-    return { action: 'deny' }
-  })
+  win.webContents.setWindowOpenHandler(({ url }) => handleExternalPopup(shell, url))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   if (dev) win.loadURL(dev)
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))

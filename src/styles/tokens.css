@@ -37,6 +37,18 @@
   --dialog-backdrop: #0009;
   --skill-preview: #65bdca;
   --skill-preview-glow: #65bdca99;
+  --about-art-outline: #37445c;
+  --about-art-shadow: #86cbd0;
+  --about-art-purple: #b6a5df;
+  --about-art-dress: #e6dcff;
+  --about-art-skin: #ffe5dc;
+  --about-art-hair-shadow: #8dcad7;
+  --about-art-hair: #a8e0e5;
+  --about-art-tears: #93d9ef;
+  --about-art-tear-outline: #6caac9;
+  --about-art-bowl: #f5dab1;
+  --about-art-gold: #e8b967;
+  --about-art-blush: #f3a5b4;
 
   --font-ui: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   --font-brand: Rajdhani, sans-serif;

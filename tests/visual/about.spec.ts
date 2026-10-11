@@ -1,0 +1,170 @@
+import { _electron, expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+type DesktopWindow = Window & { fitlabExternal: { open(destination: 'website' | 'email'): Promise<boolean> } }
+
+const address = 'TYDiRLFWukWdHpiZKQdGLoX7ivH2PFtPBS'
+
+test.beforeEach(async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'new', 'About interactions target the new UI')
+  await page.goto('/#library')
+})
+
+test('opens above the current fit, wraps keyboard focus and returns focus on close/Escape', async ({ page }) => {
+  await page.locator('.library-row').click()
+  const about = page.getByRole('link', { name: '开发者介绍', exact: true })
+  await about.focus()
+  await about.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  const close = dialog.getByRole('button', { name: '关闭', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('#flow-dialog')).toHaveCount(1)
+  await expect(page).toHaveURL(/#fitting$/)
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('link', { name: /官网下载/ })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true })).toBeFocused()
+  await close.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('#developer-play-game')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(about).toBeFocused()
+  await expect(page.locator('#editor-page')).toBeVisible()
+  await about.click()
+  await close.click()
+  await expect(dialog).not.toBeVisible()
+  await expect(about).toBeFocused()
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '设置', exact: true })).toBeVisible()
+  await expect(page.locator('#flow-dialog')).toHaveCount(1)
+})
+
+test('preserves attribution, public links, QR and read-only address with actual GUI version', async ({ page }) => {
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  await expect(dialog.getByRole('heading', { name: '深海的鱼', exact: true })).toBeVisible()
+  await expect(dialog).toContainText('EVE 游戏 ID · ImFishMan')
+  await expect(dialog).toContainText('2377951590')
+  await expect(dialog).toContainText('GPT-6-Astra')
+  await expect(dialog).toContainText('USDT · TRON（TRC20）')
+  await expect(page.locator('#developer-version')).toHaveText(`EVE FitLab · v${version}`)
+  await expect(dialog.getByRole('link', { name: /官网下载/ })).toHaveAttribute('href', 'https://imfishman.com/')
+  await expect(dialog.getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true }))
+    .toHaveAttribute('href', 'mailto:wzx2377951590@gmail.com')
+  await expect(page.locator('#developer-address')).toHaveValue(address)
+  await expect(page.locator('#developer-address')).toHaveAttribute('readonly', '')
+  const qr = dialog.getByRole('img', { name: '深海的鱼的 TRON 赞助地址二维码' })
+  await expect(qr).toHaveAttribute('src', 'developer-tron-qr.png')
+  expect(await qr.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+})
+
+test('copies the exact public address and safely selects it when clipboard is blocked', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  await page.locator('#copy-developer-address').click()
+  await expect(page.locator('#developer-copy-status')).toHaveText('已复制')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+    value: async () => { throw new Error('Clipboard denied') },
+  }))
+  await page.locator('#copy-developer-address').click()
+  await expect(page.locator('#developer-copy-status')).toHaveText('已选中地址，请手动复制')
+  await expect(page.locator('#developer-address')).toBeFocused()
+  expect(await page.locator('#developer-address').evaluate((input: HTMLInputElement) =>
+    input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe(address)
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  await expect(page.locator('#developer-copy-status')).toBeEmpty()
+})
+
+test('browser-only links never navigate, request external URLs or open popups', async ({ page, context }) => {
+  const requests: string[] = []
+  page.on('request', request => { if (/^(https:|mailto:)/.test(request.url())) requests.push(request.url()) })
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  for (const link of [dialog.getByRole('link', { name: /官网下载/ }),
+    dialog.getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true })]) {
+    await link.click()
+    await expect(page.locator('#flow-error')).toContainText('请在桌面版打开')
+    await expect(page).toHaveURL(/#library$/)
+    expect(context.pages()).toHaveLength(1)
+    await expect(dialog).toBeVisible()
+  }
+  expect(requests).toEqual([])
+})
+
+test('delegates only named destinations and keeps bridge errors inside the dialog', async ({ page, context }) => {
+  const destinations: string[] = []
+  await page.exposeFunction('recordAboutDestination', (destination: string) => { destinations.push(destination); return true })
+  await page.evaluate(() => {
+    ;(window as unknown as DesktopWindow).fitlabExternal = { open: destination => (window as unknown as {
+      recordAboutDestination: (value: string) => Promise<boolean>
+    }).recordAboutDestination(destination) }
+  })
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  await dialog.getByRole('link', { name: /官网下载/ }).click()
+  await dialog.getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true }).click()
+  expect(destinations).toEqual(['website', 'email'])
+  await expect(page.locator('#flow-error')).toBeEmpty()
+  await page.evaluate(() => { (window as unknown as DesktopWindow).fitlabExternal = { open: async () => { throw new Error('private diagnostics') } } })
+  await dialog.getByRole('link', { name: /官网下载/ }).click()
+  await expect(page.locator('#flow-error')).toContainText('外部链接暂不可用')
+  await expect(dialog).not.toContainText('private diagnostics')
+  expect(context.pages()).toHaveLength(1)
+  await expect(page).toHaveURL(/#library$/)
+})
+
+test('about and the unavailable game entry leave an unsaved character and storage untouched', async ({ page }) => {
+  await page.getByRole('link', { name: '角色管理', exact: true }).click()
+  await page.getByRole('button', { name: '新增角色或文件夹' }).click()
+  await page.getByRole('menuitem', { name: '新建自定义角色', exact: true }).click()
+  await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('介绍测试草稿')
+  await page.getByRole('button', { name: '创建', exact: true }).click()
+  const before = await page.evaluate(() => ({ ...localStorage }))
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  await expect(page.locator('dialog[open]')).toHaveCount(1)
+  await page.locator('#developer-play-game').click()
+  await expect(page.locator('#flow-error')).toContainText('小游戏尚未接入')
+  await expect(page.getByRole('dialog', { name: '开发者介绍', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#characters$/)
+  await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled()
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before)
+})
+
+test('real sandboxed Electron preload opens only fixed shell links without renderer navigation', async () => {
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  delete env.ELECTRON_RUN_AS_NODE
+  env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
+  env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_about_test_engine__'
+  delete env.FITLAB_ENGINE_DLL
+  const app = await _electron.launch({ args: ['.'], env })
+  try {
+    await app.evaluate(({ shell }) => {
+      const urls: string[] = []
+      Object.assign(globalThis, { aboutShellUrls: urls })
+      shell.openExternal = async url => { urls.push(url) }
+    })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+    await dialog.getByRole('link', { name: /官网下载/ }).click()
+    await dialog.getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true }).click()
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aboutShellUrls: string[] }).aboutShellUrls))
+      .toEqual(['https://imfishman.com/', 'mailto:wzx2377951590@gmail.com'])
+    expect(await page.evaluate(() => (window as unknown as DesktopWindow).fitlabExternal.open('file:///C:/private' as 'website'))).toBe(false)
+    await expect(page).toHaveURL('http://127.0.0.1:5310/')
+    expect(app.windows()).toHaveLength(1)
+    expect(await page.evaluate(() => ({ node: typeof (globalThis as Record<string, unknown>).require,
+      process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('link', { name: '开发者介绍', exact: true })).toBeFocused()
+  } finally { await app.close() }
+})
