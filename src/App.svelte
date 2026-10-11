@@ -5,6 +5,14 @@
   import Library from './lib/ui/Library.svelte'
   import Workbench from './lib/ui/workbench/Workbench.svelte'
   import Characters from './lib/ui/characters/Characters.svelte'
+  import { onMount } from 'svelte'
+  import { personalLibrary } from './lib/library/personal.svelte'
+  import { workbench } from './lib/workbench/store.svelte'
+
+  onMount(() => { void personalLibrary.load().then(loaded => {
+    const selected = personalLibrary.fits.find(fit => fit.id === personalLibrary.selectedId)
+    if (loaded && selected) { workbench.openPersonal(selected); location.hash = '#fitting' }
+  }) })
 
   $effect(() => {
     document.documentElement.lang = language.current

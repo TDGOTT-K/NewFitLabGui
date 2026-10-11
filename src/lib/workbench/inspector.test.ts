@@ -23,12 +23,12 @@ describe('inspector evaluation boundary', () => {
     expect(await evaluateInspector(client, inspectorFixtureInput())).toEqual({ status: 'unavailable', result: null })
   })
 
-  it('does not leak internal errors or keep partial results on failure', async () => {
+  it('does not leak transport errors, but preserves physical fitting diagnostics and partial results', async () => {
     const client: EngineClient = { evaluateFit: async () => { throw new Error('private transport detail') } }
     expect(await evaluateInspector(client, inspectorFixtureInput())).toEqual({ status: 'unavailable', result: null })
     client.evaluateFit = async () => ({ items: { hull: { 48: 123 } }, stats: {},
       issues: [{ severity: 'error', code: 'FAILURE', path: null, message: 'private detail' }] })
-    expect(await evaluateInspector(client, inspectorFixtureInput())).toEqual({ status: 'unavailable', result: null })
+    expect(await evaluateInspector(client, inspectorFixtureInput())).toMatchObject({ status: 'received', result: { issues: [{ path: null, severity: 'error' }] } })
   })
 
   it('passes only FitInput to EngineClient and isolates input from mutations', async () => {

@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { language } from "../../settings/language.svelte"
+  import { language, t, renderMessage } from "../../settings/language.svelte"
   import { tick } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import { metadata } from '../../workbench/drafts'
   import ShareDialog from '../ShareDialog.svelte'
+  import { personalLibrary } from '../../library/personal.svelte'
+  import PersonalFitActions from '../PersonalFitActions.svelte'
 
   let renaming = $state(false)
   let name = $state('')
@@ -74,7 +76,7 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
 {/snippet}
 
-<div class="title">
+<div class="title" class:personal={!!personalLibrary.bridge}>
   <div>
     <div class="fit-breadcrumb"><small>{language.text("FITTING WORKBENCH / 装配工作台")}</small><a id="fit-library" href="#library">{language.text("← 装配库")}</a></div>
     <div class="fit-name-row">
@@ -126,16 +128,17 @@
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
       <span class="pilot-copy"><span class="pilot-caption">{language.text("脑插与增效剂")}</span><span class="pilot-name">{language.text("未选择方案")}</span></span>
     </button>
-    <span id="save">{language.text(workbench.saveLabel)}</span>
+    <span id="save">{personalLibrary.bridge && workbench.personalStatus ? renderMessage(workbench.personalStatus) : language.text(workbench.saveLabel)}</span>
     <div id="fit-action-bottom">
       <div class="fit-edit-tools" role="group" aria-label={language.text("装配编辑操作")}>
         <button id="undo" disabled={!workbench.past.length} title={language.text("撤销 · Ctrl+Z")} onclick={() => workbench.undo()}>{language.text("↶ 撤销")}</button>
         <button id="redo" disabled={!workbench.future.length} title={language.text("重做 · Ctrl+Shift+Z / Ctrl+Y")} onclick={() => workbench.redo()}>{language.text("↷ 重做")}</button>
-        <button id="save-fit" title={language.text("保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S")} onclick={() => workbench.retain(true)}>{language.text("保存装配")}</button>
+        <button id="save-fit" disabled={workbench.saving} title={personalLibrary.bridge ? t('personal.save') : language.text("保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S")} onclick={() => workbench.retain(true)}>{language.text("保存装配")}</button>
         <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>{language.text("导出")}</button>
       </div>
-      <button class="scenario-context" aria-haspopup="dialog" title={language.text("计算引擎尚未接入，情景不可用")} onclick={() => explain('情景计算')}>{language.text("计算不可用 · 不应用情景 ▾")}</button>
+      <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : language.text("计算引擎尚未接入，情景不可用")} onclick={() => explain('情景计算')}>{personalLibrary.bridge ? t('fit.scenarioControls') : language.text("计算不可用 · 不应用情景 ▾")}</button>
     </div>
+    {#if personalLibrary.bridge}<div class="personal-actions"><PersonalFitActions /></div>{/if}
   </div>
 </div>
 
@@ -147,7 +150,7 @@
     <button type="submit">{language.text("应用")}</button><button type="button" onclick={() => notesDialog.close()}>{language.text("取消")}</button>
   </form>
 </dialog>
-<dialog bind:this={unavailableDialog} aria-label={language.text("功能尚未接入")}><p>{language.t('{feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。', { feature: language.text(unavailable) })}</p><button onclick={() => unavailableDialog.close()}>{language.text("关闭")}</button></dialog>
+<dialog bind:this={unavailableDialog} aria-label={language.text("功能尚未接入")}><p>{personalLibrary.bridge ? unavailable === '情景计算' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable') : language.t('{feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。', { feature: language.text(unavailable) })}</p><button onclick={() => unavailableDialog.close()}>{language.text("关闭")}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
 
 <style>
@@ -176,6 +179,7 @@
   #fit-notes-text { font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; scrollbar-width: thin; min-height: 0; }
   #fit-notes-text.is-empty { color: var(--muted); }
   .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .personal-actions { display: flex; width: 100%; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
   #save { width: 100%; text-align: right; font-size: 11px; color: var(--muted); }
   .pilot-identity { display: flex; align-items: center; gap: 10px; border: 0; padding: 5px 8px; text-align: left; background: transparent; max-width: 190px; min-width: 0; }
   .pilot-identity:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
@@ -192,6 +196,10 @@
   .fit-edit-tools { display: flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; }
   .fit-edit-tools button { white-space: nowrap; font-size: 11px; padding: 4px 6px; }
   .scenario-context { font-size: 11px; color: var(--accent); padding: 3px 8px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title.personal #fit-action-bottom { flex-wrap: wrap; }
+  .title.personal .fit-edit-tools { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .title.personal .fit-edit-tools button { white-space: normal; overflow-wrap: anywhere; }
+  .title.personal .scenario-context { white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: 100%; }
   dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 18px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 18px 60px var(--shadow); }
   .notes-dialog { padding: 0; }
   dialog::backdrop { background: var(--shadow); }

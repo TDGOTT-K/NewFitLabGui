@@ -63,9 +63,6 @@ export class HostCatalogAdapter implements CatalogClient {
     const info = await this.info(), filter = request.filter
     request.signal?.throwIfAborted()
     const query = request.query.trim()
-    if (filter && 'rack' in filter && !('moduleTypeId' in filter)) {
-      return { items: [], source: 'engine', unavailable: 'fit-eval-v1 尚未提供按槽位搜索；可按名称查询装备槽位' }
-    }
     const parameters: CatalogSearchRequest = { query, prefix: request.mode === 'prefix', limit: 500 }
     if (filter && 'path' in filter && filter.path.length) {
       const category = info.categories.find(category => `Category ${category.categoryId}` === filter.path[0])
@@ -80,9 +77,15 @@ export class HostCatalogAdapter implements CatalogClient {
       ? offset => this.bridge.catalogCharges({ moduleTypeId: filter.moduleTypeId, offset, limit: 500 }).then(unwrapHost)
       : offset => this.bridge.searchCatalog({ ...parameters, offset }).then(unwrapHost), request.offset ?? 0, request.signal)
     const types = page.types
-    const localFilter = filter && 'moduleTypeId' in filter && query
-    const matches = localFilter
+    const rackFilter = filter && 'rack' in filter && !('moduleTypeId' in filter) ? filter.rack : null
+    const localFilter = rackFilter || filter && 'moduleTypeId' in filter && query
+    let matches = filter && 'moduleTypeId' in filter && query
       ? types.filter(type => matchesOfficialName(type.names, type.name, query, request.mode === 'prefix')) : types
+    if (rackFilter) {
+      const racks = await Promise.all(types.map(type => this.details(type.typeId)))
+      request.signal?.throwIfAborted()
+      matches = types.filter((_type, index) => racks[index]!.rack === rackFilter)
+    }
     const nextOffset = page.offset + types.length
     return { items: matches.map(type => this.item(type, info)), source: 'engine',
       ...(!localFilter ? { total: page.total } : {}),
@@ -116,7 +119,21 @@ export class HostCatalogAdapter implements CatalogClient {
     const info = await this.details(typeId)
     return available(info.requiredSkills.map(skill => ({ typeId: skill.skillTypeId, level: skill.level })))
   }
-  async layout(_typeId: number): Promise<Availability<FittingLayout>> { return missing(undeclared) }
-  async states(_typeId: number): Promise<Availability<ModuleState[]>> { return missing(undeclared) }
-  async inventory(_typeId: number): Promise<Availability<'drone' | 'cargo'>> { return missing(undeclared) }
+  async layout(typeId: number): Promise<Availability<FittingLayout>> {
+    const info = await this.details(typeId)
+    return info.slots ? available({ source: 'engine', racks: info.slots,
+      ...(info.hardpoints ? { hardpoints: info.hardpoints } : {}), unsupported: info.unsupported }) : missing(undeclared)
+  }
+  async states(typeId: number): Promise<Availability<ModuleState[]>> {
+    const info = await this.details(typeId)
+    return info.metadataStates ? available(info.metadataStates) : missing(undeclared)
+  }
+  async acceptedStates(typeId: number): Promise<Availability<ModuleState[]>> {
+    const info = await this.details(typeId)
+    return info.acceptedStates ? available(info.acceptedStates) : missing(undeclared)
+  }
+  async inventory(typeId: number): Promise<Availability<'drone' | 'cargo'>> {
+    const info = await this.details(typeId)
+    return available(info.type.categoryId === 18 ? 'drone' : 'cargo')
+  }
 }

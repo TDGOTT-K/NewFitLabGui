@@ -16,6 +16,60 @@ export interface MessageParams {
   'catalog.sourceMetadata': Record<string, never>
   'catalog.unitLabel': Record<string, never>
   'catalog.valueLabel': Record<string, never>
+  'fit.align': Record<string, never>
+  'fit.armor': Record<string, never>
+  'fit.available': Record<string, never>
+  'fit.bandwidth': Record<string, never>
+  'fit.bay': Record<string, never>
+  'fit.calibration': Record<string, never>
+  'fit.cap': Record<string, never>
+  'fit.cpu': Record<string, never>
+  'fit.dps': Record<string, never>
+  'fit.em': Record<string, never>
+  'fit.equipmentHint': Record<string, never>
+  'fit.error': Record<string, never>
+  'fit.explosive': Record<string, never>
+  'fit.hull': Record<string, never>
+  'fit.issue': { code: string | number; message: string | number; path: string | number; severity: string | number }
+  'fit.kinetic': Record<string, never>
+  'fit.meter': { total: string | number; unit: string | number; used: string | number }
+  'fit.nativeLayout': Record<string, never>
+  'fit.pg': Record<string, never>
+  'fit.range': Record<string, never>
+  'fit.recharge': Record<string, never>
+  'fit.scan': Record<string, never>
+  'fit.scenarioControls': Record<string, never>
+  'fit.scenarioUnavailable': Record<string, never>
+  'fit.shield': Record<string, never>
+  'fit.signature': Record<string, never>
+  'fit.speed': Record<string, never>
+  'fit.stability': Record<string, never>
+  'fit.thermal': Record<string, never>
+  'fit.unavailable': Record<string, never>
+  'fit.value': { unit: string | number; value: string | number }
+  'fit.warning': Record<string, never>
+  'personal.cancel': Record<string, never>
+  'personal.cancelled': Record<string, never>
+  'personal.confirm': { name: string | number }
+  'personal.defaultName': Record<string, never>
+  'personal.delete': Record<string, never>
+  'personal.duplicate': Record<string, never>
+  'personal.edited': Record<string, never>
+  'personal.failure': { code: string | number }
+  'personal.import': Record<string, never>
+  'personal.importImmutable': Record<string, never>
+  'personal.importSafety': Record<string, never>
+  'personal.label': Record<string, never>
+  'personal.new': Record<string, never>
+  'personal.pending': Record<string, never>
+  'personal.pick': Record<string, never>
+  'personal.sample': Record<string, never>
+  'personal.save': Record<string, never>
+  'personal.saved': Record<string, never>
+  'personal.search': Record<string, never>
+  'personal.selectionUnavailable': Record<string, never>
+  'personal.unsaved': Record<string, never>
+  'personal.workbench': Record<string, never>
   'settings.announcements.disconnected': Record<string, never>
   'settings.announcements.title': Record<string, never>
   'settings.announcements.unavailable': Record<string, never>

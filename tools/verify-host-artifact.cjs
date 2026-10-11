@@ -100,6 +100,8 @@ async function verifyArtifact(root, pin = lock) {
     schema.$id !== `urn:newfitlab:${pin.schemaVersion}` ||
     schema.$defs?.request?.properties?.schemaVersion?.const !== pin.schemaVersion ||
     schema.$defs?.response?.properties?.schemaVersion?.const !== pin.schemaVersion ||
+    !['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'].every(name =>
+      schema.$defs?.catalogTypeInfo?.required?.includes(name)) ||
     runtime.runtimeOptions?.tfm !== 'net10.0' || runtime.runtimeOptions?.framework?.name !== 'Microsoft.NETCore.App' ||
     runtime.runtimeOptions?.framework?.version !== '10.0.0' ||
     entries.get('cli/nengine.cli.dll').sha256 !== pin.cliSha256 ||
@@ -139,6 +141,13 @@ async function main() {
     const info = await transport.request('engine.info')
     if (info.schemaVersion !== lock.schemaVersion || info.engineVersion !== lock.engineVersion ||
       info.dataBuild !== lock.dataBuild || info.dataSourceSha256 !== lock.dataSourceSha256) throw new Error('Incompatible live Host identity')
+    const hull = await transport.request('catalog.type', { typeId: 587 })
+    const gun = await transport.request('catalog.type', { typeId: 2889 })
+    if (!hull.slots || !hull.hardpoints ||
+      !['high', 'med', 'low', 'rig', 'sub'].every(rack => Object.hasOwn(hull.slots, rack)) ||
+      !Array.isArray(gun.metadataStates) || !Array.isArray(gun.acceptedStates) ||
+      !gun.metadataStates.includes('online') || !gun.metadataStates.includes('active') ||
+      !gun.metadataStates.every(state => gun.acceptedStates.includes(state))) throw new Error('Incompatible live Host fitting capabilities')
   } finally { transport.dispose() }
   console.log(`Verified ${count} artifact files; ${lock.commit}, ${lock.schemaVersion}, data ${lock.dataBuild}, .NET ${lock.dotnetVersion}.`)
 }

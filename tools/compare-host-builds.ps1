@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Rebu
 # Read-only independent evidence comparison. Neither ignored output alone nor git status
 # authenticates a build. Use two fresh exact clones and separate locked restore caches.
 $ErrorActionPreference = 'Stop'
-$commit = '411430f9433fff3971fb55bfa53fbd4441c5170b'
+$commit = 'fe8286417b6211ae4e39138646937d80fe6a55bb'
 $roots = @((Resolve-Path -LiteralPath $Source).Path, (Resolve-Path -LiteralPath $Rebuild).Path)
 if ($roots[0] -eq $roots[1]) { throw 'Independent source directories required' }
 $inventories = @()
@@ -27,7 +27,7 @@ if (($inventories[0] | ConvertTo-Json -Depth 5 -Compress) -cne ($inventories[1] 
 [ordered]@{
     format = 1; commit = $commit; sdk = '10.0.401'
     evidence = 'Two fresh exact detached clones; independent fresh locked NuGet restores; complete Release output byte-for-byte identical before staging.'
-    buildCommand = 'dotnet build src/NEngine.Cli -c Release -t:Rebuild -m:1 --nologo -v:minimal -p:RestoreLockedMode=true -p:UseSharedCompilation=false -p:ContinuousIntegrationBuild=true -p:PathMap=<isolated-source>=C:\newfitlab-reviewed\411430f9'
+    buildCommand = 'dotnet build src/NEngine.Cli -c Release -t:Rebuild -m:1 --nologo -v:minimal -p:RestoreLockedMode=true -p:UseSharedCompilation=false -p:ContinuousIntegrationBuild=true -p:PathMap=<isolated-source>=C:\newfitlab-reviewed\fe828641'
     pathMap = 'Resolved Windows source paths map to the same review-only debug/source prefix. No source or engine logic changes.'
     files = $inventories[1]
 } | ConvertTo-Json -Depth 10

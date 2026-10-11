@@ -41,7 +41,8 @@ function artifact() {
   put('provenance/global.json', { sdk: { version: pin.sdk } })
   put('schema/fit-eval-v1.schema.json', { $id: `urn:newfitlab:${pin.schemaVersion}`, $defs: {
     request: { properties: { schemaVersion: { const: pin.schemaVersion } } },
-    response: { properties: { schemaVersion: { const: pin.schemaVersion } } } } })
+    response: { properties: { schemaVersion: { const: pin.schemaVersion } } },
+    catalogTypeInfo: { required: ['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'] } } })
   put('cli/NEngine.Cli.runtimeconfig.json', { runtimeOptions: { tfm: 'net10.0', framework: { name: 'Microsoft.NETCore.App', version: '10.0.0' } } })
   const seal = () => {
     const files = (prefix = ''): { path: string; bytes: number; sha256: string }[] => readdirSync(join(root, prefix), { withFileTypes: true })
@@ -113,6 +114,13 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
     symlinkSync(join(root, 'cli'), join(root, 'linked-cli'), process.platform === 'win32' ? 'junction' : 'dir')
     await expect(verifyArtifact(root, pin)).rejects.toThrow(/Linked artifact file/)
     await expect(verifyArtifact(join(root, 'linked-cli'), pin)).rejects.toThrow(/Linked\/invalid artifact directory/)
+  })
+  it.each(['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'])('rejects an old fitting capability schema missing %s even with a valid manifest', async field => {
+    const { root, pin, put, seal } = artifact()
+    const schema = JSON.parse(readFileSync(join(root, 'schema/fit-eval-v1.schema.json'), 'utf8'))
+    schema.$defs.catalogTypeInfo.required = schema.$defs.catalogTypeInfo.required.filter((name: string) => name !== field)
+    put('schema/fit-eval-v1.schema.json', schema); seal()
+    await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible artifact/)
   })
   it('rejects unmanifested files', async () => {
     const { root, pin, put } = artifact()

@@ -1,8 +1,8 @@
 param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$RuntimeArchive)
 # One-time provisioning only. Never run this from GUI CI or against a shared checkout.
 $ErrorActionPreference = 'Stop'
-$commit = '411430f9433fff3971fb55bfa53fbd4441c5170b'
-$destination = 'D:/AI/ar-gui/host-runtimes/newfitlab-411430f9'
+$commit = 'fe8286417b6211ae4e39138646937d80fe6a55bb'
+$destination = 'D:/AI/ar-gui/host-runtimes/newfitlab-fe828641'
 $runtimeUrl = 'https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.12/dotnet-runtime-10.0.12-win-x64.zip'
 $runtimeSha512 = '844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297'
 $sourceSha256 = 'ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2'

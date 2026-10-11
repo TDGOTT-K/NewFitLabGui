@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { language, renderMessage } from "../../settings/language.svelte"
+  import { language, renderMessage, t } from "../../settings/language.svelte"
   import { workbench } from '../../workbench/store.svelte'
 </script>
 
 <footer class="status">
   <span class="dot" aria-hidden="true"></span>
   <span id="message" role="status">{typeof workbench.message === 'string' ? language.text(workbench.message) : renderMessage(workbench.message)}</span>
-  <span class="source">{language.text("数据源未连接 · 装配工作台")}</span>
+  <span class="source">{workbench.evaluation?.schemaVersion ? t('fit.available') : language.text("数据源未连接 · 装配工作台")}</span>
 </footer>
 
 <style>

@@ -1,0 +1,39 @@
+import type { FitEvalRequest } from '../engine/host-contract'
+import type { PortableFit } from '../share/types'
+import type { FitMetadata } from '../workbench/drafts'
+import type { Message } from '../i18n/keyed/messages'
+import type { LibraryFit } from './model'
+
+export interface PersonalFit extends FitMetadata {
+  id: string
+  characterName: string
+  request: FitEvalRequest
+  share?: PortableFit
+}
+export interface PersonalLibrary { version: 1; fits: PersonalFit[]; selectedId: string | null }
+export type LibraryReply = { ok: true; library: PersonalLibrary } | { ok: false; code: string }
+export interface PersonalFitBridge {
+  list(): Promise<LibraryReply>
+  save(fit: PersonalFit): Promise<LibraryReply>
+  delete(id: string): Promise<LibraryReply>
+}
+export const personalRow = (fit: PersonalFit): LibraryFit => ({ id: fit.id, shipId: fit.request.hullTypeId,
+  name: fit.name, notes: fit.notes, tags: fit.tags, characterName: fit.characterName })
+export class PersonalLibraryStore {
+  fits = $state<PersonalFit[]>([])
+  selectedId = $state<string | null>(null)
+  error = $state<Message | null>(null)
+  readonly bridge = typeof window === 'undefined' ? undefined : window.fitlabPersonalFits
+  private async receive(call: Promise<LibraryReply>): Promise<boolean> {
+    try {
+      const reply = await call
+      if (!reply.ok) { this.error = { key: 'personal.failure', params: { code: reply.code } } satisfies Message; return false }
+      this.fits = reply.library.fits; this.selectedId = reply.library.selectedId; this.error = null
+      return true
+    } catch { this.error = { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } } satisfies Message; return false }
+  }
+  async load() { return this.bridge ? this.receive(this.bridge.list()) : false }
+  async save(fit: PersonalFit) { return this.bridge ? this.receive(this.bridge.save(fit)) : false }
+  async delete(id: string) { return this.bridge ? this.receive(this.bridge.delete(id)) : false }
+}
+export const personalLibrary = new PersonalLibraryStore()

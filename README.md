@@ -4,9 +4,10 @@ EVE FitLab desktop UI for the NewFitlab engine. Svelte 5, TypeScript, Vite and E
 The header, fitting library (tree, rows and light theme), workbench title/editing actions
 and status footer are implemented. The equipment browser has search/tree/filtering and
 edit-intent interactions with frozen dark visual parity; light validation is supplemental.
-The ship image and inspector resource/stat layout are implemented for unavailable-engine
-results only, with frozen dark parity and supplemental light checks. Normal numeric
-resource/stat rendering is not accepted or claimed complete.
+The inspector renders actual Host resource meters, HP/resists, capacitor, movement,
+locking, drone capacities and DPS. Missing/unsupported values stay unavailable. Frozen
+dark parity and supplemental light checks still cover the unchanged disconnected state;
+the real desktop acceptance checks supplied numbers against the same CLI input.
 The fitting-slots region is implemented with frozen dark parity and supplemental dark/light
 layout checks, including the scrolled drone/cargo area.
 The settings dialog is implemented with frozen dark parity. Its language selector switches
@@ -87,17 +88,26 @@ no-skills, all-five, expanded skill groups, skill search and roster search in bo
 public display catalog, other state reads use `reference/fixture.json`, and all calculation,
 SSO and write requests are blocked. Images stay in memory; no baselines are generated.
 
-The library uses the fixed non-personal `reference/fixture.json` examples and a local
+The library lists desktop personal fits beside read-only `reference/fixture.json` examples.
+New fits pick a hull through the real Host catalog; duplicate, rename, tags, notes and
+confirmed deletion are supported. Electron main atomically writes versioned complete
+`fit-eval-v1` requests to its independent userData `personal-fits.v1.json`, preserving
+ordered cargo, skill overrides, implants and boosters. Save waits for pending equipment
+edits. A corrupt/unknown-version library surfaces an error and cannot be overwritten.
+No legacy or real user saves are read by tests. Browser development retains only metadata
+drafts for frozen fixture parity; it does not substitute localStorage for desktop saves.
+The examples use a local
 display-only snapshot of public ship names and categories in `src/lib/library/catalog.json`.
 It supports category expansion/filtering, tag filtering, search and keyboard selection.
-Expansion preferences use a separate `fitlab.examples.*` key; personal saves are never read
-or written. Selecting an example opens the workbench title and footer. Name, tags and notes
+Expansion preferences use a separate `fitlab.examples.*` key. Selecting an example opens
+the workbench without changing its read-only source. In browser development, name, tags and notes
 support editing, undo/redo and local draft saving under `newfitlab.gui.fixture-drafts.v1`.
 Drafts survive reloads but never replace the frozen library example or write legacy saves.
 Pilot/loadout selection and scenario controls explain that they are not connected.
 Share-code import supports EVF4, EVFL1, EVF2 and EVF3 via a paste-and-preview dialog.
-Imports are separate, in-memory drafts with read-only equipment snapshots and editable
-metadata; undo/redo preserves all portable inputs without legacy sessions or save writes.
+Imports can be separate in-memory drafts or desktop personal fits. Imported equipment
+snapshots remain read-only and metadata is editable; saved imports preserve every portable
+field alongside the Host request, including inputs the Host cannot express.
 Unverified EVF4 rules and inputs the current Host cannot express explicitly block evaluation.
 Export is explicitly EVF2-only and refuses unsupported fields instead of dropping them.
 Image scanning, QR/image export and EVF4 export remain pending. See
@@ -105,12 +115,12 @@ Image scanning, QR/image export and EVF4 export remain pending. See
 Valuations remain unavailable because the Host does not supply prices. The
 reference Rifter icon is bundled from the public EVE image service for deterministic rows.
 The inspector also bundles its public Rifter render; it never fetches ship art or private
-data at runtime. Resource, attribute and price values remain unavailable, without zero
+data at runtime. Missing resource/stat values and prices remain unavailable, without zero
 fallbacks or private transport details. Inspector evaluation uses only `EngineClient`;
 Electron uses `HostEngineClient`, preserves results and versions, and surfaces safe failure
-codes. Normal numeric rendering remains pending. Browser-only production is disconnected.
-Ship actions and scenario settings explain their unavailable capabilities rather than
-pretending that equipment installation or scenario calculations succeeded.
+codes and path-bound warnings/errors on affected slots, without hiding partial results.
+Browser-only production is disconnected. Desktop ship actions open Host item information;
+scenario controls remain explicitly unavailable.
 
 The equipment browser supports name (Chinese/English), category and ID search, category
 expansion/filtering, item selection, keyboard navigation, context menus and edit-request
@@ -130,14 +140,16 @@ saved in metadata drafts.
 `src/lib/catalog/host.ts` adapts the published `fit-eval-v1` Host `catalog.search`,
 `catalog.type`, `catalog.charges` and `engine.info` payloads to the UI catalog. It preserves
 actual type/group identities, requirements and compatible charges. Exact upstream
-411430f9 supplies official type/group/category language maps and attribute/unit metadata.
+fe828641 supplies official type/group/category language maps and attribute/unit metadata.
 Labels react to all seven language preferences; zh-TW uses the pinned OpenCC converter,
 and absent selected entries fall back only to English. Stable IDs/path keys, English
 ordering, all-language query semantics and Host continuation offsets are preserved.
 Item-info displays explicitly labelled raw, unfitted static values, not fit calculations;
 absent metadata remains unavailable. User/fit/pilot/plan names, notes, tags and fitting
-inputs are opaque. Imported modules/charges can show identities even without a declared
-slot layout; no slot capacity or editing capability is inferred. No legacy session/output
+inputs are opaque. Hull slots/hardpoints come only from native Host declarations; null
+counts and unsupported subsystem contributions are not guessed. Module menus offer
+`metadataStates`, while edits validate `acceptedStates`; explicit persisted/share states
+are never silently clamped. No legacy session/output
 fields are used. Remaining development-only game-term consumers are recorded under
 [#45](https://github.com/TDGOTT-K/NewFitLabGui/issues/45) in the [localization boundary](src/lib/i18n/README.md).
 The fixed example catalog is gated by
@@ -163,19 +175,19 @@ counts and undo/redo share the same history as name/tags/notes. Empty slots and 
 select browser filters; Enter/double-click and internal drag/drop apply edits only when
 the supplied catalog provides the required metadata. External drops are ignored.
 Rack layout, supported module states, drone identity and compatible ammo come from the
-catalog adapter, never renderer game formulas. The Host supplies rack and compatible
-charge metadata, but does not declare layouts, supported module states, inventory edit
-capabilities or rack-filtered search. Those capabilities remain unavailable.
+catalog adapter, never renderer game formulas. The Host supplies native layouts, meaningful
+and accepted module states, drone identities, rack and compatible-charge metadata.
+Rack-filtered search checks returned Host metadata and preserves raw continuation offsets.
 The development-only fixed Rifter slot/hardpoint presentation reproduces the visual fixture,
 not live fitting capability, and cannot authorize installation. Production has no layout mock.
 Cargo may carry catalog-resolved items and is sent as ordered `quantity` stacks, retaining
 duplicates; drone activation is a GUI request count, not engine confirmation. Host values
-remain in the evaluation result; normal numeric UI rendering and prices remain unavailable,
+remain in the evaluation result and inspector; prices remain unavailable,
 and no computed zeroes are invented. The public turret/launcher heading
 icons are bundled from the frozen UI assets.
-Equipment/inventory edits are in-memory only. Save/reload continues to persist only
-name/tags/notes under the independent GUI draft key, and the save message explains this
-boundary when equipment or inventory is present. No legacy saved-session fields are read.
+Desktop save/reopen persists the entire request and metadata. The selected saved fit opens
+and evaluates after main-process restart. Equipment edits remain in-memory in browser
+development only; its metadata-only draft message explains that boundary.
 
 For supplemental fitting comparisons, start the same isolated reference server and GUI dev
 server described above, then run `node tools/check-fitting-parity.mjs` on Windows. It checks
@@ -216,14 +228,19 @@ After `npm run build`, run `npm run test:host` with the same runtime/data config
 This required integration check fails when the engine is missing; it never silently skips.
 It evaluates the fixed `reference/fixture.json` Rifter against the real Host, compares
 versions/results, exercises catalog and ammunition lookup, request-error recovery and child
-termination, and checks the actual Electron preload boundary. Unit tests additionally cover
+termination, and checks the actual Electron preload boundary. The acceptance flow picks
+Rifter, fits each native rack, charges, drones and cargo, compares CPU/PG/shield HP against
+CLI evaluation, saves, restarts Electron main and asserts identical input and results.
+Personal actions/imports and strict labelled-control overflow run in seven locales and
+both themes on the real Host; screenshots are review evidence, never baselines.
+Unit tests additionally cover
 malformed replies, fragmented UTF-8, out-of-order correlation, startup, timeout and shutdown.
 No personal saves or whole-engine rule tests are used.
 
 ### Reviewed persistent Host for GUI CI
 
 After the unchanged GUI checks/build and visual tests, CI verifies and runs `npm.cmd run
-test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-411430f9`, outside the runner
+test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-fe828641`, outside the runner
 workspace. Only that step receives `DOTNET_ROOT=<root>/dotnet`,
 `FITLAB_ENGINE_EXECUTABLE=<root>/dotnet/dotnet.exe`,
 `FITLAB_ENGINE_DLL=<root>/cli/NEngine.Cli.dll`, `FITLAB_ENGINE_CWD=<root>` and
@@ -232,7 +249,7 @@ download or engine build occurs during CI. There are no machine-wide environment
 or service restarts. The owner-only runner guard, permissions and timeout remain unchanged.
 
 The artifact contains the **entire** CLI Release output from the clean isolated build of
-NewFitlab commit `411430f9433fff3971fb55bfa53fbd4441c5170b` (upstream PR #381), the
+NewFitlab commit `fe8286417b6211ae4e39138646937d80fe6a55bb` (upstream PRs #395/#398), the
 actual `fit-eval-v1` schema and source contract, upstream SDK/source locks, public
 `3503375.bin`, a complete Microsoft Windows x64 .NET **10.0.12 runtime distribution**
 (not just `dotnet.exe`), and `provenance.json`. The build used SDK **10.0.401**;
@@ -246,11 +263,11 @@ No shared engine checkout/configuration, saves or accounts are copied.
 Public SDE provenance is upstream `data/source-lock.json`: build 3503375, source ZIP
 99,102,935 bytes, SHA-256
 `ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2`.
-The exact merged importer reimported that ZIP in isolation: the new localization-bearing
+The exact fe828641 importer reimported that ZIP in isolation: the localization-bearing
 binary is 32,594,851 bytes, SHA-256
 `9de8d06cbb2fcd623704b2a4120ffb358cab08b34a402bd66a3658b2951650e0`.
 The tested CLI DLL hash is
-`14df7ed3e029fe8bcea20757ae12595b85672c36e0a740ecb91d91353983822b`;
+`8b1cabdead1548bbaf1b9e5010ce240d97403f38a1b51a2574a265b88cbc6d5d`;
 the DLL alone is **not** a complete artifact.
 
 One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <isolated-checkout>
@@ -273,10 +290,11 @@ alongside the artifact lock and workflow; do not regenerate it to bless a mismat
 `tools/compare-host-builds.ps1` compares both complete outputs read-only and emits evidence
 only if every path/size/hash matches. `tools/host-artifact-manifest.json` separately exposes
 the complete reviewed manifest in Git. The manifest SHA-256 is
-`a74ef2cca36122710f24fc3019d99b635b80d7cd247f96d6cbdb97af98e37a6f`.
-The old `newfitlab-2469ce99` artifact was completely revalidated read-only and preserved
-unchanged; only its independently revalidated official Microsoft runtime ZIP was reused.
-Its old generated binary and all shared caches were **not** reused.
+`e149578d1bfa325fd5fd08c44545d11a9ad19115c253269e5471f817b3e7b2bf`.
+Both older `newfitlab-2469ce99` and `newfitlab-411430f9` artifacts are preserved unchanged.
+Only the independently revalidated official Microsoft runtime ZIP was copied read-only
+from 411430f9; no older generated binary or shared cache was reused. The freshly imported
+binary happens to retain the same bytes/hash, established by this exact importer run.
 Review the resulting provenance and every file in `manifest.json`, then pin the manifest's
 SHA-256 in `tools/host-artifact-lock.json` through code review. The manifest covers all
 artifact files, including provenance and the official runtime ZIP; the manifest itself is
@@ -313,8 +331,8 @@ Reference generation is a deliberate operator action, never a CI repair.
 `npm run test:visual` compares implemented regions against committed old screenshots;
 pending regions are listed as skipped, not counted as completed work.
 The implemented inspector reference shows unavailable calculations: it validates geometry
-and that state only, not normal numeric results. A separate scoped issue must add numeric-state
-acceptance. New baseline capture requires operator review. The legacy source is never a
+and that state only, not normal numeric results. Real Host numeric-state acceptance runs
+separately in `test:host`. New baseline capture requires operator review. The legacy source is never a
 production API.
 With the isolated reference server and GUI dev server running, run
 `node tools/check-inspector-light.mjs` on Windows for a complete light unavailable-state

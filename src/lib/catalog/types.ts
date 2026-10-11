@@ -3,8 +3,9 @@ import type { HostAttributeInfo, HostNames } from './metadata'
 
 export interface FittingLayout {
   source: 'display-fixture' | 'engine'
-  racks: Record<Rack, number>
-  hardpoints?: { turret: number; launcher: number }
+  racks: Record<Rack, number | null>
+  hardpoints?: { turret: number | null; launcher: number | null }
+  unsupported?: string[]
 }
 
 /** Normalized UI contract; wire details stay inside the catalog adapter. */
@@ -51,6 +52,7 @@ export interface CatalogClient {
   /** Optional until the published Host schema supplies these metadata capabilities. */
   layout?(hullTypeId: number): Promise<Availability<FittingLayout>>
   states?(typeId: number): Promise<Availability<ModuleState[]>>
+  acceptedStates?(typeId: number): Promise<Availability<ModuleState[]>>
   inventory?(typeId: number): Promise<Availability<'drone' | 'cargo'>>
 }
 

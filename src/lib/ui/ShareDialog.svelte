@@ -7,6 +7,7 @@
   import { splitCodes } from '../share/frames'
   import type { PortableFit } from '../share/types'
   import { workbench } from '../workbench/store.svelte'
+  import { personalLibrary } from '../library/personal.svelte'
 
   let { open = $bindable(false), mode = 'import' }: { open?: boolean; mode?: 'import' | 'export' } = $props()
   let dialog: HTMLDialogElement
@@ -52,13 +53,22 @@
     dialog.close(); open = false
     window.location.hash = '#fitting'
   }
+  async function importPersonal() {
+    if (!candidate || busy) return
+    busy = true
+    workbench.importShare(candidate)
+    const saved = await workbench.savePersonal()
+    busy = false
+    if (!saved) { status = personalLibrary.error; return }
+    dialog.close(); open = false; window.location.hash = '#fitting'
+  }
 </script>
 
 <dialog class="share-dialog" bind:this={dialog} aria-label={mode === 'import' ? t('share.importTitle') : t('share.exportTitle')} onclose={close}>
   <div class="heading"><b>{mode === 'import' ? t('share.importTitle') : t('share.exportTitle')}</b><button aria-label={t('share.close')} onclick={() => dialog.close()}>×</button></div>
   {#if mode === 'import'}
     <p>{t('share.importNote')}</p>
-    <p>{t('share.importSafety')}</p>
+    <p>{personalLibrary.bridge ? t('personal.importSafety') : t('share.importSafety')}</p>
   {:else}
     <p>{t('share.exportNote')}</p>
   {/if}
@@ -70,6 +80,7 @@
       ? t('share.preview', { hull: candidate.hullTypeId, modules: candidate.slots.filter(s => s.typeId !== null).length, drones: candidate.drones.length, cargo: candidate.cargo.length })
       : t('share.previewMissingCargo', { hull: candidate.hullTypeId, modules: candidate.slots.filter(s => s.typeId !== null).length, drones: candidate.drones.length })}</p><p translate="no">{candidate.notes}</p></section>
     <button onclick={apply}>{t('share.apply')}</button>
+    {#if personalLibrary.bridge}<button disabled={busy} onclick={importPersonal}>{t('personal.import')}</button>{/if}
   {/if}
 </dialog>
 
