@@ -4,6 +4,7 @@ import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../cata
 import { defaultCatalogClient } from '../catalog/adapter'
 import { changeState, emptyFitting, engineInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
+import { defaultEngineClient, type EngineClient } from '../engine/client'
 
 interface Snapshot { metadata: FitMetadata; fitting: FittingState }
 
@@ -26,6 +27,7 @@ class WorkbenchStore {
   equipmentRequest = $state<EquipmentEditRequest | null>(null)
   equipmentDrag = $state<number | null>(null)
   catalogClient = $state.raw<CatalogClient>(defaultCatalogClient)
+  engineClient = $state.raw<EngineClient>(defaultEngineClient)
   selectedTarget = $state<EditTarget | null>(null)
   private revision = 0
   cancelPending() { this.revision++; this.equipmentDrag = null }

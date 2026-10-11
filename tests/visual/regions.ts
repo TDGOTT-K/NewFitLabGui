@@ -26,7 +26,8 @@ export const REGIONS: Region[] = [
   // a frozen light region requires an operator-supplied reference image, not a test-generated one.
   { name: 'equipment-browser', hash: '#library', action: 'fitting', theme: 'dark', selector: '.browser', implemented: true },
   { name: 'fitting-slots', hash: '#library', action: 'fitting', selector: '.fitting', implemented: true },
-  { name: 'fitting-inspector', hash: '#library', action: 'fitting', selector: '.inspector', implemented: false },
+  // Unavailable-engine geometry only; successful numeric-state acceptance is separate.
+  { name: 'fitting-inspector', hash: '#library', action: 'fitting', selector: '.inspector', implemented: true },
   { name: 'fitting-status', hash: '#library', action: 'fitting', selector: 'footer.status', implemented: true },
   { name: 'characters', hash: '#characters', selector: '#characters-page', implemented: false },
   { name: 'settings', hash: '#library', action: 'settings', selector: '#flow-dialog', implemented: false },
