@@ -1,0 +1,15 @@
+{
+  "ownership": "Repository-owned UI messages; no official game terminology or user data",
+  "sourceLocale": "zh-CN",
+  "source": "Existing SettingsDialog UI copy, preserved for zh-CN parity",
+  "translations": {
+    "en": { "method": "machine-assisted", "review": "needs native-language review" },
+    "ja": { "method": "machine-assisted", "review": "needs native-language review" },
+    "de": { "method": "machine-assisted", "review": "needs native-language review" },
+    "ru": { "method": "machine-assisted", "review": "needs native-language review" },
+    "fr": { "method": "machine-assisted", "review": "needs native-language review" },
+    "zh-TW": { "method": "vendored pinned OpenCC plus explicit repository-owned overrides", "review": "needs native-language review" }
+  },
+  "notices": ["../../locales/LICENSE.txt", "../../vendor/LICENSE.txt", "../../vendor/THIRD-PARTY-LICENSES.md"],
+  "generator": "tools/generate-locales.mjs; zh-TW.json and schema.ts are generated and checked for staleness"
+}

@@ -74,7 +74,7 @@ test('all language options are selectable, localize headings and survive reopen/
   await page.getByRole('link', { name: '设置', exact: true }).click()
   const selector = page.locator('#settings-language')
   await expect(selector.locator('option')).toHaveText(['简体中文', '繁體中文', 'English', '日本語', 'Deutsch', 'Русский', 'Français'])
-  for (const [locale, title] of [['zh-TW', '設置'], ['en', 'Settings'], ['ja', '設定'],
+  for (const [locale, title] of [['zh-TW', '設定'], ['en', 'Settings'], ['ja', '設定'],
     ['de', 'Einstellungen'], ['ru', 'Настройки'], ['fr', 'Paramètres'], ['zh-CN', '设置']]) {
     await selector.selectOption(locale)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)

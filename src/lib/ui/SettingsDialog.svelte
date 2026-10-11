@@ -1,6 +1,7 @@
 <script lang="ts">
   import { theme } from '../theme.svelte'
-  import { language, languages } from '../settings/language.svelte'
+  import { language, languages, t, renderMessage } from '../settings/language.svelte'
+  import type { Message } from '../i18n/keyed/messages'
 
   let dialog: HTMLDialogElement
   let opener: HTMLElement | null = null
@@ -22,63 +23,64 @@
       first?.focus()
     }
   }
-  const storageUnavailable = '存储后端尚未接入；不会读取、打开或迁移当前目录。'
-  const updatesUnavailable = '更新后端尚未接入，暂不能检查、下载或安装更新。'
+  const storageUnavailable = { key: 'settings.storage.unavailable', params: {} } satisfies Message
+  const updatesUnavailable = { key: 'settings.updates.unavailable', params: {} } satisfies Message
 </script>
 
 <dialog bind:this={dialog} id="flow-dialog" aria-labelledby="settings-title" onclose={restoreFocus} onkeydown={keepFocusInside}>
   <div class="flow-head">
-    <b id="settings-title" lang={language.current}>{language.text('设置')}</b>
-    <button type="button" lang={language.current} aria-label={language.text('关闭')} onclick={() => dialog.close()}>×</button>
+    <b id="settings-title" lang={language.current}>{t('settings.title')}</b>
+    <button type="button" lang={language.current} aria-label={t('settings.close')} onclick={() => dialog.close()}>×</button>
   </div>
   <div class="flow-body">
     <div class="app-settings-row">
-      <label for="settings-language" lang={language.current}>{language.text('界面语言')}</label>
-      <select id="settings-language" translate="no" value={language.current}
+      <label for="settings-language" lang={language.current}>{t('settings.language')}</label>
+      <select id="settings-language" translate="no" value={language.current} aria-describedby="settings-language-summary"
         onchange={event => language.set(event.currentTarget.value)}>
         {#each Object.entries(languages) as [value, label] (value)}
           <option {value} lang={value}>{label}</option>
         {/each}
       </select>
     </div>
+    <p id="settings-language-summary" class="sr-only" role="status">{t('settings.languageSummary', { count: Object.keys(languages).length, name: languages[language.current] })}</p>
     <div class="app-settings-row">
-      <label for="settings-theme" lang={language.current}>{language.text('界面主题')}</label>
+      <label for="settings-theme" lang={language.current}>{t('settings.theme')}</label>
       <select id="settings-theme" lang={language.current} value={theme.light ? 'light' : 'dark'}
         onchange={event => theme.setLight(event.currentTarget.value === 'light')}>
-        <option value="dark">{language.text('夜间')}</option>
-        <option value="light">{language.text('日间')}</option>
+        <option value="dark">{t('settings.dark')}</option>
+        <option value="light">{t('settings.light')}</option>
       </select>
     </div>
     <section class="storage-settings" aria-labelledby="storage-title">
-      <h3 id="storage-title" lang={language.current}>{language.text('数据存储目录')}</h3>
-      <p class="profile-note">{language.text("装配、角色、授权配置和计算引擎状态存放于此。浏览器缓存由浏览器管理。")}</p>
-      <div id="storage-settings-form" title={language.text(storageUnavailable)}>
+      <h3 id="storage-title" lang={language.current}>{t('settings.storage.title')}</h3>
+      <p class="profile-note">{t('settings.storage.note')}</p>
+      <div id="storage-settings-form" title={renderMessage(storageUnavailable)}>
         <input id="storage-directory" aria-labelledby="storage-title" aria-describedby="storage-status"
-          value={language.text("暂不可用")} disabled />
+          value={t('settings.unavailable')} disabled />
         <div class="storage-actions">
-          <button type="button" id="storage-choose" hidden disabled>{language.text("选择文件夹")}</button>
-          <button type="button" id="storage-open" disabled title={language.text(storageUnavailable)}>{language.text("在文件浏览器中打开")}</button>
-          <button type="button" id="storage-migrate" disabled title={language.text(storageUnavailable)}>{language.text("迁移到此目录")}</button>
+          <button type="button" id="storage-choose" hidden disabled>{t('settings.storage.choose')}</button>
+          <button type="button" id="storage-open" disabled title={renderMessage(storageUnavailable)}>{t('settings.storage.open')}</button>
+          <button type="button" id="storage-migrate" disabled title={renderMessage(storageUnavailable)}>{t('settings.storage.migrate')}</button>
         </div>
       </div>
-      <p id="storage-status" class="sr-only">{language.text(storageUnavailable)}</p>
+      <p id="storage-status" class="sr-only">{renderMessage(storageUnavailable)}</p>
     </section>
     <section class="storage-settings" id="app-update-settings" aria-labelledby="update-title">
-      <h3 id="update-title" lang={language.current}>{language.text('应用更新')}</h3>
-      <p data-update-version>{language.text("版本暂不可用")}</p>
-      <p data-update-status role="status">{language.text(updatesUnavailable)}</p>
+      <h3 id="update-title" lang={language.current}>{t('settings.updates.title')}</h3>
+      <p data-update-version>{t('settings.updates.versionUnavailable')}</p>
+      <p data-update-status role="status">{renderMessage(updatesUnavailable)}</p>
       <ul data-update-notes></ul>
       <div class="storage-actions">
-        <button type="button" data-update-check disabled title={language.text(updatesUnavailable)}>{language.text("检查更新")}</button>
-        <button type="button" data-update-center disabled title={language.text(updatesUnavailable)}>{language.text("前往下载中心")}</button>
+        <button type="button" data-update-check disabled title={renderMessage(updatesUnavailable)}>{t('settings.updates.check')}</button>
+        <button type="button" data-update-center disabled title={renderMessage(updatesUnavailable)}>{t('settings.updates.download')}</button>
       </div>
-      <p class="profile-note">{language.text("更新和备份尚未接入；不会下载、安装或修改数据。")}</p>
+      <p class="profile-note">{t('settings.updates.note')}</p>
     </section>
     <section class="storage-settings" aria-labelledby="announcements-title">
-      <h3 id="announcements-title" lang={language.current}>{language.text('公告')}</h3>
-      <p class="announcement-status" data-announcement-status role="status">{language.text("公告暂不可用，未读取公告或未读状态")}</p>
+      <h3 id="announcements-title" lang={language.current}>{t('settings.announcements.title')}</h3>
+      <p class="announcement-status" data-announcement-status role="status">{t('settings.announcements.unavailable')}</p>
       <div class="storage-actions">
-        <button type="button" disabled title={language.text("公告后端尚未接入")}>{language.text("查看公告")}</button>
+        <button type="button" disabled title={t('settings.announcements.disconnected')}>{t('settings.announcements.view')}</button>
       </div>
     </section>
   </div>
