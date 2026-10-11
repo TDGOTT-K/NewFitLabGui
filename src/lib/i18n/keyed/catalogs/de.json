@@ -1,4 +1,9 @@
 {
+  "catalog.loadedItemCount": "{count, plural, one {# Gegenstand geladen} other {# Gegenstände geladen}}",
+  "catalog.noLoadedMatches": "Keine Treffer in den geladenen Gegenständen. Weitere laden, um die Suche fortzusetzen.",
+  "catalog.loadMore": "Weitere Gegenstände laden",
+  "catalog.loadingMore": "Weitere Gegenstände werden geladen…",
+  "catalog.moreFailed": "Weitere Gegenstände konnten nicht geladen werden. Bitte erneut versuchen.",
   "settings.title": "Einstellungen",
   "settings.close": "Schließen",
   "settings.language": "Oberflächensprache",

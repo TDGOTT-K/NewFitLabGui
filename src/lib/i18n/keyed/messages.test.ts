@@ -7,9 +7,14 @@ import { languages, type Language } from '../translator'
 
 describe('keyed seven-locale foundation', () => {
   it('has complete, nonempty, semantically used catalogs with matching parameters', () => {
-    expect(Object.keys(validateCatalogs(catalogs))).toHaveLength(24)
+    expect(Object.keys(validateCatalogs(catalogs))).toHaveLength(29)
     for (const locale of Object.keys(languages) as Language[]) {
       expect(t(locale, 'settings.title')).toBe(catalogs[locale]['settings.title'])
+      for (const key of ['catalog.loadMore', 'catalog.loadingMore', 'catalog.moreFailed'] as const) {
+        expect(t(locale, key)).toBe(catalogs[locale][key])
+      }
+      expect(t(locale, 'catalog.loadedItemCount', { count: 2 })).toContain('2')
+      expect(t(locale, 'catalog.noLoadedMatches')).toBe(catalogs[locale]['catalog.noLoadedMatches'])
       const message = { key: 'settings.languageSummary', params: { count: 7, name: '保存 {count} $& <script>' } } satisfies Message
       expect(renderMessage(locale, message)).toContain(message.params.name)
       expect(renderMessage(locale, message)).not.toContain('{count, plural')

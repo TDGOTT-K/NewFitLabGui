@@ -1,4 +1,9 @@
 {
+  "catalog.loadedItemCount": "{count, plural, one {# objet chargé} many {# objets chargés} other {# objets chargés}}",
+  "catalog.noLoadedMatches": "Aucun résultat parmi les objets chargés. Chargez plus d’objets pour poursuivre la recherche.",
+  "catalog.loadMore": "Charger plus d’objets",
+  "catalog.loadingMore": "Chargement d’objets supplémentaires…",
+  "catalog.moreFailed": "Impossible de charger plus d’objets. Veuillez réessayer.",
   "settings.title": "Paramètres",
   "settings.close": "Fermer",
   "settings.language": "Langue de l’interface",

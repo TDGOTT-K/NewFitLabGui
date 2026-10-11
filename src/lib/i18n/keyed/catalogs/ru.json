@@ -1,4 +1,9 @@
 {
+  "catalog.loadedItemCount": "{count, plural, one {Загружен # предмет} few {Загружено # предмета} many {Загружено # предметов} other {Загружено # предмета}}",
+  "catalog.noLoadedMatches": "Среди загруженных предметов совпадений нет. Загрузите ещё, чтобы продолжить поиск.",
+  "catalog.loadMore": "Загрузить ещё предметы",
+  "catalog.loadingMore": "Загрузка дополнительных предметов…",
+  "catalog.moreFailed": "Не удалось загрузить дополнительные предметы. Повторите попытку.",
   "settings.title": "Настройки",
   "settings.close": "Закрыть",
   "settings.language": "Язык интерфейса",
