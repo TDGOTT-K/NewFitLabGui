@@ -1,5 +1,4 @@
-// Mirrors NewFitlab NEngine.Dogma.Fit (FitInput.cs, FitResult.cs). The Host JSON schema
-// (NewFitlab ARCHITECTURE §8) is the source of truth; keep these in step with it.
+// NewFitlab Host fit-eval-v1 (merged PR 324), not internal Dogma DTOs.
 
 export type ModuleState = 'offline' | 'online' | 'active' | 'overload'
 export type Rack = 'low' | 'med' | 'high' | 'rig' | 'sub'
@@ -10,7 +9,7 @@ export interface FitModule {
   index: number
   typeId: number
   state: ModuleState
-  chargeTypeId?: number
+  chargeTypeId?: number | null
 }
 
 export interface FitDrone {
@@ -33,6 +32,8 @@ export interface FitInput {
   implants: number[]
   boosters: number[]
   skills: SkillProfile
+  /** Ordered stacks, including duplicates; cargo has no static fitting effect. */
+  cargo?: { typeId: number; quantity: number }[] | null
 }
 
 export type IssueSeverity = 'warning' | 'error'
@@ -46,11 +47,23 @@ export interface FitIssue {
 }
 
 export interface FitResult {
+  /** Absent on disconnected/development clients; always present on Host results. */
+  schemaVersion?: 'fit-eval-v1'
+  engineVersion?: string
+  dataBuild?: number
+  unsupported?: string[]
   /** item path -> attribute id -> final value */
   items: Record<string, Record<number, number>>
   /** derived stats such as "dps.total" */
   stats: Record<string, number>
   issues: FitIssue[]
+}
+
+export interface HostFitResult extends FitResult {
+  schemaVersion: 'fit-eval-v1'
+  engineVersion: string
+  dataBuild: number
+  unsupported: string[]
 }
 
 export const modulePath = (m: Pick<FitModule, 'rack' | 'index'>): string => `${m.rack}:${m.index}`

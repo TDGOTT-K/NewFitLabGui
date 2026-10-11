@@ -50,7 +50,7 @@ describe('catalog-driven GUI fitting edits', () => {
     await expect(install(emptyFitting(587), { ...catalog, states: undefined }, 42, null)).rejects.toThrow('不可用')
     await expect(install(emptyFitting(587), { ...catalog, layout: async () => available({ source: 'display-fixture', racks: { high: 1, med: 2, low: 0, rig: 0, sub: 0 } }) }, 42, null)).rejects.toThrow('不可用')
   })
-  it('keeps inventories separate and projects drones, but never cargo, into FitInput', async () => {
+  it('keeps GUI inventories separate and projects drones and ordered cargo into the Host fit', async () => {
     let state = await install(emptyFitting(587), catalog, 123, { bay: 'drone' })
     state = await install(state, catalog, 123, { bay: 'drone' })
     state = await install(state, catalog, 99, { bay: 'cargo' })
@@ -59,7 +59,7 @@ describe('catalog-driven GUI fitting edits', () => {
     const input = engineInput(state)
     expect(input.drones).toEqual(state.drones)
     expect(input.modules).toEqual([])
-    expect(input).not.toHaveProperty('cargo')
+    expect(input.cargo).toEqual([{ typeId: 99, quantity: 1 }])
     input.drones[0]!.count = 999
     expect(state.drones[0]?.count).toBe(2)
     await expect(install(state, { ...catalog, inventory: async () => available('cargo') }, 99, { bay: 'drone' })).rejects.toThrow('不是')

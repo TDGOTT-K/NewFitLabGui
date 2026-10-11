@@ -2,6 +2,15 @@
 // FITLAB_DEV_URL points at the Vite dev server; otherwise dist/index.html is loaded.
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const path = require('node:path')
+const { HostTransport, hostOptions } = require('./host-transport.cjs')
+const { registerHostIpc } = require('./host-ipc.cjs')
+const engine = new HostTransport(hostOptions())
+const windows = new Set()
+
+registerHostIpc(ipcMain, engine, event => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  return windows.has(win) && event.senderFrame === event.sender.mainFrame
+})
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -19,6 +28,8 @@ function createWindow() {
       nodeIntegration: false,
     },
   })
+  windows.add(win)
+  win.on('closed', () => windows.delete(win))
   const dev = process.env.FITLAB_DEV_URL
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://') || url.startsWith('http://')) shell.openExternal(url)
@@ -37,5 +48,6 @@ ipcMain.on('window', (event, action) => {
   else if (action === 'close') win.close()
 })
 
-app.whenReady().then(createWindow)
+app.whenReady().then(() => { engine.start(); createWindow() })
+app.on('before-quit', () => engine.dispose())
 app.on('window-all-closed', () => app.quit())

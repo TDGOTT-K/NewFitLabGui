@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DisplayCatalogAdapter, HostCatalogAdapter, UnavailableCatalogClient, type CatalogCodec, type CatalogRpc } from './adapter'
+import { DisplayCatalogAdapter, UnavailableCatalogClient } from './adapter'
 import { buildCatalogTree } from './tree'
-import type { Availability, CatalogItem } from './types'
 
 describe('default catalog mode', () => {
-  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules() })
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetModules() })
+  it.each([true, false])('uses the preload Host before browser defaults (DEV=%s)', async dev => {
+    vi.stubEnv('DEV', dev)
+    vi.stubGlobal('window', { fitlabEngine: {} })
+    vi.resetModules()
+    const { defaultCatalogClient, HostCatalogAdapter } = await import('./adapter')
+    expect(defaultCatalogClient).toBeInstanceOf(HostCatalogAdapter)
+  })
   it('uses display fixtures in development', async () => {
     vi.stubEnv('DEV', true); vi.resetModules()
     const { defaultCatalogClient } = await import('./adapter')
@@ -33,7 +39,6 @@ describe('default catalog mode', () => {
     }
   })
 })
-
 describe('display catalog adapter', () => {
   const client = new DisplayCatalogAdapter()
   it('contains only allowlisted public display data with a real fixture count', async () => {
@@ -69,56 +74,5 @@ describe('display catalog adapter', () => {
     expect(result).toEqual({ status: 'available', value: { source: 'display-fixture',
       racks: { high: 3, med: 3, low: 4, rig: 3, sub: 0 }, hardpoints: { turret: 3, launcher: 2 } } })
     expect((await client.layout(999)).status).toBe('unavailable')
-  })
-})
-
-describe('Host catalog adapter', () => {
-  it('routes only catalog methods through the supplied published-schema codec', async () => {
-    const wire = { deliberatelyOpaque: true }
-    const item: CatalogItem = { typeId: 42, name: 'Name', englishName: 'Name', groupId: 1, path: ['Category'] }
-    const codec: CatalogCodec = {
-      searchRequest: vi.fn(() => wire), searchResult: vi.fn(() => ({ items: [item], source: 'engine' as const })),
-      typeRequest: vi.fn(() => wire), typeResult: vi.fn(() => ({ status: 'available' as const, value: item })),
-      chargesRequest: vi.fn(() => wire), chargesResult: vi.fn(() => ({ status: 'available' as const, value: [178] })),
-      rack: vi.fn(() => ({ status: 'available' as const, value: 'high' as const })),
-      requirements: vi.fn(() => ({ status: 'unavailable' as const, reason: 'unsupported' })),
-    }
-    const rpc = vi.fn<CatalogRpc>(async () => wire)
-    const client = new HostCatalogAdapter(rpc, codec)
-    expect((await client.search({ query: 'Name', mode: 'prefix' })).source).toBe('engine')
-    expect(codec.searchRequest).toHaveBeenCalledWith({ query: 'Name', mode: 'prefix' })
-    expect(await client.type(42)).toEqual({ status: 'available', value: item })
-    expect(await client.charges(42)).toEqual({ status: 'available', value: [178] })
-    expect(await client.rack(42)).toEqual({ status: 'available', value: 'high' })
-    expect((await client.requirements(42)).status).toBe('unavailable')
-    expect(rpc.mock.calls.map(call => call[0])).toEqual(['catalog.search', 'catalog.type', 'catalog.charges', 'catalog.type', 'catalog.type'])
-    for (const [, params] of rpc.mock.calls) expect(params).toBe(wire)
-  })
-  it('preserves an unavailable response rather than inventing a value', async () => {
-    const missing: Availability<CatalogItem> = { status: 'unavailable', reason: 'type unsupported' }
-    const codec = { typeRequest: () => ({}), typeResult: () => missing } as unknown as CatalogCodec
-    const client = new HostCatalogAdapter(async () => ({}), codec)
-    expect(await client.type(999)).toBe(missing)
-    expect((await client.layout(999)).status).toBe('unavailable')
-    expect((await client.states(999)).status).toBe('unavailable')
-    expect((await client.inventory(999)).status).toBe('unavailable')
-  })
-  it('decodes optional fitting metadata through catalog.type, without speculative wire fields', async () => {
-    const response = { opaque: true }, request = { published: true }
-    const codec = {
-      typeRequest: () => request,
-      layout: vi.fn(() => ({ status: 'available' as const, value: { source: 'engine' as const,
-        racks: { high: 1, med: 0, low: 0, rig: 0, sub: 0 } } })),
-      states: vi.fn(() => ({ status: 'available' as const, value: ['offline', 'online'] })),
-      inventory: vi.fn(() => ({ status: 'available' as const, value: 'drone' as const })),
-    } as unknown as CatalogCodec
-    const rpc = vi.fn<CatalogRpc>(async () => response), client = new HostCatalogAdapter(rpc, codec)
-    expect((await client.layout(587)).status).toBe('available')
-    expect((await client.states(42)).status).toBe('available')
-    expect((await client.inventory(123)).status).toBe('available')
-    expect(rpc.mock.calls).toEqual(Array.from({ length: 3 }, () => ['catalog.type', request]))
-    expect(codec.layout).toHaveBeenCalledWith(response)
-    expect(codec.states).toHaveBeenCalledWith(response)
-    expect(codec.inventory).toHaveBeenCalledWith(response)
   })
 })

@@ -151,7 +151,7 @@ test('context-menu filtering is idempotent for an already selected slot or ammo 
   await expect(ammo).toBeFocused()
 })
 
-test('drone/cargo quantities and removal undo separately; cargo never enters FitInput', async ({ page }) => {
+test('drone/cargo quantities and removal undo separately; cargo enters Host FitInput as quantity stacks', async ({ page }) => {
   await connectTestCatalog(page)
   await page.locator('[data-bay="drone"] .bay-config-empty').click()
   await page.locator('#tree [data-id="123"]').dblclick()
@@ -170,7 +170,7 @@ test('drone/cargo quantities and removal undo separately; cargo never enters Fit
   await cargo.fill('50'); await cargo.press('Tab')
   const state = await readState(page)
   expect(state.fitting.cargo).toEqual([{ typeId: 99, count: 50 }])
-  expect(state.input).not.toHaveProperty('cargo')
+  expect(state.input.cargo).toEqual([{ typeId: 99, quantity: 50 }])
   expect(state.input.modules).toEqual([])
   await page.getByRole('button', { name: '移除测试弹药' }).click()
   await expect(cargo).not.toBeVisible()

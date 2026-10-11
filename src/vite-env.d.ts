@@ -10,4 +10,5 @@ interface FitlabWindowApi {
 interface Window {
   /** Present only inside Electron (desktop/preload.cjs). */
   fitlabWindow?: FitlabWindowApi
+  fitlabEngine?: import('./lib/engine/host-contract').HostBridge
 }
