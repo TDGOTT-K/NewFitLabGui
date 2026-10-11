@@ -180,7 +180,7 @@ test('drone/cargo quantities and removal undo separately; cargo enters Host FitI
   await page.reload(); expect((await readState(page)).input.drones).toEqual([])
 })
 
-test('delayed catalog replies cannot overwrite a later edit or navigation', async ({ page }) => {
+test('a rename preserves a pending install; navigation explicitly cancels the next install', async ({ page }) => {
   await connectTestCatalog(page)
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -196,15 +196,47 @@ test('delayed catalog replies cannot overwrite a later edit or navigation', asyn
   await page.getByRole('textbox', { name: '装配名称', exact: true }).fill('Later edit')
   await page.getByRole('textbox', { name: '装配名称', exact: true }).press('Enter')
   await page.evaluate(() => (window as unknown as { release: () => void }).release())
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  expect((await readState(page)).input.modules).toEqual([])
+  await expect(slot(page).locator('.module')).toContainText('测试装备')
+  expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
   await expect(page.locator('#editor-page h1')).toHaveText('Later edit')
   await page.locator('#tree [data-id="42"]').dblclick()
   await page.getByRole('link', { name: '← 装配库', exact: true }).click()
   await expect(page.locator('#editor-page')).not.toBeVisible()
   await page.evaluate(() => (window as unknown as { release: () => void }).release())
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  expect((await readState(page)).input.modules).toEqual([])
+  expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
   await page.locator('.library-row').click()
+  await expect(page.locator('#message')).toContainText('待处理装备编辑已取消')
+  expect((await readState(page)).input.modules).toHaveLength(1)
+  await page.locator('#undo').click()
   expect((await readState(page)).input.modules).toEqual([])
+  await expect(page.locator('#editor-page h1')).toHaveText('Later edit')
+  await page.locator('#undo').click()
+  await expect(page.locator('#editor-page h1')).toHaveText('裂谷级 · 参考装配')
+})
+
+test('quick cargo adds retain requested order with deferred catalog replies and separate undo steps', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const type = workbench.catalogClient.type
+    const gates = new Map<number, Promise<void>>()
+    const releases: Record<number, () => void> = {}
+    for (const id of [42, 99]) gates.set(id, new Promise<void>(resolve => { releases[id] = resolve }))
+    ;(window as unknown as { releaseCargo: typeof releases }).releaseCargo = releases
+    workbench.catalogClient.type = async (id: number) => { await gates.get(id); return type(id) }
+  })
+  await page.locator('[data-bay="cargo"] .bay-config-empty').click()
+  await page.locator('#tree [data-id="42"]').dblclick()
+  await page.locator('#tree [data-id="99"]').dblclick()
+  await page.evaluate(() => (window as unknown as { releaseCargo: Record<number, () => void> }).releaseCargo[99]!())
+  expect((await readState(page)).fitting.cargo).toEqual([])
+  await page.evaluate(() => (window as unknown as { releaseCargo: Record<number, () => void> }).releaseCargo[42]!())
+  await expect(page.locator('[data-bay="cargo"] [data-type-id]')).toHaveCount(2)
+  expect((await readState(page)).fitting.cargo).toEqual([{ typeId: 42, count: 1 }, { typeId: 99, count: 1 }])
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting.cargo).toEqual([{ typeId: 42, count: 1 }])
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting.cargo).toEqual([])
 })
