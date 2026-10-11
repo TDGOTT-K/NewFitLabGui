@@ -27,7 +27,7 @@ const gui: Dictionary = { ...guiEnglish, ...(import.meta.env.DEV ? guiDevelopmen
 // never from the legacy public display fixture. UI dictionaries still ship in all builds.
 const terms: Readonly<Record<string, LocalizedData>> = import.meta.env.DEV ? publicTerms : {}
 const own = <T>(map: Readonly<Record<string, T>>, key: string): T | undefined => Object.hasOwn(map, key) ? map[key] : undefined
-const bundles = new Map<Language, { map: Dictionary; pattern: RegExp | null }>()
+const bundles = new Map<Language, Dictionary>()
 const missing = new Set<string>()
 export const missingTranslations = () => [...missing]
 
@@ -61,11 +61,8 @@ function bundle(locale: Language) {
   if (locale !== 'zh-TW') {
     for (const [label, english] of Object.entries(gui)) if (!own(map, label)) map[label] = english
   }
-  const keys = Object.keys({ ...tables.en, ...tables[locale], ...aliases, ...gui })
-    .filter(key => key && /[\u3400-\u9fff]/.test(key)).sort((a, b) => b.length - a.length)
-  const result = { map, pattern: keys.length ? new RegExp(keys.map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null }
-  bundles.set(locale, result)
-  return result
+  bundles.set(locale, map)
+  return map
 }
 
 /** Raw UI copy, never a user-authored name/tag/note or canonical model value. */
@@ -78,10 +75,10 @@ export function translateFor(locale: Language, value: unknown): string {
   const b = bundle(locale)
   const official = own(terms, text.trim())
   const exact = official ? locale === 'zh-TW' ? toTraditional(text.trim()) : official[locale] || official.en
-    : own(b.map, text) ?? own(b.map, text.trim())
-  const replacePhrases = (part: string) => b.pattern ? part.replace(b.pattern, key => b.map[key] ?? key) : part
-  const result = exact != null ? text.replace(text.trim(), () => exact)
-    : text.split(/(「[^」]*」)/g).map(part => part.startsWith('「') ? part : replacePhrases(part)).join('')
+    : own(b, text) ?? own(b, text.trim())
+  // A dictionary fragment (for example 是 = Yes or 分 = minutes) must not
+  // corrupt an unknown phrase. Composed UI messages use explicit t() parameters.
+  const result = exact != null ? text.replace(text.trim(), () => exact) : text
   return locale === 'zh-TW' ? result.split(/(「[^」]*」)/g)
     .map(part => part.startsWith('「') ? part : toTraditional(part)).join('') : result
 }

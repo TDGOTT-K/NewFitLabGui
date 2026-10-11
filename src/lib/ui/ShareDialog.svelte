@@ -12,6 +12,7 @@
   let origin: HTMLElement | null = null
   let codes = $state('')
   let status = $state('')
+  let statusParams = $state({ format: '', limit: '' })
   let candidate = $state.raw<PortableFit | null>(null)
   let busy = $state(false)
   let generation = 0
@@ -32,7 +33,8 @@
       const fit = await decodeFitCodes(splitCodes(codes))
       if (current !== generation || !dialog.open) return
       candidate = fit
-      status = `${fit.format} 结构解析完成；${evaluationLimit(fit) ?? '物品身份和装配合法性待 Host 校验'}。未写入存档。`
+      statusParams = { format: fit.format, limit: evaluationLimit(fit) ?? '物品身份和装配合法性待 Host 校验' }
+      status = '{format} 结构解析完成；{limit}。未写入存档。'
     } catch (error) { if (current === generation) status = error instanceof Error ? error.message : '分享码无效' }
     finally { if (current === generation) busy = false }
   }
@@ -62,7 +64,7 @@
   {/if}
   <textarea aria-label={language.text("分享码")} maxlength="60000" spellcheck="false" readonly={mode === 'export'} bind:this={textarea} bind:value={codes} oninput={reset}></textarea>
   {#if mode === 'import'}<button disabled={busy || !codes.trim()} onclick={parse}>{language.text("解析分享码")}</button>{/if}
-  <p role="status">{status ? language.text(status) : language.text("仅保留于本窗口，关闭或重新载入会丢失导入草稿。")}</p>
+  <p role="status">{status ? language.t(status, { format: statusParams.format, limit: language.text(statusParams.limit) }) : language.text("仅保留于本窗口，关闭或重新载入会丢失导入草稿。")}</p>
   {#if candidate}
     <section aria-label={language.text("分享码预览")}><h3>{candidate.name}</h3><p>{language.text("舰船 ID")} {candidate.hullTypeId} · {candidate.slots.filter(s => s.typeId !== null).length} {language.text("件装备 ·")} {candidate.drones.length} {language.text("项无人机 ·")} {candidate.cargo?.length ?? language.text("未声明")} {language.text("项货舱")}</p><p>{candidate.notes}</p></section>
     <button onclick={apply}>{language.text("导入为本窗口新草稿")}</button>

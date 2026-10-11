@@ -11,12 +11,21 @@ describe('frozen legacy localization', () => {
       expect(translateFor(locale as keyof typeof languages, '设置')).toBe(expected[index])
     })
   })
-  it('keeps Chinese raw UI copy identical and translates longest phrases, whitespace and aliases', () => {
+  it('keeps Chinese raw UI copy identical and translates exact phrases, whitespace and aliases', () => {
     expect(translateFor('zh-CN', 'FIT LIBRARY / 装配库')).toBe('FIT LIBRARY / 装配库')
     expect(translateFor('en', ' 装配库 ')).toBe(' Fit library ')
-    expect(translateFor('en', '设置 / 装配库')).toBe('Settings / Fit library')
+    expect(t('en', '{settings} / {library}', { settings: t('en', '设置'), library: t('en', '装配库') })).toBe('Settings / Fit library')
     expect(t('en', '设置')).toBe(t('en', 'ui.settings'))
     expect(translateFor('zh-TW', '装配库 / 标签')).toBe('裝配庫 / 標籤')
+  })
+  it('never assembles unknown phrases from unrelated dictionary fragments', () => {
+    for (const locale of ['en', 'ja', 'de', 'ru', 'fr'] as const) {
+      expect(translateFor(locale, '未知分组信息是新的')).toBe('未知分组信息是新的')
+      expect(translateFor(locale, '物品信息分页新增')).toBe('物品信息分页新增')
+    }
+    expect(translateFor('en', '不，我是来玩游戏的')).toBe('No, I am here to play the game')
+    expect(translateFor('en', '物品信息分页')).toBe('Item information tabs')
+    expect(translateFor('zh-TW', '未知分组信息是新的「保存设置」')).toBe('未知分組信息是新的「保存设置」')
   })
   it('preserves opaque parameters and quoted user text in every language', () => {
     const name = '保存 {count} · 设置 $& <script>'

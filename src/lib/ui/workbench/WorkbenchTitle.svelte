@@ -55,7 +55,7 @@
     notesDialog.close()
   }
   function explain(feature: string) {
-    unavailable = `${feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。`
+    unavailable = feature
     unavailableDialog.showModal()
   }
   function shortcut(event: KeyboardEvent) {
@@ -147,7 +147,7 @@
     <button type="submit">{language.text("应用")}</button><button type="button" onclick={() => notesDialog.close()}>{language.text("取消")}</button>
   </form>
 </dialog>
-<dialog bind:this={unavailableDialog} aria-label={language.text("功能尚未接入")}><p>{language.text(unavailable)}</p><button onclick={() => unavailableDialog.close()}>{language.text("关闭")}</button></dialog>
+<dialog bind:this={unavailableDialog} aria-label={language.text("功能尚未接入")}><p>{language.t('{feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。', { feature: language.text(unavailable) })}</p><button onclick={() => unavailableDialog.close()}>{language.text("关闭")}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
 
 <style>

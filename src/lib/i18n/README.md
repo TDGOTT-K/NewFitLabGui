@@ -12,9 +12,11 @@ or network locale requests are needed. The seven UI dictionaries ship with the p
 renderer. Public game-name terms are development-only, like the display catalog; production
 uses Host-provided names without substituting fixture identities.
 
-`translator.ts` ports semantic keys, aliases, plural selection, longest phrase matching,
+`translator.ts` ports semantic keys, aliases, plural selection, exact phrase matching,
 opaque parameters, quoted user-text protection, English/source fallbacks and Traditional
 Chinese conversion. Svelte binds presentation explicitly; there is no DOM mutation observer
 and model values, canonical category paths and user names/tags/notes are never translated.
 GUI-specific unavailable messages have a separate English supplement; locales without a
-translation deliberately use that fallback. These translations do not enable backend actions.
+translation deliberately use that fallback. Unknown phrases stay in the source language
+instead of being assembled from unrelated dictionary fragments; composed messages use
+explicit parameters. These translations do not enable backend actions.
