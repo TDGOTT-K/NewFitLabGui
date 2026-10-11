@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { language } from "../../settings/language.svelte"
   let { level = 0, custom = false }: { level?: number; custom?: boolean } = $props()
 </script>
-<svg viewBox="0 0 36 36" role="img" aria-label={custom ? '自定义角色' : level === 5 ? '全技能五级' : '无技能'}>
+<svg viewBox="0 0 36 36" role="img" aria-label={custom ? language.text("自定义角色") : level === 5 ? language.text("全技能五级") : language.text("无技能")}>
   {#if custom}
     <circle cx="18" cy="12" r="6" fill="none" stroke="currentColor" />
     <path d="M6 32v-4c0-12 24-12 24 0v4" fill="none" stroke="currentColor" />

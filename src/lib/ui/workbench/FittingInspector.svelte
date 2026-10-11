@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../../settings/language.svelte"
   import { tick } from 'svelte'
   import { defaultEngineClient, type EngineClient } from '../../engine/client'
   import { desktopHost } from '../../engine/host-contract'
@@ -65,7 +66,7 @@
   if (event.target instanceof Element && !event.target.closest('.ship-menu')) closeShipMenu(false)
 }} onblur={() => closeShipMenu(false)} />
 
-<div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={`${hull?.name ?? '舰船'} · 查看信息与操作`}
+<div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={language.name(hull?.name ?? '舰船', hull?.en) + ' · ' + language.text('查看信息与操作')}
   onclick={() => explain('装备安装与弹药装填')}
   oncontextmenu={openShipMenu}
   onkeydown={event => {
@@ -76,39 +77,39 @@
   }}>
   <div class="ship-label" translate="no">{hull?.en ?? 'Ship'}</div>
   {#if input.hullTypeId === 587 && !imageFailed}
-    <img src="./rifter-render.png" alt={hull?.name ?? '舰船'} onerror={() => { imageFailed = true }} />
+    <img src="./rifter-render.png" alt={language.name(hull?.name ?? '舰船', hull?.en)} onerror={() => { imageFailed = true }} />
   {:else}
-    <div class="image-unavailable">舰船图像不可用</div>
+    <div class="image-unavailable">{language.text("舰船图像不可用")}</div>
   {/if}
-  <div class="ship-caption">{hull?.name ?? '舰船'}<small>装备安装与弹药装填暂不可用</small></div>
+  <div class="ship-caption">{language.name(hull?.name ?? '舰船', hull?.en)}<small>{language.text("装备安装与弹药装填暂不可用")}</small></div>
 </div>
 {#if menuOpen}
-  <div class="ship-menu" role="menu" aria-label="舰船操作" tabindex="-1" bind:this={menu}
+  <div class="ship-menu" role="menu" aria-label={language.text("舰船操作")} tabindex="-1" bind:this={menu}
     style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
-    <div class="menu-title">{hull?.name ?? '舰船'}</div>
-    <button role="menuitem" disabled title="弹药操作未接入">卸载所有弹药</button>
+    <div class="menu-title">{language.name(hull?.name ?? '舰船', hull?.en)}</div>
+    <button role="menuitem" disabled title={language.text("弹药操作未接入")}>{language.text("卸载所有弹药")}</button>
     <button role="menuitem" onclick={() => {
       closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
-    }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>查看信息</span></button>
+    }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>{language.text("查看信息")}</span></button>
   </div>
 {/if}
-<div class="panel-title"><span>装配资源</span><small id="engine-status" role="status">{status}</small></div>
+<div class="panel-title"><span>{language.text("装配资源")}</span><small id="engine-status" role="status">{language.text(status)}</small></div>
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
-<div id="resources" aria-label="CPU、能量栅格与其他资源数值不可用"></div>
-<div class="notice">{evaluation?.error ?? (evaluation?.status === 'received' ? '已收到引擎结果，正常数值显示尚未验收' : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
-  ? '演示模式：尚未接入计算引擎，不会修改存档'
-  : '尚未接入可用计算结果，不会修改存档')}</div>
+<div id="resources" aria-label={language.text("CPU、能量栅格与其他资源数值不可用")}></div>
+<div class="notice">{evaluation?.error ? language.text(evaluation.error) : (evaluation?.status === 'received' ? language.text("已收到引擎结果，正常数值显示尚未验收") : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
+  ? language.text("演示模式：尚未接入计算引擎，不会修改存档")
+  : language.text("尚未接入可用计算结果，不会修改存档"))}</div>
 <div id="ship-stats">
   <div class="stat-block profile-note" role="status">{evaluation?.status === 'received'
-    ? '已收到结果，正常数值显示尚未验收' : '资源、属性与估价暂不可用'}</div>
+    ? language.text("已收到结果，正常数值显示尚未验收") : language.text("资源、属性与估价暂不可用")}</div>
   <section id="scenario-controls">
-    <div class="panel-title scenario-heading"><span>情景设置</span><button id="edit-scenario" onclick={() => explain('情景设置')}>设置</button></div>
+    <div class="panel-title scenario-heading"><span>{language.text("情景设置")}</span><button id="edit-scenario" onclick={() => explain('情景设置')}>{language.text("设置")}</button></div>
     <div class="scenario-inline">
-      <select id="active-scenario" aria-label="应用情景" title="情景计算尚未接入" onchange={() => explain('情景计算')}>
-        <option value="">不应用情景</option>
+      <select id="active-scenario" aria-label={language.text("应用情景")} title={language.text("情景计算尚未接入")} onchange={() => explain('情景计算')}>
+        <option value="">{language.text("不应用情景")}</option>
       </select>
-      <small>仅本地 · {import.meta.env.DEV ? '演示样例' : '计算不可用'}</small>
+      <small>{language.text("仅本地 ·")} {import.meta.env.DEV ? language.text("演示样例") : language.text("计算不可用")}</small>
     </div>
   </section>
 </div>
@@ -118,8 +119,8 @@
   // steal focus back if the user has already moved to another workbench control.
   if (!dialog.open && (document.activeElement === document.body || dialog.contains(document.activeElement))) origin?.focus()
 }}>
-  <div class="dialog-title"><b id="inspector-dialog-title">功能尚未接入</b><button aria-label="关闭" onclick={() => dialog.close()}>×</button></div>
-  <p>{feature}尚未接入。资源、属性与估价暂不可用；不会读取或修改个人存档。</p>
+  <div class="dialog-title"><b id="inspector-dialog-title">{language.text("功能尚未接入")}</b><button aria-label={language.text("关闭")} onclick={() => dialog.close()}>×</button></div>
+  <p>{language.text(feature)}{language.text("尚未接入。资源、属性与估价暂不可用；不会读取或修改个人存档。")}</p>
 </dialog>
 
 <style>

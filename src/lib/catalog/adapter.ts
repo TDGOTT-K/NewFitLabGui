@@ -1,4 +1,5 @@
 import fixture from './display-fixture.json'
+import { matchesName } from '../i18n/translator'
 import type { Rack } from '../engine/types'
 import { desktopHost } from '../engine/host-contract'
 import { HostCatalogAdapter } from './host'
@@ -27,7 +28,8 @@ export class DisplayCatalogAdapter implements CatalogClient {
     const q = request.query.trim().toLocaleLowerCase()
     const items = fixture.filter(item => path.every((label, i) => item.path[i] === label) &&
       (!q || [item.name, item.englishName, String(item.typeId), ...item.path].some(value =>
-        request.mode === 'prefix' ? value.toLocaleLowerCase().startsWith(q) : value.toLocaleLowerCase().includes(q))))
+        request.mode === 'prefix' ? value.toLocaleLowerCase().startsWith(q) : value.toLocaleLowerCase().includes(q)) ||
+        request.mode !== 'prefix' && matchesName(item.name, item.englishName, q)))
     return { items, source: 'display-fixture' }
   }
   async type(typeId: number): Promise<Availability<CatalogItem>> {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../settings/language.svelte"
   import { version } from '../../../package.json'
 
   let dialog: HTMLDialogElement
@@ -54,28 +55,28 @@
 
 <dialog bind:this={dialog} id="flow-dialog" aria-labelledby="about-title" onclose={restoreFocus} onkeydown={keepFocusInside}>
   <div class="flow-head">
-    <b id="about-title">开发者介绍</b>
-    <button type="button" aria-label="关闭" onclick={() => dialog.close()}>×</button>
+    <b id="about-title">{language.text("开发者介绍")}</b>
+    <button type="button" aria-label={language.text("关闭")} onclick={() => dialog.close()}>×</button>
   </div>
   <div class="flow-body" bind:this={body}>
     <section class="developer-intro">
       <p id="developer-version" class="developer-version" translate="no">EVE FitLab · v{version}</p>
       <p class="developer-download"><a href="https://imfishman.com/" target="_blank" rel="noopener noreferrer"
-        onclick={event => openExternal(event, 'website')}><span>官网下载</span> · <strong translate="no">imfishman.com</strong> ↗</a></p>
-      <h2>深海的鱼</h2>
-      <p class="developer-game-id">EVE 游戏 ID · ImFishMan</p>
-      <p>感谢你使用 EVE FitLab。希望它能让装配构思与搭配尝试变得更轻松。</p>
+        onclick={event => openExternal(event, 'website')}><span>{language.text("官网下载")}</span> · <strong translate="no">imfishman.com</strong> ↗</a></p>
+      <h2>{language.text("深海的鱼")}</h2>
+      <p class="developer-game-id">{language.text("EVE 游戏 ID · ImFishMan")}</p>
+      <p>{language.text("感谢你使用 EVE FitLab。希望它能让装配构思与搭配尝试变得更轻松。")}</p>
       <div class="developer-contact">
-        <p>欢迎建议，也欢迎来聊聊你的装配想法。</p>
+        <p>{language.text("欢迎建议，也欢迎来聊聊你的装配想法。")}</p>
         <dl>
-          <div><dt>邮箱</dt><dd><a href="mailto:wzx2377951590@gmail.com" target="_blank" rel="noopener noreferrer"
+          <div><dt>{language.text("邮箱")}</dt><dd><a href="mailto:wzx2377951590@gmail.com" target="_blank" rel="noopener noreferrer"
             onclick={event => openExternal(event, 'email')}>wzx2377951590@gmail.com</a></dd></div>
           <div><dt>QQ</dt><dd>2377951590</dd></div>
-          <div><dt>开发工具</dt><dd>GPT-6-Astra</dd></div>
+          <div><dt>{language.text("开发工具")}</dt><dd>GPT-6-Astra</dd></div>
         </dl>
       </div>
       <div class="developer-plea">
-        <svg viewBox="0 0 180 140" role="img" aria-label="二次元小人跪拜求投喂">
+        <svg viewBox="0 0 180 140" role="img" aria-label={language.text("二次元小人跪拜求投喂")}>
           <ellipse cx="91" cy="124" rx="70" ry="8" fill="var(--about-art-shadow)" opacity=".1" />
           <g stroke="var(--about-art-outline)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M55 94Q40 105 48 119L75 121L84 109L98 122L121 119Q131 105 111 92" fill="var(--about-art-purple)" />
@@ -95,25 +96,25 @@
           <ellipse cx="59" cy="88" rx="7" ry="3" fill="var(--about-art-blush)" opacity=".65" />
           <ellipse cx="118" cy="88" rx="7" ry="3" fill="var(--about-art-blush)" opacity=".65" />
         </svg>
-        <p>Token太贵了，救救孩子吧！<small>拜托拜托，求投喂～</small></p>
+        <p>{language.text("Token太贵了，救救孩子吧！")}<small>{language.text("拜托拜托，求投喂～")}</small></p>
       </div>
       <div class="developer-support">
         <div>
-          <h3>支持开发</h3>
-          <p>如果这个工具对你有帮助，欢迎自愿赞助，支持后续开发与维护。感谢每一份支持。</p>
+          <h3>{language.text("支持开发")}</h3>
+          <p>{language.text("如果这个工具对你有帮助，欢迎自愿赞助，支持后续开发与维护。感谢每一份支持。")}</p>
           <p class="support-network">USDT · TRON（TRC20）</p>
-          <label for="developer-address">赞助地址</label>
+          <label for="developer-address">{language.text("赞助地址")}</label>
           <input bind:this={addressInput} id="developer-address" readonly value={address} spellcheck="false" />
-          <button id="copy-developer-address" type="button" onclick={copyAddress}>复制地址</button>
-          <span id="developer-copy-status" role="status">{copyStatus}</span>
+          <button id="copy-developer-address" type="button" onclick={copyAddress}>{language.text("复制地址")}</button>
+          <span id="developer-copy-status" role="status">{language.text(copyStatus)}</span>
         </div>
-        <figure><img src="developer-tron-qr.png" alt="深海的鱼的 TRON 赞助地址二维码" /><figcaption>扫码赞助 · USDT / TRON</figcaption></figure>
+        <figure><img src="developer-tron-qr.png" alt={language.text("深海的鱼的 TRON 赞助地址二维码")} /><figcaption>{language.text("扫码赞助 · USDT / TRON")}</figcaption></figure>
       </div>
       <div class="developer-game-entry"><button id="developer-play-game" type="button"
-        onclick={() => { error = '小游戏尚未接入；当前装配与角色草稿保持不变。' }}>不，我是来玩游戏的</button></div>
+        onclick={() => { error = '小游戏尚未接入；当前装配与角色草稿保持不变。' }}>{language.text("不，我是来玩游戏的")}</button></div>
     </section>
   </div>
-  <p id="flow-error" role="status">{error}</p>
+  <p id="flow-error" role="status">{language.text(error)}</p>
 </dialog>
 
 <style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from '../settings/language.svelte'
   import { tick } from 'svelte'
   import { decodeFitCodes, evaluationLimit, exportV2 } from '../share/codec'
   import { splitCodes } from '../share/frames'
@@ -51,20 +52,20 @@
   }
 </script>
 
-<dialog class="share-dialog" bind:this={dialog} aria-label={mode === 'import' ? '导入分享码' : '导出 EVF2 分享码'} onclose={close}>
-  <div class="heading"><b>{mode === 'import' ? '导入分享码' : '导出 EVF2 分享码'}</b><button aria-label="关闭分享码" onclick={() => dialog.close()}>×</button></div>
+<dialog class="share-dialog" bind:this={dialog} aria-label={mode === 'import' ? language.text("导入分享码") : language.text("导出 EVF2 分享码")} onclose={close}>
+  <div class="heading"><b>{mode === 'import' ? language.text("导入分享码") : language.text("导出 EVF2 分享码")}</b><button aria-label={language.text("关闭分享码")} onclick={() => dialog.close()}>×</button></div>
   {#if mode === 'import'}
-    <p>粘贴 EVF4、EVFL1 或 EVFB:（EVF2 / EVF3）码；多片用换行分隔。图片扫描尚未接入。</p>
-    <p>解析仅检查传输与便携数据结构，不保证引擎兼容。导入创建本窗口新草稿，装备快照只读；名称、标签与备注可编辑，可撤销。不读取或写入个人存档。选择另一装配、关闭或重新载入会丢失导入草稿。</p>
+    <p>{language.text("粘贴 EVF4、EVFL1 或 EVFB:（EVF2 / EVF3）码；多片用换行分隔。图片扫描尚未接入。")}</p>
+    <p>{language.text("解析仅检查传输与便携数据结构，不保证引擎兼容。导入创建本窗口新草稿，装备快照只读；名称、标签与备注可编辑，可撤销。不读取或写入个人存档。选择另一装配、关闭或重新载入会丢失导入草稿。")}</p>
   {:else}
-    <p>明确导出 EVF2，仅支持基础槽位、无人机、货舱与技能快照。无法表达的方案、变异、晶体、舰载机或规则绑定会拒绝导出，不会降级。图片 / EVF4 导出尚未接入。</p>
+    <p>{language.text("明确导出 EVF2，仅支持基础槽位、无人机、货舱与技能快照。无法表达的方案、变异、晶体、舰载机或规则绑定会拒绝导出，不会降级。图片 / EVF4 导出尚未接入。")}</p>
   {/if}
-  <textarea aria-label="分享码" maxlength="60000" spellcheck="false" readonly={mode === 'export'} bind:this={textarea} bind:value={codes} oninput={reset}></textarea>
-  {#if mode === 'import'}<button disabled={busy || !codes.trim()} onclick={parse}>解析分享码</button>{/if}
-  <p role="status">{status || '仅保留于本窗口，关闭或重新载入会丢失导入草稿。'}</p>
+  <textarea aria-label={language.text("分享码")} maxlength="60000" spellcheck="false" readonly={mode === 'export'} bind:this={textarea} bind:value={codes} oninput={reset}></textarea>
+  {#if mode === 'import'}<button disabled={busy || !codes.trim()} onclick={parse}>{language.text("解析分享码")}</button>{/if}
+  <p role="status">{status ? language.text(status) : language.text("仅保留于本窗口，关闭或重新载入会丢失导入草稿。")}</p>
   {#if candidate}
-    <section aria-label="分享码预览"><h3>{candidate.name}</h3><p>舰船 ID {candidate.hullTypeId} · {candidate.slots.filter(s => s.typeId !== null).length} 件装备 · {candidate.drones.length} 项无人机 · {candidate.cargo?.length ?? '未声明'} 项货舱</p><p>{candidate.notes}</p></section>
-    <button onclick={apply}>导入为本窗口新草稿</button>
+    <section aria-label={language.text("分享码预览")}><h3>{candidate.name}</h3><p>{language.text("舰船 ID")} {candidate.hullTypeId} · {candidate.slots.filter(s => s.typeId !== null).length} {language.text("件装备 ·")} {candidate.drones.length} {language.text("项无人机 ·")} {candidate.cargo?.length ?? language.text("未声明")} {language.text("项货舱")}</p><p>{candidate.notes}</p></section>
+    <button onclick={apply}>{language.text("导入为本窗口新草稿")}</button>
   {/if}
 </dialog>
 

@@ -1,5 +1,6 @@
 import fixture from '../../../reference/fixture.json'
 import catalog from './catalog.json'
+import { matchesName } from '../i18n/translator'
 
 /** Display-only snapshot of public hull identities, not engine attributes or game rules. */
 export interface LibraryHull {
@@ -63,7 +64,8 @@ export function filterFits(fits: readonly LibraryFit[], filter: LibraryFilter, t
     if (!matchesScope(fit, filter)) return false
     if (!tags.every(tag => tag === UNTAGGED ? !fit.tags.length : fit.tags.includes(tag))) return false
     const hull = hullIndex.get(fit.shipId)
-    return [fit.name, hull?.name, hull?.en, fit.notes, ...fit.tags].join(' ').toLocaleLowerCase().includes(q)
+    return [fit.name, hull?.name, hull?.en, fit.notes, ...fit.tags].join(' ').toLocaleLowerCase().includes(q) ||
+      !!hull && matchesName(hull.name, hull.en, q)
   })
 }
 

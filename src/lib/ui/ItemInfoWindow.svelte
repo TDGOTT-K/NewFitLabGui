@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../settings/language.svelte"
   import { tick } from 'svelte'
   import { itemInfo } from '../item-info/state.svelte'
   import { readItemInformation, type ItemInformation } from '../item-info/model'
@@ -66,34 +67,34 @@
     bind:this={panel} style:left={`${left ?? 8}px`} style:top={`${top}px`} data-source={information?.source ?? 'unavailable'}>
     <div class="info-titlebar" role="presentation" onpointerdown={startDrag} onpointermove={moveDrag}
       onpointerup={() => { drag = null }} onpointercancel={() => { drag = null }} onlostpointercapture={() => { drag = null }}>
-      <span id="info-title">{item?.path.join(' › ') || `物品信息 · ${request.typeId}`}</span>
-      <button id="info-close" bind:this={closeButton} aria-label="关闭物品信息" onclick={() => itemInfo.close()}>×</button>
+      <span id="info-title">{item?.path.map(label => language.text(label)).join(' › ') || `${language.text('物品信息')} · ${request.typeId}`}</span>
+      <button id="info-close" bind:this={closeButton} aria-label={language.text("关闭物品信息")} onclick={() => itemInfo.close()}>×</button>
     </div>
     <span id="info-source" class="sr-only">{information?.source === 'display-fixture'
-      ? '固定演示物品信息，非实时引擎。属性、技能、特性、效果和估价不可用。'
-      : information?.source === 'engine' ? 'NewFitlab 引擎目录元数据；成功属性内容尚未验收，估价不可用。' : '物品目录暂不可用。'}</span>
+      ? language.text("固定演示物品信息，非实时引擎。属性、技能、特性、效果和估价不可用。")
+      : information?.source === 'engine' ? language.text("NewFitlab 引擎目录元数据；成功属性内容尚未验收，估价不可用。") : language.text("物品目录暂不可用。")}</span>
     <div id="info-content" aria-busy={!information}>
-      {#if !information}<p class="profile-note" role="status">正在读取物品属性…</p>
+      {#if !information}<p class="profile-note" role="status">{language.text("正在读取物品属性…")}</p>
       {:else if item}
         <div class="info-identity">
           {#if !imageFailed}<img src={item.typeId === 587 ? './rifter.png' : `https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" onerror={() => { imageFailed = true }} />
-          {:else}<div class="icon-unavailable" aria-label="物品图像不可用"></div>{/if}
-          <div><h2>{item.name}</h2><small translate="no">{item.englishName}</small><p class="profile-note">参考估价 · 暂不可用</p></div>
+          {:else}<div class="icon-unavailable" aria-label={language.text("物品图像不可用")}></div>{/if}
+          <div><h2>{language.name(item.name, item.englishName)}</h2><small translate="no">{item.englishName}</small><p class="profile-note">{language.text("参考估价 · 暂不可用")}</p></div>
         </div>
-        {#if item.description}<p class="info-description">{item.description}</p>{/if}
-        <nav class="info-tabs" aria-label="物品信息分页">
-          {#each tabs as value}<button aria-pressed={tab === value} onclick={() => { tab = value }}>{labels[value]}</button>{/each}
+        {#if item.description}<p class="info-description">{language.text(item.description)}</p>{/if}
+        <nav class="info-tabs" aria-label={language.text("物品信息分页")}>
+          {#each tabs as value}<button aria-pressed={tab === value} onclick={() => { tab = value }}>{language.text(labels[value])}</button>{/each}
         </nav>
         <div data-info-pane={tab}>
           {#if tab === 'traits'}
-            <p class="profile-note">当前来源未提供特性说明。</p>
-            <p class="profile-note">特性说明 · 加成是否已计算以装配结果为准</p>
-          {:else if tab === 'requirements'}<p class="profile-note">技能要求显示暂不可用，未判断当前角色是否满足技能链。</p>
-          {:else if tab === 'base'}<p class="profile-note">基础属性暂不可用；成功属性内容需要后续固定样例验收。</p>
-          {:else}<p class="profile-note">效果定义暂不可用；不代表本次装配的执行日志。</p>{/if}
+            <p class="profile-note">{language.text("当前来源未提供特性说明。")}</p>
+            <p class="profile-note">{language.text("特性说明 · 加成是否已计算以装配结果为准")}</p>
+          {:else if tab === 'requirements'}<p class="profile-note">{language.text("技能要求显示暂不可用，未判断当前角色是否满足技能链。")}</p>
+          {:else if tab === 'base'}<p class="profile-note">{language.text("基础属性暂不可用；成功属性内容需要后续固定样例验收。")}</p>
+          {:else}<p class="profile-note">{language.text("效果定义暂不可用；不代表本次装配的执行日志。")}</p>{/if}
         </div>
-        <p class="profile-note" role="status">{information.diagnostic}</p>
-      {:else}<p class="notice" role="status">{information.diagnostic}</p>{/if}
+        <p class="profile-note" role="status">{language.text(information.diagnostic)}</p>
+      {:else}<p class="notice" role="status">{language.text(information.diagnostic)}</p>{/if}
     </div>
   </div>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { language } from "../settings/language.svelte"
   import { tick } from 'svelte'
   import { exampleFits, filterFits, hullIndex, libraryTree, matchesScope, scopedTags, UNTAGGED,
     type LibraryBranch, type LibraryFilter } from '../library/model'
@@ -57,7 +58,7 @@
     return filter !== null && 'path' in filter && JSON.stringify(filter.path) === branch.key
   }
 
-  function tagLabel(tag: string) { return tag === UNTAGGED ? '无标签' : tag }
+  function tagLabel(tag: string) { return tag === UNTAGGED ? language.text('无标签') : tag }
 
   async function openTagPicker() {
     tagPickerOpen = !tagPickerOpen
@@ -142,7 +143,7 @@
           {#if factions[child.name]}
             <img class="faction-tree-icon" src="https://images.evetech.net/corporations/{factions[child.name]}/logo?size=64" alt="" loading="lazy" />
           {/if}
-          <span>{child.name}</span><small>{exampleFits.filter(fit => matchesScope(fit, { path: child.path })).length}</small>
+          <span>{language.text(child.name)}</span><small>{exampleFits.filter(fit => matchesScope(fit, { path: child.path })).length}</small>
         </button>
       </summary>
       <div class="library-tree-children">{@render branches(child)}</div>
@@ -154,15 +155,15 @@
       aria-pressed={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
       onclick={() => selectScope({ hullId: hull.id })}>
       <img src={hull.id === 587 ? 'rifter.png' : `https://images.evetech.net/types/${hull.id}/icon?size=32`} alt="" loading="lazy" />
-      <span>{hull.name}</span><small>{exampleFits.filter(fit => fit.shipId === hull.id).length}</small>
+      <span>{language.name(hull.name, hull.en)}</span><small>{exampleFits.filter(fit => fit.shipId === hull.id).length}</small>
     </button>
   {/each}
 {/snippet}
 
-<main id="library-page" {hidden} aria-label="装配库 · 固定演示样例">
+<main id="library-page" {hidden} aria-label={language.text("装配库 · 固定演示样例")}>
   <div class="library-heading">
-    <div><small>FIT LIBRARY / 装配库</small><h1>装配库</h1></div>
-    <button id="import-fit-image" class="scan-fit-image" aria-label="从图片导入装配" title="扫描分享图片中的装配码"
+    <div><small>{language.text("FIT LIBRARY / 装配库")}</small><h1>{language.text("装配库")}</h1></div>
+    <button id="import-fit-image" class="scan-fit-image" aria-label={language.text("从图片导入装配")} title={language.text("扫描分享图片中的装配码")}
       onclick={() => { shareOpen = true }}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M2 12h20" /><path d="M7 7h3v3H7zm7 0h3v3h-3zM7 15h3v3H7zm7 0h3v3h-3z" />
@@ -170,49 +171,49 @@
     </button>
   </div>
   <div class="library-workspace">
-    <aside id="library-nav" aria-label="装配分类">
-      <div class="library-nav-heading">舰船</div>
-      <div class="library-nav-search"><input id="library-search" aria-label="搜索装配库" placeholder="搜索装配、舰船或标签" bind:value={query} /></div>
+    <aside id="library-nav" aria-label={language.text("装配分类")}>
+      <div class="library-nav-heading">{language.text("舰船")}</div>
+      <div class="library-nav-search"><input id="library-search" aria-label={language.text("搜索装配库")} placeholder={language.text("搜索装配、舰船或标签")} bind:value={query} /></div>
       <div class="library-tag-filter">
-        <div class="library-tag-caption">标签筛选</div>
+        <div class="library-tag-caption">{language.text("标签筛选")}</div>
         <div class="library-selected-tags">
           {#each tags as tag (tag)}
-            <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={'移除筛选标签：' + tagLabel(tag)}
+            <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={language.text("移除筛选标签：") + tagLabel(tag)}
               onclick={() => { tags = tags.filter(t => t !== tag); addTagButton.focus() }}>×</button></span>
-          {:else}<span class="filter-tag-placeholder">不限标签</span>{/each}
-          <button class="add-filter-tag" aria-label="添加筛选标签" aria-haspopup="dialog" aria-expanded={tagPickerOpen}
+          {:else}<span class="filter-tag-placeholder">{language.text("不限标签")}</span>{/each}
+          <button class="add-filter-tag" aria-label={language.text("添加筛选标签")} aria-haspopup="dialog" aria-expanded={tagPickerOpen}
             bind:this={addTagButton} onclick={openTagPicker}>＋</button>
         </div>
-        <div class="library-tag-picker" role="dialog" aria-label="添加筛选标签" hidden={!tagPickerOpen}>
-          <input aria-label="搜索筛选标签" placeholder="搜索标签…" bind:value={tagQuery} bind:this={tagSearch} />
+        <div class="library-tag-picker" role="dialog" aria-label={language.text("添加筛选标签")} hidden={!tagPickerOpen}>
+          <input aria-label={language.text("搜索筛选标签")} placeholder={language.text("搜索标签…")} bind:value={tagQuery} bind:this={tagSearch} />
           <div class="library-tag-choices">
             {#each tagChoices as tag (tag)}
               <button onclick={() => addTag(tag)}><span>{tagLabel(tag)}</span><small>{exampleFits.filter(fit =>
                 matchesScope(fit, filter) && (tag === UNTAGGED ? !fit.tags.length : fit.tags.includes(tag))).length}</small></button>
-            {:else}<div class="tag-picker-empty">{tagQuery.trim() ? '没有匹配标签' : '没有更多可用标签'}</div>{/each}
+            {:else}<div class="tag-picker-empty">{tagQuery.trim() ? language.text("没有匹配标签") : language.text("没有更多可用标签")}</div>{/each}
           </div>
         </div>
       </div>
-      <div class="library-tree-scroll" role="group" aria-label="舰船分类树">
+      <div class="library-tree-scroll" role="group" aria-label={language.text("舰船分类树")}>
         <button type="button" data-library-filter="" class:active={filter === null} aria-pressed={filter === null}
-          onclick={() => selectScope(null)}><span>全部装配</span><small>{exampleFits.length}</small></button>
+          onclick={() => selectScope(null)}><span>{language.text("全部装配")}</span><small>{exampleFits.length}</small></button>
         {@render branches(libraryTree)}
       </div>
     </aside>
-    <section class="library-results" aria-label="装配列表">
-      <div class="library-searchbar"><span id="library-count" role="status">{visibleFits.length} / {exampleFits.length} 份装配</span></div>
+    <section class="library-results" aria-label={language.text("装配列表")}>
+      <div class="library-searchbar"><span id="library-count" role="status">{visibleFits.length} / {exampleFits.length} {language.text("份装配")}</span></div>
       <div id="library-list">
         {#each visibleFits as fit (fit.id)}
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}>
             <img src={fit.shipId === 587 ? 'rifter.png' : `https://images.evetech.net/types/${fit.shipId}/icon?size=64`} alt="" />
             <span class="library-fit-identity"><b><span translate="no">{fit.name}</span></b>
-              <small>{hullIndex.get(fit.shipId)?.name ?? '未知舰船'} · <span translate="no">{fit.characterName || '无技能'}</span></small>
+              <small>{language.name(hullIndex.get(fit.shipId)?.name ?? '未知舰船', hullIndex.get(fit.shipId)?.en)} · <span translate="no">{fit.characterName || '无技能'}</span></small>
               <span class="library-tags">{#each fit.tags as tag (tag)}<span>{tag}</span>{/each}</span>
             </span>
-            <span class="library-fit-notes" class:is-empty={!fit.notes} title={fit.notes || '暂无备注'}>{fit.notes || '暂无备注'}</span>
-            <span class="library-fit-price" title="演示模式：尚未接入计算引擎，估价不可用"><small>参考估价</small><b>暂不可用</b></span>
+            <span class="library-fit-notes" class:is-empty={!fit.notes} title={fit.notes || language.text("暂无备注")}>{fit.notes || language.text("暂无备注")}</span>
+            <span class="library-fit-price" title={language.text("演示模式：尚未接入计算引擎，估价不可用")}><small>{language.text("参考估价")}</small><b>{language.text("暂不可用")}</b></span>
           </button>
-        {:else}<div class="library-empty" role="status">此分类下没有匹配装配，可调整分类或搜索条件。</div>{/each}
+        {:else}<div class="library-empty" role="status">{language.text("此分类下没有匹配装配，可调整分类或搜索条件。")}</div>{/each}
         <div class="library-paste-space"></div>
       </div>
     </section>
