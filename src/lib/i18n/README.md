@@ -1,5 +1,9 @@
 # Frozen localization resources
 
+New and migrated UI uses the typed [keyed message API](keyed/README.md). The
+resources below remain the explicit legacy boundary; they are not complete
+seven-locale keyed catalogs and must not be used for new #43 UI.
+
 The seven dictionaries and legacy aliases are copied from the read-only EVE FitLab
 `locales/` directory. `game-terms.json` contains only its public `data/locale-game.json`
 `terms` field (localized display names/labels), not attributes, rules, saves or accounts.

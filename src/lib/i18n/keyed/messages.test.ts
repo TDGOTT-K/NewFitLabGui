@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { catalogs, formatDate, formatNumber, renderMessage, t, type Message } from './messages'
+import { formatMessage, parseMessage } from './format.mjs'
+import { validateCatalogs } from '../../../../tools/i18n-validation.mjs'
+import { inspectKeyedSource } from '../../../../tools/keyed-code-validation.mjs'
+import { languages, type Language } from '../translator'
+
+describe('keyed seven-locale foundation', () => {
+  it('has complete, nonempty, semantically used catalogs with matching parameters', () => {
+    expect(Object.keys(validateCatalogs(catalogs))).toHaveLength(24)
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(t(locale, 'settings.title')).toBe(catalogs[locale]['settings.title'])
+      const message = { key: 'settings.languageSummary', params: { count: 7, name: '保存 {count} $& <script>' } } satisfies Message
+      expect(renderMessage(locale, message)).toContain(message.params.name)
+      expect(renderMessage(locale, message)).not.toContain('{count, plural')
+    }
+    expect(t('zh-TW', 'settings.title')).toBe('設定')
+    expect(t('zh-TW', 'settings.storage.open')).toBe('在檔案總管中開啟')
+  })
+  it('selects cardinal plurals including Russian one/few/many/other and French many', () => {
+    expect(t('en', 'settings.languageSummary', { count: 1, name: 'English' })).toBe('1 interface language available. Selected: English.')
+    expect(t('en', 'settings.languageSummary', { count: 2, name: 'English' })).toContain('2 interface languages')
+    for (const [count, noun] of [[1, 'язык'], [2, 'языка'], [5, 'языков'], [1.5, 'языка']] as const) {
+      expect(t('ru', 'settings.languageSummary', { count, name: 'Русский' })).toContain(noun + ' интерфейса')
+    }
+    expect(t('fr', 'settings.languageSummary', { count: 1000000, name: 'Français' })).toContain('langues')
+  })
+  it('supports ICU exact matches, offsets, ordinals, nesting, quoting and opaque parameters', () => {
+    const format = (source: string, params: Record<string, string | number>) => formatMessage(parseMessage(source), 'en', params)
+    expect(format('{n, plural, offset:1 =0 {none} one {# guest} other {# guests}}', { n: 0 })).toBe('none')
+    expect(format('{n, plural, offset:1 one {# guest} other {# guests}}', { n: 3 })).toBe('2 guests')
+    expect(format('{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}', { n: 22 })).toBe('22nd')
+    expect(format('{n, plural, other {{m, plural, one {# inner} other {# inners}} / # outer}}', { n: 7, m: 2 })).toBe('2 inners / 7 outer')
+    expect(format("'{n}' '' {name}", { name: '{n} $& <script>' })).toBe("{n} ' {n} $& <script>")
+    expect(format("L'interface : {name}", { name: 'opaque' })).toBe("L'interface : opaque")
+    for (const source of ['{x', '{x, number}', '{n, plural, one {only}}', '{n, plural, other {} other {x}}', "'{unclosed"]) {
+      expect(() => parseMessage(source)).toThrow()
+    }
+  })
+  it('uses locale-correct Intl numbers and explicit-timezone dates, not calculations', () => {
+    const date = Date.UTC(2026, 0, 2, 12)
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(formatNumber(locale, 1234.5)).toBe(new Intl.NumberFormat(locale).format(1234.5))
+      const options = { dateStyle: 'long', timeZone: 'UTC' } as const
+      expect(formatDate(locale, date, options)).toBe(new Intl.DateTimeFormat(locale, options).format(date))
+    }
+    expect(formatNumber('de', 1234.5)).toBe('1.234,5')
+    expect(() => formatNumber('en', NaN)).toThrow()
+    expect(() => formatDate('en', new Date(NaN))).toThrow()
+  })
+  it('fails missing keys, empty values, placeholder mismatch and malformed/missing plurals', () => {
+    const clone = () => structuredClone(catalogs) as Record<string, Record<string, string>>
+    const missing = clone(); delete missing.en!['settings.title']
+    expect(() => validateCatalogs(missing)).toThrow('key set')
+    const extra = clone(); extra.en!['settings.phantom'] = 'Unused'
+    expect(() => validateCatalogs(extra)).toThrow('key set')
+    const empty = clone(); empty.en!['settings.title'] = '  '
+    expect(() => validateCatalogs(empty)).toThrow('empty')
+    const param = clone(); param.en!['settings.languageSummary'] = '{count, plural, one {#} other {#}} {wrong}'
+    expect(() => validateCatalogs(param)).toThrow('parameters differ')
+    const plural = clone(); plural.ru!['settings.languageSummary'] = '{count, plural, other {#}} {name}'
+    expect(() => validateCatalogs(plural)).toThrow('missing plural')
+    const emptyBranch = clone(); emptyBranch.en!['settings.languageSummary'] = '{count, plural, one {} other {#}} {name}'
+    expect(() => validateCatalogs(emptyBranch)).toThrow('empty plural branch')
+    const kind = clone(); kind.en!['settings.languageSummary'] = '{count} {name}'
+    expect(() => validateCatalogs(kind)).toThrow()
+  })
+  it('rejects wrong runtime parameters even at untyped boundaries', () => {
+    const call = t as (locale: Language, key: string, params?: Record<string, string | number>) => string
+    expect(() => call('en', 'settings.missing')).toThrow('Unknown message key')
+    expect(() => call('en', 'settings.languageSummary')).toThrow('Invalid message parameter')
+    expect(() => call('en', 'settings.languageSummary', { count: '7', name: 'English' })).toThrow()
+    expect(() => call('en', 'settings.title', { extra: 'bad' })).toThrow('Unexpected')
+  })
+  it('gates AST key uses, raw migrated copy and new UI while explicitly preserving legacy files', () => {
+    const keys = new Set(['settings.title', 'settings.languageSummary'])
+    const inspect = (source: string, legacy = false) => inspectKeyedSource('NewArea.svelte', source, keys, legacy)
+    const script = '<script lang="ts">import {t} from "../settings/language.svelte";</script>'
+    expect(inspect(script + "<p>{t('settings.title')}</p>")).toEqual({ used: ['settings.title'], errors: [] })
+    expect(inspect(script + "<!-- t('settings.languageSummary') -->").used).toEqual([])
+    expect(inspect(script + "<p>{t('settings.missing')}</p>").errors).toContain('Unknown semantic key: settings.missing')
+    expect(inspect(script + '<p>Save</p>').errors.join()).toContain('Raw rendered')
+    expect(inspect(script + '<button aria-label="Save" />').errors.join()).toContain('Raw user-facing')
+    expect(inspect(script + "<p>{ready ? 'Save' : t('settings.title')}</p>").errors.join()).toContain('Raw rendered')
+    expect(inspect(script + "<p>{t('settings.title') + t('settings.title')}</p>").errors.join()).toContain('concatenate')
+    expect(inspect(script + "<p>{ready ? '设置' : t('settings.title')}</p>").errors.join()).toContain('CJK')
+    expect(inspect(script + "<p>{language.text('设置')}</p>").errors.join()).toContain('Legacy lookup')
+    expect(inspect('<script>const label = "设置"</script><p>{label}</p>').errors.join()).toContain('CJK')
+    expect(inspect('<p>旧界面原始文本</p>', true).errors).toEqual([])
+    expect(inspectKeyedSource('logic.ts', "const error = {key:'settings.title',params:{}} satisfies Message", keys).used).toEqual(['settings.title'])
+  })
+})
+
+// Compile-time gates; dead code avoids invoking intentionally invalid messages.
+if (false) {
+  // @ts-expect-error unknown semantic key
+  t('en', 'settings.missing')
+  // @ts-expect-error missing required parameters
+  t('en', 'settings.languageSummary')
+  // @ts-expect-error plural count is numeric
+  t('en', 'settings.languageSummary', { count: '7', name: 'English' })
+  // @ts-expect-error extra placeholder
+  t('en', 'settings.languageSummary', { count: 7, name: 'English', extra: 'bad' })
+  // @ts-expect-error nonparametric key rejects parameters
+  t('en', 'settings.title', { name: 'bad' })
+  // @ts-expect-error logic-facing descriptors correlate key and parameters
+  const invalid: Message = { key: 'settings.languageSummary', params: {} }
+  void invalid
+}

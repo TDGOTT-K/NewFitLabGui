@@ -52,6 +52,12 @@ jobs:
           npm.cmd run test:host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyed-settings-seven-locale-review
+          path: test-results/keyed-settings-*/settings-*.png
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: visual-failures

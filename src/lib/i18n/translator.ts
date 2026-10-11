@@ -11,12 +11,9 @@ import publicTerms from './locales/game-terms.json'
 import guiEnglish from './locales/gui-en.json'
 import guiDevelopmentEnglish from './locales/gui-dev-en.json'
 import { toTraditional } from './vendor/opencc.js'
+import { languages, type Language } from './languages'
+export { languages, type Language } from './languages'
 
-export const languages = {
-  'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語',
-  de: 'Deutsch', ru: 'Русский', fr: 'Français',
-} as const
-export type Language = keyof typeof languages
 export type Parameters = Readonly<Record<string, string | number>>
 export type LocalizedData = Readonly<Partial<Record<Language | 'zh', string>>>
 type Dictionary = Readonly<Record<string, string>>

@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run generate:i18n && vite build",
+    "generate:i18n": "node tools/generate-locales.mjs",
+    "check:i18n": "node tools/generate-locales.mjs --check && node tools/check-keyed-code.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "test:host": "vitest run --config vitest.host.config.ts",
     "test:visual": "playwright test --project=new",
     "desktop": "electron .",
-    "ci": "npm run check && npm test && npm run build && node tools/check-tokens.mjs",
+    "ci": "npm run check:i18n && npm run check && npm test && npm run build && node tools/check-tokens.mjs",
     "capture-reference": "playwright test --project=old --update-snapshots"
   },
   "devDependencies": {
