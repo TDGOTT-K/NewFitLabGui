@@ -9,9 +9,38 @@ results only, with frozen dark parity and supplemental light checks. Normal nume
 resource/stat rendering is not accepted or claimed complete.
 The fitting-slots region is implemented with frozen dark parity and supplemental dark/light
 layout checks, including the scrolled drone/cargo area.
+The character skills region is implemented with frozen dark parity, supplemental dark/light
+fixture checks, roster/search, grouped level selection and independent custom-character storage.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 The engine adapter is currently a mock.
+
+Character management keeps all-five and no-skills profiles separate and read-only. New GUI
+characters can be created, copied, renamed, edited, deleted and organized in folders. Saved
+profiles (including explicit zero-level overrides) and folders use only
+`newfitlab.gui.characters.v1`; legacy character keys, saves, accounts and tokens are never read
+or written. Invalid or blocked storage falls back safely, and a failed save retains the draft.
+Unsaved edits require confirmation before switching characters/tabs or using navigation links;
+reload/closing also prompts. Clipboard copy/paste is scoped to the roster and uses a validated
+GUI-only payload, without accounts, tokens or personal portraits.
+
+`CharacterSkillClient` is the normalized adapter boundary for skill catalogs, level/preset
+selection (including engine-provided prerequisite adjustment) and total/group skill points.
+Development uses 505 public display-only identities/names/groups from the frozen public
+catalog, labelled as a development example whenever displayed. This snapshot has no skill
+ranks, prerequisites, SP tables or game formulas. Mock level changes are GUI selections only;
+requirements, skill points and official skill descriptions remain unavailable. Production
+excludes the mock snapshot and shows unavailable catalogs/results until a real adapter is
+supplied. It still permits saving custom GUI profiles without claiming engine validation.
+EVE SSO remains disconnected pending its separate audit. The brain-implant/booster tab
+retains navigation and an explicit unavailable state; full loadout management is not claimed.
+
+For supplemental complete character comparisons, start the isolated reference and GUI servers
+described below, then run `node tools/check-characters-parity.mjs` on Windows. It checks
+no-skills, all-five, expanded skill groups, skill search and roster search in both themes at
+1440x900 using the pinned comparator and unchanged 2% limit. Built-ins derive only from the
+public display catalog, other state reads use `reference/fixture.json`, and all calculation,
+SSO and write requests are blocked. Images stay in memory; no baselines are generated.
 
 The library uses the fixed non-personal `reference/fixture.json` examples and a local
 display-only snapshot of public ship names and categories in `src/lib/library/catalog.json`.
