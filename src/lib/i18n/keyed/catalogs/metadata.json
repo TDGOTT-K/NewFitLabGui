@@ -1,7 +1,7 @@
 {
   "ownership": "Repository-owned UI messages; no official game terminology or user data",
   "sourceLocale": "zh-CN",
-  "source": "Existing SettingsDialog and share-code UI copy, preserved for zh-CN parity; repository-owned catalog pagination and complete share status/preview templates. Share translations are machine-assisted UI wording, not authoritative localized SDE metadata.",
+  "source": "Existing SettingsDialog and share-code UI copy, preserved for zh-CN parity; repository-owned catalog pagination, share templates and scoped official-Host metadata availability/static-value labels. Translations are machine-assisted UI wording, not authoritative localized SDE metadata.",
   "translations": {
     "en": { "method": "machine-assisted", "review": "needs native-language review" },
     "ja": { "method": "machine-assisted", "review": "needs native-language review" },

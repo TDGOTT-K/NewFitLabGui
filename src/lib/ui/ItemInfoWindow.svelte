@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { language } from "../settings/language.svelte"
+  import { language, t } from "../settings/language.svelte"
   import { tick } from 'svelte'
   import { itemInfo } from '../item-info/state.svelte'
   import { readItemInformation, type ItemInformation } from '../item-info/model'
@@ -46,6 +46,11 @@
     })
     return () => { active = false; drag = null }
   })
+  $effect(() => {
+    // Long official metadata and locale changes can resize an already open pane.
+    tab; information; language.current
+    void tick().then(clamp)
+  })
 
   function clamp() {
     if (!panel || !request) return
@@ -79,12 +84,13 @@
     bind:this={panel} style:left={`${left ?? 8}px`} style:top={`${top}px`} data-source={information?.source ?? 'unavailable'}>
     <div class="info-titlebar" role="presentation" onpointerdown={startDrag} onpointermove={moveDrag}
       onpointerup={() => { drag = null }} onpointercancel={() => { drag = null }} onlostpointercapture={() => { drag = null }}>
-      <span id="info-title">{item?.path.map(label => language.text(label)).join(' › ') || `${language.text('物品信息')} · ${request.typeId}`}</span>
+      <span id="info-title">{item ? language.path(item).join(' › ') : t('catalog.itemIdentity', { typeId: request.typeId })}</span>
       <button id="info-close" bind:this={closeButton} aria-label={language.text("关闭物品信息")} onclick={() => itemInfo.close()}>×</button>
     </div>
     <span id="info-source" class="sr-only">{quote.status === 'available'
       ? language.text('物品目录元数据；单件价格来自独立 ESI 来源，不是装配估价。') : information?.source === 'display-fixture'
       ? language.text("固定演示物品信息，非实时引擎。属性、技能、特性、效果和估价不可用。")
+      : item?.attributeInfo ? t('catalog.sourceMetadata')
       : information?.source === 'engine' ? language.text("NewFitlab 引擎目录元数据；成功属性内容尚未验收，估价不可用。") : language.text("物品目录暂不可用。")}</span>
     <div id="info-content" aria-busy={!information}>
       {#if !information}<p class="profile-note" role="status">{language.text("正在读取物品属性…")}</p>
@@ -92,7 +98,7 @@
         <div class="info-identity">
           {#if !imageFailed}<img src={item.typeId === 587 ? './rifter.png' : `https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" onerror={() => { imageFailed = true }} />
           {:else}<div class="icon-unavailable" aria-label={language.text("物品图像不可用")}></div>{/if}
-          <div><h2>{language.name(item.name, item.englishName)}</h2><small translate="no">{item.englishName}</small><p class="profile-note" aria-label={language.text('物品参考估价')} data-cache-state={quote.source.cacheState}
+          <div><h2>{language.item(item)}</h2><small translate="no">{item.englishName}</small><p class="profile-note" aria-label={language.text('物品参考估价')} data-cache-state={quote.source.cacheState}
             title={quoteTitle} aria-describedby="info-price-source">
             {quote.status === 'available' ? language.text('参考估价') + ' · ' + (quote.value! > 0 && quote.value! < 0.01 ? '<' + language.number(0.01) : language.number(quote.value!, { maximumFractionDigits: 2 })) + ' ISK' : language.text(quote.status === 'missing' ? '参考估价 · 暂无报价' : '参考估价 · 暂不可用')}
           </p></div>
@@ -107,10 +113,23 @@
             <p class="profile-note">{language.text("当前来源未提供特性说明。")}</p>
             <p class="profile-note">{language.text("特性说明 · 加成是否已计算以装配结果为准")}</p>
           {:else if tab === 'requirements'}<p class="profile-note">{language.text("技能要求显示暂不可用，未判断当前角色是否满足技能链。")}</p>
-          {:else if tab === 'base'}<p class="profile-note">{language.text("基础属性暂不可用；成功属性内容需要后续固定样例验收。")}</p>
+          {:else if tab === 'base'}
+            {#if item.attributeInfo}
+              <p class="profile-note">{t('catalog.attributeMetadata')}</p>
+              <table class="attribute-metadata">
+                <thead><tr><th>{t('catalog.attributeLabel')}</th><th>{t('catalog.valueLabel')}</th><th>{t('catalog.unitLabel')}</th></tr></thead>
+                <tbody>{#each Object.entries(item.attributeInfo) as [id, attribute] (id)}
+                  <tr data-attribute-id={id}>
+                    <td>{language.official(attribute.displayName) ?? t('catalog.metadataUnavailable')}</td>
+                    <td>{item.attributes?.[Number(id)] === undefined ? t('catalog.metadataUnavailable') : language.number(item.attributes[Number(id)]!, { maximumSignificantDigits: 21 })}</td>
+                    <td>{language.official(attribute.unit?.displayName) ?? t('catalog.metadataUnavailable')}</td>
+                  </tr>
+                {/each}</tbody>
+              </table>
+            {:else}<p class="profile-note">{language.text("基础属性暂不可用；成功属性内容需要后续固定样例验收。")}</p>{/if}
           {:else}<p class="profile-note">{language.text("效果定义暂不可用；不代表本次装配的执行日志。")}</p>{/if}
         </div>
-        <p class="profile-note" role="status">{language.text(information.diagnostic)}</p>
+        <p class="profile-note" role="status">{item.attributeInfo ? t('catalog.metadataReady') : language.text(information.diagnostic)}</p>
       {:else}<p class="notice" role="status">{language.text(information.diagnostic)}</p>{/if}
     </div>
   </div>
@@ -127,6 +146,9 @@
   .info-identity { display: flex; align-items: center; gap: 16px; }
   .info-identity img, .icon-unavailable { width: 64px; height: 64px; flex-shrink: 0; }
   .info-identity h2 { font-size: 17px; font-weight: 500; margin: 0 0 5px; }
+  .info-identity > div { min-width: 0; overflow-wrap: anywhere; }
+  .attribute-metadata { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
+  .attribute-metadata th, .attribute-metadata td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
   .info-identity small { color: var(--muted); font-size: 11px; }
   .info-description { margin: 18px 0 0; font-size: 12px; line-height: 1.9; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
   .info-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 18px; border-bottom: 1px solid var(--line); padding-bottom: 7px; }

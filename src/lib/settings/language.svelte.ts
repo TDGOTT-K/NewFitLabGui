@@ -1,5 +1,8 @@
 import { languages, isLanguage, readLanguage, translateFor, t as legacyT, gameName, type Language, type Parameters } from '../i18n/translator'
 import { t as keyedT, renderMessage as keyedMessage, formatNumber, formatDate, type Message, type MessageKey, type MessageArgs } from '../i18n/keyed/messages'
+import { officialName } from '../catalog/localization'
+import type { CatalogItem } from '../catalog/types'
+import type { HostNames } from '../engine/host-contract'
 export { languages, type Language }
 
 class LanguagePreference {
@@ -8,6 +11,10 @@ class LanguagePreference {
   text(source: unknown) { return translateFor(this.current, source) }
   t(key: string, params?: Parameters) { return legacyT(this.current, key, params) }
   name(name: string, english = '') { return gameName(name, english, this.current) }
+  official(names: HostNames | undefined, english?: string) { return officialName(names, this.current, english) }
+  item(item: CatalogItem) { return item.names ? this.official(item.names, item.englishName)! : this.name(item.name, item.englishName) }
+  path(item: CatalogItem) { return item.path.map((key, index) => item.pathNames
+    ? this.official(item.pathNames[index]) ?? keyedT(this.current, 'catalog.metadataUnavailable') : this.text(key)) }
   number(value: number, options?: Intl.NumberFormatOptions) { return formatNumber(this.current, value, options) }
   date(value: Date | number, options?: Intl.DateTimeFormatOptions) { return formatDate(this.current, value, options) }
   set(value: string) {

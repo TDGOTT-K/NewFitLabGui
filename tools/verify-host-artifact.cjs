@@ -39,6 +39,7 @@ function requiredFiles(pin) {
     'dotnet/LICENSE.txt', 'dotnet/ThirdPartyNotices.txt', 'data/3503375.bin',
     'schema/fit-eval-v1.schema.json', 'provenance.json', 'provenance/source-lock.json',
     'provenance/global.json', 'provenance/bootstrap.py', 'provenance/FitEvalContract.cs',
+    'provenance/FittingCatalog.cs', 'provenance/host-cli-files.json',
     `provenance/dotnet-runtime-${pin.dotnetVersion}-win-x64.zip`]
 }
 
@@ -55,8 +56,8 @@ function manifestEntries(manifest) {
   return entries
 }
 
-async function verifyCliOutput(root, evidence = require('./host-cli-files.json')) {
-  if (evidence.commit !== lock.commit || evidence.sdk !== lock.sdk) throw new Error('Wrong CLI build evidence')
+async function verifyCliOutput(root, evidence = require('./host-cli-files.json'), pin = lock) {
+  if (evidence.commit !== pin.commit || evidence.sdk !== pin.sdk) throw new Error('Wrong CLI build evidence')
   const entries = manifestEntries(evidence), actual = await inventory(root)
   if (JSON.stringify(actual.sort()) !== JSON.stringify([...entries.values()].map(file => file.path).sort())) {
     throw new Error('Incomplete/unreviewed CLI output inventory')
@@ -94,6 +95,7 @@ async function verifyArtifact(root, pin = lock) {
     provenance.dotnet?.sha512 !== pin.dotnetArchiveSha512 || provenance.data?.build !== pin.dataBuild ||
     provenance.data?.sourceSha256 !== pin.dataSourceSha256 || provenance.data?.sourceBytes !== pin.dataSourceBytes ||
     provenance.data?.sha256 !== pin.dataSha256 || provenance.data?.bytes !== pin.dataBytes ||
+    provenance.data?.importerCommit !== pin.commit ||
     source.buildNumber !== pin.dataBuild || source.sha256 !== pin.dataSourceSha256 || source.bytes !== pin.dataSourceBytes ||
     schema.$id !== `urn:newfitlab:${pin.schemaVersion}` ||
     schema.$defs?.request?.properties?.schemaVersion?.const !== pin.schemaVersion ||
@@ -117,6 +119,12 @@ function verifyEnvironment(root, env) {
 
 async function main() {
   const count = await verifyArtifact(lock.root)
+  const actualManifest = JSON.parse(await readFile(join(lock.root, 'manifest.json'), 'utf8'))
+  if (JSON.stringify(actualManifest) !== JSON.stringify(require('./host-artifact-manifest.json'))) {
+    throw new Error('Artifact inventory differs from the separate Git-reviewed complete manifest')
+  }
+  const evidence = JSON.parse(await readFile(join(lock.root, 'provenance/host-cli-files.json'), 'utf8'))
+  if (JSON.stringify(evidence) !== JSON.stringify(require('./host-cli-files.json'))) throw new Error('Wrong staged independent CLI evidence')
   await verifyCliOutput(join(lock.root, 'cli'))
   verifyEnvironment(lock.root, process.env)
   const runtime = spawnSync(join(lock.root, 'dotnet/dotnet.exe'), ['--list-runtimes'],
@@ -124,7 +132,7 @@ async function main() {
   if (runtime.error || runtime.status !== 0 || !runtime.stdout.includes(`Microsoft.NETCore.App ${lock.dotnetVersion} [`)) {
     throw new Error('Staged .NET runtime cannot run under this account')
   }
-  // Revalidate the live protocol/data identity before the unchanged five integration tests.
+  // Revalidate the live protocol/data identity before all mandatory real integration tests.
   const { HostTransport, hostOptions } = require('../desktop/host-transport.cjs')
   const transport = new HostTransport(hostOptions())
   try {
@@ -137,8 +145,13 @@ async function main() {
 
 module.exports = { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles }
 if (require.main === module) {
-  const check = process.argv[2] === '--cli-output' && process.argv.length === 4
-    ? verifyCliOutput(process.argv[3]).then(count => console.log(`Authenticated all ${count} CLI output files against independent build evidence.`))
+  const cli = process.argv[2] === '--cli-output'
+  if (cli && !(process.argv.length === 4 || process.argv.length === 8 && process.argv[4] === '--commit' && process.argv[6] === '--sdk')) {
+    throw new Error('Expected --cli-output <path> [--commit <exact commit> --sdk <version>]')
+  }
+  const check = cli
+    ? verifyCliOutput(process.argv[3], undefined, process.argv.length === 8 ? { commit: process.argv[5], sdk: process.argv[7] } : lock)
+      .then(count => console.log(`Authenticated all ${count} CLI output files against independent build evidence.`))
     : main()
   check.catch(error => { console.error(`Host artifact verification FAILED: ${error.message}`); process.exitCode = 1 })
 }

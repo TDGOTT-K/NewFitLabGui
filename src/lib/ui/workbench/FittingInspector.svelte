@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { language, renderMessage } from "../../settings/language.svelte"
+  import { language, renderMessage, t } from "../../settings/language.svelte"
+  import type { CatalogItem } from '../../catalog/types'
   import type { Message } from '../../i18n/keyed/messages'
   import { tick } from 'svelte'
   import { defaultEngineClient, type EngineClient } from '../../engine/client'
@@ -20,6 +21,18 @@
   let menu = $state<HTMLElement>()
   let menuOpen = $state(false), menuLeft = $state(8), menuTop = $state(8)
   const hull = $derived(hullIndex.get(input.hullTypeId))
+  let officialHull = $state<CatalogItem | null>(null)
+  const hullName = $derived(officialHull ? language.item(officialHull) : workbench.catalogClient.source === 'engine'
+    ? t('catalog.itemUnavailable', { typeId: input.hullTypeId }) : language.name(hull?.name ?? '舰船', hull?.en))
+  $effect(() => {
+    const catalog = workbench.catalogClient, id = input.hullTypeId
+    let active = true
+    officialHull = null
+    if (catalog.source === 'engine') void catalog.type(id).then(result => {
+      if (active && result.status === 'available') officialHull = result.value
+    }).catch(() => {})
+    return () => { active = false }
+  })
   const status = $derived(!evaluation ? '计算中 · 当前数据不可用' : evaluation.status === 'received'
     ? '数值显示尚未验收' : '计算不可用 · 当前数据不可用')
 
@@ -67,7 +80,7 @@
   if (event.target instanceof Element && !event.target.closest('.ship-menu')) closeShipMenu(false)
 }} onblur={() => closeShipMenu(false)} />
 
-<div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={language.name(hull?.name ?? '舰船', hull?.en) + ' · ' + language.text('查看信息与操作')}
+<div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={t('catalog.shipAction', { name: hullName })}
   onclick={() => explain('装备安装与弹药装填')}
   oncontextmenu={openShipMenu}
   onkeydown={event => {
@@ -76,18 +89,18 @@
       event.preventDefault(); explain('装备安装与弹药装填')
     }
   }}>
-  <div class="ship-label" translate="no">{hull?.en ?? 'Ship'}</div>
+  <div class="ship-label" translate="no">{officialHull?.englishName ?? (workbench.catalogClient.source === 'engine' ? '' : hull?.en ?? 'Ship')}</div>
   {#if input.hullTypeId === 587 && !imageFailed}
-    <img src="./rifter-render.png" alt={language.name(hull?.name ?? '舰船', hull?.en)} onerror={() => { imageFailed = true }} />
+    <img src="./rifter-render.png" alt={hullName} onerror={() => { imageFailed = true }} />
   {:else}
     <div class="image-unavailable">{language.text("舰船图像不可用")}</div>
   {/if}
-  <div class="ship-caption">{language.name(hull?.name ?? '舰船', hull?.en)}<small>{language.text("装备安装与弹药装填暂不可用")}</small></div>
+  <div class="ship-caption">{hullName}<small>{language.text("装备安装与弹药装填暂不可用")}</small></div>
 </div>
 {#if menuOpen}
   <div class="ship-menu" role="menu" aria-label={language.text("舰船操作")} tabindex="-1" bind:this={menu}
     style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
-    <div class="menu-title">{language.name(hull?.name ?? '舰船', hull?.en)}</div>
+    <div class="menu-title">{hullName}</div>
     <button role="menuitem" disabled title={language.text("弹药操作未接入")}>{language.text("卸载所有弹药")}</button>
     <button role="menuitem" onclick={() => {
       closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)

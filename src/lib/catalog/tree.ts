@@ -5,11 +5,11 @@ export function buildCatalogTree(items: readonly CatalogItem[]): CatalogBranch {
   const root: CatalogBranch = { key: '', name: '', path: [], children: [], items: [] }
   for (const item of items) {
     let node = root
-    for (const name of item.path) {
+    for (const [index, name] of item.path.entries()) {
       let child = node.children.find(child => child.name === name)
       if (!child) {
         const path = [...node.path, name]
-        child = { key: JSON.stringify(path), name, path, children: [], items: [] }
+        child = { key: JSON.stringify(path), name, ...(item.pathNames ? { names: item.pathNames[index] } : {}), path, children: [], items: [] }
         node.children.push(child)
       }
       node = child

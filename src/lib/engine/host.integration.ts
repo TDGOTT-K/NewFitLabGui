@@ -3,6 +3,13 @@ import { spawn } from 'node:child_process'
 import { _electron } from '@playwright/test'
 import { afterEach, describe, expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
+import officialFixture from '../catalog/official-test-fixture.json'
+import { officialName } from '../catalog/localization'
+import { languages, type Language } from '../i18n/languages'
+import { t } from '../i18n/keyed/messages'
+import { decodeCatalogPage, decodeTypeInfo, unwrapHost } from './host-contract'
+import { exportV2, decodeFitCodes } from '../share/codec'
+import { emptyFitting } from '../workbench/fitting'
 import { HostEngineClient } from './client'
 import { HostCatalogAdapter } from '../catalog/host'
 import { ALL_FIVE, type FitInput } from './types'
@@ -34,6 +41,59 @@ function connect() {
 afterEach(() => transports.splice(0).forEach(transport => transport.dispose()))
 
 describe('real NewFitlab fit-eval-v1 stdio', () => {
+  it('authenticates the public localization fixture and English-only missing-locale fallback against the actual Host', async () => {
+    const { bridge } = connect()
+    const info = unwrapHost(await bridge.engineInfo())
+    expect(info).toMatchObject({ dataBuild: officialFixture.dataBuild, dataSourceSha256: officialFixture.dataSourceSha256 })
+    for (const sample of officialFixture.items) {
+      const raw = decodeTypeInfo(unwrapHost(await bridge.catalogType({ typeId: sample.type.typeId })))
+      expect(raw.type).toEqual(sample.type)
+      expect(raw.groupName).toBe(sample.groupName)
+      expect(raw.rack).toBe(sample.rack)
+      expect(raw.requiredSkills).toEqual(sample.requiredSkills)
+      expect(raw.attributes).toMatchObject(sample.attributes)
+      expect(raw.attributeInfo).toMatchObject(sample.attributeInfo)
+      for (const locale of Object.keys(languages) as Language[]) {
+        const selected = locale === 'zh-CN' || locale === 'zh-TW' ? 'zh' : locale
+        if (locale !== 'zh-TW') expect(officialName(raw.type.names, locale)).toBe(raw.type.names?.[selected] ?? raw.type.names?.en)
+      }
+    }
+    const missing = decodeTypeInfo(unwrapHost(await bridge.catalogType({ typeId: 94152 })))
+    expect(missing.type.names).toEqual({ en: 'Abaddon Mandate of Faith SKIN' })
+    for (const locale of Object.keys(languages) as Language[]) expect(officialName(missing.type.names, locale)).toBe(missing.type.name)
+    const rifter = decodeTypeInfo(unwrapHost(await bridge.catalogType({ typeId: 587 })))
+    expect(officialName(rifter.type.names, 'zh-TW')).toBe('裂谷級')
+    expect(officialName(rifter.attributeInfo![37]!.displayName, 'de')).toBe('Maximalgeschwindigkeit')
+    expect(officialName(rifter.attributeInfo![37]!.unit!.displayName, 'ru')).toBe('м/с')
+    expect(officialName(rifter.attributeInfo![11]!.displayName, 'zh-TW')).toBe('能量柵格輸出')
+  })
+
+  it('keeps all-language queries, English/typeId ordering, IDs, totals and continuation semantics', async () => {
+    const { bridge } = connect(), client = new HostCatalogAdapter(bridge)
+    for (const query of ['炮', 'リフ', 'а', 'ü', 'é']) {
+      const raw = decodeCatalogPage(unwrapHost(await bridge.searchCatalog({ query, prefix: false, offset: 0, limit: 500 })))
+      expect(raw.total).toBeGreaterThan(0)
+      expect((await client.search({ query })).items.map(item => item.typeId)).toEqual(raw.types.map(type => type.typeId))
+      const page = decodeCatalogPage(unwrapHost(await bridge.searchCatalog({ query, prefix: false, offset: 1, limit: 2 })))
+      expect(page.total).toBe(raw.total)
+      expect(page.offset).toBe(1)
+      expect(page.types).toEqual(raw.types.slice(1, 3))
+      const ordered = [...raw.types].sort((a, b) => a.name.toUpperCase() < b.name.toUpperCase() ? -1
+        : a.name.toUpperCase() > b.name.toUpperCase() ? 1 : a.typeId - b.typeId)
+      expect(raw.types).toEqual(ordered)
+    }
+    const first = await client.search({ query: '' })
+    expect(first.items).toHaveLength(500)
+    expect(first.nextOffset).toBe(500)
+    const second = await client.search({ query: '', offset: first.nextOffset })
+    expect(second.total).toBe(first.total)
+    expect(new Set([...first.items, ...second.items].map(item => item.typeId)).size).toBe(1000)
+    const charges = await client.search({ query: 'ヘイル', filter: { moduleTypeId: 2889 } })
+    expect(charges.items.map(item => item.typeId)).toContain(12608)
+    const beyond = decodeCatalogPage(unwrapHost(await bridge.searchCatalog({ query: '', offset: first.total, limit: 500 })))
+    expect(beyond.types).toEqual([])
+    expect(beyond.total).toBe(first.total)
+  })
   it('evaluates the fixed Rifter, preserves Host versions/unavailable stats and ordered cargo', async () => {
     const { transport, bridge, starts } = connect(), client = new HostEngineClient(bridge)
     const input = rifter()
@@ -127,3 +187,84 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
   })
 })
+
+for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light'] as const) {
+  it(`real sandboxed Host localization ${locale}/${theme}: reactive labels, opaque share input, overflow and review screenshots`, async () => {
+    const { mkdirSync, mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const fixtureRoot = mkdtempSync(join(tmpdir(), 'newfitlab-localized-host-'))
+    const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+    delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
+    env.FITLAB_GUI_DATA_ROOT = fixtureRoot
+    const app = await _electron.launch({ args: ['.'], env })
+    try {
+      const page = await app.firstWindow()
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.waitForURL('**/dist/index.html')
+      // Art is optional; deterministic offline review never changes/mocks the engine gate.
+      await page.route('https://images.evetech.net/**', route => route.abort())
+      const state = emptyFitting(fixture.fits[0]!.shipId)
+      state.input.modules = [{ rack: 'high', index: 0, typeId: 2889, state: 'online', chargeTypeId: 12608 }]
+      state.drones = [{ index: 0, typeId: 2456, count: 1, active: 0 }]
+      state.cargo = [{ typeId: 34, count: 2 }]
+      const opaque = { name: '设置 {name} $& · フィット', notes: '界面语言 {notes} $1 · заметки', tags: ['参考 {tag}', 'タグ $&'] }
+      const code = (await exportV2(opaque, state, '角色 {pilot} $&')).join('\n')
+      const portable = await decodeFitCodes([code])
+      await page.locator('#import-fit-image').click()
+      await page.locator('.share-dialog[open] textarea').fill(code)
+      await page.getByRole('button', { name: t('zh-CN', 'share.parse'), exact: true }).click()
+      await page.getByRole('button', { name: t('zh-CN', 'share.apply'), exact: true }).click()
+      await page.locator('[data-fitted-type-id="2889"]').filter({ hasText: '200mm自动加农炮 II' }).waitFor()
+      const initialStorage = await page.evaluate(() => ({ ...localStorage }))
+      await page.locator('.utility-navigation a').filter({ hasText: '设置' }).click()
+      await page.locator('#settings-language').selectOption(locale)
+      await page.locator('#settings-theme').selectOption(theme)
+      await page.keyboard.press('Escape')
+      const samples = new Map(officialFixture.items.map(item => [item.type.typeId, item]))
+      await page.locator('[data-fitted-type-id="2889"]').filter({ hasText: officialName(samples.get(2889)!.type.names, locale)! }).waitFor()
+      expect(await page.locator('[data-fitted-type-id="12608"]').textContent()).toContain(officialName(samples.get(12608)!.type.names, locale))
+      expect(await page.locator('[data-type-id="2456"]').textContent()).toContain(officialName(samples.get(2456)!.type.names, locale))
+      expect(await page.locator('[data-type-id="34"]').textContent()).toContain(officialName(samples.get(34)!.type.names, locale))
+      expect(await page.locator('#editor-page h1').textContent()).toBe(opaque.name)
+      expect(await page.locator('.ship-caption').textContent()).toContain(officialName(samples.get(587)!.type.names, locale))
+      const afterStorage = await page.evaluate(() => ({ ...localStorage }))
+      expect({ ...afterStorage, 'fitlab-language': initialStorage['fitlab-language'], 'fitlab.theme': initialStorage['fitlab.theme'] })
+        .toEqual({ ...initialStorage, 'fitlab-language': initialStorage['fitlab-language'], 'fitlab.theme': initialStorage['fitlab.theme'] })
+      // Re-export verifies all fitting inputs and opaque metadata, not just visible names.
+      await page.locator('#export-fit').click()
+      await page.locator('.share-dialog[open] [role="status"]').filter({ hasText: t(locale, 'share.exportGenerated') }).waitFor()
+      const exported = await page.locator('.share-dialog[open] textarea').inputValue()
+      expect(await decodeFitCodes(exported.split('\n'))).toEqual(portable)
+      await page.keyboard.press('Escape')
+      // Long official German/Russian charge group labels exercise the narrow browser.
+      await page.locator('#search').fill('ヘイル')
+      await page.locator('#tree [data-id="12608"]').waitFor()
+      expect(await page.locator('#tree [data-id="12608"] span').textContent()).toBe(officialName(samples.get(12608)!.type.names, locale))
+      const output = 'test-results/host-catalog-localization'
+      mkdirSync(output, { recursive: true })
+      const overflow = async (selector: string) => page.locator(selector).evaluate(root => {
+        const bounds = root.getBoundingClientRect()
+        if (bounds.left < 0 || bounds.right > innerWidth || bounds.top < 0 || bounds.bottom > innerHeight) return ['outside viewport']
+        // Parent #45 requires zero horizontal overflow on labels and controls.
+        return [root, ...root.querySelectorAll<HTMLElement>(
+          'summary, button, input, select, textarea, label, [role="button"], [role="menuitem"], .item, .item span, .equipment-browser-name, #count, #info-title, h2, .info-identity small, .info-titlebar, .info-tabs, th, td, p, footer',
+        )]
+          .filter(element => element.getBoundingClientRect().width > 0)
+          .filter(element => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > bounds.right || element.getBoundingClientRect().left < bounds.left)
+          .map(element => element.id || element.className || element.tagName)
+      })
+      expect(await overflow('.catalog-browser')).toEqual([])
+      await page.screenshot({ path: join(output, `${locale}-${theme}-browser.png`) })
+      await page.locator('#ship').click({ button: 'right' })
+      await page.locator('.ship-menu button:not(:disabled)').click()
+      await page.locator('#info-window h2').filter({ hasText: officialName(samples.get(587)!.type.names, locale)! }).waitFor()
+      await page.locator('.info-tabs button').nth(2).click()
+      await page.locator('[data-attribute-id="37"]').waitFor()
+      expect(await page.locator('[data-attribute-id="37"] td').nth(0).textContent()).toBe(officialName(samples.get(587)!.attributeInfo['37']!.displayName, locale))
+      expect(await page.locator('[data-attribute-id="37"] td').nth(2).textContent()).toBe(officialName(samples.get(587)!.attributeInfo['37']!.unit!.displayName, locale))
+      expect(await overflow('#info-window')).toEqual([])
+      await page.screenshot({ path: join(output, `${locale}-${theme}-item-info.png`) })
+    } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
+  })
+}

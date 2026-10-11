@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "commit": "2469ce99e9351601cd6fdfa421e5d408f25d5fc8",
+  "commit": "411430f9433fff3971fb55bfa53fbd4441c5170b",
   "sdk": "10.0.401",
-  "evidence": "Independent clean-clone Release rebuild with a fresh locked NuGet restore; all 27 files reproduced PR #22 output byte-for-byte.",
-  "buildCommand": "dotnet build src/NEngine.Cli -c Release -m:1 --nologo -v:minimal -p:RestoreLockedMode=true -p:UseSharedCompilation=false -p:PathMap=<isolated-source>=<PR22-proof-source>",
-  "pathMap": "Use resolved Windows backslash paths; map only debug/source paths to reproduce the original deterministic PDB/PE bytes. No source or engine logic changes.",
+  "evidence": "Two fresh exact detached clones; independent fresh locked NuGet restores; complete Release output byte-for-byte identical before staging.",
+  "buildCommand": "dotnet build src/NEngine.Cli -c Release -t:Rebuild -m:1 --nologo -v:minimal -p:RestoreLockedMode=true -p:UseSharedCompilation=false -p:ContinuousIntegrationBuild=true -p:PathMap=<isolated-source>=C:\\newfitlab-reviewed\\411430f9",
+  "pathMap": "Resolved Windows source paths map to the same review-only debug/source prefix. No source or engine logic changes.",
   "files": [
     {
       "path": "ClearScript.Core.dll",
@@ -23,13 +23,13 @@
     },
     {
       "path": "NEngine.Cli.deps.json",
-      "bytes": 7827,
-      "sha256": "d58d623f977d9539ef725654c5923b0e7023ac45c0e35328343ac1c8580eaead"
+      "bytes": 8293,
+      "sha256": "351e61afe4007e0b6c1ae1edd90f697f41f49b6939401ce21d060552303bcefb"
     },
     {
       "path": "NEngine.Cli.dll",
       "bytes": 7168,
-      "sha256": "5a18644ba0c435b07e0ab48e0e3ab89de7b7322f54ea1ccf628ebac1c8a05c2e"
+      "sha256": "14df7ed3e029fe8bcea20757ae12595b85672c36e0a740ecb91d91353983822b"
     },
     {
       "path": "NEngine.Cli.exe",
@@ -38,8 +38,8 @@
     },
     {
       "path": "NEngine.Cli.pdb",
-      "bytes": 12320,
-      "sha256": "fc9d890e6b10f6a15638ead5676ceb309f68ccfa80162f3df9155e91d2500756"
+      "bytes": 12396,
+      "sha256": "b363af460a4c04883a24f533e8a802e457eaecfb0bc356587cbcbc3cc0371931"
     },
     {
       "path": "NEngine.Cli.runtimeconfig.json",
@@ -48,73 +48,83 @@
     },
     {
       "path": "NEngine.Data.dll",
-      "bytes": 70144,
-      "sha256": "21882d20dd9098b5d90f0a825a184b0a673107610a34f8f0d7daf02c84b34033"
+      "bytes": 74240,
+      "sha256": "b675d40760bc7caa70f799cf7103660ba166f63f45f59b67b67b4bbc587c5a28"
     },
     {
       "path": "NEngine.Data.pdb",
-      "bytes": 27780,
-      "sha256": "87709c4e09d4197a2696f7039b83ad498f55d66f4707b20633d0be37fe27894c"
+      "bytes": 28728,
+      "sha256": "dcd690ac518e5f3cdf252742e3dc62736e40b2f8be36c0d2800ccea2fe306fa4"
     },
     {
       "path": "NEngine.Dogma.dll",
-      "bytes": 171008,
-      "sha256": "da4317d8b58204410d5888f6c87bb39ed89f56e23e7bec59fa5e65ca9eebfa06"
+      "bytes": 172544,
+      "sha256": "2367331ca25b7df417f316847b48000ac85fcf968477c2689f491ed00818d905"
     },
     {
       "path": "NEngine.Dogma.pdb",
-      "bytes": 49476,
-      "sha256": "b466d977ad1bffa4066f71c1beb46f402d063fa53a10b663e286a004d836fe8f"
+      "bytes": 49524,
+      "sha256": "8930b010e996b9ce258a74e77d72af7046c8f59d968cd398c324d03225d632f3"
     },
     {
       "path": "NEngine.Host.dll",
-      "bytes": 155648,
-      "sha256": "ce16f5659c4b67145308c0ed1f14be2bd6cce0fd71d10482745a53ef56f0ab2c"
+      "bytes": 187392,
+      "sha256": "d5736801561f12fbd114310b266559e57d16570f8998add072241559594c5f7a"
     },
     {
       "path": "NEngine.Host.pdb",
-      "bytes": 41144,
-      "sha256": "83a9c41c6d659005ec52413740b7188bfb260689c54b70d402b89bde5a340ac7"
+      "bytes": 47196,
+      "sha256": "d99e8186f7ecee8a00c0d045f8ca2a1789376ae3730ce697ab1bd9ef311d378d"
     },
     {
       "path": "NEngine.Kernel.dll",
       "bytes": 130560,
-      "sha256": "9f7e001140242aa32db8a421b60943e1d110c90f93ab2efe03aa714767e226f3"
+      "sha256": "b9710e67337e0b0ab52c860d004228ee07e43163f3d5884d83386cb63e597e6a"
     },
     {
       "path": "NEngine.Kernel.pdb",
-      "bytes": 51896,
-      "sha256": "d9f1b1c84e094bd7144de15cace504c89f210881125ece1dccac7223161d34e2"
+      "bytes": 51712,
+      "sha256": "de8bd15e4be96bd0d73776de66f6649571a97c623480497fa3fe80ae1895e404"
     },
     {
       "path": "NEngine.Rules.Eve.dll",
-      "bytes": 248832,
-      "sha256": "46afdef32a7216d65ab536b46bedb15e765c946e026fb57361d6930d12c042d8"
+      "bytes": 293888,
+      "sha256": "2139fbef274e90d79ae9b61e0070cd1b6cab950642998c39c3964d3982d0723c"
     },
     {
       "path": "NEngine.Rules.Eve.pdb",
-      "bytes": 75832,
-      "sha256": "e6bbf45f5f9ca671d8c9d5f04e7ee862bff4ac621edc76f7319c151ecfe2f85d"
+      "bytes": 87852,
+      "sha256": "19c31bd94c6783830e75eb31a4ef508b4a6bb1a3545332defeb0bb922e3967e6"
     },
     {
       "path": "NEngine.Rules.Sample.dll",
       "bytes": 14336,
-      "sha256": "3d848c7d6bb5ff820d6562a073c6c5bc71881a1f7fee2ff1c9b58cf829a2a90c"
+      "sha256": "38bc0e6420c997b62dc574747db9c6960541ad94af87999f06056a6de656684f"
     },
     {
       "path": "NEngine.Rules.Sample.pdb",
-      "bytes": 13748,
-      "sha256": "6d31910dfd40184400f0612714527a9cc46ee86763c154a319cfb915c23595e4"
+      "bytes": 13776,
+      "sha256": "e7c845d236eb34747c5a982aac8dac0f71a5ed8d7df13769aa20421ec53f03b6"
     },
     {
       "path": "NEngine.Scripting.dll",
       "bytes": 13824,
-      "sha256": "53564d95aa12e791d4108c0ae8964e5ce4b03c818692fca652b53f942a2d0701"
+      "sha256": "29ef071ffbfb9536fe25718e64bfb3186f0390b8e0e5d65bab661d1933ea1f2c"
     },
     {
       "path": "NEngine.Scripting.pdb",
-      "bytes": 13940,
-      "sha256": "c8e438f5dcec83c39c331f0aa0a3332c6de5620474dcdad30660a4be2ebfe58f"
+      "bytes": 13956,
+      "sha256": "01d529f84797a33ba5db4b68c29d6f3f72de7513771446735cd4a7c5c9511ade"
+    },
+    {
+      "path": "NEngine.World.dll",
+      "bytes": 51200,
+      "sha256": "34d894f130de277dceeaf99188dfeec6c9cf100950f78bec22c95714f6ac5934"
+    },
+    {
+      "path": "NEngine.World.pdb",
+      "bytes": 20304,
+      "sha256": "8ab1fca1dc9528dfaa191a4af36cfb969783aedde858785742b9d89e839a4bf5"
     },
     {
       "path": "Newtonsoft.Json.dll",
