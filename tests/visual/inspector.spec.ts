@@ -110,7 +110,7 @@ test('input changes evaluate through EngineClient; stale successes cannot replac
   expect(inputs).toHaveLength(2)
   expect(inputs[0]!.modules).toEqual([])
   expect(inputs[1]!.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
-  expect(inputs[1]).not.toHaveProperty('cargo')
+  expect(inputs[1]!.cargo).toEqual([])
 })
 
 test('synthetic received results do not claim successful numeric-state acceptance', async ({ page }) => {
@@ -124,5 +124,19 @@ test('synthetic received results do not claim successful numeric-state acceptanc
   await expect(page.locator('.inspector .notice')).toHaveText('已收到引擎结果，正常数值显示尚未验收')
   await expect(page.locator('#ship-stats')).toContainText('已收到结果，正常数值显示尚未验收')
   await expect(page.locator('.inspector progress')).toHaveCount(0)
+  await expect(page.locator('#resources')).toBeEmpty()
+})
+
+test('Host process failure surfaces a safe code and retains unavailable resources', async ({ page }) => {
+  await page.evaluate(async () => {
+    const storePath = '/src/lib/workbench/store.svelte.ts'
+    const contractPath = '/src/lib/engine/host-contract.ts'
+    const { workbench } = await import(/* @vite-ignore */ storePath)
+    const { HostClientError } = await import(/* @vite-ignore */ contractPath)
+    workbench.engineClient = { evaluateFit: async () => { throw new HostClientError('ENGINE_EXIT', 'private path and stderr') } }
+  })
+  await expect(page.locator('.inspector .notice')).toContainText('ENGINE_EXIT')
+  await expect(page.locator('#engine-status')).toContainText('计算不可用')
+  await expect(page.locator('.inspector')).not.toContainText(/private path|stderr|演示模式/)
   await expect(page.locator('#resources')).toBeEmpty()
 })

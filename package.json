@@ -8,6 +8,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
+    "test:host": "vitest run --config vitest.host.config.ts",
     "test:visual": "playwright test --project=new",
     "desktop": "electron .",
     "ci": "npm run check && npm test && npm run build && node tools/check-tokens.mjs",

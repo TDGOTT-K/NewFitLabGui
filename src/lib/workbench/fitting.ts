@@ -2,9 +2,9 @@ import type { CatalogClient, CatalogFilter } from '../catalog/types'
 import type { FitDrone, FitInput, FitModule, ModuleState, Rack } from '../engine/types'
 
 export interface CargoEntry { typeId: number; count: number }
-/** Drones/cargo have their own GUI inventory; cargo is not a FitInput field. */
+/** GUI inventories project into the complete Host request at evaluation time. */
 export interface FittingState {
-  input: Omit<FitInput, 'drones'>
+  input: Omit<FitInput, 'drones' | 'cargo'>
   drones: FitDrone[]
   cargo: CargoEntry[]
 }
@@ -12,7 +12,8 @@ export const emptyFitting = (hullTypeId: number): FittingState => ({
   input: { hullTypeId, modules: [], implants: [], boosters: [], skills: { levels: {}, defaultLevel: 0 } },
   drones: [], cargo: [],
 })
-export const engineInput = (state: FittingState): FitInput => structuredClone({ ...state.input, drones: state.drones })
+export const engineInput = (state: FittingState): FitInput => structuredClone({ ...state.input, drones: state.drones,
+  cargo: state.cargo.map(entry => ({ typeId: entry.typeId, quantity: entry.count })) })
 export type EditTarget = { rack: Rack; index: number; ammo?: boolean } | { bay: 'drone' | 'cargo' }
 export class FittingUnavailable extends Error {}
 const fail = (message: string): never => { throw new FittingUnavailable(message) }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { CATALOG_UNAVAILABLE } from '../../catalog/adapter'
+  import { hostFailureMessage } from '../../engine/host-contract'
   import { buildCatalogTree } from '../../catalog/tree'
   import displayIcons from '../../catalog/display-icons.json'
   import type { CatalogBranch, CatalogClient, CatalogItem, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
@@ -44,9 +45,9 @@
     void adapter.search(request).then(response => {
       if (current !== sequence) return
       results = response; loading = false
-    }).catch(() => {
+    }).catch(error => {
       if (current !== sequence) return
-      results = { items: [], source: 'unavailable', unavailable: '目录查询失败，当前物品不可用。请修改搜索后重试。' }
+      results = { items: [], source: 'unavailable', unavailable: hostFailureMessage(error) ?? '目录查询失败，当前物品不可用。请修改搜索后重试。' }
       loading = false
     })
     return () => { sequence++ }
@@ -114,7 +115,7 @@
         closeMenu(false); workbench.catalogFilter = { moduleTypeId: item.typeId }
         await tick(); searchInput.focus()
       } else await explain('目录已返回此能力；槽位编辑与技能展示尚未接入。')
-    } catch { if (mounted && current === sequence) await explain('目录能力查询失败，当前数据不可用。') }
+    } catch (error) { if (mounted && current === sequence) await explain(hostFailureMessage(error) ?? '目录能力查询失败，当前数据不可用。') }
   }
   function outside(event: PointerEvent) {
     if (event.target instanceof Element && !event.target.closest('.catalog-menu')) closeMenu(false)

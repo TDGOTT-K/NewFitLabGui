@@ -1,11 +1,12 @@
 import type { FitInput, FitResult } from './types'
+import { decodeEngineInfo, decodeFitResult, desktopHost, HOST_SCHEMA, unwrapHost, type HostBridge } from './host-contract'
 
 /** Everything the UI asks of the engine. Views depend on this interface, never on a transport. */
 export interface EngineClient {
   evaluateFit(input: FitInput): Promise<FitResult>
 }
 
-/** Placeholder until the NewFitlab Host exposes a JSON fit-evaluation endpoint. */
+/** Development-only unavailable fixture; never a live calculation. */
 export class MockEngineClient implements EngineClient {
   async evaluateFit(input: FitInput): Promise<FitResult> {
     const items: FitResult['items'] = { hull: {} }
@@ -27,6 +28,15 @@ export class UnavailableEngineClient implements EngineClient {
   }
 }
 
-export const defaultEngineClient: EngineClient = import.meta.env.DEV
+export class HostEngineClient implements EngineClient {
+  constructor(private bridge: HostBridge) {}
+  async evaluateFit(input: FitInput) {
+    return decodeFitResult(unwrapHost(await this.bridge.evaluateFit({ ...structuredClone(input), schemaVersion: HOST_SCHEMA })))
+  }
+  async info() { return decodeEngineInfo(unwrapHost(await this.bridge.engineInfo())) }
+}
+
+const host = desktopHost()
+export const defaultEngineClient: EngineClient = host ? new HostEngineClient(host) : import.meta.env.DEV
   ? new MockEngineClient()
   : new UnavailableEngineClient()

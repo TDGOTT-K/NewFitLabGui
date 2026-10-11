@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { defaultEngineClient, type EngineClient } from '../../engine/client'
+  import { desktopHost } from '../../engine/host-contract'
   import type { FitInput } from '../../engine/types'
   import { hullIndex } from '../../library/model'
   import { evaluateInspector, type InspectorEvaluation } from '../../workbench/inspector'
@@ -53,9 +54,9 @@
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
 <div id="resources" aria-label="CPU、能量栅格与其他资源数值不可用"></div>
-<div class="notice">{evaluation?.status === 'received' ? '已收到引擎结果，正常数值显示尚未验收' : client === defaultEngineClient && import.meta.env.DEV
+<div class="notice">{evaluation?.error ?? (evaluation?.status === 'received' ? '已收到引擎结果，正常数值显示尚未验收' : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
   ? '演示模式：尚未接入计算引擎，不会修改存档'
-  : '尚未接入可用计算结果，不会修改存档'}</div>
+  : '尚未接入可用计算结果，不会修改存档')}</div>
 <div id="ship-stats">
   <div class="stat-block profile-note" role="status">{evaluation?.status === 'received'
     ? '已收到结果，正常数值显示尚未验收' : '资源、属性与估价暂不可用'}</div>
