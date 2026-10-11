@@ -5,8 +5,12 @@ import { defaultCatalogClient } from '../catalog/adapter'
 import { changeState, emptyFitting, engineInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
+import { fittingFromShare, evaluationLimit } from '../share/codec'
+import type { PortableFit } from '../share/types'
 
-interface Snapshot { metadata: FitMetadata; fitting: FittingState }
+type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'>
+const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName })
+interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName'> }
 
 // Acquire storage lazily inside readDraft/writeDraft's try blocks: even the
 // window.localStorage getter can throw when browser persistence is denied.
@@ -16,7 +20,7 @@ const guiStorage: DraftStorage = {
 }
 
 class WorkbenchStore {
-  fit = $state<LibraryFit>({ ...structuredClone(exampleFits[0]!), ...readDraft(guiStorage, exampleFits[0]!) })
+  fit = $state<WorkbenchFit>({ ...displayIdentity(exampleFits[0]!), ...readDraft(guiStorage, exampleFits[0]!) })
   fitting = $state<FittingState>(emptyFitting(exampleFits[0]!.shipId))
   input = $derived(engineInput($state.snapshot(this.fitting)))
   past = $state<Snapshot[]>([])
@@ -31,6 +35,17 @@ class WorkbenchStore {
   selectedTarget = $state<EditTarget | null>(null)
   private revision = 0
   cancelPending() { this.revision++; this.equipmentDrag = null }
+  private importedEquipment(): boolean {
+    if (!this.fitting.share) return false
+    this.message = '导入装备快照仅在本窗口保留；装备编辑尚未接入，便携字段未修改'
+    return true
+  }
+  importShare(fit: PortableFit) {
+    const fitting = fittingFromShare(fit)
+    this.commit({ metadata: metadata(fit), fitting, identity: { id: 'gui-share-' + crypto.randomUUID(), shipId: fit.hullTypeId,
+      characterName: fit.pilot || (fit.levels ? '分享技能快照' : '无技能 · 接收方未选择角色') } }, `${fit.format} 已导入本窗口 · ${evaluationLimit(fit) ?? '结构已解析；物品身份及装配合法性以 Host 校验为准'}；不写入存档`)
+    this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
+  }
 
   dropEquipment(event: DragEvent, target: EditTarget | null = this.selectedTarget) {
     const typeId = this.equipmentDrag
@@ -45,6 +60,7 @@ class WorkbenchStore {
   }
 
   async requestEquipmentEdit(request: EquipmentEditRequest, client = this.catalogClient) {
+    if (this.importedEquipment()) return
     this.equipmentRequest = { ...request, target: request.target ? structuredClone($state.snapshot(request.target)) : null }
     this.message = `装备编辑请求 · ${request.typeId} · 正在查询目录元数据；装配未修改`
     const revision = this.revision
@@ -59,26 +75,30 @@ class WorkbenchStore {
     }
   }
 
-  snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting) } }
+  snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: { id: this.fit.id, shipId: this.fit.shipId, characterName: this.fit.characterName } } }
   commit(next: Snapshot, message: string) {
+    next = { ...next, identity: next.identity ?? this.snapshot().identity }
     if (JSON.stringify(this.snapshot()) === JSON.stringify(next)) return
     this.past = [...this.past.slice(-99), this.snapshot()]; this.future = []
     this.restore(next); this.message = message; this.retain()
   }
   private restore(next: Snapshot) {
     this.revision++
-    this.fit = { ...this.fit, ...metadata(next.metadata) }
+    this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
     this.fitting = structuredClone($state.snapshot(next.fitting))
   }
   removeEquipment(target: EditTarget) {
+    if (this.importedEquipment()) return
     this.commit({ metadata: metadata(this.fit), fitting: remove($state.snapshot(this.fitting), target) }, '已卸载装备或弹药 · 可撤销；计算不可用')
   }
   removeRack(rack: Rack) {
+    if (this.importedEquipment()) return
     const next = $state.snapshot(this.fitting)
     next.input.modules = next.input.modules.filter(m => m.rack !== rack)
     this.commit({ metadata: metadata(this.fit), fitting: next }, '已卸载整组装备及弹药 · 可撤销；计算不可用')
   }
   async setRackState(rack: Rack, state: ModuleState) {
+    if (this.importedEquipment()) return
     const revision = this.revision, client = this.catalogClient
     let next = $state.snapshot(this.fitting)
     try {
@@ -87,6 +107,7 @@ class WorkbenchStore {
     } catch (error) { if (revision === this.revision) this.message = error instanceof Error ? error.message : '目录查询失败；装配未修改' }
   }
   async setModuleState(module: FitModule, state: ModuleState) {
+    if (this.importedEquipment()) return
     const revision = this.revision, client = this.catalogClient
     try {
       const next = await changeState($state.snapshot(this.fitting), client, { ...module }, state)
@@ -94,6 +115,7 @@ class WorkbenchStore {
     } catch (error) { if (revision === this.revision) this.message = error instanceof Error ? error.message : '目录查询失败；装配未修改' }
   }
   editInventory(bay: 'drone' | 'cargo', typeId: number, count: number, active?: number) {
+    if (this.importedEquipment()) return
     if (!Number.isSafeInteger(count) || count < 0 || count > 100000 ||
       active !== undefined && (!Number.isSafeInteger(active) || active < 0 || active > count)) return
     const next = $state.snapshot(this.fitting)
@@ -114,7 +136,7 @@ class WorkbenchStore {
     this.revision++; this.selectedTarget = null
     this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     if (this.fit.id !== source.id) {
-      this.fit = { ...structuredClone(source), ...readDraft(guiStorage, source) }
+      this.fit = { ...displayIdentity(source), ...readDraft(guiStorage, source) }
       this.fitting = emptyFitting(source.shipId)
       this.past = []; this.future = []
     }
@@ -144,6 +166,11 @@ class WorkbenchStore {
   }
 
   retain(explicit = false) {
+    if (this.fitting.share) {
+      this.saveLabel = '导入草稿 · 仅本窗口'
+      if (explicit) this.message = '导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档'
+      return
+    }
     const saved = writeDraft(guiStorage, this.fit)
     this.saveLabel = saved ? (explicit ? '草稿已保存 · 仅存于本机 GUI' : '草稿已保留 · 独立 GUI 本机草稿') : '草稿存储失败 · 编辑仍保留在此窗口'
     if (explicit || !saved) this.message = saved ? 'GUI 草稿已保存，不会修改固定样例或个人存档' : 'GUI 草稿存储失败，请勿关闭窗口'

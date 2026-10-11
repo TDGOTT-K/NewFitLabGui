@@ -8,7 +8,7 @@
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
 
-  let { input, client = defaultEngineClient }: { input: FitInput; client?: EngineClient } = $props()
+  let { input, client = defaultEngineClient, unavailable }: { input: FitInput; client?: EngineClient; unavailable?: string } = $props()
   let evaluation = $state<InspectorEvaluation | null>(null)
   let dialog: HTMLDialogElement
   let origin: HTMLElement | null = null
@@ -27,6 +27,7 @@
     let active = true
     evaluation = null
     imageFailed = false
+    if (unavailable) { evaluation = { status: 'unavailable', result: null, error: unavailable }; return }
     void evaluateInspector(currentClient, currentInput).then(value => { if (active) evaluation = value })
     return () => { active = false }
   })

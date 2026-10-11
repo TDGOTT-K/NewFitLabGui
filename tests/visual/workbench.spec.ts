@@ -17,13 +17,19 @@ test('fixture identity, navigation and pending engine/component boundaries', asy
   await expect(page.locator('#message')).toContainText('参考环境不连接计算引擎')
   await expect(page.locator('#undo')).toBeDisabled()
   await expect(page.locator('#redo')).toBeDisabled()
-  for (const selector of ['#pilot', '#implant-config', '#export-fit', '.scenario-context']) {
+  for (const selector of ['#pilot', '#implant-config', '.scenario-context']) {
     await page.locator(selector).click()
     const notice = page.getByRole('dialog', { name: '功能尚未接入' })
     await expect(notice).toContainText('尚未接入')
     await page.keyboard.press('Escape')
     await expect(notice).not.toBeVisible()
   }
+  await page.locator('#export-fit').click()
+  const exported = page.getByRole('dialog', { name: '导出 EVF2 分享码' })
+  await expect(exported).toContainText('明确导出 EVF2')
+  await expect(exported.getByRole('textbox', { name: '分享码' })).toHaveValue(/^EVFB:/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#export-fit')).toBeFocused()
   await page.getByRole('link', { name: '← 装配库', exact: true }).click()
   await expect(page.locator('.library-row')).toContainText('裂谷级 · 参考装配')
   await page.goBack()
