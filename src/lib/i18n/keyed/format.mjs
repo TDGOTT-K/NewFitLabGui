@@ -59,9 +59,12 @@ export function parseMessage(template) {
         if (template[pos] === '}') break
         const selector = /^(=-?\d+(?:\.\d+)?|zero|one|two|few|many|other)\b/.exec(template.slice(pos))
         if (!selector) fail('Invalid plural selector')
-        const key = selector[0]
+        // ICU exact selectors compare numeric values, not their written spelling.
+        // This also makes =1/=1.0 (and =0/=-0) duplicate selectors fail validation.
+        const key = selector[0].startsWith('=') ? `=${Number(selector[0].slice(1))}` : selector[0]
+        if (key.startsWith('=') && !Number.isFinite(Number(key.slice(1)))) fail('Non-finite exact selector')
         if (Object.hasOwn(options, key)) fail('Duplicate plural selector')
-        pos += key.length; space()
+        pos += selector[0].length; space()
         if (template[pos++] !== '{') fail('Expected plural branch')
         options[key] = sequence(true, true)
         if (template[pos++] !== '}') fail('Unclosed plural branch')

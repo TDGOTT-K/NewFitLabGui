@@ -28,6 +28,11 @@ describe('keyed seven-locale foundation', () => {
   it('supports ICU exact matches, offsets, ordinals, nesting, quoting and opaque parameters', () => {
     const format = (source: string, params: Record<string, string | number>) => formatMessage(parseMessage(source), 'en', params)
     expect(format('{n, plural, offset:1 =0 {none} one {# guest} other {# guests}}', { n: 0 })).toBe('none')
+    expect(format('{n, plural, =1.0 {exact one} other {fallback}}', { n: 1 })).toBe('exact one')
+    expect(format('{n, plural, =1.50 {exact decimal} other {fallback}}', { n: 1.5 })).toBe('exact decimal')
+    expect(format('{n, plural, =-0 {exact zero} other {fallback}}', { n: 0 })).toBe('exact zero')
+    expect(format('{n, plural, =-1.00 {exact negative} other {fallback}}', { n: -1 })).toBe('exact negative')
+    expect(() => parseMessage('{n, plural, =1 {first} =1.0 {duplicate} other {fallback}}')).toThrow('Duplicate plural selector')
     expect(format('{n, plural, offset:1 one {# guest} other {# guests}}', { n: 3 })).toBe('2 guests')
     expect(format('{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}', { n: 22 })).toBe('22nd')
     expect(format('{n, plural, other {{m, plural, one {# inner} other {# inners}} / # outer}}', { n: 7, m: 2 })).toBe('2 inners / 7 outer')
