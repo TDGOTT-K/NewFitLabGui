@@ -94,7 +94,7 @@
           {:else}<div class="icon-unavailable" aria-label={language.text("物品图像不可用")}></div>{/if}
           <div><h2>{language.name(item.name, item.englishName)}</h2><small translate="no">{item.englishName}</small><p class="profile-note" aria-label={language.text('物品参考估价')} data-cache-state={quote.source.cacheState}
             title={quoteTitle} aria-describedby="info-price-source">
-            {quote.status === 'available' ? language.text('参考估价') + ' · ' + language.number(quote.value!, { maximumFractionDigits: 2 }) + ' ISK' : language.text(quote.status === 'missing' ? '参考估价 · 暂无报价' : '参考估价 · 暂不可用')}
+            {quote.status === 'available' ? language.text('参考估价') + ' · ' + (quote.value! > 0 && quote.value! < 0.01 ? '<' + language.number(0.01) : language.number(quote.value!, { maximumFractionDigits: 2 })) + ' ISK' : language.text(quote.status === 'missing' ? '参考估价 · 暂无报价' : '参考估价 · 暂不可用')}
           </p></div>
         </div>
         <span id="info-price-source" class="sr-only">{quoteTitle}</span>

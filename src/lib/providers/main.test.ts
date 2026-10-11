@@ -159,14 +159,18 @@ describe('provider IPC, preload and separate GUI storage', () => {
     module.exports.configureGuiStorage(app)
     expect(app.getPath.mock.calls).toEqual([['appData']])
     expect(app.setPath.mock.calls).toEqual([
-      ['userData', 'C:\\Fixture\\AppData\\NewFitLabGui'], ['sessionData', 'C:\\Fixture\\AppData\\NewFitLabGui\\Chromium'],
+      ['userData', 'C:\\Fixture\\AppData\\newfitlab-gui'], ['sessionData', 'C:\\Fixture\\AppData\\newfitlab-gui'],
     ])
-    expect(mkdirSync.mock.calls).toEqual([['C:\\Fixture\\AppData\\NewFitLabGui\\Chromium', { recursive: true }]])
+    expect(mkdirSync.mock.calls).toEqual([['C:\\Fixture\\AppData\\newfitlab-gui', { recursive: true }]])
+    // The pre-#13 Electron default is derived from package.name. Both paths
+    // must stay identical so existing GUI localStorage remains visible.
+    const packageName = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).name
+    expect(app.setPath.mock.calls.every(call => call[1] === 'C:\\Fixture\\AppData\\' + packageName)).toBe(true)
     app.getPath.mockClear(); mkdirSync.mockClear()
     const configure = module.exports.configureGuiStorage as (app: unknown, root: string) => void
     configure(app, 'D:\\SyntheticFixture')
     expect(app.getPath).not.toHaveBeenCalled()
-    expect(mkdirSync).toHaveBeenCalledWith('D:\\SyntheticFixture\\NewFitLabGui\\Chromium', { recursive: true })
+    expect(mkdirSync).toHaveBeenCalledWith('D:\\SyntheticFixture\\newfitlab-gui', { recursive: true })
     expect(() => configure(app, 'relative')).toThrow('must be absolute')
   })
 })

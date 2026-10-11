@@ -67,6 +67,8 @@ test('main bridge quote states retain source/time/cache and never change fit tot
     { ...fresh, source: { ...fresh.source, cacheState: 'stale', reason: 'PROVIDER_UNAVAILABLE' } },
     { ...fresh, status: 'missing', value: null },
     unavailableQuote(587, 'PROVIDER_UNAVAILABLE'),
+    { ...fresh, value: 0.004 },
+    { ...fresh, value: 0.0000001 },
     { ...fresh, value: 0 },
   ]
   // Synthetic bridge replies only, not live engine/provider results.
@@ -81,7 +83,7 @@ test('main bridge quote states retain source/time/cache and never change fit tot
   for (const q of quotes) {
     const price = await openPrice(page)
     await expect(price).toHaveAttribute('data-cache-state', q.source.cacheState)
-    await expect(price).toHaveText(q.status === 'available' ? `参考估价 · ${q.value === 0 ? '0' : '1,234.5'} ISK`
+    await expect(price).toHaveText(q.status === 'available' ? `参考估价 · ${q.value === 0 ? '0' : q.value! < 0.01 ? '<0.01' : '1,234.5'} ISK`
       : q.status === 'missing' ? '参考估价 · 暂无报价' : '参考估价 · 暂不可用')
     if (q.status === 'available' || q.status === 'missing') {
       await expect(price).toHaveAttribute('title', /ESI Tranquility.*单件.*2026/)
@@ -103,10 +105,10 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
   env.FITLAB_GUI_DATA_ROOT = fixtureRoot
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_provider_test_engine__'
   env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
-  const app = await _electron.launch({ args: ['.'], env })
+  let app = await _electron.launch({ args: ['.'], env })
   try {
     expect(await app.evaluate(({ app }) => ({ userData: app.getPath('userData'), sessionData: app.getPath('sessionData') })))
-      .toEqual({ userData: join(fixtureRoot, 'NewFitLabGui'), sessionData: join(fixtureRoot, 'NewFitLabGui', 'Chromium') })
+      .toEqual({ userData: join(fixtureRoot, 'newfitlab-gui'), sessionData: join(fixtureRoot, 'newfitlab-gui') })
     const page = await app.firstWindow()
     await page.waitForURL('http://127.0.0.1:5310/')
     await page.waitForLoadState('domcontentloaded')
@@ -121,6 +123,15 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
     expect(result.quote).toMatchObject({ status: 'disconnected', value: null, source: { reason: 'CONSENT_REQUIRED', fetchedAt: null } })
     expect(result.invalid).toEqual({ ok: false, code: 'INVALID_REQUEST' })
     expect(result.node).toBe('undefined'); expect(result.process).toBe('undefined')
+    const saved = { 'newfitlab.gui.characters.v1': JSON.stringify({ characters: [], folders: [] }),
+      'newfitlab.gui.fixture-drafts.v1': '{}', 'fitlab-language': 'zh-CN', 'fitlab-theme': 'dark' }
+    await page.evaluate(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value) }, saved)
+    await app.close()
+    app = await _electron.launch({ args: ['.'], env })
+    const reopened = await app.firstWindow()
+    await reopened.waitForURL('http://127.0.0.1:5310/')
+    await reopened.waitForLoadState('domcontentloaded')
+    expect(await reopened.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(saved))).toEqual(saved)
   } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
 })
 

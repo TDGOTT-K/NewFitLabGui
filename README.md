@@ -74,7 +74,8 @@ Electron owns a consent-gated public ESI average-price provider with source/time
 and fresh/cached/stale/missing/unavailable states; browser-only mode remains disconnected.
 Item information can display source-bound unit quotes after desktop consent; failures never
 invent zero prices. Fit/library totals remain unavailable. Electron uses a separate
-`%APPDATA%/NewFitLabGui` directory with no automatic old-account migration. No OAuth tokens
+`%APPDATA%/newfitlab-gui` directory, preserving existing GUI drafts/preferences without
+automatic old-account migration. No OAuth tokens
 are exchanged or stored in this delivery. See [the audit and provider boundaries](docs/providers.md).
 The brain-implant/booster tab
 retains navigation and an explicit unavailable state; full loadout management is not claimed.

@@ -23,6 +23,8 @@ Failures expose stable codes, never provider bodies, headers beyond public dates
 or raw diagnostic text. Quote replies retain provider, timestamp, hash, currency,
 price kind and cache state. Missing quotes remain null. An actual provider zero is
 preserved; a network failure never creates one. Concurrent readers share a fetch.
+Positive quotes below 0.01 ISK display as `<0.01 ISK`, never a rounded zero;
+the unrounded provider amount remains in the quote response.
 The cache respects an earlier provider expiry as well as the one-hour maximum.
 
 Networking is **off by default**. Once the operator grants provider consent, set
@@ -45,11 +47,12 @@ one-shot import; if persistence is required, use Electron `safeStorage` with an
 available protected OS backend and fail closed (never plaintext or Linux
 `basic_text`). Neither renderer storage nor Git may contain credentials or tokens.
 
-Electron explicitly uses `%APPDATA%/NewFitLabGui` for GUI data and its `Chromium`
-child for session data. It creates only these directories; no legacy discovery,
+Electron explicitly preserves `%APPDATA%/newfitlab-gui` (the existing package-name
+Electron default) for both GUI and Chromium session data. It creates only this
+directory; no legacy discovery,
 copy or automatic migration occurs. Existing custom GUI profile/draft keys remain
 GUI-only. Tests use deterministic synthetic provider responses and the fixed
 `reference/fixture.json` GUI examples; no live network, accounts or real saves.
 For an isolated/portable launch, main-only `FITLAB_GUI_DATA_ROOT` may name an
-absolute parent directory; `NewFitLabGui/Chromium` is still appended. Electron
-tests use fresh temporary parents and clear market consent before launch.
+absolute parent directory; `newfitlab-gui` is still appended. Electron tests use
+fresh temporary parents, clear market consent, and check GUI storage after restart.
