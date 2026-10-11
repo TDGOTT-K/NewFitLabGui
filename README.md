@@ -46,6 +46,25 @@ entry remains explicitly unavailable and does not change drafts.
 With the isolated reference and GUI dev servers running, `node tools/check-about-parity.mjs`
 checks the initial and scrolled donation content in both themes at the unchanged 2% limit.
 Images stay in memory, state reads are fixture-only and calculations/writes are blocked.
+The battle sandbox shell is delivered as an explicitly labelled fixed GUI demo at
+`#sandbox`, not live combat or an engine replay. It uses only `reference/fixture.json`
+Rifter identities, a fixed T+12s display clock and screen-layout positions. Measurements,
+locks, Memory, commands and execution results stay unavailable; no game formulas, engine
+sessions or legacy script contracts are used. Overview selection/filter/sort, panel folding,
+log/transport toggles, view/grid switches and independent team script drafts are available.
+Drafts are in memory only and never executed or automatically saved. Run, single-step,
+speed and apply controls are disabled; reset changes presentation only. Public Rifter art
+is already bundled, and the unchanged CCP frigate bracket is inlined with provenance/hash.
+No external scene assets load at runtime. The cockpit/module space, right overview, separate log and
+top transport leave separate surfaces for the future Host-backed work in #28–#29.
+The tactical surface keeps the old view's dark styling under either application theme.
+With the isolated reference and GUI servers running, `node tools/check-sandbox-styles.mjs`
+compares old computed overview/editor/cockpit/module chrome styles and relative panel geometry in both application themes,
+without running the old battle bundle, contacting a backend or capturing any images.
+This is supplemental style validation only: no immutable sandbox baseline exists, so the
+two sandbox pixel regions remain explicitly pending operator-provided dark/light references.
+Full-scene 2% pixel acceptance and real combat are not claimed complete. Existing reference
+images and implemented visual checks are unchanged.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 Electron connects to the versioned NewFitlab `fit-eval-v1` stdio Host. Browser-only

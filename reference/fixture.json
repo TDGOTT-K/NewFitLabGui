@@ -5,5 +5,19 @@
     "slots": [], "drones": [], "cargo": [], "tags": ["参考"],
     "notes": "固定视觉样例，不含个人存档", "revision": 1, "updatedAt": "2026-10-01T00:00:00Z"
   }],
-  "characters": []
+  "characters": [],
+  "sandbox": {
+    "mode": "fixture",
+    "sceneId": "visual-rifter",
+    "timeLabel": "00:12.0",
+    "provenance": "固定 GUI 观察样例；非引擎计算、非战斗录像。舰船身份来自本文件的参考装配；坐标仅为屏幕布局。",
+    "teams": [{ "id": "blue", "name": "蓝方" }, { "id": "red", "name": "红方" }],
+    "contacts": [
+      { "id": "fixture-blue", "fitId": "visual-rifter", "name": "裂谷级 · 蓝方样例", "team": "blue", "type": "护卫舰", "screen": { "x": 42, "y": 43 }, "distance": null, "speed": null, "shield": null, "armor": null, "hull": null, "capacitor": null },
+      { "id": "fixture-red", "fitId": "visual-rifter", "name": "裂谷级 · 红方样例", "team": "red", "type": "护卫舰", "screen": { "x": 64, "y": 28 }, "distance": null, "speed": null, "shield": null, "armor": null, "hull": null, "capacitor": null }
+    ],
+    "racks": [{ "id": "high", "name": "高槽", "slots": 3 }, { "id": "mid", "name": "中槽", "slots": 3 }, { "id": "low", "name": "低槽", "slots": 3 }],
+    "script": "// GUI fixture draft only — never executed.\n// No combat/script Host is connected.\n// No legacy script API is imported.\n",
+    "events": [{ "time": "00:12.0", "text": "固定观察样例已暂停；无战斗事件或指令回执。" }]
+  }
 }

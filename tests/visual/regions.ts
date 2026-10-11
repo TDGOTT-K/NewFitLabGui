@@ -9,7 +9,7 @@ export interface Region {
   tolerance?: number
   theme?: 'dark' | 'light'
   action?: 'fitting' | 'settings' | 'about' | 'info'
-  /** Pending regions have references but are not claimed as implemented. */
+  /** Pending regions are not claimed complete; references may still need operator provision. */
   implemented: boolean
 }
 
@@ -34,4 +34,9 @@ export const REGIONS: Region[] = [
   { name: 'about', hash: '#library', action: 'about', selector: '#flow-dialog', implemented: true },
   // Unavailable attributes only. Successful content and a frozen light fixture remain pending.
   { name: 'item-info', hash: '#library', action: 'info', selector: '#info-window', implemented: true },
+  // Fixture shell delivered in #14. Frozen dark/light sandbox acceptance remains pending:
+  // operator references are absent and workers must not create them. Supplemental isolated
+  // style checks and interaction tests do not replace immutable full-surface pixel coverage.
+  { name: 'sandbox-shell', hash: '#sandbox', selector: '#sandbox-page', theme: 'dark', implemented: false },
+  { name: 'sandbox-shell-light', hash: '#sandbox', selector: '#sandbox-page', theme: 'light', implemented: false },
 ]

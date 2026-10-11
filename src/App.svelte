@@ -6,6 +6,7 @@
   import Library from './lib/ui/Library.svelte'
   import Workbench from './lib/ui/workbench/Workbench.svelte'
   import Characters from './lib/ui/characters/Characters.svelte'
+  import Sandbox from './lib/ui/sandbox/Sandbox.svelte'
   import { onMount } from 'svelte'
   import { personalLibrary } from './lib/library/personal.svelte'
   import { workbench } from './lib/workbench/store.svelte'
@@ -29,15 +30,5 @@
 {#if route.current === 'fitting'}
   <Workbench />
 {:else if route.current === 'sandbox'}
-  <main>
-    {#if route.current === 'sandbox'}
-      <p class="kicker">{t('shell.sandboxKicker')}</p>
-      <h1>{t('shell.sandbox')}</h1>
-    {/if}
-  </main>
+  <Sandbox />
 {/if}
-
-<style>
-  main { padding: 14px 14px 0; }
-  .kicker { margin: 0; font-size: var(--font-size-tiny); letter-spacing: 1px; color: var(--muted); }
-</style>
