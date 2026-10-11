@@ -39,11 +39,11 @@ jobs:
       - run: npm.cmd run test:visual -- --workers=1
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
-          DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-411430f9/dotnet
-          FITLAB_ENGINE_EXECUTABLE: D:/AI/ar-gui/host-runtimes/newfitlab-411430f9/dotnet/dotnet.exe
-          FITLAB_ENGINE_DLL: D:/AI/ar-gui/host-runtimes/newfitlab-411430f9/cli/NEngine.Cli.dll
-          FITLAB_ENGINE_CWD: D:/AI/ar-gui/host-runtimes/newfitlab-411430f9
-          NENGINE_STATIC: D:/AI/ar-gui/host-runtimes/newfitlab-411430f9/data/3503375.bin
+          DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/dotnet
+          FITLAB_ENGINE_EXECUTABLE: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/dotnet/dotnet.exe
+          FITLAB_ENGINE_DLL: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/cli/NEngine.Cli.dll
+          FITLAB_ENGINE_CWD: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641
+          NENGINE_STATIC: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/data/3503375.bin
         run: |
           $ErrorActionPreference = 'Stop'
           & "$env:SystemRoot/System32/whoami.exe"
@@ -73,5 +73,7 @@ jobs:
         if: always()
         with:
           name: official-host-catalog-seven-locale-review
-          path: test-results/host-catalog-localization/*.png
+          path: |
+            test-results/host-catalog-localization/*.png
+            test-results/personal-fitting-localization/*.png
           retention-days: 7

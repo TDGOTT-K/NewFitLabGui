@@ -8,6 +8,7 @@ const { registerExternalLinks, handleExternalPopup } = require('./external-links
 const { MarketProvider } = require('./providers.cjs')
 const { registerProviderIpc } = require('./provider-ipc.cjs')
 const { configureGuiStorage } = require('./gui-storage.cjs')
+const { PersonalFitLibrary, registerPersonalFitIpc } = require('./personal-fits.cjs')
 configureGuiStorage(app, process.env.FITLAB_GUI_DATA_ROOT)
 const engine = new HostTransport(hostOptions())
 const market = new MarketProvider({ consent: process.env.FITLAB_MARKET_CONSENT })
@@ -20,6 +21,7 @@ const isTrusted = event => {
 registerHostIpc(ipcMain, engine, isTrusted)
 registerExternalLinks(ipcMain, shell, isTrusted)
 registerProviderIpc(ipcMain, market, isTrusted)
+registerPersonalFitIpc(ipcMain, new PersonalFitLibrary(app.getPath('userData')), isTrusted)
 
 function createWindow() {
   const win = new BrowserWindow({

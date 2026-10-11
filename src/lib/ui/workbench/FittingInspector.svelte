@@ -10,6 +10,7 @@
   import { evaluateInspector, type InspectorEvaluation } from '../../workbench/inspector'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
+  import { resources, defenses, channels, shipStats, stat } from '../../workbench/stats'
 
   let { input, client = defaultEngineClient, unavailable }: { input: FitInput; client?: EngineClient; unavailable?: Message } = $props()
   let evaluation = $state<InspectorEvaluation | null>(null)
@@ -34,7 +35,15 @@
     return () => { active = false }
   })
   const status = $derived(!evaluation ? '计算中 · 当前数据不可用' : evaluation.status === 'received'
-    ? '数值显示尚未验收' : '计算不可用 · 当前数据不可用')
+    ? t('fit.available') : '计算不可用 · 当前数据不可用')
+  const result = $derived(evaluation?.result)
+  const value = (key: string, unit: string, percent = false) => {
+    const number = stat(result, key)
+    return number === undefined ? t('fit.unavailable') : t('fit.value', {
+      value: language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) }), unit,
+    })
+  }
+  $effect(() => { workbench.evaluation = evaluation?.result ?? null })
 
   $effect(() => {
     const currentInput = structuredClone($state.snapshot(input))
@@ -52,6 +61,10 @@
     feature = name
     dialog.showModal()
     void tick().then(() => { if (dialog.open) dialog.querySelector<HTMLButtonElement>('button')?.focus() })
+  }
+  function shipAction() {
+    if (desktopHost()) itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
+    else explain('装备安装与弹药装填')
   }
   async function openShipMenu(event: MouseEvent | KeyboardEvent) {
     event.preventDefault(); event.stopPropagation()
@@ -81,12 +94,12 @@
 }} onblur={() => closeShipMenu(false)} />
 
 <div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={t('catalog.shipAction', { name: hullName })}
-  onclick={() => explain('装备安装与弹药装填')}
+  onclick={shipAction}
   oncontextmenu={openShipMenu}
   onkeydown={event => {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { void openShipMenu(event); return }
     if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault(); explain('装备安装与弹药装填')
+      event.preventDefault(); shipAction()
     }
   }}>
   <div class="ship-label" translate="no">{officialHull?.englishName ?? (workbench.catalogClient.source === 'engine' ? '' : hull?.en ?? 'Ship')}</div>
@@ -95,7 +108,7 @@
   {:else}
     <div class="image-unavailable">{language.text("舰船图像不可用")}</div>
   {/if}
-  <div class="ship-caption">{hullName}<small>{language.text("装备安装与弹药装填暂不可用")}</small></div>
+  <div class="ship-caption">{hullName}<small>{desktopHost() ? t('fit.equipmentHint') : language.text("装备安装与弹药装填暂不可用")}</small></div>
 </div>
 {#if menuOpen}
   <div class="ship-menu" role="menu" aria-label={language.text("舰船操作")} tabindex="-1" bind:this={menu}
@@ -110,13 +123,42 @@
 <div class="panel-title"><span>{language.text("装配资源")}</span><small id="engine-status" role="status">{language.text(status)}</small></div>
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
-<div id="resources" aria-label={language.text("CPU、能量栅格与其他资源数值不可用")}></div>
-  <div class="notice">{unavailable ? renderMessage(unavailable) : evaluation?.error ? language.text(evaluation.error) : (evaluation?.status === 'received' ? language.text("已收到引擎结果，正常数值显示尚未验收") : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
+<div id="resources" class:has-results={evaluation?.status === 'received'} aria-label={evaluation?.status === 'received' ? language.text("装配资源") : language.text("CPU、能量栅格与其他资源数值不可用")}>
+  {#if evaluation?.status === 'received'}
+    {#each resources as resource}
+      {@const used = stat(result, resource.key + '.used')}
+      {@const total = stat(result, resource.key + '.total')}
+      <div class="resource"><span>{renderMessage(resource.label)}</span>
+        <output data-stat={resource.key + '.used'} data-value={used}>{used === undefined || total === undefined ? t('fit.unavailable')
+          : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: resource.unit })}</output>
+        {#if used !== undefined && total !== undefined && total > 0}
+          <meter min="0" max={total} value={used} aria-label={renderMessage(resource.label)}></meter>
+        {/if}
+      </div>
+    {/each}
+  {/if}
+</div>
+  <div class="notice">{unavailable ? renderMessage(unavailable) : evaluation?.error ? language.text(evaluation.error) : (evaluation?.status === 'received' ? t('fit.available') : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
   ? language.text("演示模式：尚未接入计算引擎，不会修改存档")
   : language.text("尚未接入可用计算结果，不会修改存档"))}</div>
-<div id="ship-stats">
-  <div class="stat-block profile-note" role="status">{evaluation?.status === 'received'
-    ? language.text("已收到结果，正常数值显示尚未验收") : language.text("资源、属性与估价暂不可用")}</div>
+<div id="ship-stats" class:live={!!desktopHost()}>
+  {#if evaluation?.status === 'received'}
+    {#each defenses as defense}
+      <section class="stat-block defense"><div class="stat-line"><span>{renderMessage(defense.label)}</span>
+        <output data-stat={'hp.' + defense.key} data-value={stat(result, 'hp.' + defense.key)}>{value('hp.' + defense.key, 'HP')}</output></div>
+        <div class="resists">{#each channels as channel}
+          <span>{renderMessage(channel.label)}<output data-stat={`resist.${defense.key}.${channel.key}`}>{value(`resist.${defense.key}.${channel.key}`, '', true)}</output></span>
+        {/each}</div>
+      </section>
+    {/each}
+    <section class="stat-block">
+      {#each shipStats as entry}<div class="stat-line"><span>{renderMessage(entry.label)}</span>
+        <output data-stat={entry.key} data-value={stat(result, entry.key)}>{value(entry.key, entry.unit)}</output></div>{/each}
+    </section>
+  {:else}<div class="stat-block profile-note" role="status">{language.text("资源、属性与估价暂不可用")}</div>{/if}
+  {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
+    <p class="notice" role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</p>
+  {/each}
   <section id="scenario-controls">
     <div class="panel-title scenario-heading"><span>{language.text("情景设置")}</span><button id="edit-scenario" onclick={() => explain('情景设置')}>{language.text("设置")}</button></div>
     <div class="scenario-inline">
@@ -134,7 +176,7 @@
   if (!dialog.open && (document.activeElement === document.body || dialog.contains(document.activeElement))) origin?.focus()
 }}>
   <div class="dialog-title"><b id="inspector-dialog-title">{language.text("功能尚未接入")}</b><button aria-label={language.text("关闭")} onclick={() => dialog.close()}>×</button></div>
-  <p>{language.text(feature)}{language.text("尚未接入。资源、属性与估价暂不可用；不会读取或修改个人存档。")}</p>
+  <p>{desktopHost() ? t('fit.scenarioUnavailable') : language.text(feature) + language.text("尚未接入。资源、属性与估价暂不可用；不会读取或修改个人存档。")}</p>
 </dialog>
 
 <style>
@@ -152,10 +194,21 @@
   .panel-title { padding: 13px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); font-weight: 600; letter-spacing: 1px; }
   .panel-title small { font-size: 10px; letter-spacing: 0; color: var(--muted); font-weight: 400; min-height: 2.8em; }
   #resources { padding: 16px; height: 79px; }
+  #resources.has-results { height: auto; }
+  .resource { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin-bottom: 10px; font-size: 11px; }
+  .resource output { text-align: right; }
+  .resource meter { width: 100%; grid-column: 1 / -1; accent-color: var(--accent); }
+  .stat-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; margin: 7px 0; }
+  .stat-line span { min-width: 0; overflow-wrap: anywhere; }
+  .stat-line output { text-align: right; flex-shrink: 0; }
+  .defense { border-bottom: 1px solid var(--line); }
+  .resists { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 10px; color: var(--muted); gap: 4px; }
+  .resists output { display: block; color: var(--text); overflow-wrap: anywhere; }
   .notice { font-size: 10px; color: var(--muted); padding: 0 16px 10px; line-height: 1.8; overflow-wrap: anywhere; }
   .stat-block { padding: 8px 16px 12px; }
   .profile-note { color: var(--muted); font-size: 10px; padding: 3px 0 9px; }
   .scenario-heading { gap: 8px; }
+  #ship-stats.live .scenario-heading { flex-wrap: wrap; }
   .scenario-inline { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
   .scenario-inline select { min-width: 0; flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 8px; font: 13.3333px Arial, sans-serif; }
   .scenario-inline small { width: 100%; color: var(--muted); }

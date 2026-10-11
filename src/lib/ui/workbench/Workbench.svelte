@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { language } from "../../settings/language.svelte"
+  import { language, t } from "../../settings/language.svelte"
+  import { personalLibrary } from '../../library/personal.svelte'
   import { onDestroy, onMount, type Snippet } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import WorkbenchTitle from './WorkbenchTitle.svelte'
@@ -13,11 +14,11 @@
 
   // Future region components mount here without owning navigation, metadata or status.
   let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
-  onMount(() => workbench.retain())
+  onMount(() => { if (!workbench.personalStatus) workbench.retain() })
   onDestroy(() => { workbench.cancelPending(); itemInfo.close(false) })
 </script>
 
-<main id="editor-page" aria-label={language.text("装配工作台 · 固定演示样例")}>
+<main id="editor-page" aria-label={personalLibrary.bridge ? t('personal.workbench') : language.text("装配工作台 · 固定演示样例")}>
   <WorkbenchTitle />
   <div class="workspace">
     <aside class="browser" aria-label={language.text("装备浏览器")}>

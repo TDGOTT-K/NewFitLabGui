@@ -1,0 +1,38 @@
+import type { FitResult } from '../engine/types'
+import type { Message } from '../i18n/keyed/messages'
+
+// Names and units from ARCHITECTURE §8.1 / cases/README. Formatting only.
+export const resources = [
+  { key: 'cpu', label: { key: 'fit.cpu', params: {} } satisfies Message, unit: 'tf' },
+  { key: 'pg', label: { key: 'fit.pg', params: {} } satisfies Message, unit: 'MW' },
+  { key: 'calibration', label: { key: 'fit.calibration', params: {} } satisfies Message, unit: '' },
+]
+export const defenses = [
+  { key: 'shield', label: { key: 'fit.shield', params: {} } satisfies Message },
+  { key: 'armor', label: { key: 'fit.armor', params: {} } satisfies Message },
+  { key: 'hull', label: { key: 'fit.hull', params: {} } satisfies Message },
+]
+export const channels = [
+  { key: 'em', label: { key: 'fit.em', params: {} } satisfies Message },
+  { key: 'thermal', label: { key: 'fit.thermal', params: {} } satisfies Message },
+  { key: 'kinetic', label: { key: 'fit.kinetic', params: {} } satisfies Message },
+  { key: 'explosive', label: { key: 'fit.explosive', params: {} } satisfies Message },
+]
+export const shipStats = [
+  { key: 'cap.capacity', label: { key: 'fit.cap', params: {} } satisfies Message, unit: 'GJ' },
+  { key: 'cap.recharge_s', label: { key: 'fit.recharge', params: {} } satisfies Message, unit: 's' },
+  { key: 'cap.stability', label: { key: 'fit.stability', params: {} } satisfies Message, unit: '' },
+  { key: 'speed.max', label: { key: 'fit.speed', params: {} } satisfies Message, unit: 'm/s' },
+  { key: 'align_s', label: { key: 'fit.align', params: {} } satisfies Message, unit: 's' },
+  { key: 'signature', label: { key: 'fit.signature', params: {} } satisfies Message, unit: 'm' },
+  { key: 'lock.range', label: { key: 'fit.range', params: {} } satisfies Message, unit: 'm' },
+  { key: 'lock.scanres', label: { key: 'fit.scan', params: {} } satisfies Message, unit: 'mm' },
+  { key: 'drone.bandwidth_total_mbit_s', label: { key: 'fit.bandwidth', params: {} } satisfies Message, unit: 'Mbit/s' },
+  { key: 'drone.bay_m3', label: { key: 'fit.bay', params: {} } satisfies Message, unit: 'm³' },
+  { key: 'dps.total', label: { key: 'fit.dps', params: {} } satisfies Message, unit: 'HP/s' },
+]
+export function stat(result: FitResult | null | undefined, key: string): number | undefined {
+  if (!result || result.unsupported?.some(path => key === path || key.startsWith(path + '.'))) return undefined
+  const value = result.stats[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}

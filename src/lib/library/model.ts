@@ -12,7 +12,7 @@ export interface LibraryHull {
   path: string[]
 }
 
-export type LibraryFit = (typeof fixture.fits)[number]
+export type LibraryFit = Pick<(typeof fixture.fits)[number], 'id' | 'name' | 'shipId' | 'characterName' | 'tags' | 'notes'>
 export type LibraryFilter = { path: string[] } | { hullId: number } | null
 export interface LibraryBranch {
   key: string

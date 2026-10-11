@@ -1,4 +1,4 @@
-import type { FitInput, HostFitResult, Rack } from './types'
+import type { FitInput, HostFitResult, ModuleState, Rack } from './types'
 import type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 export type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 
@@ -20,6 +20,11 @@ export interface HostTypeInfo {
   type: HostTypeSummary; groupName: string; rack: Rack | null
   attributes: Record<number, number>; requiredSkills: { skillTypeId: number; level: number }[]
   attributeInfo?: Record<number, HostAttributeInfo>
+  slots?: Record<Rack, number | null> | null
+  hardpoints?: { turret: number | null; launcher: number | null } | null
+  metadataStates?: ModuleState[] | null
+  acceptedStates?: ModuleState[] | null
+  unsupported?: string[]
 }
 export interface HostEngineInfo {
   schemaVersion: typeof HOST_SCHEMA; engineVersion: string; dataBuild: number; dataSourceSha256: string
@@ -134,6 +139,22 @@ export function decodeTypeInfo(value: unknown): HostTypeInfo {
     if ((attribute.unitId === null) !== (attribute.unit === null)) invalid()
   }
   if (info.rack !== null && !['high', 'med', 'low', 'rig', 'sub'].includes(string(info.rack))) invalid()
+  const extension = ['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported']
+  if (extension.some(key => Object.hasOwn(info, key))) {
+    for (const [key, fields] of [['slots', ['high', 'med', 'low', 'rig', 'sub']], ['hardpoints', ['turret', 'launcher']]] as const) {
+      if (info[key] === null) continue
+      const values = object(info[key])
+      for (const field of fields) if (values[field] !== null && integer(values[field]) < 0) invalid()
+    }
+    for (const key of ['metadataStates', 'acceptedStates']) {
+      if (info[key] === null) continue
+      const states = list(info[key]).map(string)
+      if (new Set(states).size !== states.length || states.some(state => !['offline', 'online', 'active', 'overload'].includes(state))) invalid()
+    }
+    if (info.metadataStates !== null && (info.acceptedStates === null ||
+      list(info.metadataStates).some(state => !list(info.acceptedStates).includes(state)))) invalid()
+    if (list(info.unsupported).some(entry => entry !== 'subsystem.contributions')) invalid()
+  }
   for (const entry of list(info.requiredSkills)) {
     const skill = object(entry)
     integer(skill.skillTypeId)

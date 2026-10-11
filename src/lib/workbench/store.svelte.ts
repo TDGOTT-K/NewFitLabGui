@@ -2,12 +2,14 @@ import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
-import { changeState, emptyFitting, engineInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
-import type { FitModule, ModuleState, Rack } from '../engine/types'
+import { changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
+import type { FitModule, FitResult, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
 import { fittingFromShare } from '../share/codec'
 import type { PortableFit } from '../share/types'
 import type { Message } from '../i18n/keyed/messages'
+import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
+import { HOST_SCHEMA } from '../engine/host-contract'
 
 type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'>
 const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName })
@@ -21,7 +23,7 @@ const guiStorage: DraftStorage = {
 }
 
 export class WorkbenchStore {
-  fit = $state<WorkbenchFit>({ ...displayIdentity(exampleFits[0]!), ...readDraft(guiStorage, exampleFits[0]!) })
+  fit = $state<WorkbenchFit>({ ...displayIdentity(exampleFits[0]!), ...(personalLibrary.bridge ? metadata(exampleFits[0]!) : readDraft(guiStorage, exampleFits[0]!)) })
   fitting = $state<FittingState>(emptyFitting(exampleFits[0]!.shipId))
   input = $derived(engineInput($state.snapshot(this.fitting)))
   past = $state<Snapshot[]>([])
@@ -39,6 +41,9 @@ export class WorkbenchStore {
     this.currentCatalogClient = client
   }
   engineClient = $state.raw<EngineClient>(defaultEngineClient)
+  evaluation = $state.raw<FitResult | null>(null)
+  saving = $state(false)
+  personalStatus = $state<Message | null>(null)
   selectedTarget = $state<EditTarget | null>(null)
   private editQueue: Promise<void> = Promise.resolve()
   private pendingEdits = new Set<{ cancel: () => void }>()
@@ -55,7 +60,7 @@ export class WorkbenchStore {
   /** Fitting edits run in request order against the latest fitting, not the click-time snapshot.
    * Metadata stays immediate and is captured only when an equipment edit commits.
    * Cancellation releases the queue even if an old catalog lookup never settles. */
-  private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: string,
+  private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: string | Message,
     client = this.catalogClient,
     failure = (error: unknown) => error instanceof Error ? error.message : '目录查询失败；装配未修改'): Promise<void> {
     if (client !== this.catalogClient) {
@@ -70,7 +75,8 @@ export class WorkbenchStore {
       try {
         const next = await apply($state.snapshot(this.fitting))
         if (!this.pendingEdits.has(edit)) return
-        this.commit({ metadata: metadata(this.fit), fitting: next }, message)
+        this.commit({ metadata: metadata(this.fit), fitting: next }, personalLibrary.bridge && typeof message === 'string'
+          ? { key: 'personal.edited', params: {} } satisfies Message : message)
       } catch (error) {
         if (this.pendingEdits.has(edit)) this.message = failure(error)
       }
@@ -81,11 +87,13 @@ export class WorkbenchStore {
   }
   private editFitting(apply: (current: FittingState) => FittingState, message: string) {
     if (this.pendingEdits.size) void this.enqueueEdit(apply, message)
-    else this.commit({ metadata: metadata(this.fit), fitting: apply($state.snapshot(this.fitting)) }, message)
+    else this.commit({ metadata: metadata(this.fit), fitting: apply($state.snapshot(this.fitting)) }, personalLibrary.bridge
+      ? { key: 'personal.edited', params: {} } satisfies Message : message)
   }
   private importedEquipment(): boolean {
     if (!this.fitting.share) return false
-    this.message = '导入装备快照仅在本窗口保留；装备编辑尚未接入，便携字段未修改'
+    this.message = personalLibrary.bridge ? { key: 'personal.importImmutable', params: {} } satisfies Message
+      : '导入装备快照仅在本窗口保留；装备编辑尚未接入，便携字段未修改'
     return true
   }
   importShare(fit: PortableFit) {
@@ -118,7 +126,7 @@ export class WorkbenchStore {
     const typeId = request.typeId
     const target = structuredClone($state.snapshot(filterTarget(this.equipmentRequest.target, this.selectedTarget)))
     await this.enqueueEdit(current => install(current, client, typeId, target),
-      '装备编辑已应用 · 仅保留于本窗口 GUI；计算不可用', client,
+      personalLibrary.bridge ? { key: 'personal.edited', params: {} } satisfies Message : '装备编辑已应用 · 仅保留于本窗口 GUI；计算不可用', client,
       error => `装备编辑请求 · ${typeId} · ${error instanceof Error ? error.message : '目录查询失败'}；装配未修改`)
   }
 
@@ -132,6 +140,7 @@ export class WorkbenchStore {
   private restore(next: Snapshot) {
     this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
     this.fitting = structuredClone($state.snapshot(next.fitting))
+    this.evaluation = null
   }
   removeEquipment(target: EditTarget) {
     if (this.importedEquipment()) return
@@ -178,16 +187,77 @@ export class WorkbenchStore {
   }
 
   open(source: LibraryFit) {
+    const personal = personalLibrary.fits.find(fit => fit.id === source.id)
+    if (personal) { this.openPersonal(personal); return }
     const cancelled = this.cancelPending('切换装配')
     this.selectedTarget = null
     this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     if (this.fit.id !== source.id) {
-      this.fit = { ...displayIdentity(source), ...readDraft(guiStorage, source) }
+      this.fit = { ...displayIdentity(source), ...(personalLibrary.bridge ? metadata(source) : readDraft(guiStorage, source)) }
       this.fitting = emptyFitting(source.shipId)
       this.past = []; this.future = []
     }
     this.retain()
+    if (personalLibrary.bridge) this.message = { key: cancelled ? 'personal.cancelled' : 'personal.sample', params: {} } satisfies Message
     if (cancelled && typeof this.message === 'string' && !this.message.includes('待处理装备编辑已取消')) this.message += ' · 待处理装备编辑已取消'
+  }
+
+  openPersonal(source: PersonalFit) {
+    const cancelled = this.cancelPending('切换装配')
+    const { schemaVersion: _schema, ...input } = structuredClone($state.snapshot(source.request))
+    this.fit = { ...displayIdentity({ ...source, shipId: input.hullTypeId }), ...metadata(source) }
+    this.fitting = fittingFromInput(input)
+    if (source.share) this.fitting.share = structuredClone($state.snapshot(source.share))
+    this.past = []; this.future = []; this.evaluation = null
+    this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
+    this.personalStatus = { key: 'personal.saved', params: {} } satisfies Message
+    this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
+    void personalLibrary.select(source.id).then(selected => {
+      if (!selected && this.fit.id === source.id && personalLibrary.error) this.message = personalLibrary.error
+    })
+  }
+
+  newPersonal(hullTypeId: number, name = 'Fit') {
+    const cancelled = this.cancelPending('切换装配')
+    this.fit = { id: 'personal-' + crypto.randomUUID(), shipId: hullTypeId, characterName: '', name, notes: '', tags: [] }
+    this.fitting = emptyFitting(hullTypeId)
+    this.past = []; this.future = []; this.evaluation = null
+    this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
+    this.personalStatus = { key: 'personal.unsaved', params: {} } satisfies Message
+    this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
+  }
+
+  async savePersonal(duplicate = false) {
+    if (!personalLibrary.bridge || this.saving) return false
+    this.saving = true; this.personalStatus = { key: 'personal.pending', params: {} } satisfies Message
+    const requestedId = this.fit.id
+    try {
+      // Save after every requested edit has committed, including overlapping lookups.
+      while (this.pendingEdits.size) await this.editQueue
+      if (this.fit.id !== requestedId) return false
+      const originalId = requestedId, snapshot = this.snapshot()
+      const id = !duplicate && originalId.startsWith('personal-') ? originalId : 'personal-' + crypto.randomUUID()
+      const record: PersonalFit = { id, ...metadata(snapshot.metadata), characterName: this.fit.characterName,
+        request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
+      const saved = await personalLibrary.save(record)
+      if (this.fit.id === originalId) {
+        const unchanged = JSON.stringify(this.snapshot()) === JSON.stringify(snapshot)
+        if (saved) {
+          this.fit.id = id
+          // Saving a sample copy or duplicate creates a new editable identity. Undo
+          // must stay in that personal fit, not switch back into its read-only source.
+          const reidentify = (entry: Snapshot): Snapshot => entry.identity?.id === originalId
+            ? { ...entry, identity: { ...entry.identity, id } } : entry
+          this.past = this.past.map(reidentify); this.future = this.future.map(reidentify)
+        }
+        this.personalStatus = saved ? unchanged ? { key: 'personal.saved', params: {} } satisfies Message
+          : { key: 'personal.unsaved', params: {} } satisfies Message
+          : personalLibrary.error
+        if (this.personalStatus) this.message = this.personalStatus
+      }
+      return saved
+    } finally { this.saving = false }
   }
 
   edit(next: FitMetadata, message: string) {
@@ -217,6 +287,12 @@ export class WorkbenchStore {
   }
 
   retain(explicit = false) {
+    if (personalLibrary.bridge) {
+      if (explicit) void this.savePersonal()
+      else this.personalStatus = this.fit.id.startsWith('personal-') ? { key: 'personal.unsaved', params: {} } satisfies Message
+        : { key: 'personal.sample', params: {} } satisfies Message
+      return
+    }
     if (this.fitting.share) {
       this.saveLabel = '导入草稿 · 仅本窗口'
       if (explicit) this.message = '导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档'

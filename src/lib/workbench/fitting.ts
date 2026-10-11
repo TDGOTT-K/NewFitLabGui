@@ -10,13 +10,20 @@ export interface FittingState {
   cargo: CargoEntry[]
   /** Immutable portable import snapshot, including fields not expressible by fit-eval-v1. */
   share?: PortableFit
+  cargoForm?: 'absent' | 'null'
 }
 export const emptyFitting = (hullTypeId: number): FittingState => ({
   input: { hullTypeId, modules: [], implants: [], boosters: [], skills: { levels: {}, defaultLevel: 0 } },
   drones: [], cargo: [],
 })
 export const engineInput = (state: FittingState): FitInput => structuredClone({ ...state.input, drones: state.drones,
-  ...(state.share && state.share.cargo === undefined ? {} : { cargo: state.cargo.map(entry => ({ typeId: entry.typeId, quantity: entry.count })) }) })
+  ...(state.cargoForm === 'absent' || state.share && state.share.cargo === undefined ? {} :
+    { cargo: state.cargoForm === 'null' ? null : state.cargo.map(entry => ({ typeId: entry.typeId, quantity: entry.count })) }) })
+export function fittingFromInput(request: FitInput): FittingState {
+  const { drones, cargo, ...input } = structuredClone(request)
+  return { input, drones, cargo: cargo?.map(c => ({ typeId: c.typeId, count: c.quantity })) ?? [],
+    ...(cargo === undefined ? { cargoForm: 'absent' as const } : cargo === null ? { cargoForm: 'null' as const } : {}) }
+}
 export type EditTarget = { rack: Rack; index: number; ammo?: boolean } | { bay: 'drone' | 'cargo' }
 export class FittingUnavailable extends Error {}
 const fail = (message: string): never => { throw new FittingUnavailable(message) }
@@ -36,6 +43,7 @@ export async function install(state: FittingState, client: CatalogClient, typeId
       if (entry) { if (entry.count >= 100000) return fail('GUI 库存数量达到上限'); entry.count++ }
       else next.drones.push({ typeId, index: next.drones.length, count: 1, active: 0 })
     } else {
+      delete next.cargoForm
       // Cargo is GUI inventory, not installation: any catalog-resolved item may be carried.
       const entry = next.cargo.find(entry => entry.typeId === typeId)
       if (entry) { if (entry.count >= 100000) return fail('GUI 库存数量达到上限'); entry.count++ }
@@ -58,6 +66,8 @@ export async function install(state: FittingState, client: CatalogClient, typeId
   const layout = await client.layout?.(state.input.hullTypeId)
   if (layout?.status !== 'available' || layout.value.source !== 'engine') return fail(missing)
   const count = layout.value.racks[rack.value]
+  if (count === null) return fail(missing)
+  if (rack.value === 'sub' && layout.value.unsupported?.includes('subsystem.contributions')) return fail(missing)
   const index = target?.index ?? Array.from({ length: count }, (_, i) => i).find(i =>
     !next.input.modules.some(m => m.rack === rack.value && m.index === i))
   if (index === undefined || !Number.isInteger(index) || index < 0 || index >= count) return fail('没有可用的目录槽位')
@@ -78,7 +88,7 @@ export function remove(state: FittingState, target: EditTarget): FittingState {
   return next
 }
 export async function changeState(state: FittingState, client: CatalogClient, module: FitModule, value: ModuleState): Promise<FittingState> {
-  const states = await client.states?.(module.typeId)
+  const states = await (client.acceptedStates?.(module.typeId) ?? client.states?.(module.typeId))
   if (states?.status !== 'available') return fail(missing)
   if (!states.value.includes(value)) return fail('目录未声明此装备支持该状态')
   const next = structuredClone(state)

@@ -18,6 +18,20 @@ const bridge = (): HostBridge => ({
 })
 
 describe('published Host catalog adapter', () => {
+  it('consumes native nullable layout and distinct meaningful/accepted states without constructing rule tables', async () => {
+    const api = bridge()
+    const fields = { slots: { high: 3, med: 3, low: 4, rig: 3, sub: null }, hardpoints: { turret: 3, launcher: null },
+      metadataStates: ['offline', 'online'], acceptedStates: ['offline', 'online', 'active', 'overload'], unsupported: ['subsystem.contributions'] }
+    api.catalogType = async ({ typeId }) => ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [], ...fields })
+    const client = new HostCatalogAdapter(api)
+    expect(await client.layout(gun.typeId)).toEqual({ status: 'available', value: { source: 'engine', racks: fields.slots, hardpoints: fields.hardpoints, unsupported: fields.unsupported } })
+    expect(await client.states(gun.typeId)).toEqual({ status: 'available', value: ['offline', 'online'] })
+    expect(await client.acceptedStates(gun.typeId)).toEqual({ status: 'available', value: fields.acceptedStates })
+    api.catalogType = async ({ typeId }) => ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [], ...fields, slots: { ...fields.slots, high: -1 } })
+    await expect(client.layout(42)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    api.catalogType = async ({ typeId }) => ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [], ...fields, acceptedStates: ['offline'] })
+    await expect(client.states(43)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+  })
   it('maps actual summaries, group tree, declared rack and requiredSkills; never invents category names', async () => {
     const api = bridge(), client = new HostCatalogAdapter(api)
     const result = await client.search({ query: ' 200mm ', mode: 'prefix' })
@@ -120,9 +134,54 @@ describe('published Host catalog adapter', () => {
     api.catalogCharges = async () => ok({ total: 0, offset: 0, types: [] })
     expect((await client.rack(gun.typeId)).status).toBe('unavailable')
     expect(await client.charges(gun.typeId)).toEqual({ status: 'available', value: [] })
-    for (const method of ['layout', 'states', 'inventory'] as const) expect((await client[method](587)).status).toBe('unavailable')
+    for (const method of ['layout', 'states', 'acceptedStates'] as const) expect((await client[method](gun.typeId)).status).toBe('unavailable')
+    expect(await client.inventory(gun.typeId)).toEqual({ status: 'available', value: 'cargo' })
     const filtered = await client.search({ query: '', filter: { rack: 'high', index: 0 } })
-    expect(filtered.items).toEqual([]); expect(filtered.unavailable).toBeTruthy()
+    expect(filtered.items).toEqual([]); expect(filtered.total).toBeUndefined()
+  })
+  it('bounds rack pages and metadata concurrency while preserving raw offsets, including empty matching pages', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api)
+    let inFlight = 0, maximum = 0
+    api.searchCatalog = vi.fn(async request => ok({ total: 120, offset: request.offset,
+      types: Array.from({ length: Math.min(request.limit!, 120 - request.offset!) }, (_, index) => ({ ...gun, typeId: 1000 + request.offset! + index })) }))
+    api.catalogType = vi.fn(async ({ typeId }) => {
+      maximum = Math.max(maximum, ++inFlight)
+      await Promise.resolve()
+      inFlight--
+      return ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: typeId < 1050 ? 'med' : 'high', attributes: {}, requiredSkills: [] })
+    })
+    const filter = { rack: 'high' as const, index: 0 }
+    const first = await client.search({ query: '', filter })
+    expect(api.searchCatalog).toHaveBeenLastCalledWith({ query: '', prefix: false, offset: 0, limit: 50 })
+    expect(first.items).toEqual([])
+    expect(first.total).toBeUndefined()
+    expect(first.nextOffset).toBe(50)
+    const second = await client.search({ query: '', filter, offset: first.nextOffset })
+    expect(second.items.map(item => item.typeId)).toEqual(Array.from({ length: 50 }, (_, index) => 1050 + index))
+    expect(second.nextOffset).toBe(100)
+    const third = await client.search({ query: '', filter, offset: second.nextOffset })
+    expect(third.items).toHaveLength(20)
+    expect(third.nextOffset).toBeUndefined()
+    expect(maximum).toBe(1)
+  })
+  it('stops rack metadata requests after supersession without blocking a replacement search on the stale page', async () => {
+    const api = bridge(), client = new HostCatalogAdapter(api), controller = new AbortController()
+    let release!: (value: HostReply) => void
+    const oldTypes = Array.from({ length: 50 }, (_, index) => ({ ...gun, typeId: 1000 + index }))
+    api.searchCatalog = vi.fn(async request => ok({ total: request.query === '' ? 1000 : 1, offset: 0,
+      types: request.query === '' ? oldTypes : [gun] }))
+    api.catalogType = vi.fn(({ typeId }) => typeId === 1000
+      ? new Promise<HostReply>(resolve => { release = resolve })
+      : Promise.resolve(ok({ type: { ...gun, typeId }, groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [] })))
+    const filter = { rack: 'high' as const, index: 0 }
+    const pending = client.search({ query: '', filter, signal: controller.signal })
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(api.catalogType).toHaveBeenCalledTimes(1))
+    controller.abort()
+    expect((await client.search({ query: 'latest', filter })).items[0]?.typeId).toBe(gun.typeId)
+    release(ok({ type: oldTypes[0], groupName: 'Projectile Weapon', rack: 'high', attributes: {}, requiredSkills: [] }))
+    await rejected
+    expect(api.catalogType).toHaveBeenCalledTimes(2) // One stale RPC and the replacement only, never the other 49.
   })
   it('surfaces RPC and schema errors instead of manufacturing catalog values', async () => {
     const api = bridge(), client = new HostCatalogAdapter(api)

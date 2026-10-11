@@ -178,9 +178,9 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
         hullTypeId: -1, schemaVersion: 'fit-eval-v1' }), rifter())).toEqual({ ok: false,
         error: { code: -32602, message: 'NewFitlab rejected the request.' } })
       await page.locator('.library-row').first().click()
-      await page.locator('#engine-status').filter({ hasText: '数值显示尚未验收' }).waitFor()
+      await page.locator('#engine-status').filter({ hasText: t('zh-CN', 'fit.available') }).waitFor()
       await page.locator('#catalog-source').filter({ hasText: 'NewFitlab 引擎目录' }).waitFor()
-      expect(await page.locator('.inspector .notice').textContent()).not.toContain('演示模式')
+      expect((await page.locator('.inspector .notice').allTextContents()).join('\n')).not.toContain('演示模式')
       // Catalog input is debounced; choosing the live adapter is not page readiness.
       await page.locator('#count').filter({ hasText: /件$/ }).waitFor()
       expect(await page.locator('#count').textContent()).toMatch(/件$/)

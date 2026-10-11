@@ -5,6 +5,12 @@ contextBridge.exposeInMainWorld('fitlabWindow', {
   toggleMaximize: () => ipcRenderer.send('window', 'toggleMaximize'),
   close: () => ipcRenderer.send('window', 'close'),
 })
+contextBridge.exposeInMainWorld('fitlabPersonalFits', {
+  list: () => ipcRenderer.invoke('fitlab:personal-fits', 'list'),
+  save: fit => ipcRenderer.invoke('fitlab:personal-fits', 'save', fit),
+  delete: id => ipcRenderer.invoke('fitlab:personal-fits', 'delete', id),
+  select: id => ipcRenderer.invoke('fitlab:personal-fits', 'select', id),
+})
 
 contextBridge.exposeInMainWorld('fitlabExternal', {
   open: destination => ipcRenderer.invoke('fitlab:external', destination),

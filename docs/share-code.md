@@ -66,10 +66,14 @@ Basic legacy inputs with explicit states may be sent through `EngineClient`; typ
 compatibility and game legality belong to the Host, not this structural decoder or UI.
 No formula or catalog guess is used. No calculation result is invented.
 
-Imports are **in-memory only** and equipment snapshots are read-only in this first port.
-They are not added to the fixed example library, saved to legacy storage, or written to
-the fixture metadata key. Save explains this boundary. Reload/closing or selecting another
-library fit discards them; the import dialog warns about this before confirmation.
+Equipment snapshots remain read-only. Browser imports and the ordinary ephemeral import
+action retain the in-memory boundary. Desktop also offers **Import as personal fit**:
+Electron main atomically saves the full portable snapshot alongside its complete
+`fit-eval-v1` projection and metadata, never into the fixture metadata key or legacy saves.
+All extension fields survive reopening; persistence does not authorize evaluation of an
+unverified EVF4 binding or unsupported input. Personal imports can edit metadata, duplicate
+and delete, but cannot edit the equipment snapshot. No lossy field stripping or state
+clamping is performed to make an import evaluable.
 
 ## Explicit export support
 

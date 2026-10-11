@@ -1,16 +1,16 @@
 {
-  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-411430f9",
-  "commit": "411430f9433fff3971fb55bfa53fbd4441c5170b",
+  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-fe828641",
+  "commit": "fe8286417b6211ae4e39138646937d80fe6a55bb",
   "schemaVersion": "fit-eval-v1",
   "engineVersion": "0.1.0",
   "sdk": "10.0.401",
   "dotnetVersion": "10.0.12",
   "dotnetArchiveSha512": "844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297",
-  "cliSha256": "14df7ed3e029fe8bcea20757ae12595b85672c36e0a740ecb91d91353983822b",
+  "cliSha256": "8b1cabdead1548bbaf1b9e5010ce240d97403f38a1b51a2574a265b88cbc6d5d",
   "dataBuild": 3503375,
   "dataSourceBytes": 99102935,
   "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
   "dataBytes": 32594851,
   "dataSha256": "9de8d06cbb2fcd623704b2a4120ffb358cab08b34a402bd66a3658b2951650e0",
-  "manifestSha256": "a74ef2cca36122710f24fc3019d99b635b80d7cd247f96d6cbdb97af98e37a6f"
+  "manifestSha256": "e149578d1bfa325fd5fd08c44545d11a9ad19115c253269e5471f817b3e7b2bf"
 }

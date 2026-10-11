@@ -116,18 +116,20 @@ test('input changes evaluate through EngineClient; stale successes cannot replac
   expect(inputs[1]!.cargo).toEqual([])
 })
 
-test('synthetic received results do not claim successful numeric-state acceptance', async ({ page }) => {
+test('renders only supplied stats; synthetic display checks do not substitute for real test:host acceptance', async ({ page }) => {
   await expect(page.locator('#engine-status')).toContainText('计算不可用')
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)
     workbench.engineClient = { evaluateFit: async () => ({ items: { hull: { 48: 0 } }, stats: { 'dps.total': 0 }, issues: [] }) }
   })
-  await expect(page.locator('#engine-status')).toHaveText('数值显示尚未验收')
-  await expect(page.locator('.inspector .notice')).toHaveText('已收到引擎结果，正常数值显示尚未验收')
-  await expect(page.locator('#ship-stats')).toContainText('已收到结果，正常数值显示尚未验收')
+  await expect(page.locator('#engine-status')).toHaveText('引擎实时结果')
+  await expect(page.locator('[data-stat="dps.total"]')).toHaveText('0 HP/s')
+  await expect(page.locator('[data-stat="hp.shield"]')).toHaveText('暂不可用')
+  await expect(page.locator('[data-stat="cpu.used"]')).toHaveText('暂不可用')
+  await expect(page.locator('[data-stat="cap.stability"]')).toHaveText('暂不可用')
   await expect(page.locator('.inspector progress')).toHaveCount(0)
-  await expect(page.locator('#resources')).toBeEmpty()
+  await expect(page.locator('.inspector meter')).toHaveCount(0)
 })
 
 test('Host process failure surfaces a safe code and retains unavailable resources', async ({ page }) => {

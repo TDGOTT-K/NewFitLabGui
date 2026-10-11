@@ -4,6 +4,7 @@ import type { ModuleState, Rack } from '../engine/types'
 import { exampleFits } from '../library/model'
 import { metadata } from './drafts'
 import { WorkbenchStore } from './store.svelte'
+import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 const item = (typeId: number) => available<CatalogItem>({ typeId, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] })
@@ -35,7 +36,82 @@ function delayedCatalog(store: WorkbenchStore) {
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
+
+describe('complete personal saves and edit ordering', () => {
+  function desktop() {
+    Object.defineProperty(personalLibrary, 'bridge', { value: {}, configurable: true })
+    vi.spyOn(personalLibrary, 'select').mockResolvedValue(true)
+    return vi.spyOn(personalLibrary, 'save').mockResolvedValue(true)
+  }
+  it('waits for pending equipment edits and captures a concurrent rename in the full saved request', async () => {
+    const save = desktop(), store = new WorkbenchStore()
+    store.newPersonal(587)
+    const { first, type } = delayedCatalog(store)
+    const edit = store.requestEquipmentEdit(cargo(42))
+    await vi.waitFor(() => expect(type).toHaveBeenCalled())
+    const saving = store.savePersonal()
+    store.edit({ ...metadata(store.fit), name: 'Concurrent rename' }, 'rename')
+    expect(save).not.toHaveBeenCalled()
+    first.resolve(item(42)); await edit
+    expect(await saving).toBe(true)
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Concurrent rename', request: expect.objectContaining({
+      schemaVersion: 'fit-eval-v1', hullTypeId: 587, cargo: [{ typeId: 42, quantity: 1 }],
+    }) }))
+  })
+  it('keeps a later edit visibly unsaved while an atomic write is pending', async () => {
+    const save = desktop(), written = deferred<boolean>(), store = new WorkbenchStore()
+    store.newPersonal(587)
+    save.mockReturnValue(written.promise)
+    const saving = store.savePersonal()
+    store.edit({ ...metadata(store.fit), name: 'After write started' }, 'rename')
+    written.resolve(true); await saving
+    expect(store.personalStatus).toEqual({ key: 'personal.unsaved', params: {} })
+    expect(store.fit.name).toBe('After write started')
+  })
+  it('does not save the wrong fit after switching with an outstanding lookup, and surfaces cancellation', async () => {
+    const save = desktop(), store = new WorkbenchStore()
+    store.newPersonal(587)
+    const { first, type } = delayedCatalog(store)
+    const edit = store.requestEquipmentEdit(cargo(42))
+    await vi.waitFor(() => expect(type).toHaveBeenCalled())
+    const saving = store.savePersonal()
+    store.newPersonal(588)
+    expect(store.message).toEqual({ key: 'personal.cancelled', params: {} })
+    expect(await saving).toBe(false)
+    first.resolve(item(42)); await edit
+    expect(save).not.toHaveBeenCalled()
+    expect(store.input.cargo).toEqual([])
+  })
+  it('preserves an explicit unsupported module state when opening a persisted fit', () => {
+    desktop()
+    const store = new WorkbenchStore()
+    const fit: PersonalFit = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Imported explicit state', tags: [], notes: '', characterName: '',
+      request: { schemaVersion: 'fit-eval-v1', hullTypeId: 587, modules: [{ rack: 'low', index: 0, typeId: 2048, state: 'active' }],
+        drones: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} }, cargo: null } }
+    store.openPersonal(fit)
+    expect(personalLibrary.select).toHaveBeenCalledWith(fit.id)
+    expect(store.input.modules).toEqual(fit.request.modules)
+    expect(store.input.cargo).toBeNull()
+  })
+  it('keeps undo/redo inside a saved sample copy and inside an independent duplicate', async () => {
+    desktop()
+    const store = new WorkbenchStore()
+    const sourceId = store.fit.id
+    store.edit({ ...metadata(store.fit), name: 'Personal copy' }, 'rename')
+    await store.savePersonal()
+    const personalId = store.fit.id
+    expect(personalId).not.toBe(sourceId)
+    store.undo(); expect(store.fit.id).toBe(personalId)
+    store.redo(); expect(store.fit.id).toBe(personalId)
+    expect(store.fit.name).toBe('Personal copy')
+    await store.savePersonal(true)
+    const duplicateId = store.fit.id
+    expect(duplicateId).not.toBe(personalId)
+    store.undo(); expect(store.fit.id).toBe(duplicateId)
+    store.redo(); expect(store.fit.id).toBe(duplicateId)
+  })
+})
 
 describe('ordered workbench edits', () => {
   it('keeps two overlapping cargo adds in request order even when the second metadata is ready first; undo/redo steps separately', async () => {

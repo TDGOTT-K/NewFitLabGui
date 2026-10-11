@@ -8,16 +8,14 @@ export interface InspectorEvaluation {
   error?: string
 }
 
-/** Never expose private transport details or infer zero values from an absent result.
- * A received result is NOT numeric-state acceptance: that needs the Host contract,
- * a successful fixed fixture, and an operator-reviewed reference in a separate issue.
- */
+/** Physical fitting errors are normal Host results: keep both partial stats and issues. */
 export async function evaluateInspector(client: EngineClient, input: FitInput): Promise<InspectorEvaluation> {
   try {
     const result = await client.evaluateFit(structuredClone(input))
-    const unavailable = result.issues.some(issue => issue.severity === 'error' || issue.code === 'ENGINE_UNAVAILABLE') ||
+    const disconnected = result.issues.some(issue => issue.code === 'ENGINE_UNAVAILABLE')
+    const unavailable = disconnected ||
       (!Object.keys(result.stats).length && !Object.values(result.items).some(item => Object.keys(item).length))
-    return { status: unavailable ? 'unavailable' : 'received', result: unavailable ? null : result }
+    return { status: unavailable ? 'unavailable' : 'received', result: disconnected || unavailable && !result.issues.length ? null : result }
   } catch (cause) {
     const error = hostFailureMessage(cause)
     return { status: 'unavailable', result: null, ...(error ? { error } : {}) }
