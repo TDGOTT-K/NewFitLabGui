@@ -174,7 +174,8 @@ export class WorkbenchStore {
   }
 
   open(source: LibraryFit) {
-    this.cancelPending('切换装配'); this.selectedTarget = null
+    const cancelled = this.cancelPending('切换装配')
+    this.selectedTarget = null
     this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     if (this.fit.id !== source.id) {
       this.fit = { ...displayIdentity(source), ...readDraft(guiStorage, source) }
@@ -182,6 +183,7 @@ export class WorkbenchStore {
       this.past = []; this.future = []
     }
     this.retain()
+    if (cancelled && !this.message.includes('待处理装备编辑已取消')) this.message += ' · 待处理装备编辑已取消'
   }
 
   edit(next: FitMetadata, message: string) {
@@ -195,7 +197,8 @@ export class WorkbenchStore {
     this.future = [...this.future, this.snapshot()]
     this.past = this.past.slice(0, -1)
     this.restore(previous)
-    this.message = `已撤销编辑${cancelled ? ' · 待处理装备编辑已取消' : ''}`; this.retain()
+    this.message = '已撤销编辑'; this.retain()
+    if (cancelled) this.message += ' · 待处理装备编辑已取消'
   }
 
   redo() {
@@ -205,7 +208,8 @@ export class WorkbenchStore {
     this.past = [...this.past, this.snapshot()]
     this.future = this.future.slice(0, -1)
     this.restore(next)
-    this.message = `已重做编辑${cancelled ? ' · 待处理装备编辑已取消' : ''}`; this.retain()
+    this.message = '已重做编辑'; this.retain()
+    if (cancelled) this.message += ' · 待处理装备编辑已取消'
   }
 
   retain(explicit = false) {

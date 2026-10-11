@@ -205,4 +205,22 @@ describe('ordered workbench edits', () => {
     expect(store.fitting.cargo).toEqual([{ typeId: 44, count: 1 }])
     expect(store.past).toHaveLength(1)
   })
+
+  it.each(['undo', 'redo', 'open'] as const)('%s preserves cancellation and storage-failure notices together when GUI persistence is blocked', async action => {
+    const store = new WorkbenchStore()
+    store.edit({ ...metadata(store.fit), name: 'Renamed' }, '已重命名')
+    if (action === 'redo') store.undo()
+    const { first, type } = delayedCatalog(store)
+    const install = store.requestEquipmentEdit(moduleRequest())
+    await vi.waitFor(() => expect(type).toHaveBeenCalled())
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked') } })
+    if (action === 'open') store.open({ ...exampleFits[0]!, id: 'another-fixture' })
+    else store[action]()
+    await install
+    expect(store.message).toContain('草稿存储失败')
+    expect(store.message).toContain('待处理装备编辑已取消')
+    first.resolve(item(42))
+    await Promise.resolve(); await Promise.resolve()
+    expect(store.fitting.input.modules).toEqual([])
+  })
 })
