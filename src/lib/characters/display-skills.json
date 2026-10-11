@@ -1,0 +1,3032 @@
+[
+  {
+    "typeId": 2403,
+    "name": "高级行星学",
+    "englishName": "Advanced Planetology",
+    "group": "行星管理"
+  },
+  {
+    "typeId": 2406,
+    "name": "行星学",
+    "englishName": "Planetology",
+    "group": "行星管理"
+  },
+  {
+    "typeId": 2495,
+    "name": "行星统筹管理学",
+    "englishName": "Interplanetary Consolidation",
+    "group": "行星管理"
+  },
+  {
+    "typeId": 2505,
+    "name": "指挥中心升级理论",
+    "englishName": "Command Center Upgrades",
+    "group": "行星管理"
+  },
+  {
+    "typeId": 3184,
+    "name": "联合矿业运载舰",
+    "englishName": "ORE Hauler",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3300,
+    "name": "射击学",
+    "englishName": "Gunnery",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3301,
+    "name": "小型混合炮台研究",
+    "englishName": "Small Hybrid Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3302,
+    "name": "小型射弹炮台研究",
+    "englishName": "Small Projectile Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3303,
+    "name": "小型能量炮台研究",
+    "englishName": "Small Energy Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3304,
+    "name": "中型混合炮台研究",
+    "englishName": "Medium Hybrid Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3305,
+    "name": "中型射弹炮台研究",
+    "englishName": "Medium Projectile Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3306,
+    "name": "中型能量炮台研究",
+    "englishName": "Medium Energy Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3307,
+    "name": "大型混合炮台研究",
+    "englishName": "Large Hybrid Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3308,
+    "name": "大型射弹炮台研究",
+    "englishName": "Large Projectile Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3309,
+    "name": "大型能量炮台研究",
+    "englishName": "Large Energy Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3310,
+    "name": "高速射击理论",
+    "englishName": "Rapid Firing",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3311,
+    "name": "精确射击理论",
+    "englishName": "Sharpshooter",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3312,
+    "name": "航迹预算学",
+    "englishName": "Motion Prediction",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3315,
+    "name": "外科手术打击理论",
+    "englishName": "Surgical Strike",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3316,
+    "name": "受控点射理论",
+    "englishName": "Controlled Bursts",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3317,
+    "name": "弹道分析学",
+    "englishName": "Trajectory Analysis",
+    "group": "射击学"
+  },
+  {
+    "typeId": 3318,
+    "name": "武器升级研究",
+    "englishName": "Weapon Upgrades",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3319,
+    "name": "导弹发射器操作",
+    "englishName": "Missile Launcher Operation",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3320,
+    "name": "火箭概论",
+    "englishName": "Rockets",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3321,
+    "name": "轻型导弹概论",
+    "englishName": "Light Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3322,
+    "name": "自动锁定导弹",
+    "englishName": "Auto-Targeting Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3323,
+    "name": "反弹道导弹理论",
+    "englishName": "Defender Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3324,
+    "name": "重型导弹概论",
+    "englishName": "Heavy Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3325,
+    "name": "鱼雷概论",
+    "englishName": "Torpedoes",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3326,
+    "name": "巡航导弹概论",
+    "englishName": "Cruise Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 3327,
+    "name": "飞船操控学",
+    "englishName": "Spaceship Command",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3328,
+    "name": "盖伦特护卫舰操作",
+    "englishName": "Gallente Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3329,
+    "name": "米玛塔尔护卫舰操作",
+    "englishName": "Minmatar Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3330,
+    "name": "加达里护卫舰操作",
+    "englishName": "Caldari Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3331,
+    "name": "艾玛护卫舰操作",
+    "englishName": "Amarr Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3332,
+    "name": "盖伦特巡洋舰操作",
+    "englishName": "Gallente Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3333,
+    "name": "米玛塔尔巡洋舰操作",
+    "englishName": "Minmatar Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3334,
+    "name": "加达里巡洋舰操作",
+    "englishName": "Caldari Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3335,
+    "name": "艾玛巡洋舰操作",
+    "englishName": "Amarr Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3336,
+    "name": "盖伦特战列舰操作",
+    "englishName": "Gallente Battleship",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3337,
+    "name": "米玛塔尔战列舰操作",
+    "englishName": "Minmatar Battleship",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3338,
+    "name": "加达里战列舰操作",
+    "englishName": "Caldari Battleship",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3339,
+    "name": "艾玛战列舰操作",
+    "englishName": "Amarr Battleship",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3340,
+    "name": "盖伦特运载舰",
+    "englishName": "Gallente Hauler",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3341,
+    "name": "米玛塔尔运载舰",
+    "englishName": "Minmatar Hauler",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3342,
+    "name": "加达里运载舰",
+    "englishName": "Caldari Hauler",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3343,
+    "name": "艾玛运载舰",
+    "englishName": "Amarr Hauler",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3344,
+    "name": "盖伦特泰坦操作",
+    "englishName": "Gallente Titan",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3345,
+    "name": "米玛塔尔泰坦操作",
+    "englishName": "Minmatar Titan",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3346,
+    "name": "加达里泰坦操作",
+    "englishName": "Caldari Titan",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3347,
+    "name": "艾玛泰坦操作",
+    "englishName": "Amarr Titan",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 3348,
+    "name": "领导理论",
+    "englishName": "Leadership",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 3349,
+    "name": "游击战指挥",
+    "englishName": "Skirmish Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 3350,
+    "name": "护盾指挥",
+    "englishName": "Shield Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 3351,
+    "name": "护盾指挥专业研究",
+    "englishName": "Shield Command Specialist",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 3352,
+    "name": "信息战指挥专业研究",
+    "englishName": "Information Command Specialist",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 3354,
+    "name": "指挥脉冲波专业研究",
+    "englishName": "Command Burst Specialist",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 3355,
+    "name": "社会学",
+    "englishName": "Social",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3356,
+    "name": "谈判技巧",
+    "englishName": "Negotiation",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3357,
+    "name": "外交学",
+    "englishName": "Diplomacy",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3358,
+    "name": "高级沟通技巧",
+    "englishName": "Fast Talk",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3359,
+    "name": "关系学",
+    "englishName": "Connections",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3361,
+    "name": "犯罪关系研究",
+    "englishName": "Criminal Connections",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3363,
+    "name": "军团管理培训",
+    "englishName": "Corporation Management",
+    "group": "军团管理"
+  },
+  {
+    "typeId": 3368,
+    "name": "外交关系学",
+    "englishName": "Diplomatic Relations",
+    "group": "军团管理"
+  },
+  {
+    "typeId": 3373,
+    "name": "母星防御控制管理",
+    "englishName": "Starbase Defense Management",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 3380,
+    "name": "工业理论",
+    "englishName": "Industry",
+    "group": "生产"
+  },
+  {
+    "typeId": 3385,
+    "name": "提炼学概论",
+    "englishName": "Reprocessing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 3386,
+    "name": "采矿技术",
+    "englishName": "Mining",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 3387,
+    "name": "批量生产学",
+    "englishName": "Mass Production",
+    "group": "生产"
+  },
+  {
+    "typeId": 3388,
+    "name": "高级工业理论",
+    "englishName": "Advanced Industry",
+    "group": "生产"
+  },
+  {
+    "typeId": 3389,
+    "name": "提炼效率理论",
+    "englishName": "Reprocessing Efficiency",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 3392,
+    "name": "机械学",
+    "englishName": "Mechanics",
+    "group": "装甲"
+  },
+  {
+    "typeId": 3393,
+    "name": "维修系统理论",
+    "englishName": "Repair Systems",
+    "group": "装甲"
+  },
+  {
+    "typeId": 3394,
+    "name": "船体加固理论",
+    "englishName": "Hull Upgrades",
+    "group": "装甲"
+  },
+  {
+    "typeId": 3395,
+    "name": "高级小型舰船建造研究",
+    "englishName": "Advanced Small Ship Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 3396,
+    "name": "高级工业舰船建造研究",
+    "englishName": "Advanced Industrial Ship Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 3397,
+    "name": "高级中型舰船建造研究",
+    "englishName": "Advanced Medium Ship Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 3398,
+    "name": "高级大型舰船建造研究",
+    "englishName": "Advanced Large Ship Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 3400,
+    "name": "哨站建造研究",
+    "englishName": "Outpost Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 3402,
+    "name": "科学原理",
+    "englishName": "Science",
+    "group": "科学"
+  },
+  {
+    "typeId": 3403,
+    "name": "研究概论",
+    "englishName": "Research",
+    "group": "科学"
+  },
+  {
+    "typeId": 3405,
+    "name": "生物学",
+    "englishName": "Biology",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 3406,
+    "name": "实验室运作理论",
+    "englishName": "Laboratory Operation",
+    "group": "科学"
+  },
+  {
+    "typeId": 3408,
+    "name": "冬眠者加密技术原理",
+    "englishName": "Sleeper Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 3409,
+    "name": "冶金学",
+    "englishName": "Metallurgy",
+    "group": "科学"
+  },
+  {
+    "typeId": 3410,
+    "name": "太空地质学",
+    "englishName": "Astrogeology",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 3411,
+    "name": "控制论",
+    "englishName": "Cybernetics",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 3412,
+    "name": "太空测量学",
+    "englishName": "Astrometrics",
+    "group": "扫描"
+  },
+  {
+    "typeId": 3413,
+    "name": "能量栅格管理学",
+    "englishName": "Power Grid Management",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3416,
+    "name": "护盾操作",
+    "englishName": "Shield Operation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 3417,
+    "name": "电容系统操作",
+    "englishName": "Capacitor Systems Operation",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3418,
+    "name": "电容管理学",
+    "englishName": "Capacitor Management",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3419,
+    "name": "护盾管理",
+    "englishName": "Shield Management",
+    "group": "护盾"
+  },
+  {
+    "typeId": 3420,
+    "name": "战术护盾操控",
+    "englishName": "Tactical Shield Manipulation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 3421,
+    "name": "能量脉冲武器",
+    "englishName": "Energy Pulse Weapons",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3422,
+    "name": "护盾频散系统",
+    "englishName": "Shield Emission Systems",
+    "group": "护盾"
+  },
+  {
+    "typeId": 3423,
+    "name": "电容散发系统研究",
+    "englishName": "Capacitor Emission Systems",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3424,
+    "name": "能量栅格提升",
+    "englishName": "Energy Grid Upgrades",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3425,
+    "name": "护盾提升",
+    "englishName": "Shield Upgrades",
+    "group": "护盾"
+  },
+  {
+    "typeId": 3426,
+    "name": "CPU管理学",
+    "englishName": "CPU Management",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3427,
+    "name": "电子战理论",
+    "englishName": "Electronic Warfare",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 3428,
+    "name": "远距锁定研究",
+    "englishName": "Long Range Targeting",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 3429,
+    "name": "目标锁定训练",
+    "englishName": "Target Management",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 3430,
+    "name": "高级目标锁定训练",
+    "englishName": "Advanced Target Management",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 3431,
+    "name": "信号分析学",
+    "englishName": "Signature Analysis",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 3432,
+    "name": "电子升级研究",
+    "englishName": "Electronics Upgrades",
+    "group": "工程学"
+  },
+  {
+    "typeId": 3433,
+    "name": "感应器链研究",
+    "englishName": "Sensor Linking",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 3434,
+    "name": "武器干扰研究",
+    "englishName": "Weapon Disruption",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 3435,
+    "name": "推进阻扰理论",
+    "englishName": "Propulsion Jamming",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 3436,
+    "name": "无人机概论",
+    "englishName": "Drones",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3437,
+    "name": "无人机电子理论",
+    "englishName": "Drone Avionics",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3438,
+    "name": "采矿无人机操控理论",
+    "englishName": "Mining Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3439,
+    "name": "维修无人机操控理论",
+    "englishName": "Repair Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3440,
+    "name": "打捞无人机操控理论",
+    "englishName": "Salvage Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3441,
+    "name": "重型无人机操控理论",
+    "englishName": "Heavy Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3442,
+    "name": "无人机控制理论",
+    "englishName": "Drone Interfacing",
+    "group": "无人机"
+  },
+  {
+    "typeId": 3443,
+    "name": "贸易学",
+    "englishName": "Trade",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 3444,
+    "name": "零售技巧",
+    "englishName": "Retail",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 3446,
+    "name": "经纪人关系学",
+    "englishName": "Broker Relations",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 3447,
+    "name": "市场观测学",
+    "englishName": "Visibility",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 3449,
+    "name": "导航学",
+    "englishName": "Navigation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3450,
+    "name": "加力燃烧器原理",
+    "englishName": "Afterburner",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3451,
+    "name": "燃料节约技术",
+    "englishName": "Fuel Conservation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3452,
+    "name": "加速控制理论",
+    "englishName": "Acceleration Control",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3453,
+    "name": "规避机动理论",
+    "englishName": "Evasive Maneuvering",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3454,
+    "name": "高速机动理论",
+    "englishName": "High Speed Maneuvering",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3455,
+    "name": "跃迁引擎操控基础",
+    "englishName": "Warp Drive Operation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3456,
+    "name": "跳跃引擎操作理论",
+    "englishName": "Jump Drive Operation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 3551,
+    "name": "测量学",
+    "englishName": "Survey",
+    "group": "扫描"
+  },
+  {
+    "typeId": 3731,
+    "name": "大型军团管理培训",
+    "englishName": "Megacorp Management",
+    "group": "军团管理"
+  },
+  {
+    "typeId": 3732,
+    "name": "高级军团管理培训",
+    "englishName": "Empire Control",
+    "group": "军团管理"
+  },
+  {
+    "typeId": 3893,
+    "name": "采矿关系学",
+    "englishName": "Mining Connections",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3894,
+    "name": "物流关系学",
+    "englishName": "Distribution Connections",
+    "group": "社会学"
+  },
+  {
+    "typeId": 3895,
+    "name": "安全关系学",
+    "englishName": "Security Connections",
+    "group": "社会学"
+  },
+  {
+    "typeId": 4385,
+    "name": "微型跳跃引擎操作",
+    "englishName": "Micro Jump Drive Operation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 4411,
+    "name": "信号抑制",
+    "englishName": "Signature Masking",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 11082,
+    "name": "小型磁轨炮专业研究",
+    "englishName": "Small Railgun Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 11083,
+    "name": "小型集束激光专业研究",
+    "englishName": "Small Beam Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 11084,
+    "name": "小型自动加农炮专业研究",
+    "englishName": "Small Autocannon Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 11207,
+    "name": "高级武器升级研究",
+    "englishName": "Advanced Weapon Upgrades",
+    "group": "工程学"
+  },
+  {
+    "typeId": 11395,
+    "name": "深核开采法研究",
+    "englishName": "Deep Core Mining",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 11433,
+    "name": "高能物理学",
+    "englishName": "High Energy Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11441,
+    "name": "等离子物理学",
+    "englishName": "Plasma Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11442,
+    "name": "纳米工程学",
+    "englishName": "Nanite Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11443,
+    "name": "磁流体物理学",
+    "englishName": "Hydromagnetic Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11444,
+    "name": "艾玛星舰工程学",
+    "englishName": "Amarr Starship Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11445,
+    "name": "米玛塔尔星舰工程学",
+    "englishName": "Minmatar Starship Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11446,
+    "name": "引力子物理学",
+    "englishName": "Graviton Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11447,
+    "name": "激光物理学",
+    "englishName": "Laser Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11448,
+    "name": "电磁物理学",
+    "englishName": "Electromagnetic Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11449,
+    "name": "火箭科学",
+    "englishName": "Rocket Science",
+    "group": "科学"
+  },
+  {
+    "typeId": 11450,
+    "name": "盖伦特星舰工程学",
+    "englishName": "Gallente Starship Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11451,
+    "name": "核芯物理学",
+    "englishName": "Nuclear Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11452,
+    "name": "机械工程学",
+    "englishName": "Mechanical Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11453,
+    "name": "电子工程学",
+    "englishName": "Electronic Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11454,
+    "name": "加达里星舰工程学",
+    "englishName": "Caldari Starship Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11455,
+    "name": "量子物理学",
+    "englishName": "Quantum Physics",
+    "group": "科学"
+  },
+  {
+    "typeId": 11487,
+    "name": "空间航行工程学",
+    "englishName": "Astronautic Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11529,
+    "name": "分子工程学",
+    "englishName": "Molecular Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 11566,
+    "name": "热能护盾补偿研究",
+    "englishName": "Thermal Shield Compensation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 11569,
+    "name": "装甲指挥专业研究",
+    "englishName": "Armored Command Specialist",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 11572,
+    "name": "游击战指挥专业研究",
+    "englishName": "Skirmish Command Specialist",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 11574,
+    "name": "联队指挥学",
+    "englishName": "Wing Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 11579,
+    "name": "隐形理论",
+    "englishName": "Cloaking",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 11584,
+    "name": "空间定锚",
+    "englishName": "Anchoring",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 12092,
+    "name": "截击舰操作",
+    "englishName": "Interceptors",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 12093,
+    "name": "隐形特勤舰操作",
+    "englishName": "Covert Ops",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 12095,
+    "name": "突击护卫舰操作",
+    "englishName": "Assault Frigates",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 12096,
+    "name": "后勤巡洋舰",
+    "englishName": "Logistics Cruisers",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 12098,
+    "name": "拦截舰操作",
+    "englishName": "Interdictors",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 12179,
+    "name": "研究工程管理学",
+    "englishName": "Research Project Management",
+    "group": "科学"
+  },
+  {
+    "typeId": 12189,
+    "name": "基腹断岩处理技术",
+    "englishName": "Mercoxit Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 12196,
+    "name": "碎铁处理技术",
+    "englishName": "Scrapmetal Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 12201,
+    "name": "小型火炮专业研究",
+    "englishName": "Small Artillery Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12202,
+    "name": "中型火炮专业研究",
+    "englishName": "Medium Artillery Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12203,
+    "name": "大型火炮专业研究",
+    "englishName": "Large Artillery Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12204,
+    "name": "中型集束激光专业研究",
+    "englishName": "Medium Beam Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12205,
+    "name": "大型集束激光专业研究",
+    "englishName": "Large Beam Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12206,
+    "name": "中型磁轨炮专业研究",
+    "englishName": "Medium Railgun Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12207,
+    "name": "大型磁轨炮专业研究",
+    "englishName": "Large Railgun Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12208,
+    "name": "中型自动加农炮专业研究",
+    "englishName": "Medium Autocannon Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12209,
+    "name": "大型自动加农炮专业研究",
+    "englishName": "Large Autocannon Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12210,
+    "name": "小型疾速炮专业研究",
+    "englishName": "Small Blaster Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12211,
+    "name": "中型疾速炮专业研究",
+    "englishName": "Medium Blaster Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12212,
+    "name": "大型疾速炮专业研究",
+    "englishName": "Large Blaster Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12213,
+    "name": "小型脉冲激光专业研究",
+    "englishName": "Small Pulse Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12214,
+    "name": "中型脉冲激光专业研究",
+    "englishName": "Medium Pulse Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12215,
+    "name": "大型脉冲激光专业研究",
+    "englishName": "Large Pulse Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 12241,
+    "name": "超大型军团管理培训",
+    "englishName": "Sovereignty",
+    "group": "军团管理"
+  },
+  {
+    "typeId": 12305,
+    "name": "无人机导航学",
+    "englishName": "Drone Navigation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 12365,
+    "name": "电磁护盾补偿研究",
+    "englishName": "EM Shield Compensation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 12366,
+    "name": "动能护盾补偿研究",
+    "englishName": "Kinetic Shield Compensation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 12367,
+    "name": "爆炸护盾补偿研究",
+    "englishName": "Explosive Shield Compensation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 12441,
+    "name": "导弹打击概论",
+    "englishName": "Missile Bombardment",
+    "group": "导弹"
+  },
+  {
+    "typeId": 12442,
+    "name": "导弹动力学",
+    "englishName": "Missile Projection",
+    "group": "导弹"
+  },
+  {
+    "typeId": 12484,
+    "name": "艾玛无人机专业研究",
+    "englishName": "Amarr Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 12485,
+    "name": "米玛塔尔无人机专业研究",
+    "englishName": "Minmatar Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 12486,
+    "name": "盖伦特无人机专业研究",
+    "englishName": "Gallente Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 12487,
+    "name": "加达里无人机专业研究",
+    "englishName": "Caldari Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 13278,
+    "name": "考古学",
+    "englishName": "Archaeology",
+    "group": "扫描"
+  },
+  {
+    "typeId": 13279,
+    "name": "遥测感应技术",
+    "englishName": "Remote Sensing",
+    "group": "行星管理"
+  },
+  {
+    "typeId": 16069,
+    "name": "远程装甲维修系统研究",
+    "englishName": "Remote Armor Repair Systems",
+    "group": "装甲"
+  },
+  {
+    "typeId": 16281,
+    "name": "冰矿采集理论",
+    "englishName": "Ice Harvesting",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 16591,
+    "name": "重型突击巡洋舰操作",
+    "englishName": "Heavy Assault Cruisers",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 16594,
+    "name": "供给学",
+    "englishName": "Procurement",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 16595,
+    "name": "投机技巧",
+    "englishName": "Daytrading",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 16596,
+    "name": "批发技巧",
+    "englishName": "Wholesale",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 16597,
+    "name": "高级经纪人关系学",
+    "englishName": "Advanced Broker Relations",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 16598,
+    "name": "市场学",
+    "englishName": "Marketing",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 16622,
+    "name": "会计学",
+    "englishName": "Accounting",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 17940,
+    "name": "采矿驳船操作",
+    "englishName": "Mining Barge",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 18025,
+    "name": "冰矿处理技术",
+    "englishName": "Ice Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 18580,
+    "name": "商业巨头",
+    "englishName": "Tycoon",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 19719,
+    "name": "运输舰操作",
+    "englishName": "Transport Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 19759,
+    "name": "远距干扰学",
+    "englishName": "Long Distance Jamming",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 19760,
+    "name": "频率调制理论",
+    "englishName": "Frequency Modulation",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 19761,
+    "name": "信号频散学",
+    "englishName": "Signal Dispersion",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 19766,
+    "name": "信号压制原理",
+    "englishName": "Signal Suppression",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 19767,
+    "name": "武器干扰",
+    "englishName": "Weapon Destabilization",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 19921,
+    "name": "目标标记研究",
+    "englishName": "Target Painting",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 19922,
+    "name": "信号聚焦研究",
+    "englishName": "Signature Focusing",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 20209,
+    "name": "火箭专业研究",
+    "englishName": "Rocket Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20210,
+    "name": "轻型导弹专业研究",
+    "englishName": "Light Missile Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20211,
+    "name": "重型导弹专业研究",
+    "englishName": "Heavy Missile Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20212,
+    "name": "巡航导弹专业研究",
+    "englishName": "Cruise Missile Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20213,
+    "name": "鱼雷专业研究",
+    "englishName": "Torpedo Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20312,
+    "name": "制导导弹精确打击理论",
+    "englishName": "Guided Missile Precision",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20314,
+    "name": "目标导航预测学",
+    "englishName": "Target Navigation Prediction",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20315,
+    "name": "战斗部升级研究",
+    "englishName": "Warhead Upgrades",
+    "group": "导弹"
+  },
+  {
+    "typeId": 20327,
+    "name": "旗舰级能量炮台研究",
+    "englishName": "Capital Energy Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 20342,
+    "name": "高级飞船操控学",
+    "englishName": "Advanced Spaceship Command",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20433,
+    "name": "塔洛迦技术研究",
+    "englishName": "Talocan Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 20494,
+    "name": "装甲指挥",
+    "englishName": "Armored Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 20495,
+    "name": "信息战指挥",
+    "englishName": "Information Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 20524,
+    "name": "艾玛货舰操作",
+    "englishName": "Amarr Freighter",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20525,
+    "name": "艾玛无畏舰操作",
+    "englishName": "Amarr Dreadnought",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20526,
+    "name": "加达里货舰操作",
+    "englishName": "Caldari Freighter",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20527,
+    "name": "盖伦特货舰操作",
+    "englishName": "Gallente Freighter",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20528,
+    "name": "米玛塔尔货舰操作",
+    "englishName": "Minmatar Freighter",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20530,
+    "name": "加达里无畏舰操作",
+    "englishName": "Caldari Dreadnought",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20531,
+    "name": "盖伦特无畏舰操作",
+    "englishName": "Gallente Dreadnought",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20532,
+    "name": "米玛塔尔无畏舰操作",
+    "englishName": "Minmatar Dreadnought",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 20533,
+    "name": "旗舰级舰船操作",
+    "englishName": "Capital Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 21059,
+    "name": "护盾补偿",
+    "englishName": "Shield Compensation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 21071,
+    "name": "导弹发射效率",
+    "englishName": "Rapid Launch",
+    "group": "导弹"
+  },
+  {
+    "typeId": 21603,
+    "name": "诱导力场理论",
+    "englishName": "Cynosural Field Theory",
+    "group": "导航学"
+  },
+  {
+    "typeId": 21610,
+    "name": "跳跃引擎燃料节约技术",
+    "englishName": "Jump Fuel Conservation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 21611,
+    "name": "跳跃引擎校对理论",
+    "englishName": "Jump Drive Calibration",
+    "group": "导航学"
+  },
+  {
+    "typeId": 21666,
+    "name": "旗舰级混合炮台研究",
+    "englishName": "Capital Hybrid Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 21667,
+    "name": "旗舰级射弹炮台研究",
+    "englishName": "Capital Projectile Turret",
+    "group": "射击学"
+  },
+  {
+    "typeId": 21668,
+    "name": "超大型鱼雷",
+    "englishName": "XL Torpedoes",
+    "group": "导弹"
+  },
+  {
+    "typeId": 21718,
+    "name": "电脑破译原理",
+    "englishName": "Hacking",
+    "group": "扫描"
+  },
+  {
+    "typeId": 21789,
+    "name": "冬眠者技术研究",
+    "englishName": "Sleeper Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 21790,
+    "name": "加达里加密技术原理",
+    "englishName": "Caldari Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 21791,
+    "name": "米玛塔尔加密技术原理",
+    "englishName": "Minmatar Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 21802,
+    "name": "旗舰级护盾操作",
+    "englishName": "Capital Shield Operation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 21803,
+    "name": "旗舰维修系统研究",
+    "englishName": "Capital Repair Systems",
+    "group": "装甲"
+  },
+  {
+    "typeId": 22043,
+    "name": "战术武器配置理论",
+    "englishName": "Tactical Weapon Reconfiguration",
+    "group": "射击学"
+  },
+  {
+    "typeId": 22242,
+    "name": "旗舰级船只建造研究",
+    "englishName": "Capital Ship Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 22536,
+    "name": "开采先锋技术",
+    "englishName": "Mining Foreman",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 22541,
+    "name": "采矿无人机专业研究",
+    "englishName": "Mining Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 22551,
+    "name": "采掘者操作",
+    "englishName": "Exhumers",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 22552,
+    "name": "采矿管理技术",
+    "englishName": "Mining Director",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 22578,
+    "name": "矿冶提升理论",
+    "englishName": "Mining Upgrades",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 22761,
+    "name": "侦察舰操作",
+    "englishName": "Recon Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 22806,
+    "name": "电磁装甲补偿理论",
+    "englishName": "EM Armor Compensation",
+    "group": "装甲"
+  },
+  {
+    "typeId": 22807,
+    "name": "爆炸装甲补偿理论",
+    "englishName": "Explosive Armor Compensation",
+    "group": "装甲"
+  },
+  {
+    "typeId": 22808,
+    "name": "动能装甲补偿理论",
+    "englishName": "Kinetic Armor Compensation",
+    "group": "装甲"
+  },
+  {
+    "typeId": 22809,
+    "name": "热能装甲补偿理论",
+    "englishName": "Thermal Armor Compensation",
+    "group": "装甲"
+  },
+  {
+    "typeId": 23069,
+    "name": "铁骑舰载机操控理论",
+    "englishName": "Fighters",
+    "group": "无人机"
+  },
+  {
+    "typeId": 23087,
+    "name": "艾玛加密技术原理",
+    "englishName": "Amarr Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 23121,
+    "name": "盖伦特加密技术原理",
+    "englishName": "Gallente Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 23123,
+    "name": "塔克玛技术研究",
+    "englishName": "Takmahl Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 23124,
+    "name": "殷郡技术研究",
+    "englishName": "Yan Jung Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 23566,
+    "name": "高级无人机电子理论",
+    "englishName": "Advanced Drone Avionics",
+    "group": "无人机"
+  },
+  {
+    "typeId": 23594,
+    "name": "岗哨无人机操控理论",
+    "englishName": "Sentry Drone Interfacing",
+    "group": "无人机"
+  },
+  {
+    "typeId": 23606,
+    "name": "无人机精准射击",
+    "englishName": "Drone Sharpshooting",
+    "group": "无人机"
+  },
+  {
+    "typeId": 23618,
+    "name": "无人机效能研究",
+    "englishName": "Drone Durability",
+    "group": "无人机"
+  },
+  {
+    "typeId": 23950,
+    "name": "指挥舰操作",
+    "englishName": "Command Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 24241,
+    "name": "轻型无人机操控理论",
+    "englishName": "Light Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 24242,
+    "name": "坚韧心理学",
+    "englishName": "Infomorph Psychology",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 24268,
+    "name": "供给链管理",
+    "englishName": "Supply Chain Management",
+    "group": "生产"
+  },
+  {
+    "typeId": 24270,
+    "name": "科学网络学",
+    "englishName": "Scientific Networking",
+    "group": "科学"
+  },
+  {
+    "typeId": 24311,
+    "name": "艾玛航空母舰操作",
+    "englishName": "Amarr Carrier",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 24312,
+    "name": "加达里航空母舰操作",
+    "englishName": "Caldari Carrier",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 24313,
+    "name": "盖伦特航空母舰操作",
+    "englishName": "Gallente Carrier",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 24314,
+    "name": "米玛塔尔航空母舰操作",
+    "englishName": "Minmatar Carrier",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 24562,
+    "name": "跳跃通道发生学",
+    "englishName": "Jump Portal Generation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 24563,
+    "name": "末日武器操作技术",
+    "englishName": "Doomsday Operation",
+    "group": "射击学"
+  },
+  {
+    "typeId": 24568,
+    "name": "旗舰级远程装甲修理技术",
+    "englishName": "Capital Remote Armor Repair Systems",
+    "group": "装甲"
+  },
+  {
+    "typeId": 24571,
+    "name": "旗舰级护盾频散系统",
+    "englishName": "Capital Shield Emission Systems",
+    "group": "护盾"
+  },
+  {
+    "typeId": 24572,
+    "name": "旗舰级电容散发系统研究",
+    "englishName": "Capital Capacitor Emission Systems",
+    "group": "工程学"
+  },
+  {
+    "typeId": 24606,
+    "name": "克隆设施运作技术",
+    "englishName": "Cloning Facility Operation",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 24613,
+    "name": "铁骑舰载机机库管理",
+    "englishName": "Fighter Hangar Management",
+    "group": "无人机"
+  },
+  {
+    "typeId": 24624,
+    "name": "高级实验室运作理论",
+    "englishName": "Advanced Laboratory Operation",
+    "group": "科学"
+  },
+  {
+    "typeId": 24625,
+    "name": "高级量产技术",
+    "englishName": "Advanced Mass Production",
+    "group": "生产"
+  },
+  {
+    "typeId": 24764,
+    "name": "舰队指挥学",
+    "englishName": "Fleet Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 25233,
+    "name": "军团合同规则",
+    "englishName": "Corporation Contracting",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 25235,
+    "name": "合同规则",
+    "englishName": "Contracting",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 25530,
+    "name": "神经毒化抵抗理论",
+    "englishName": "Neurotoxin Recovery",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 25538,
+    "name": "神经毒化控制理论",
+    "englishName": "Neurotoxin Control",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 25544,
+    "name": "气云采集理论",
+    "englishName": "Gas Cloud Harvesting",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 25718,
+    "name": "重型攻击导弹专业研究",
+    "englishName": "Heavy Assault Missile Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 25719,
+    "name": "重型攻击导弹概论",
+    "englishName": "Heavy Assault Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 25739,
+    "name": "天文测距学",
+    "englishName": "Astrometric Rangefinding",
+    "group": "扫描"
+  },
+  {
+    "typeId": 25810,
+    "name": "定点测量学",
+    "englishName": "Astrometric Pinpointing",
+    "group": "扫描"
+  },
+  {
+    "typeId": 25811,
+    "name": "天文探测学",
+    "englishName": "Astrometric Acquisition",
+    "group": "扫描"
+  },
+  {
+    "typeId": 25863,
+    "name": "打捞回收技术",
+    "englishName": "Salvaging",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 26224,
+    "name": "药品制备",
+    "englishName": "Drug Manufacturing",
+    "group": "生产"
+  },
+  {
+    "typeId": 26252,
+    "name": "构件改装技术",
+    "englishName": "Jury Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26253,
+    "name": "装甲改装技术",
+    "englishName": "Armor Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26254,
+    "name": "空间航行改装技术",
+    "englishName": "Astronautics Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26255,
+    "name": "无人机改装技术",
+    "englishName": "Drones Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26256,
+    "name": "电子优势改装技术",
+    "englishName": "Electronic Superiority Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26257,
+    "name": "射弹武器改装技术",
+    "englishName": "Projectile Weapon Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26258,
+    "name": "能量武器改装技术",
+    "englishName": "Energy Weapon Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26259,
+    "name": "混合武器改装技术",
+    "englishName": "Hybrid Weapon Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26260,
+    "name": "发射器改装技术",
+    "englishName": "Launcher Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 26261,
+    "name": "护盾改装技术",
+    "englishName": "Shield Rigging",
+    "group": "改装件"
+  },
+  {
+    "typeId": 27902,
+    "name": "远程船体维修系统研究",
+    "englishName": "Remote Hull Repair Systems",
+    "group": "装甲"
+  },
+  {
+    "typeId": 27906,
+    "name": "战术后勤控制理论",
+    "englishName": "Tactical Logistics Reconfiguration",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 27911,
+    "name": "脉冲波投射器操作",
+    "englishName": "Burst Projector Operation",
+    "group": "电子系统"
+  },
+  {
+    "typeId": 27936,
+    "name": "旗舰级远程船体修理技术",
+    "englishName": "Capital Remote Hull Repair Systems",
+    "group": "装甲"
+  },
+  {
+    "typeId": 28073,
+    "name": "炸弹部署理论",
+    "englishName": "Bomb Deployment",
+    "group": "导弹"
+  },
+  {
+    "typeId": 28164,
+    "name": "热力学",
+    "englishName": "Thermodynamics",
+    "group": "工程学"
+  },
+  {
+    "typeId": 28374,
+    "name": "旗舰级工业舰操作",
+    "englishName": "Capital Industrial Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 28585,
+    "name": "旗舰工业配置操控技术",
+    "englishName": "Capital Industrial Reconfiguration",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 28609,
+    "name": "重型拦截巡洋舰操作",
+    "englishName": "Heavy Interdiction Cruisers",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 28615,
+    "name": "电子攻击舰操作",
+    "englishName": "Electronic Attack Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 28656,
+    "name": "黑隐特勤舰操作",
+    "englishName": "Black Ops",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 28667,
+    "name": "掠夺舰操作",
+    "englishName": "Marauders",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 28879,
+    "name": "纳米体操作技术",
+    "englishName": "Nanite Operation",
+    "group": "工程学"
+  },
+  {
+    "typeId": 28880,
+    "name": "纳米体控制技术",
+    "englishName": "Nanite Interfacing",
+    "group": "工程学"
+  },
+  {
+    "typeId": 29029,
+    "name": "战略货舰操作",
+    "englishName": "Jump Freighters",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 29637,
+    "name": "工业指挥舰操作",
+    "englishName": "Industrial Command Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 30324,
+    "name": "防御子系统技术",
+    "englishName": "Defensive Subsystem Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 30325,
+    "name": "核心子系统技术",
+    "englishName": "Core Subsystem Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 30327,
+    "name": "攻击子系统技术",
+    "englishName": "Offensive Subsystem Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 30532,
+    "name": "艾玛防御子系统",
+    "englishName": "Amarr Defensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30537,
+    "name": "艾玛攻击子系统",
+    "englishName": "Amarr Offensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30538,
+    "name": "艾玛推进子系统",
+    "englishName": "Amarr Propulsion Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30539,
+    "name": "艾玛核心系统",
+    "englishName": "Amarr Core Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30540,
+    "name": "盖伦特防御子系统",
+    "englishName": "Gallente Defensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30544,
+    "name": "加达里防御子系统",
+    "englishName": "Caldari Defensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30545,
+    "name": "米玛塔尔防御子系统",
+    "englishName": "Minmatar Defensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30546,
+    "name": "盖伦特核心系统",
+    "englishName": "Gallente Core Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30547,
+    "name": "米玛塔尔核心系统",
+    "englishName": "Minmatar Core Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30548,
+    "name": "加达里核心系统",
+    "englishName": "Caldari Core Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30549,
+    "name": "加达里攻击子系统",
+    "englishName": "Caldari Offensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30550,
+    "name": "盖伦特攻击子系统",
+    "englishName": "Gallente Offensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30551,
+    "name": "米玛塔尔攻击子系统",
+    "englishName": "Minmatar Offensive Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30552,
+    "name": "加达里推进子系统",
+    "englishName": "Caldari Propulsion Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30553,
+    "name": "盖伦特推进子系统",
+    "englishName": "Gallente Propulsion Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30554,
+    "name": "米玛塔尔推进子系统",
+    "englishName": "Minmatar Propulsion Systems",
+    "group": "子系统"
+  },
+  {
+    "typeId": 30650,
+    "name": "艾玛战略巡洋舰操作",
+    "englishName": "Amarr Strategic Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 30651,
+    "name": "加达里战略巡洋舰操作",
+    "englishName": "Caldari Strategic Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 30652,
+    "name": "盖伦特战略巡洋舰操作",
+    "englishName": "Gallente Strategic Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 30653,
+    "name": "米玛塔尔战略巡洋舰操作",
+    "englishName": "Minmatar Strategic Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 30788,
+    "name": "推进子系统技术",
+    "englishName": "Propulsion Subsystem Technology",
+    "group": "科学"
+  },
+  {
+    "typeId": 32339,
+    "name": "重型铁骑舰载机操控理论",
+    "englishName": "Heavy Fighters",
+    "group": "无人机"
+  },
+  {
+    "typeId": 32435,
+    "name": "超大型巡航导弹",
+    "englishName": "XL Cruise Missiles",
+    "group": "导弹"
+  },
+  {
+    "typeId": 32797,
+    "name": "抗性定相",
+    "englishName": "Resistance Phasing",
+    "group": "工程学"
+  },
+  {
+    "typeId": 32918,
+    "name": "采矿护卫舰操作",
+    "englishName": "Mining Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 32999,
+    "name": "磁力感应器补偿",
+    "englishName": "Magnetometric Sensor Compensation",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 33000,
+    "name": "引力感应器补偿",
+    "englishName": "Gravimetric Sensor Compensation",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 33001,
+    "name": "光雷达感应器补偿",
+    "englishName": "Ladar Sensor Compensation",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 33002,
+    "name": "雷达感应器补偿",
+    "englishName": "Radar Sensor Compensation",
+    "group": "锁定系统"
+  },
+  {
+    "typeId": 33078,
+    "name": "装甲覆层理论",
+    "englishName": "Armor Layering",
+    "group": "装甲"
+  },
+  {
+    "typeId": 33091,
+    "name": "艾玛驱逐舰操作",
+    "englishName": "Amarr Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33092,
+    "name": "加达里驱逐舰操作",
+    "englishName": "Caldari Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33093,
+    "name": "盖伦特驱逐舰操作",
+    "englishName": "Gallente Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33094,
+    "name": "米玛塔尔驱逐舰操作",
+    "englishName": "Minmatar Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33095,
+    "name": "艾玛战列巡洋舰操作",
+    "englishName": "Amarr Battlecruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33096,
+    "name": "加达里战列巡洋舰操作",
+    "englishName": "Caldari Battlecruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33097,
+    "name": "盖伦特战列巡洋舰操作",
+    "englishName": "Gallente Battlecruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33098,
+    "name": "米玛塔尔战列巡洋舰操作",
+    "englishName": "Minmatar Battlecruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 33399,
+    "name": "神经同步学",
+    "englishName": "Infomorph Synchronizing",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 33407,
+    "name": "高级坚韧心理学",
+    "englishName": "Advanced Infomorph Psychology",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 33467,
+    "name": "海关操作专业理论",
+    "englishName": "Customs Code Expertise",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 33699,
+    "name": "中型无人机操控理论",
+    "englishName": "Medium Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 33856,
+    "name": "勘探护卫舰操作",
+    "englishName": "Expedition Frigates",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 34327,
+    "name": "外空联合矿业货舰操作",
+    "englishName": "ORE Freighter",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 34390,
+    "name": "艾玛战术驱逐舰操作",
+    "englishName": "Amarr Tactical Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 34533,
+    "name": "米玛塔尔战术驱逐舰操作",
+    "englishName": "Minmatar Tactical Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 35680,
+    "name": "加达里战术驱逐舰操作",
+    "englishName": "Caldari Tactical Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 35685,
+    "name": "盖伦特战术驱逐舰操作",
+    "englishName": "Gallente Tactical Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 37615,
+    "name": "指挥驱逐舰操作",
+    "englishName": "Command Destroyers",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 37796,
+    "name": "建筑导弹系统研究",
+    "englishName": "Structure Missile Systems",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 37797,
+    "name": "建筑末日武器操作技术",
+    "englishName": "Structure Doomsday Operation",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 37798,
+    "name": "建筑电子系统研究",
+    "englishName": "Structure Electronic Systems",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 37799,
+    "name": "建筑工程系统研究",
+    "englishName": "Structure Engineering Systems",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 40328,
+    "name": "后勤护卫舰",
+    "englishName": "Logistics Frigates",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 40572,
+    "name": "轻型铁骑舰载机操控理论",
+    "englishName": "Light Fighters",
+    "group": "无人机"
+  },
+  {
+    "typeId": 40573,
+    "name": "后勤铁骑舰载机操控理论",
+    "englishName": "Support Fighters",
+    "group": "无人机"
+  },
+  {
+    "typeId": 41403,
+    "name": "旗舰级自动加农炮专业研究",
+    "englishName": "Capital Autocannon Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 41404,
+    "name": "旗舰级火炮专业研究",
+    "englishName": "Capital Artillery Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 41405,
+    "name": "旗舰级疾速炮专业研究",
+    "englishName": "Capital Blaster Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 41406,
+    "name": "旗舰级磁轨炮专业研究",
+    "englishName": "Capital Railgun Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 41407,
+    "name": "旗舰级脉冲激光专业研究",
+    "englishName": "Capital Pulse Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 41408,
+    "name": "旗舰级集束激光专业研究",
+    "englishName": "Capital Beam Laser Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 41409,
+    "name": "超大型鱼雷专业研究",
+    "englishName": "XL Torpedo Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 41410,
+    "name": "超大型巡航导弹专业研究",
+    "englishName": "XL Cruise Missile Specialization",
+    "group": "导弹"
+  },
+  {
+    "typeId": 41537,
+    "name": "末日武器快速发射",
+    "englishName": "Doomsday Rapid Firing",
+    "group": "射击学"
+  },
+  {
+    "typeId": 43702,
+    "name": "冰矿采集无人机操控理论",
+    "englishName": "Ice Harvesting Drone Operation",
+    "group": "无人机"
+  },
+  {
+    "typeId": 43703,
+    "name": "冰矿采集无人机专业研究",
+    "englishName": "Ice Harvesting Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 43728,
+    "name": "空间现象发生器",
+    "englishName": "Spatial Phenomena Generation",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 44067,
+    "name": "全能核心操作理论",
+    "englishName": "Invulnerability Core Operation",
+    "group": "护盾"
+  },
+  {
+    "typeId": 45746,
+    "name": "反应理论",
+    "englishName": "Reactions",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 45748,
+    "name": "大规模反应理论",
+    "englishName": "Mass Reactions",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 45749,
+    "name": "高级大规模反应理论",
+    "englishName": "Advanced Mass Reactions",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 45750,
+    "name": "远程反应理论",
+    "englishName": "Remote Reactions",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 46152,
+    "name": "常见卫星矿石处理技术",
+    "englishName": "Ubiquitous Moon Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 46153,
+    "name": "普通卫星矿石处理技术",
+    "englishName": "Common Moon Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 46154,
+    "name": "罕见卫星矿石处理技术",
+    "englishName": "Uncommon Moon Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 46155,
+    "name": "稀有卫星矿石处理技术",
+    "englishName": "Rare Moon Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 46156,
+    "name": "非凡卫星矿石处理技术",
+    "englishName": "Exceptional Moon Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 47445,
+    "name": "战地巡洋舰操作",
+    "englishName": "Flag Cruisers",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 47867,
+    "name": "先驱者护卫舰操作",
+    "englishName": "Precursor Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 47868,
+    "name": "先驱者巡洋舰操作",
+    "englishName": "Precursor Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 47869,
+    "name": "先驱者战列舰操作",
+    "englishName": "Precursor Battleship",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 47870,
+    "name": "小型先驱者武器研究",
+    "englishName": "Small Precursor Weapon",
+    "group": "射击学"
+  },
+  {
+    "typeId": 47871,
+    "name": "中型先驱者武器研究",
+    "englishName": "Medium Precursor Weapon",
+    "group": "射击学"
+  },
+  {
+    "typeId": 47872,
+    "name": "大型先驱者武器研究",
+    "englishName": "Large Precursor Weapon",
+    "group": "射击学"
+  },
+  {
+    "typeId": 47873,
+    "name": "小型分解者专业研究",
+    "englishName": "Small Disintegrator Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 47874,
+    "name": "中型分解者专业研究",
+    "englishName": "Medium Disintegrator Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 47875,
+    "name": "大型分解者专业研究",
+    "englishName": "Large Disintegrator Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 49742,
+    "name": "先驱者驱逐舰操作",
+    "englishName": "Precursor Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 49743,
+    "name": "先驱者战列巡洋舰操作",
+    "englishName": "Precursor Battlecruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 52307,
+    "name": "三神裔量子工程学",
+    "englishName": "Triglavian Quantum Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 52308,
+    "name": "三神裔加密技术原理",
+    "englishName": "Triglavian Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 52997,
+    "name": "先驱者无畏舰",
+    "englishName": "Precursor Dreadnought",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 52998,
+    "name": "旗舰级先驱者武器",
+    "englishName": "Capital Precursor Weapon",
+    "group": "射击学"
+  },
+  {
+    "typeId": 54794,
+    "name": "伊甸联合防御阵线战列舰操作",
+    "englishName": "EDENCOM Battleship",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 54826,
+    "name": "大型电弧弦投射器研究",
+    "englishName": "Large Vorton Projector",
+    "group": "射击学"
+  },
+  {
+    "typeId": 54827,
+    "name": "小型电弧弦专业研究",
+    "englishName": "Small Vorton Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 54828,
+    "name": "中型电弧弦专业研究",
+    "englishName": "Medium Vorton Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 54829,
+    "name": "大型电弧弦专业研究",
+    "englishName": "Large Vorton Specialization",
+    "group": "射击学"
+  },
+  {
+    "typeId": 54840,
+    "name": "电弧弦能量放大训练",
+    "englishName": "Vorton Power Amplification",
+    "group": "射击学"
+  },
+  {
+    "typeId": 54841,
+    "name": "电弧弦制导研究",
+    "englishName": "Vorton Arc Guidance",
+    "group": "射击学"
+  },
+  {
+    "typeId": 55025,
+    "name": "昇威加密技术原理",
+    "englishName": "Upwell Encryption Methods",
+    "group": "科学"
+  },
+  {
+    "typeId": 55031,
+    "name": "伊甸联合防御阵线护卫舰操作",
+    "englishName": "EDENCOM Frigate",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 55032,
+    "name": "伊甸联合防御阵线巡洋舰操作",
+    "englishName": "EDENCOM Cruiser",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 55033,
+    "name": "电弧弦投射器操作",
+    "englishName": "Vorton Projector Operation",
+    "group": "射击学"
+  },
+  {
+    "typeId": 55034,
+    "name": "小型电弧弦投射器研究",
+    "englishName": "Small Vorton Projector",
+    "group": "射击学"
+  },
+  {
+    "typeId": 55035,
+    "name": "中型电弧弦投射器研究",
+    "englishName": "Medium Vorton Projector",
+    "group": "射击学"
+  },
+  {
+    "typeId": 55511,
+    "name": "电弧弦范围放大研究",
+    "englishName": "Vorton Arc Extension",
+    "group": "射击学"
+  },
+  {
+    "typeId": 57164,
+    "name": "打捞无人机专业研究",
+    "englishName": "Salvage Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 57317,
+    "name": "舰队布阵理论",
+    "englishName": "Fleet Formations",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 57318,
+    "name": "舰队协调理论",
+    "englishName": "Fleet Coordination",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 58956,
+    "name": "工业配置操控技术",
+    "englishName": "Industrial Reconfiguration",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 60377,
+    "name": "普通矿石处理技术",
+    "englishName": "Simple Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 60378,
+    "name": "聚合矿石处理技术",
+    "englishName": "Coherent Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 60379,
+    "name": "斑驳矿石处理技术",
+    "englishName": "Variegated Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 60380,
+    "name": "死亡空间矿石处理技术",
+    "englishName": "Complex Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 60381,
+    "name": "深渊矿石处理技术",
+    "englishName": "Abyssal Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 60515,
+    "name": "突变无人机专业研究",
+    "englishName": "Mutated Drone Specialization",
+    "group": "无人机"
+  },
+  {
+    "typeId": 62450,
+    "name": "船用压缩技术",
+    "englishName": "Shipboard Compression Technology",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 62451,
+    "name": "旗舰级船用压缩技术",
+    "englishName": "Capital Shipboard Compression Technology",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 62452,
+    "name": "气云解压效率",
+    "englishName": "Gas Decompression Efficiency",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 62453,
+    "name": "舰队压缩支持理论",
+    "englishName": "Fleet Compression Logistics",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 73910,
+    "name": "精英级坚韧心理学",
+    "englishName": "Elite Infomorph Psychology",
+    "group": "神经增强"
+  },
+  {
+    "typeId": 73912,
+    "name": "高级合同规则",
+    "englishName": "Advanced Contracting",
+    "group": "贸易学"
+  },
+  {
+    "typeId": 77725,
+    "name": "高级旗舰建造",
+    "englishName": "Advanced Capital Ship Construction",
+    "group": "生产"
+  },
+  {
+    "typeId": 77738,
+    "name": "枪骑兵级无畏舰",
+    "englishName": "Lancer Dreadnoughts",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 77739,
+    "name": "干扰长枪操控",
+    "englishName": "Disruptive Lance Operation",
+    "group": "射击学"
+  },
+  {
+    "typeId": 81032,
+    "name": "昇威运载舰",
+    "englishName": "Upwell Hauler",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 81044,
+    "name": "昇威货舰",
+    "englishName": "Upwell Freighter",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 81050,
+    "name": "昇威星舰工程学",
+    "englishName": "Upwell Starship Engineering",
+    "group": "科学"
+  },
+  {
+    "typeId": 81364,
+    "name": "规模排序",
+    "englishName": "Mass Sequencing",
+    "group": "排序"
+  },
+  {
+    "typeId": 81365,
+    "name": "工业排序",
+    "englishName": "Industrial Sequencing",
+    "group": "排序"
+  },
+  {
+    "typeId": 81366,
+    "name": "并行排序",
+    "englishName": "Parallel Sequencing",
+    "group": "排序"
+  },
+  {
+    "typeId": 81367,
+    "name": "多线程排序",
+    "englishName": "Multi-thread Sequencing",
+    "group": "排序"
+  },
+  {
+    "typeId": 81368,
+    "name": "促销中心",
+    "englishName": "Hub Promotion",
+    "group": "排序"
+  },
+  {
+    "typeId": 81369,
+    "name": "中心算法优化",
+    "englishName": "Hub Algorithm Optimization",
+    "group": "排序"
+  },
+  {
+    "typeId": 81370,
+    "name": "工作室管理",
+    "englishName": "Studio Management",
+    "group": "排序"
+  },
+  {
+    "typeId": 81371,
+    "name": "高级工作室管理",
+    "englishName": "Advanced Studio Management",
+    "group": "排序"
+  },
+  {
+    "typeId": 81372,
+    "name": "感应效率",
+    "englishName": "Induction Efficiency",
+    "group": "排序"
+  },
+  {
+    "typeId": 81373,
+    "name": "高级感应效率",
+    "englishName": "Advanced Induction Efficiency",
+    "group": "排序"
+  },
+  {
+    "typeId": 81374,
+    "name": "极致感应加速",
+    "englishName": "Peak Induction Acceleration",
+    "group": "排序"
+  },
+  {
+    "typeId": 81375,
+    "name": "批量排序",
+    "englishName": "Batch Sequencing",
+    "group": "排序"
+  },
+  {
+    "typeId": 81377,
+    "name": "初级感应",
+    "englishName": "Basic Induction",
+    "group": "排序"
+  },
+  {
+    "typeId": 81896,
+    "name": "突变稳定",
+    "englishName": "Mutagenic Stabilization",
+    "group": "科学"
+  },
+  {
+    "typeId": 83094,
+    "name": "旗舰跳跃通道发生学",
+    "englishName": "Capital Jump Portal Generation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 83464,
+    "name": "旗舰级微型跳跃引擎操作",
+    "englishName": "Capital Micro Jump Drive Operation",
+    "group": "导航学"
+  },
+  {
+    "typeId": 84217,
+    "name": "派瑞根关系",
+    "englishName": "Paragon Relations",
+    "group": "排序"
+  },
+  {
+    "typeId": 84218,
+    "name": "派瑞根伙伴关系",
+    "englishName": "Paragon Partnership",
+    "group": "排序"
+  },
+  {
+    "typeId": 84220,
+    "name": "执行派瑞根伙伴关系",
+    "englishName": "Executive Paragon Partnership",
+    "group": "排序"
+  },
+  {
+    "typeId": 85233,
+    "name": "雇佣兵巢穴管理",
+    "englishName": "Mercenary Den Management",
+    "group": "建筑管理"
+  },
+  {
+    "typeId": 86260,
+    "name": "突破者座舱发射器操作",
+    "englishName": "Breacher Pod Launcher Operation",
+    "group": "导弹"
+  },
+  {
+    "typeId": 86261,
+    "name": "突破者座舱克隆体效能",
+    "englishName": "Breacher Pod Clone Efficacity",
+    "group": "导弹"
+  },
+  {
+    "typeId": 86262,
+    "name": "突破者座舱克隆体持续时间",
+    "englishName": "Breacher Pod Clone Longevity",
+    "group": "导弹"
+  },
+  {
+    "typeId": 86263,
+    "name": "突破者座舱投射",
+    "englishName": "Breacher Pod Projection",
+    "group": "导弹"
+  },
+  {
+    "typeId": 86264,
+    "name": "突破者座舱高速射击",
+    "englishName": "Breacher Pod Rapid Firing",
+    "group": "导弹"
+  },
+  {
+    "typeId": 88377,
+    "name": "高级末日武器操作技术",
+    "englishName": "Advanced Doomsday Operation",
+    "group": "射击学"
+  },
+  {
+    "typeId": 89241,
+    "name": "采矿驱逐舰",
+    "englishName": "Mining Destroyer",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 89609,
+    "name": "远征指挥舰",
+    "englishName": "Expedition Command Ships",
+    "group": "飞船操控学"
+  },
+  {
+    "typeId": 89610,
+    "name": "远征指挥专业研究",
+    "englishName": "Expedition Command Specialist",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 89611,
+    "name": "远征指挥",
+    "englishName": "Expedition Command",
+    "group": "舰队支援理论"
+  },
+  {
+    "typeId": 89689,
+    "name": "高级装甲覆层",
+    "englishName": "Advanced Armor Layering",
+    "group": "装甲"
+  },
+  {
+    "typeId": 90040,
+    "name": "不稳定矿石处理",
+    "englishName": "Erratic Ore Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 90398,
+    "name": "粗糙矿物处理",
+    "englishName": "Unrefined Minerals Processing",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 90727,
+    "name": "采矿精度",
+    "englishName": "Mining Precision",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 90728,
+    "name": "矿石开采",
+    "englishName": "Mining Exploitation",
+    "group": "资源处理"
+  },
+  {
+    "typeId": 91017,
+    "name": "自由合约",
+    "englishName": "Freelancing",
+    "group": "社会学"
+  }
+]

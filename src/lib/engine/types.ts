@@ -69,3 +69,4 @@ export interface HostFitResult extends FitResult {
 export const modulePath = (m: Pick<FitModule, 'rack' | 'index'>): string => `${m.rack}:${m.index}`
 
 export const ALL_FIVE: SkillProfile = { levels: {}, defaultLevel: 5 }
+export const NO_SKILLS: SkillProfile = { levels: {}, defaultLevel: 0 }

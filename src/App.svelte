@@ -3,18 +3,17 @@
   import { route } from './lib/router.svelte'
   import Library from './lib/ui/Library.svelte'
   import Workbench from './lib/ui/workbench/Workbench.svelte'
+  import Characters from './lib/ui/characters/Characters.svelte'
 </script>
 
 <AppHeader />
 <Library hidden={route.current !== 'library'} />
+<Characters hidden={route.current !== 'characters'} />
 {#if route.current === 'fitting'}
   <Workbench />
-{:else if route.current !== 'library'}
+{:else if route.current === 'sandbox'}
   <main>
-    {#if route.current === 'characters'}
-      <p class="kicker">CHARACTERS / 角色管理</p>
-      <h1>角色管理</h1>
-    {:else if route.current === 'sandbox'}
+    {#if route.current === 'sandbox'}
       <p class="kicker">COMBAT SANDBOX / 战斗沙盒</p>
       <h1>战斗沙盒</h1>
     {/if}
