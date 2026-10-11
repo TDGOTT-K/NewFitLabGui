@@ -211,6 +211,75 @@ termination, and checks the actual Electron preload boundary. Unit tests additio
 malformed replies, fragmented UTF-8, out-of-order correlation, startup, timeout and shutdown.
 No personal saves or whole-engine rule tests are used.
 
+### Reviewed persistent Host for GUI CI
+
+After the unchanged GUI checks/build and visual tests, CI verifies and runs `npm.cmd run
+test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-2469ce99`, outside the runner
+workspace. Only that step receives `DOTNET_ROOT=<root>/dotnet`,
+`FITLAB_ENGINE_EXECUTABLE=<root>/dotnet/dotnet.exe`,
+`FITLAB_ENGINE_DLL=<root>/cli/NEngine.Cli.dll`, `FITLAB_ENGINE_CWD=<root>` and
+`NENGINE_STATIC=<root>/data/3503375.bin`. No cross-repository token, private checkout,
+download or engine build occurs during CI. There are no machine-wide environment changes
+or service restarts. The owner-only runner guard, permissions and timeout remain unchanged.
+
+The artifact contains the **entire** CLI Release output from the clean isolated build of
+NewFitlab commit `2469ce99e9351601cd6fdfa421e5d408f25d5fc8` (upstream PR #324), the
+actual `fit-eval-v1` schema and source contract, upstream SDK/source locks, public
+`3503375.bin`, a complete Microsoft Windows x64 .NET **10.0.12 runtime distribution**
+(not just `dotnet.exe`), and `provenance.json`. The build used SDK **10.0.401**;
+[PR #22](https://github.com/TDGOTT-K/NewFitLabGui/pull/22) records the isolated build and
+five live integration tests. The runtime ZIP is independently checked against Microsoft's
+10.0 release metadata SHA-512 before extraction; its URL/digest are retained in provenance.
+No shared engine checkout/configuration, saves or accounts are copied.
+
+Public SDE provenance is upstream `data/source-lock.json`: build 3503375, source ZIP
+99,102,935 bytes, SHA-256
+`ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2`.
+The imported public binary is 14,287,027 bytes, SHA-256
+`35792c23262b1c6b13d73e27cd25101e1880830121d0555986f04c2e0f5f81ad`.
+The tested CLI DLL hash is
+`5a18644ba0c435b07e0ab48e0e3ab89de7b7322f54ea1ccf628ebac1c8a05c2e`;
+the DLL alone is **not** a complete artifact.
+
+One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <isolated-checkout>`.
+It requires the exact clean commit and matching PR #22 CLI/public-data hashes, copies the
+complete CLI output, checks the official runtime archive, and refuses an existing destination.
+It does not build or modify the source checkout. This is a provisioning tool, never a CI step.
+Before creating the destination or copying any CLI file, it authenticates the **complete**
+CLI inventory, sizes and SHA-256 hashes against `tools/host-cli-files.json`. Git's clean-tree
+check does not authenticate ignored build output. This separate evidence was independently
+reproduced from a fresh isolated clone of the exact commit with SDK 10.0.401 and a fresh
+locked NuGet restore: all 27 Release files matched PR #22 byte-for-byte, including managed
+and native dependencies, PDBs, configuration and signature sidecars. Windows `PathMap`
+restored the original proof's debug/source paths for deterministic PE/PDB comparison only;
+no code/game-rule changes or shared checkout/configuration writes were needed. CI also
+checks this independent inventory. Stale/tampered or extra dependencies are rejected, even
+if the source tree is clean; never create this evidence solely from unchecked staging bytes.
+For CLI upgrades, independently reproduce/review a complete build and update this evidence
+alongside the artifact lock and workflow; do not regenerate it to bless a mismatch.
+Review the resulting provenance and every file in `manifest.json`, then pin the manifest's
+SHA-256 in `tools/host-artifact-lock.json` through code review. The manifest covers all
+artifact files, including provenance and the official runtime ZIP; the manifest itself is
+anchored by its digest in Git. Do not just regenerate a manifest to accept altered bytes.
+
+With the five environment values above, `node tools/verify-host-artifact.cjs` performs a
+read-only verification of the pinned manifest, exact inventory, sizes/hashes, schema,
+commit/data/runtime provenance, environment paths, runnable .NET and live `engine.info`
+identity. CI prints `whoami` and repeats this check under its actual runner account, then
+runs all five real Rifter/catalog/error/exit/sandboxed-Electron tests. Missing, unreadable,
+incomplete, incompatible, linked, unmanifested or hash-invalid artifacts fail the job;
+there is no skip, mock fallback or invented engine value. Unit tests also demonstrate
+missing artifacts, incompatible runtime/provenance and byte/manifest tampering fail,
+without changing the persistent installation or weakening real integration coverage.
+
+For protocol upgrades, stage a separately reviewed artifact under a **new exact commit-named
+directory**. Update the lock, step paths, provenance expectations and tests in the same PR;
+verify hashes and run all GUI/visual/Host gates under the runner identity before acceptance.
+Never overwrite the current reviewed directory in place, point CI at a temporary worker
+checkout, change global service state or commit artifacts/data/secrets to this repository.
+If runner access is denied, request read/execute access to the exact artifact directory
+for the identity printed by CI; do not bypass checks or alter services.
+
 References use `reference/fixture.json`, not personal saves. Start
 `python tools/reference-server.py`, then `npm run capture-reference`. The reference source
 defaults to `D:/AI/GPT6/EVE-FitLab`; override `FITLAB_OLD_ROOT` if necessary.

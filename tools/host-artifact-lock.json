@@ -1,0 +1,16 @@
+{
+  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-2469ce99",
+  "commit": "2469ce99e9351601cd6fdfa421e5d408f25d5fc8",
+  "schemaVersion": "fit-eval-v1",
+  "engineVersion": "0.1.0",
+  "sdk": "10.0.401",
+  "dotnetVersion": "10.0.12",
+  "dotnetArchiveSha512": "844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297",
+  "cliSha256": "5a18644ba0c435b07e0ab48e0e3ab89de7b7322f54ea1ccf628ebac1c8a05c2e",
+  "dataBuild": 3503375,
+  "dataSourceBytes": 99102935,
+  "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
+  "dataBytes": 14287027,
+  "dataSha256": "35792c23262b1c6b13d73e27cd25101e1880830121d0555986f04c2e0f5f81ad",
+  "manifestSha256": "9d32d241d2e6ca6c7d43a9bdcf1b8999e274d79f131bfac69124aa75ac345d0a"
+}
