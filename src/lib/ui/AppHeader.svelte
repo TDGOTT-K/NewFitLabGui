@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { language } from "../settings/language.svelte"
+  import { t, renderMessage } from "../settings/language.svelte"
+  import type { Message } from '../i18n/keyed/messages'
+  import identity from './public-identity.json'
   import { tick } from 'svelte'
   import { route, type Route } from '../router.svelte'
   import { theme } from '../theme.svelte'
@@ -22,37 +24,37 @@
     about?.open(opener)
   }
 
-  const primary: { route: Route; label: string }[] = [
-    { route: 'characters', label: '角色管理' },
-    { route: 'library', label: '装配库' },
-    { route: 'sandbox', label: '战斗沙盒' },
+  const primary: { route: Route; label: Message }[] = [
+    { route: 'characters', label: { key: 'shell.characters', params: {} } satisfies Message },
+    { route: 'library', label: { key: 'shell.library', params: {} } satisfies Message },
+    { route: 'sandbox', label: { key: 'shell.sandbox', params: {} } satisfies Message },
   ]
 </script>
 
 <header>
   <div class="brand">
     <img class="mark" src="app-icon.png" alt="" width="30" height="30" />
-    EVE <b>FITLAB</b>
-    <a class="official-site" href="https://imfishman.com/" target="_blank" rel="noopener noreferrer">
-      <span>{language.text("官网下载")}</span> · <span translate="no">imfishman.com</span> ↗
+    <span translate="no">{identity.brandPrefix} <b>{identity.brandName}</b></span>
+    <a class="official-site" href={identity.website} target="_blank" rel="noopener noreferrer">
+      <span>{t('header.download')}</span> · <span translate="no">{identity.domain}</span> ↗
     </a>
   </div>
-  <nav class="main-navigation" aria-label={language.text("主导航")}>
+  <nav class="main-navigation" aria-label={t('header.navigation')}>
     {#each primary as item (item.route)}
       <a href="#{item.route}" aria-current={route.current === item.route ||
-        (route.current === 'fitting' && item.route === 'library') ? 'page' : undefined}>{language.text(item.label)}</a>
+        (route.current === 'fitting' && item.route === 'library') ? 'page' : undefined}>{renderMessage(item.label)}</a>
     {/each}
   </nav>
-  <nav class="main-navigation utility-navigation" aria-label={language.text("设置与介绍")}>
-    <button class="download-entry" type="button" aria-label={language.text("下载中心")} title={language.text("下载中心")}>
+  <nav class="main-navigation utility-navigation" aria-label={t('header.utilities')}>
+    <button class="download-entry" type="button" aria-label={t('header.downloadCenter')} title={t('header.downloadCenter')}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
     </button>
     <!-- A modal is not navigation: keep the fallback URL on the current page, including unsaved characters. -->
-    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openSettings() }}>{language.text("设置")}</a>
-    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openAbout(event.currentTarget) }}>{language.text("开发者介绍")}</a>
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openSettings() }}>{t('header.settings')}</a>
+    <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openAbout(event.currentTarget) }}>{t('header.about')}</a>
   </nav>
   <div class="head-actions">
-    <button onclick={() => theme.toggle()}>{theme.light ? language.text("☾ 夜间") : language.text("☼ 日间")}</button>
+    <button onclick={() => theme.toggle()}>{theme.light ? t('header.dark') : t('header.light')}</button>
   </div>
   <WindowControls />
 </header>
@@ -76,6 +78,7 @@
   header a, header button { -webkit-app-region: no-drag; }
 
   .brand {
+    flex-shrink: 0;
     position: relative;
     padding-bottom: 15px;
     font: 25px var(--font-brand);
@@ -95,8 +98,11 @@
     text-decoration: none;
   }
   .official-site:hover { text-decoration: underline; color: var(--text); }
+  /* Keep the frozen Chinese geometry. Longer localized downloads reserve space
+     instead of painting over the navigation when its full labels wrap. */
+  header:not(:lang(zh)) .brand { min-width: 280px; }
 
-  .main-navigation { display: flex; align-items: center; align-self: stretch; margin-left: 32px; }
+  .main-navigation { display: flex; align-items: center; align-self: stretch; margin-left: 32px; min-width: 0; }
   .main-navigation a {
     position: relative;
     display: inline-flex;
@@ -106,7 +112,11 @@
     font-size: 15px;
     letter-spacing: .3px;
     text-decoration: none;
-    white-space: nowrap;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
     transition: color .15s;
   }
   .main-navigation a + a { margin-left: -1px; }

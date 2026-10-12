@@ -12,6 +12,12 @@
   },
   "notices": ["../../locales/LICENSE.txt", "../../vendor/LICENSE.txt", "../../vendor/THIRD-PARTY-LICENSES.md"],
   "generator": "tools/generate-locales.mjs; zh-TW.json and schema.ts are generated and checked for staleness",
+  "shellAbout": {
+    "scope": "Issue #54, child of #45: App route titles/sandbox, AppHeader, WindowControls and full AboutDialog only",
+    "reuse": "Valid frozen legacy translations reused under ../../locales/LICENSE.txt; corrected donation-address terminology and added shell/status/whole browser-control templates are machine-assisted, awaiting native-language review",
+    "identity": "src/lib/ui/public-identity.json holds exact public identity/URLs/address, not translatable copy. These values and the existing QR image remain opaque in all seven locales.",
+    "traditional": "zh-TW generated with unchanged pinned OpenCC; header.settings override matches settings.title"
+  },
   "compatibilityConstants": {
     "share.legacyPlanName": "Non-UI frozen EVF3 projection default, read explicitly from zh-CN only. Source value is protected by compatibility regression tests. Other locale entries are not UI translations; locale selection never rewrites this portable model name. Do not use this exception for errors/status/UI copy."
   }

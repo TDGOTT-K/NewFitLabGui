@@ -80,7 +80,7 @@ test('preserves attribution, public links, QR and read-only address with actual 
   await expect(page.locator('#developer-address')).toHaveAttribute('readonly', '')
   const qr = dialog.getByRole('img', { name: '深海的鱼的 TRON 赞助地址二维码' })
   await expect(qr).toHaveAttribute('src', 'developer-tron-qr.png')
-  expect(await qr.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  await expect.poll(() => qr.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
 })
 
 test('copies the exact public address and safely selects it when clipboard is blocked', async ({ page, context }) => {

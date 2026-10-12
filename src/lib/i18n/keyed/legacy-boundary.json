@@ -1,7 +1,6 @@
 {
   "reason": "Existing production code before #46: not yet migrated; new src code outside this fixed list is gated. Shrink this list during migration; do not add new UI here. i18n infrastructure/catalogs are separate, not UI key consumers.",
   "files": [
-    "src/App.svelte",
     "src/lib/catalog/adapter.ts",
     "src/lib/catalog/host.ts",
     "src/lib/catalog/tree.ts",
@@ -20,11 +19,8 @@
     "src/lib/router.svelte.ts",
     "src/lib/settings/language.svelte.ts",
     "src/lib/theme.svelte.ts",
-    "src/lib/ui/AboutDialog.svelte",
-    "src/lib/ui/AppHeader.svelte",
     "src/lib/ui/ItemInfoWindow.svelte",
     "src/lib/ui/Library.svelte",
-    "src/lib/ui/WindowControls.svelte",
     "src/lib/ui/characters/Characters.svelte",
     "src/lib/ui/characters/Portrait.svelte",
     "src/lib/ui/workbench/EquipmentBrowser.svelte",

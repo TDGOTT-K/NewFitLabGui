@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { language } from "./lib/settings/language.svelte"
+  import { language, t } from "./lib/settings/language.svelte"
+  import identity from './lib/ui/public-identity.json'
   import AppHeader from './lib/ui/AppHeader.svelte'
   import { route } from './lib/router.svelte'
   import Library from './lib/ui/Library.svelte'
@@ -16,8 +17,9 @@
 
   $effect(() => {
     document.documentElement.lang = language.current
-    const title = { library: '装配库', characters: '角色管理', fitting: '装配工作台', sandbox: '战斗沙盒' }[route.current]
-    document.title = 'EVE FitLab · ' + language.text(title)
+    const section = route.current === 'library' ? t('shell.library') : route.current === 'characters'
+      ? t('shell.characters') : route.current === 'fitting' ? t('shell.fitting') : t('shell.sandbox')
+    document.title = t('shell.documentTitle', { application: identity.application, section })
   })
 </script>
 
@@ -29,8 +31,8 @@
 {:else if route.current === 'sandbox'}
   <main>
     {#if route.current === 'sandbox'}
-      <p class="kicker">{language.text("COMBAT SANDBOX / 战斗沙盒")}</p>
-      <h1>{language.text("战斗沙盒")}</h1>
+      <p class="kicker">{t('shell.sandboxKicker')}</p>
+      <h1>{t('shell.sandbox')}</h1>
     {/if}
   </main>
 {/if}

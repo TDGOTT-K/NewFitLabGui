@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { language } from "../settings/language.svelte"
+  import { t } from "../settings/language.svelte"
   // In Electron, desktop/preload.cjs exposes window.fitlabWindow; in a browser the buttons stay inert.
   const api = window.fitlabWindow
-  const hint = api ? '' : '（桌面版可用）'
 </script>
 
-<div class="web-window-controls" role="group" aria-label={language.text("窗口控件")}>
-  <button title={language.text("最小化") + language.text(hint)} aria-label={language.text("最小化") + language.text(hint)} aria-disabled={!api} onclick={() => api?.minimize()}>&#x2212;</button>
-  <button title={language.text("最大化") + language.text(hint)} aria-label={language.text("最大化") + language.text(hint)} aria-disabled={!api} onclick={() => api?.toggleMaximize()}>&#x25A1;</button>
-  <button class="window-close" title={language.text("关闭") + language.text(hint)} aria-label={language.text("关闭") + language.text(hint)} aria-disabled={!api} onclick={() => api?.close()}>&#x00D7;</button>
+<div class="web-window-controls" role="group" aria-label={t('window.group')}>
+  <button title={api ? t('window.minimize') : t('window.browserMinimize')} aria-label={api ? t('window.minimize') : t('window.browserMinimize')} aria-disabled={!api} onclick={() => api?.minimize()}>&#x2212;</button>
+  <button title={api ? t('window.maximize') : t('window.browserMaximize')} aria-label={api ? t('window.maximize') : t('window.browserMaximize')} aria-disabled={!api} onclick={() => api?.toggleMaximize()}>&#x25A1;</button>
+  <button class="window-close" title={api ? t('window.close') : t('window.browserClose')} aria-label={api ? t('window.close') : t('window.browserClose')} aria-disabled={!api} onclick={() => api?.close()}>&#x00D7;</button>
 </div>
 
 <style>
