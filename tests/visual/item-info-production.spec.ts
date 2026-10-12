@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { catalogs } from '../../src/lib/i18n/keyed/messages'
 
 for (const connected of [false, true]) {
   test(`production item-info ${connected ? 'uses Host metadata' : 'stays unavailable without a Host'}`, async ({ page }, testInfo) => {
@@ -50,7 +51,7 @@ for (const connected of [false, true]) {
     } else {
       await expect(window).toHaveAttribute('data-source', 'unavailable')
       await expect(window.locator('h2')).toHaveCount(0)
-      await expect(window).toContainText('尚未接入 NewFitlab 目录服务')
+      await expect(window.locator('[role="status"]')).toHaveText(catalogs['zh-CN']['itemInfo.diagnosticCatalogUnavailable'])
     }
     await page.keyboard.press('Escape')
     await expect(page.locator('#ship')).toBeFocused()

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { language, t } from "../settings/language.svelte"
+  import { language, renderMessage, t } from "../settings/language.svelte"
   import { tick } from 'svelte'
   import { itemInfo } from '../item-info/state.svelte'
   import { readItemInformation, type ItemInformation } from '../item-info/model'
+  import { infoSourceMessage, quoteLabel, quoteSourceMessage } from '../item-info/presentation'
   import { providerClient, unavailableQuote } from '../providers/client'
 
   let panel = $state<HTMLElement>()
@@ -16,15 +17,8 @@
   const request = $derived(itemInfo.request)
   const item = $derived(information?.item)
   const tabs = $derived(request?.ship ? ['traits', 'requirements', 'base', 'effects'] : ['base', 'effects'])
-  const labels: Record<string, string> = { traits: '特性加成', requirements: '所需技能', base: '基础属性', effects: '效果定义' }
-  const quoteTitle = $derived([
-    quote.source.provider, language.text('单件市场均价，非即时采购价'),
-    quote.source.fetchedAt ? new Date(quote.source.fetchedAt).toLocaleString(language.current) : language.text('无可用快照'),
-    language.text(quote.source.cacheState === 'stale' ? '过期缓存' : quote.source.cacheState === 'cached' ? '缓存'
-      : quote.source.cacheState === 'fresh' ? '新快照' : '未连接价格来源'),
-    quote.source.reason === 'CONSENT_REQUIRED' || quote.source.reason === 'BROWSER_ONLY' ? language.text('需要桌面端价格来源同意')
-      : quote.source.reason ? language.text('价格来源读取失败') : '',
-  ].filter(Boolean).join(' · '))
+  const quoteTitle = $derived(quoteSourceMessage(quote, quote.source.fetchedAt ? new Date(quote.source.fetchedAt).toLocaleString(language.current) : ''))
+  const sourceMessage = $derived(infoSourceMessage(quote, information?.source ?? 'unavailable', Boolean(item?.attributeInfo)))
 
   $effect(() => {
     const current = request
@@ -75,44 +69,50 @@
     if (event.target instanceof Element && event.target.closest('[role="menu"], dialog[open]')) return
     event.preventDefault(); itemInfo.close()
   }
+
+  function tabLabel(value: string) {
+    if (value === 'traits') return t('itemInfo.tabTraits')
+    if (value === 'requirements') return t('itemInfo.tabRequirements')
+    if (value === 'base') return t('itemInfo.tabBase')
+    return t('itemInfo.tabEffects')
+  }
+  const pixels = (value: number) => `${value}px`
+  const iconUrl = (typeId: number) => typeId === 587 ? './rifter.png' : `https://images.evetech.net/types/${typeId}/icon?size=64`
+
 </script>
 
 <svelte:window onresize={clamp} onkeydown={escape} onblur={() => { drag = null }} />
 
 {#if request}
-  <div id="info-window" role="dialog" tabindex="-1" aria-labelledby="info-title" aria-describedby="info-source"
-    bind:this={panel} style:left={`${left ?? 8}px`} style:top={`${top}px`} data-source={information?.source ?? 'unavailable'}>
+  <div id="info-window" role="dialog" lang={language.current} tabindex="-1" aria-labelledby="info-title" aria-describedby="info-source"
+    bind:this={panel} style:left={pixels(left ?? 8)} style:top={pixels(top)} data-source={information?.source ?? 'unavailable'}>
     <div class="info-titlebar" role="presentation" onpointerdown={startDrag} onpointermove={moveDrag}
       onpointerup={() => { drag = null }} onpointercancel={() => { drag = null }} onlostpointercapture={() => { drag = null }}>
       <span id="info-title">{item ? language.path(item).join(' › ') : t('catalog.itemIdentity', { typeId: request.typeId })}</span>
-      <button id="info-close" bind:this={closeButton} aria-label={language.text("关闭物品信息")} onclick={() => itemInfo.close()}>×</button>
+      <button id="info-close" bind:this={closeButton} aria-label={t('itemInfo.close')} onclick={() => itemInfo.close()}>×</button>
     </div>
-    <span id="info-source" class="sr-only">{quote.status === 'available'
-      ? language.text('物品目录元数据；单件价格来自独立 ESI 来源，不是装配估价。') : information?.source === 'display-fixture'
-      ? language.text("固定演示物品信息，非实时引擎。属性、技能、特性、效果和估价不可用。")
-      : item?.attributeInfo ? t('catalog.sourceMetadata')
-      : information?.source === 'engine' ? language.text("NewFitlab 引擎目录元数据；成功属性内容尚未验收，估价不可用。") : language.text("物品目录暂不可用。")}</span>
+    <span id="info-source" class="sr-only">{renderMessage(sourceMessage)}</span>
     <div id="info-content" aria-busy={!information}>
-      {#if !information}<p class="profile-note" role="status">{language.text("正在读取物品属性…")}</p>
+      {#if !information}<p class="profile-note" role="status">{t('itemInfo.loading')}</p>
       {:else if item}
         <div class="info-identity">
-          {#if !imageFailed}<img src={item.typeId === 587 ? './rifter.png' : `https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" onerror={() => { imageFailed = true }} />
-          {:else}<div class="icon-unavailable" aria-label={language.text("物品图像不可用")}></div>{/if}
-          <div><h2>{language.item(item)}</h2><small translate="no">{item.englishName}</small><p class="profile-note" aria-label={language.text('物品参考估价')} data-cache-state={quote.source.cacheState}
-            title={quoteTitle} aria-describedby="info-price-source">
-            {quote.status === 'available' ? language.text('参考估价') + ' · ' + (quote.value! > 0 && quote.value! < 0.01 ? '<' + language.number(0.01) : language.number(quote.value!, { maximumFractionDigits: 2 })) + ' ISK' : language.text(quote.status === 'missing' ? '参考估价 · 暂无报价' : '参考估价 · 暂不可用')}
+          {#if !imageFailed}<img src={iconUrl(item.typeId)} alt="" onerror={() => { imageFailed = true }} />
+          {:else}<div class="icon-unavailable" aria-label={t('itemInfo.imageUnavailable')}></div>{/if}
+          <div><h2>{language.item(item)}</h2><small translate="no">{item.englishName}</small><p class="profile-note" aria-label={t('itemInfo.valuationLabel')} data-cache-state={quote.source.cacheState}
+            title={renderMessage(quoteTitle)} aria-describedby="info-price-source">
+            {renderMessage(quoteLabel(quote, quote.status === 'available' ? language.number(quote.value!, { maximumFractionDigits: 2 }) : '', language.number(0.01)))}
           </p></div>
         </div>
-        <span id="info-price-source" class="sr-only">{quoteTitle}</span>
-        {#if item.description}<p class="info-description">{language.text(item.description)}</p>{/if}
-        <nav class="info-tabs" aria-label={language.text("物品信息分页")}>
-          {#each tabs as value}<button aria-pressed={tab === value} onclick={() => { tab = value }}>{language.text(labels[value])}</button>{/each}
+        <span id="info-price-source" class="sr-only">{renderMessage(quoteTitle)}</span>
+        {#if item.description}<p class="info-description">{item.description}</p>{/if}
+        <nav class="info-tabs" aria-label={t('itemInfo.tabs')}>
+          {#each tabs as value}<button aria-pressed={tab === value} onclick={() => { tab = value }}>{tabLabel(value)}</button>{/each}
         </nav>
         <div data-info-pane={tab}>
           {#if tab === 'traits'}
-            <p class="profile-note">{language.text("当前来源未提供特性说明。")}</p>
-            <p class="profile-note">{language.text("特性说明 · 加成是否已计算以装配结果为准")}</p>
-          {:else if tab === 'requirements'}<p class="profile-note">{language.text("技能要求显示暂不可用，未判断当前角色是否满足技能链。")}</p>
+            <p class="profile-note">{t('itemInfo.traitsUnavailable')}</p>
+            <p class="profile-note">{t('itemInfo.traitsCalculationNote')}</p>
+          {:else if tab === 'requirements'}<p class="profile-note">{t('itemInfo.requirementsUnavailable')}</p>
           {:else if tab === 'base'}
             {#if item.attributeInfo}
               <p class="profile-note">{t('catalog.attributeMetadata')}</p>
@@ -126,11 +126,11 @@
                   </tr>
                 {/each}</tbody>
               </table>
-            {:else}<p class="profile-note">{language.text("基础属性暂不可用；成功属性内容需要后续固定样例验收。")}</p>{/if}
-          {:else}<p class="profile-note">{language.text("效果定义暂不可用；不代表本次装配的执行日志。")}</p>{/if}
+            {:else}<p class="profile-note">{t('itemInfo.attributesUnavailable')}</p>{/if}
+          {:else}<p class="profile-note">{t('itemInfo.effectsUnavailable')}</p>{/if}
         </div>
-        <p class="profile-note" role="status">{item.attributeInfo ? t('catalog.metadataReady') : language.text(information.diagnostic)}</p>
-      {:else}<p class="notice" role="status">{language.text(information.diagnostic)}</p>{/if}
+        <p class="profile-note" role="status">{item.attributeInfo ? t('catalog.metadataReady') : renderMessage(information.diagnostic)}</p>
+      {:else}<p class="notice" role="status">{renderMessage(information.diagnostic)}</p>{/if}
     </div>
   </div>
 {/if}

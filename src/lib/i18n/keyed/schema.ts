@@ -78,6 +78,55 @@ export interface MessageParams {
   'header.navigation': Record<string, never>
   'header.settings': Record<string, never>
   'header.utilities': Record<string, never>
+  'itemInfo.attributesUnavailable': Record<string, never>
+  'itemInfo.close': Record<string, never>
+  'itemInfo.diagnosticCatalogUnavailable': Record<string, never>
+  'itemInfo.diagnosticEngineConnectionFailed': { code: string | number }
+  'itemInfo.diagnosticEngineDisconnected': { code: string | number }
+  'itemInfo.diagnosticEngineInvalid': { code: string | number }
+  'itemInfo.diagnosticEngineRejected': { code: string | number }
+  'itemInfo.diagnosticEngineStart': { code: string | number }
+  'itemInfo.diagnosticEngineTimeout': { code: string | number }
+  'itemInfo.diagnosticFixture': Record<string, never>
+  'itemInfo.diagnosticIdentityMismatch': { typeId: string | number }
+  'itemInfo.diagnosticMetadataPending': Record<string, never>
+  'itemInfo.diagnosticReadFailed': Record<string, never>
+  'itemInfo.effectsUnavailable': Record<string, never>
+  'itemInfo.imageUnavailable': Record<string, never>
+  'itemInfo.loading': Record<string, never>
+  'itemInfo.quoteBelowMinimum': { minimum: string | number }
+  'itemInfo.quoteDisconnected': Record<string, never>
+  'itemInfo.quoteMissing': Record<string, never>
+  'itemInfo.quotePrice': { value: string | number }
+  'itemInfo.quoteSourceCached': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceCachedConsent': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceCachedFailure': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceDisconnected': { provider: string | number }
+  'itemInfo.quoteSourceDisconnectedConsent': { provider: string | number }
+  'itemInfo.quoteSourceDisconnectedFailure': { provider: string | number }
+  'itemInfo.quoteSourceFresh': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceFreshConsent': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceFreshFailure': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceStale': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceStaleConsent': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceStaleFailure': { fetchedAt: string | number; provider: string | number }
+  'itemInfo.quoteSourceUnavailable': { provider: string | number }
+  'itemInfo.quoteSourceUnavailableConsent': { provider: string | number }
+  'itemInfo.quoteSourceUnavailableFailure': { provider: string | number }
+  'itemInfo.quoteUnavailable': Record<string, never>
+  'itemInfo.requirementsUnavailable': Record<string, never>
+  'itemInfo.sourceFixture': Record<string, never>
+  'itemInfo.sourceHost': Record<string, never>
+  'itemInfo.sourceQuote': { provider: string | number }
+  'itemInfo.sourceUnavailable': Record<string, never>
+  'itemInfo.tabBase': Record<string, never>
+  'itemInfo.tabEffects': Record<string, never>
+  'itemInfo.tabRequirements': Record<string, never>
+  'itemInfo.tabTraits': Record<string, never>
+  'itemInfo.tabs': Record<string, never>
+  'itemInfo.traitsCalculationNote': Record<string, never>
+  'itemInfo.traitsUnavailable': Record<string, never>
+  'itemInfo.valuationLabel': Record<string, never>
   'personal.cancel': Record<string, never>
   'personal.cancelled': Record<string, never>
   'personal.confirm': { name: string | number }

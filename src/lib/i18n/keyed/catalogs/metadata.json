@@ -18,6 +18,12 @@
     "identity": "src/lib/ui/public-identity.json holds exact public identity/URLs/address, not translatable copy. These values and the existing QR image remain opaque in all seven locales.",
     "traditional": "zh-TW generated with unchanged pinned OpenCC; header.settings override matches settings.title"
   },
+  "itemInfo": {
+    "scope": "Issue #56, child of #45: standalone ItemInfoWindow and item-info diagnostics/presentation only",
+    "translations": "Complete repository-owned UI/status templates are machine-assisted and need native-language review; zh-CN frozen interaction wording is preserved.",
+    "gameMetadata": "Official Host type/category/group/attribute/unit names reuse #51 maps and English fallback. Catalog descriptions and user text remain opaque. No game terminology is hand-translated here.",
+    "diagnostics": "Stable keyed diagnostics retain safe Host codes and catalog unavailability separately from presentation. Quote status/cache/consent map to whole templates without changing provider behavior."
+  },
   "compatibilityConstants": {
     "share.legacyPlanName": "Non-UI frozen EVF3 projection default, read explicitly from zh-CN only. Source value is protected by compatibility regression tests. Other locale entries are not UI translations; locale selection never rewrites this portable model name. Do not use this exception for errors/status/UI copy."
   }
