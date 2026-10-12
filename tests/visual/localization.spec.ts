@@ -72,7 +72,7 @@ test('English character editing survives a switch with opaque custom names and i
   await page.locator('#character-save').click()
   await expect(page.locator('.character-person').filter({ hasText: name })).toBeVisible()
   const saved = await page.evaluate(() => localStorage.getItem('newfitlab.gui.characters.v1'))
-  await page.getByRole('link', { name: '設置', exact: true }).click()
+  await page.getByRole('link', { name: '設定', exact: true }).click()
   await page.locator('#settings-language').selectOption('fr')
   await page.keyboard.press('Escape')
   await expect(page.locator('.character-person').filter({ hasText: name })).toBeVisible()

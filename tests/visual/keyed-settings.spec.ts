@@ -83,8 +83,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       await page.keyboard.press('Escape')
       await page.reload()
       await expect(page.locator('html')).toHaveAttribute('lang', locale)
-      // Use the stable opener; it still belongs to the unmigrated shell.
-      await page.locator('.utility-navigation a').filter({ hasText: /设置|設置|Settings|設定|Einstellungen|Настройки|Paramètres/ }).click()
+      await page.getByRole('link', { name: catalog['header.settings'], exact: true }).click()
       await expect(page.locator('#settings-title')).toHaveText(title!)
       await expect(page.locator('#settings-theme')).toHaveValue(theme)
     })

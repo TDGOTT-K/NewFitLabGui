@@ -1,20 +1,23 @@
 <script lang="ts">
-  import { language } from "../settings/language.svelte"
+  import { t, renderMessage } from "../settings/language.svelte"
+  import type { Message } from '../i18n/keyed/messages'
+  import identity from './public-identity.json'
   import { version } from '../../../package.json'
 
   let dialog: HTMLDialogElement
   let body: HTMLDivElement
   let addressInput: HTMLInputElement
   let opener: HTMLElement | null = null
-  let copyStatus = $state('')
-  let error = $state('')
-  const address = 'TYDiRLFWukWdHpiZKQdGLoX7ivH2PFtPBS'
+  let copyStatus = $state<Message | null>(null)
+  let error = $state<Message | null>(null)
+  const address = identity.address
+  const versionPrefix = 'v'
 
   export function open(trigger: HTMLElement) {
     if (dialog.open) return
     opener = trigger
-    copyStatus = ''
-    error = ''
+    copyStatus = null
+    error = null
     dialog.showModal()
     dialog.querySelector('button')?.focus()
     body.scrollTop = 0
@@ -35,48 +38,51 @@
   }
   async function openExternal(event: MouseEvent, destination: 'website' | 'email') {
     event.preventDefault()
-    error = ''
+    error = null
     try {
       if (await window.fitlabExternal?.open(destination)) return
     } catch { /* Never fall back to renderer navigation. */ }
-    error = '外部链接暂不可用；请在桌面版打开，或手动复制链接。'
+    error = { key: 'about.externalUnavailable', params: {} } satisfies Message
   }
   async function copyAddress() {
     try {
       await navigator.clipboard.writeText(address)
-      copyStatus = '已复制'
+      copyStatus = { key: 'about.copied', params: {} } satisfies Message
     } catch {
       addressInput.focus()
       addressInput.select()
-      copyStatus = '已选中地址，请手动复制'
+      copyStatus = { key: 'about.copySelected', params: {} } satisfies Message
     }
+  }
+  function playUnavailable() {
+    error = { key: 'about.gameUnavailable', params: {} } satisfies Message
   }
 </script>
 
 <dialog bind:this={dialog} id="flow-dialog" aria-labelledby="about-title" onclose={restoreFocus} onkeydown={keepFocusInside}>
   <div class="flow-head">
-    <b id="about-title">{language.text("开发者介绍")}</b>
-    <button type="button" aria-label={language.text("关闭")} onclick={() => dialog.close()}>×</button>
+    <b id="about-title">{t('about.title')}</b>
+    <button type="button" aria-label={t('about.close')} onclick={() => dialog.close()}>×</button>
   </div>
   <div class="flow-body" bind:this={body}>
     <section class="developer-intro">
-      <p id="developer-version" class="developer-version" translate="no">EVE FitLab · v{version}</p>
-      <p class="developer-download"><a href="https://imfishman.com/" target="_blank" rel="noopener noreferrer"
-        onclick={event => openExternal(event, 'website')}><span>{language.text("官网下载")}</span> · <strong translate="no">imfishman.com</strong> ↗</a></p>
-      <h2>{language.text("深海的鱼")}</h2>
-      <p class="developer-game-id">{language.text("EVE 游戏 ID · ImFishMan")}</p>
-      <p>{language.text("感谢你使用 EVE FitLab。希望它能让装配构思与搭配尝试变得更轻松。")}</p>
+      <p id="developer-version" class="developer-version" translate="no">{identity.application} · {versionPrefix}{version}</p>
+      <p class="developer-download"><a href={identity.website} target="_blank" rel="noopener noreferrer"
+        onclick={event => openExternal(event, 'website')}><span>{t('about.download')}</span> · <strong translate="no">{identity.domain}</strong> ↗</a></p>
+      <h2 translate="no">{identity.developer}</h2>
+      <p class="developer-game-id">{t('about.gameId', { name: identity.gameId })}</p>
+      <p>{t('about.thanks')}</p>
       <div class="developer-contact">
-        <p>{language.text("欢迎建议，也欢迎来聊聊你的装配想法。")}</p>
+        <p>{t('about.invitation')}</p>
         <dl>
-          <div><dt>{language.text("邮箱")}</dt><dd><a href="mailto:wzx2377951590@gmail.com" target="_blank" rel="noopener noreferrer"
-            onclick={event => openExternal(event, 'email')}>wzx2377951590@gmail.com</a></dd></div>
-          <div><dt>QQ</dt><dd>2377951590</dd></div>
-          <div><dt>{language.text("开发工具")}</dt><dd>GPT-6-Astra</dd></div>
+          <div><dt>{t('about.email')}</dt><dd><a href={identity.emailUrl} target="_blank" rel="noopener noreferrer" translate="no"
+            onclick={event => openExternal(event, 'email')}>{identity.email}</a></dd></div>
+          <div><dt translate="no">{identity.qqLabel}</dt><dd translate="no">{identity.qq}</dd></div>
+          <div><dt>{t('about.tools')}</dt><dd translate="no">{identity.tools}</dd></div>
         </dl>
       </div>
       <div class="developer-plea">
-        <svg viewBox="0 0 180 140" role="img" aria-label={language.text("二次元小人跪拜求投喂")}>
+        <svg viewBox="0 0 180 140" role="img" aria-label={t('about.illustration')}>
           <ellipse cx="91" cy="124" rx="70" ry="8" fill="var(--about-art-shadow)" opacity=".1" />
           <g stroke="var(--about-art-outline)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M55 94Q40 105 48 119L75 121L84 109L98 122L121 119Q131 105 111 92" fill="var(--about-art-purple)" />
@@ -96,25 +102,25 @@
           <ellipse cx="59" cy="88" rx="7" ry="3" fill="var(--about-art-blush)" opacity=".65" />
           <ellipse cx="118" cy="88" rx="7" ry="3" fill="var(--about-art-blush)" opacity=".65" />
         </svg>
-        <p>{language.text("Token太贵了，救救孩子吧！")}<small>{language.text("拜托拜托，求投喂～")}</small></p>
+        <p>{t('about.plea')}<small>{t('about.please')}</small></p>
       </div>
       <div class="developer-support">
         <div>
-          <h3>{language.text("支持开发")}</h3>
-          <p>{language.text("如果这个工具对你有帮助，欢迎自愿赞助，支持后续开发与维护。感谢每一份支持。")}</p>
-          <p class="support-network">USDT · TRON（TRC20）</p>
-          <label for="developer-address">{language.text("赞助地址")}</label>
+          <h3>{t('about.support')}</h3>
+          <p>{t('about.supportNote')}</p>
+          <p class="support-network" translate="no">{identity.network}</p>
+          <label for="developer-address">{t('about.address')}</label>
           <input bind:this={addressInput} id="developer-address" readonly value={address} spellcheck="false" />
-          <button id="copy-developer-address" type="button" onclick={copyAddress}>{language.text("复制地址")}</button>
-          <span id="developer-copy-status" role="status">{language.text(copyStatus)}</span>
+          <button id="copy-developer-address" type="button" onclick={copyAddress}>{t('about.copy')}</button>
+          <span id="developer-copy-status" role="status">{copyStatus ? renderMessage(copyStatus) : ''}</span>
         </div>
-        <figure><img src="developer-tron-qr.png" alt={language.text("深海的鱼的 TRON 赞助地址二维码")} /><figcaption>{language.text("扫码赞助 · USDT / TRON")}</figcaption></figure>
+        <figure><img src="developer-tron-qr.png" alt={t('about.qr', { name: identity.developer })} /><figcaption>{t('about.scan')}</figcaption></figure>
       </div>
       <div class="developer-game-entry"><button id="developer-play-game" type="button"
-        onclick={() => { error = '小游戏尚未接入；当前装配与角色草稿保持不变。' }}>{language.text("不，我是来玩游戏的")}</button></div>
+        onclick={playUnavailable}>{t('about.play')}</button></div>
     </section>
   </div>
-  <p id="flow-error" role="status">{language.text(error)}</p>
+  <p id="flow-error" role="status">{error ? renderMessage(error) : ''}</p>
 </dialog>
 
 <style>
@@ -141,11 +147,15 @@
   .developer-contact { margin: 16px 0; font-size: 12px; }
   .developer-contact dl { margin: 8px 0; }
   .developer-contact dl > div { display: flex; gap: 14px; margin: 7px 0; }
-  .developer-contact dt { width: 60px; flex-shrink: 0; color: var(--muted); }
+  .developer-contact dt { width: 60px; flex-shrink: 0; color: var(--muted); overflow-wrap: anywhere; }
+  #flow-dialog:not(:lang(zh)) .developer-contact dt { width: 140px; }
   .developer-contact dd { margin: 0; overflow-wrap: anywhere; }
   .developer-plea { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 16px 0 0; padding: 10px; background: color-mix(in srgb, var(--accent) 4%, transparent); border: 1px solid var(--line); }
   .developer-plea svg { width: 130px; height: 102px; flex-shrink: 0; }
   .developer-plea p { color: var(--hot); font-size: 14px; margin: 0; }
+  .developer-intro p, .developer-intro label, .developer-intro h3, .developer-support figcaption, #flow-error { overflow-wrap: anywhere; }
+  .developer-plea p, .developer-contact dd { min-width: 0; }
+  #developer-copy-status { overflow-wrap: anywhere; }
   .developer-plea small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
   .developer-support { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 24px; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
   .developer-support h3 { margin: 0; font-size: 14px; font-weight: 500; }

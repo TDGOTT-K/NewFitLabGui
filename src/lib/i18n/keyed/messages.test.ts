@@ -4,8 +4,34 @@ import { formatMessage, parseMessage } from './format.mjs'
 import { validateCatalogs } from '../../../../tools/i18n-validation.mjs'
 import { inspectKeyedSource } from '../../../../tools/keyed-code-validation.mjs'
 import { languages, type Language } from '../translator'
+import identity from '../../ui/public-identity.json'
 
 describe('keyed seven-locale foundation', () => {
+  it('keeps shell/About templates complete and public identities opaque in every locale', () => {
+    expect(identity).toEqual({ application: 'EVE FitLab', brandPrefix: 'EVE', brandName: 'FITLAB',
+      developer: '深海的鱼', gameId: 'ImFishMan', website: 'https://imfishman.com/', domain: 'imfishman.com',
+      email: 'wzx2377951590@gmail.com', emailUrl: 'mailto:wzx2377951590@gmail.com', qqLabel: 'QQ', qq: '2377951590',
+      tools: 'GPT-6-Astra', network: 'USDT · TRON（TRC20）', address: 'TYDiRLFWukWdHpiZKQdGLoX7ivH2PFtPBS' })
+    const opaque = '<script>设置 {name} $&</script>'
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(t(locale, 'shell.documentTitle', { application: identity.application, section: opaque })).toBe(`${identity.application} · ${opaque}`)
+      expect(t(locale, 'about.gameId', { name: opaque })).toContain(opaque)
+      expect(t(locale, 'about.qr', { name: opaque })).toContain(opaque)
+      for (const key of ['about.copied', 'about.copySelected', 'about.externalUnavailable', 'about.gameUnavailable'] as const) {
+        const message = { key, params: {} } satisfies Message
+        expect(renderMessage(locale, message)).toBe(catalogs[locale][key])
+        if (['ja', 'de', 'ru', 'fr'].includes(locale)) expect(renderMessage(locale, message)).not.toBe(catalogs.en[key])
+      }
+      for (const key of ['window.browserMinimize', 'window.browserMaximize', 'window.browserClose'] as const) {
+        expect(t(locale, key)).toBe(catalogs[locale][key])
+        expect(t(locale, key)).not.toContain('{')
+      }
+    }
+    expect(t('zh-CN', 'about.qr', { name: identity.developer })).toBe('深海的鱼的 TRON 赞助地址二维码')
+    expect(t('zh-CN', 'about.gameId', { name: identity.gameId })).toBe('EVE 游戏 ID · ImFishMan')
+    expect(t('fr', 'about.play')).toBe('Non, je suis ici pour jouer')
+    expect(t('fr', 'about.externalUnavailable')).toContain('Les liens externes sont indisponibles.')
+  })
   it('has complete, nonempty, semantically used catalogs with matching parameters', () => {
     expect(Object.keys(validateCatalogs(catalogs))).toEqual(Object.keys(catalogs['zh-CN']).sort())
     for (const locale of Object.keys(languages) as Language[]) {

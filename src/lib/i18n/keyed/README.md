@@ -38,7 +38,7 @@ without changing the visible zh-CN reference. Storage, updates and announcements
 remain disabled; locale/theme preferences retain their existing storage keys.
 
 `legacy-boundary.json` names the pre-existing production files that have **not**
-been migrated. The gate checks migrated share/settings files and includes new
+been migrated. The gate checks migrated share/settings/shell/About files and includes new
 TS/Svelte files outside that fixed list. It rejects CJK literals outside catalogs,
 legacy lookup calls, raw Svelte text/user-facing attributes, and unknown literal
 semantic keys; actual imported t() calls and typed Message descriptors must use
@@ -89,3 +89,29 @@ portable shape changes. Regression tests protect the source value and projected
 snapshots for implantPlan-only, absent/empty plan names and explicit user names in
 all seven UI preferences. Translations/zh-TW generation never rewrite that model
 value. Do not reuse this compatibility exception for visible errors or statuses.
+
+## Shell and developer introduction (#54, child of #45)
+
+App route titles/current sandbox placeholder, AppHeader, WindowControls and the
+complete AboutDialog are keyed and removed from the legacy boundary. Browser
+window-control labels are whole messages, not translated fragments. About copy,
+clipboard fallback and link/game errors retain typed Message descriptors and
+react immediately to preference changes. Modal navigation, focus restoration,
+scroll reset and fixed-destination external IPC behavior remain unchanged.
+
+`ui/public-identity.json` is exact public attribution/contact data, not a locale
+catalog: developer name, application, game ID, domain, email, QQ, tools, network
+and donation address remain opaque. Templates interpolate identities without
+reparsing them. The existing QR image and all frozen references are untouched.
+Valid legacy translations are reused with their retained license; additions and
+terminology corrections are machine-assisted and await native-language review.
+
+`keyed-shell-about.spec.ts` reviews all seven locales in both themes at 1440x900,
+captures the header and every needed About scroll position, and applies strict
+zero horizontal text/control overflow (no +1 allowance, clipping or masks).
+It covers retained statuses, opacity, route titles/navigation, unsaved fitting
+and character drafts, focus/scroll reset, clipboard fallback, and safe links.
+Review evidence is separate from frozen baselines. Complete personal-fitting
+startup/save/reopen and exact fe828641 real Host/Electron checks remain enabled;
+no CI routing/runtime/provenance or library/workbench migration is part of #54.
+The parent #45 remains open.
