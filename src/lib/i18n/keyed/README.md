@@ -92,7 +92,7 @@ value. Do not reuse this compatibility exception for visible errors or statuses.
 
 ## Shell and developer introduction (#54, child of #45)
 
-App route titles/current sandbox placeholder, AppHeader, WindowControls and the
+App route titles, AppHeader, WindowControls and the
 complete AboutDialog are keyed and removed from the legacy boundary. Browser
 window-control labels are whole messages, not translated fragments. About copy,
 clipboard fallback and link/game errors retain typed Message descriptors and
@@ -115,3 +115,22 @@ Review evidence is separate from frozen baselines. Complete personal-fitting
 startup/save/reopen and exact fe828641 real Host/Electron checks remain enabled;
 no CI routing/runtime/provenance or library/workbench migration is part of #54.
 The parent #45 remains open.
+
+## Sandbox shell compatibility (#14 / PR #38)
+
+The former sandbox placeholder is now the fixed fixture shell. Its headings,
+accessible labels, panel/editor copy and retained notices use the typed keyed
+API without adding legacy exemptions. `shell.sandboxKicker` is the existing
+shell's explicit `FIXTURE / DEMO` badge in all locales. The zh-CN shell wording
+and computed geometry stay unchanged. Added translations are machine-assisted
+and await native review; zh-TW uses the same pinned OpenCC generation.
+
+`sandbox/presentation.ts` maps scene/team/rack identities to typed messages;
+unknown identities retain opaque source values. Fixture names, type labels,
+script source and canonical observation JSON are never translated or rewritten.
+Initial/apply/reset notices retain descriptors and react without re-execution.
+`keyed-settings-sandbox.spec.ts` checks seven locales in both themes, visible
+text/control overflow with zero slack, opaque drafts and retained notices.
+Review screenshots reuse the existing keyed-settings artifact upload, with no
+CI edits. This is shell-only acceptance: no live combat, full #45 migration or
+frozen sandbox baseline coverage is claimed. Both sandbox regions stay pending.

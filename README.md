@@ -61,10 +61,16 @@ The tactical surface keeps the old view's dark styling under either application 
 With the isolated reference and GUI servers running, `node tools/check-sandbox-styles.mjs`
 compares old computed overview/editor/cockpit/module chrome styles and relative panel geometry in both application themes,
 without running the old battle bundle, contacting a backend or capturing any images.
-This is supplemental style validation only: no immutable sandbox baseline exists, so the
-two sandbox pixel regions remain explicitly pending operator-provided dark/light references.
-Full-scene 2% pixel acceptance and real combat are not claimed complete. Existing reference
-images and implemented visual checks are unchanged.
+The operator accepted this shell-only scope for #14; full-scene frozen parity is deferred
+to real combat work under #27/#28. No immutable sandbox baseline exists, so both sandbox
+pixel regions remain pending. Full-scene 2% pixel acceptance and real combat are not claimed
+complete. Existing references, tolerances and implemented checks are unchanged.
+Sandbox UI copy, accessible labels and retained notices use the typed keyed API in seven
+locales (machine-assisted translations, native review pending; zh-TW via pinned OpenCC).
+Scene/team/rack copy uses explicit identity-based presentation maps. Fixture names, type
+labels, source scripts and canonical observations stay opaque and unchanged. Locale/theme
+tests check strict zero horizontal text/control overflow and retained-status reactivity;
+review screenshots use the existing keyed-settings artifact upload, never baselines.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 Electron connects to the versioned NewFitlab `fit-eval-v1` stdio Host. Browser-only

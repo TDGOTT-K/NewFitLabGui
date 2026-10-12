@@ -149,6 +149,93 @@ export interface MessageParams {
   'personal.selectionUnavailable': Record<string, never>
   'personal.unsaved': Record<string, never>
   'personal.workbench': Record<string, never>
+  'sandbox.all': Record<string, never>
+  'sandbox.api': Record<string, never>
+  'sandbox.apiDescription': Record<string, never>
+  'sandbox.apiUnavailable': Record<string, never>
+  'sandbox.apply': Record<string, never>
+  'sandbox.applyNotice': Record<string, never>
+  'sandbox.armorUnavailable': Record<string, never>
+  'sandbox.blue': Record<string, never>
+  'sandbox.blueEditor': { id: string | number }
+  'sandbox.capacitor': Record<string, never>
+  'sandbox.close': Record<string, never>
+  'sandbox.collapse': Record<string, never>
+  'sandbox.commands': Record<string, never>
+  'sandbox.commandsEmpty': Record<string, never>
+  'sandbox.contactDemo': Record<string, never>
+  'sandbox.contacts': { count: string | number }
+  'sandbox.debug': Record<string, never>
+  'sandbox.decision': Record<string, never>
+  'sandbox.diagnostics': Record<string, never>
+  'sandbox.diagnosticsEmpty': Record<string, never>
+  'sandbox.dirty': Record<string, never>
+  'sandbox.distance': Record<string, never>
+  'sandbox.draft': Record<string, never>
+  'sandbox.editor': Record<string, never>
+  'sandbox.editorTeam': Record<string, never>
+  'sandbox.exit': Record<string, never>
+  'sandbox.expand': Record<string, never>
+  'sandbox.expandControls': Record<string, never>
+  'sandbox.filter': Record<string, never>
+  'sandbox.fold': Record<string, never>
+  'sandbox.foldControls': Record<string, never>
+  'sandbox.foldLog': Record<string, never>
+  'sandbox.grid': Record<string, never>
+  'sandbox.high': Record<string, never>
+  'sandbox.highSlot': { index: string | number }
+  'sandbox.hint': Record<string, never>
+  'sandbox.hullUnavailable': Record<string, never>
+  'sandbox.initialNotice': Record<string, never>
+  'sandbox.log': Record<string, never>
+  'sandbox.logList': Record<string, never>
+  'sandbox.low': Record<string, never>
+  'sandbox.lowSlot': { index: string | number }
+  'sandbox.memory': Record<string, never>
+  'sandbox.memoryEmpty': Record<string, never>
+  'sandbox.memoryOnly': Record<string, never>
+  'sandbox.mid': Record<string, never>
+  'sandbox.midSlot': { index: string | number }
+  'sandbox.modules': Record<string, never>
+  'sandbox.name': Record<string, never>
+  'sandbox.navigationUnavailable': Record<string, never>
+  'sandbox.noLog': Record<string, never>
+  'sandbox.observation': Record<string, never>
+  'sandbox.observer': Record<string, never>
+  'sandbox.overview': Record<string, never>
+  'sandbox.overviewStatus': { total: string | number; visible: string | number }
+  'sandbox.page': Record<string, never>
+  'sandbox.paused': Record<string, never>
+  'sandbox.pausedEvent': Record<string, never>
+  'sandbox.position': { length: string | number; limit: string | number; line: string | number }
+  'sandbox.provenance': Record<string, never>
+  'sandbox.provenanceTitle': Record<string, never>
+  'sandbox.red': Record<string, never>
+  'sandbox.redEditor': { id: string | number }
+  'sandbox.reset': Record<string, never>
+  'sandbox.resetNotice': Record<string, never>
+  'sandbox.restore': Record<string, never>
+  'sandbox.run': Record<string, never>
+  'sandbox.scope': Record<string, never>
+  'sandbox.script': Record<string, never>
+  'sandbox.shieldUnavailable': Record<string, never>
+  'sandbox.shipStatus': Record<string, never>
+  'sandbox.simulationSpeed': Record<string, never>
+  'sandbox.sortDistance': Record<string, never>
+  'sandbox.sortName': Record<string, never>
+  'sandbox.sortSpeed': Record<string, never>
+  'sandbox.sortType': Record<string, never>
+  'sandbox.source': Record<string, never>
+  'sandbox.speed': Record<string, never>
+  'sandbox.statsUnavailable': Record<string, never>
+  'sandbox.step': Record<string, never>
+  'sandbox.tactical': Record<string, never>
+  'sandbox.targets': Record<string, never>
+  'sandbox.targetsUnavailable': Record<string, never>
+  'sandbox.top': Record<string, never>
+  'sandbox.type': Record<string, never>
+  'sandbox.view': Record<string, never>
+  'sandbox.viewFixture': Record<string, never>
   'settings.announcements.disconnected': Record<string, never>
   'settings.announcements.title': Record<string, never>
   'settings.announcements.unavailable': Record<string, never>

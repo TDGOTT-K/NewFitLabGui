@@ -1,5 +1,10 @@
 {
   "ownership": "Repository-owned UI messages; no official game terminology or user data",
+  "sandbox": {
+    "scope": "Issue #14 / PR #38: fixture-only sandbox shell compatibility with current keyed UI; not live combat or whole-application migration",
+    "translations": "Machine-assisted repository-owned UI copy in en/ja/de/ru/fr; native-language review pending. zh-TW uses unchanged pinned OpenCC. zh-CN shell wording is preserved; shell.sandboxKicker now identifies FIXTURE / DEMO in every locale.",
+    "data": "Fixture names, type labels, script source, canonical values and JSON observations remain opaque. Team/rack/scene presentation copy maps explicitly by stable identity, with unknown identities retaining source data."
+  },
   "sourceLocale": "zh-CN",
   "source": "Existing SettingsDialog and share-code UI copy, preserved for zh-CN parity; repository-owned catalog pagination, share templates and scoped official-Host metadata availability/static-value labels. Translations are machine-assisted UI wording, not authoritative localized SDE metadata.",
   "translations": {
