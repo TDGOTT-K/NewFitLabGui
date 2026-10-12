@@ -28,7 +28,7 @@ export class WorkbenchStore {
   input = $derived(engineInput($state.snapshot(this.fitting)))
   past = $state<Snapshot[]>([])
   future = $state<Snapshot[]>([])
-  saveLabel = $state('草稿')
+  saveLabel = $state<Message>({ key: 'workbenchTitle.draft', params: {} } satisfies Message)
   message = $state<string | Message>('装配已保留，计算不可用：参考环境不连接计算引擎，也不修改存档')
   catalogFilter = $state<CatalogFilter>(null)
   equipmentRequest = $state<EquipmentEditRequest | null>(null)
@@ -260,7 +260,7 @@ export class WorkbenchStore {
     } finally { this.saving = false }
   }
 
-  edit(next: FitMetadata, message: string) {
+  edit(next: FitMetadata, message: string | Message) {
     this.commit({ metadata: metadata(next), fitting: $state.snapshot(this.fitting) }, message)
   }
 
@@ -294,12 +294,14 @@ export class WorkbenchStore {
       return
     }
     if (this.fitting.share) {
-      this.saveLabel = '导入草稿 · 仅本窗口'
+      this.saveLabel = { key: 'workbenchTitle.importedDraft', params: {} } satisfies Message
       if (explicit) this.message = '导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档'
       return
     }
     const saved = writeDraft(guiStorage, this.fit)
-    this.saveLabel = saved ? (explicit ? '草稿已保存 · 仅存于本机 GUI' : '草稿已保留 · 独立 GUI 本机草稿') : '草稿存储失败 · 编辑仍保留在此窗口'
+    this.saveLabel = saved ? (explicit ? { key: 'workbenchTitle.savedDraft', params: {} } satisfies Message
+      : { key: 'workbenchTitle.retainedDraft', params: {} } satisfies Message)
+      : { key: 'workbenchTitle.failedDraft', params: {} } satisfies Message
     if (explicit || !saved) this.message = saved ? 'GUI 草稿已保存，不会修改固定样例或个人存档' : 'GUI 草稿存储失败，请勿关闭窗口'
     if (explicit && saved && (this.fitting.input.modules.length || this.fitting.drones.length || this.fitting.cargo.length)) {
       this.message = '名称、标签和备注草稿已保存；装备及库存仅保留于本窗口 GUI，不写入存档'

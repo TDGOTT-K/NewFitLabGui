@@ -1,6 +1,7 @@
 <script lang="ts">
   import { language, t, renderMessage } from "../../settings/language.svelte"
   import { tick } from 'svelte'
+  import type { Message } from '../../i18n/keyed/messages'
   import { workbench } from '../../workbench/store.svelte'
   import { metadata } from '../../workbench/drafts'
   import ShareDialog from '../ShareDialog.svelte'
@@ -20,7 +21,8 @@
   let notesDialog: HTMLDialogElement
   let notesInput: HTMLTextAreaElement
   let unavailableDialog: HTMLDialogElement
-  let unavailable = $state('')
+  type Feature = 'pilot' | 'implants' | 'scenario'
+  let unavailable = $state<Feature>('pilot')
   let shareOpen = $state(false)
 
   async function rename() {
@@ -29,7 +31,7 @@
   }
   function finishName(commit: boolean) {
     if (!renaming) return
-    if (commit && name.trim()) workbench.edit({ ...metadata(workbench.fit), name: name.trim() }, '已修改装配名称')
+    if (commit && name.trim()) workbench.edit({ ...metadata(workbench.fit), name: name.trim() }, { key: 'workbenchTitle.nameChanged', params: {} } satisfies Message)
     renaming = false
   }
   async function editTag(index: number) {
@@ -43,7 +45,7 @@
       const value = tag.trim()
       if (!value) tags.splice(tagIndex, 1)
       else tags[tagIndex] = value
-      workbench.edit({ ...metadata(workbench.fit), tags: [...new Set(tags)] }, '已修改装配标签')
+      workbench.edit({ ...metadata(workbench.fit), tags: [...new Set(tags)] }, { key: 'workbenchTitle.tagsChanged', params: {} } satisfies Message)
     }
     tagIndex = null
   }
@@ -53,10 +55,10 @@
   }
   function applyNotes(event: SubmitEvent) {
     event.preventDefault()
-    workbench.edit({ ...metadata(workbench.fit), notes: notes.trim() }, '已修改装配备注')
+    workbench.edit({ ...metadata(workbench.fit), notes: notes.trim() }, { key: 'workbenchTitle.notesChanged', params: {} } satisfies Message)
     notesDialog.close()
   }
-  function explain(feature: string) {
+  function explain(feature: Feature) {
     unavailable = feature
     unavailableDialog.showModal()
   }
@@ -76,12 +78,12 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
 {/snippet}
 
-<div class="title" class:personal={!!personalLibrary.bridge}>
+<div class="title" class:personal={!!personalLibrary.bridge} class:localized={language.current !== 'zh-CN'}>
   <div>
-    <div class="fit-breadcrumb"><small>{language.text("FITTING WORKBENCH / 装配工作台")}</small><a id="fit-library" href="#library">{language.text("← 装配库")}</a></div>
+    <div class="fit-breadcrumb"><small>{t('workbenchTitle.kicker')}</small><a id="fit-library" href="#library">{t('workbenchTitle.library')}</a></div>
     <div class="fit-name-row">
       {#if renaming}
-        <input class="fit-name-input" aria-label={language.text("装配名称")} maxlength="120" bind:value={name} bind:this={nameInput}
+        <input class="fit-name-input" aria-label={t('workbenchTitle.name')} maxlength="120" bind:value={name} bind:this={nameInput}
           onblur={() => finishName(true)} onkeydown={event => {
             if (event.isComposing) return
             if (event.key === 'Enter' || event.key === 'Escape') {
@@ -91,15 +93,15 @@
           }} />
       {:else}
         <h1 translate="no">{workbench.fit.name}</h1>
-        <button id="rename-fit" class="edit-name-icon" aria-label={language.text("编辑装配名称")} title={language.text("编辑名称")} bind:this={renameButton} onclick={rename}>{@render pencil()}</button>
+        <button id="rename-fit" class="edit-name-icon" aria-label={t('workbenchTitle.editName')} title={t('workbenchTitle.editNameHint')} bind:this={renameButton} onclick={rename}>{@render pencil()}</button>
       {/if}
     </div>
-    <div id="fit-tags" class="fit-tags-row" aria-label={language.text("装配标签")}>
+    <div id="fit-tags" class="fit-tags-row" aria-label={t('workbenchTitle.tags')}>
       {#each workbench.fit.tags as label, index}
-        {#if tagIndex !== index}<button class="fit-tag" title={language.text("点击编辑标签")} onclick={() => editTag(index)}>{label}</button>{/if}
+        {#if tagIndex !== index}<button class="fit-tag" title={t('workbenchTitle.editTag')} onclick={() => editTag(index)}>{label}</button>{/if}
       {/each}
       {#if tagIndex !== null}
-        <input class="fit-tag-input" aria-label={language.text("装配标签")} maxlength="40" bind:value={tag} bind:this={tagInput}
+        <input class="fit-tag-input" aria-label={t('workbenchTitle.tags')} maxlength="40" bind:value={tag} bind:this={tagInput}
           onblur={() => finishTag(true)} onkeydown={event => {
             if (event.isComposing) return
             if (event.key === 'Enter' || event.key === 'Escape') {
@@ -108,49 +110,50 @@
             }
           }} />
       {/if}
-      <button class="add-fit-tag" aria-label={language.text("添加标签")} title={language.text("添加标签")} bind:this={addTagButton}
+      <button class="add-fit-tag" aria-label={t('workbenchTitle.addTag')} title={t('workbenchTitle.addTag')} bind:this={addTagButton}
         disabled={workbench.fit.tags.length >= 30} onclick={() => editTag(workbench.fit.tags.length)}>＋</button>
     </div>
   </div>
-  <section class="fit-notes" aria-label={language.text("装配备注")}>
-    <div class="fit-notes-heading"><span>{language.text("备注")}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={language.text("编辑装配备注")} title={language.text("编辑备注")} bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
-    <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || language.text("暂无备注")}</div>
+  <section class="fit-notes" aria-label={t('workbenchTitle.notes')}>
+    <div class="fit-notes-heading"><span>{t('workbenchTitle.notesLabel')}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={t('workbenchTitle.editNotes')} title={t('workbenchTitle.editNotesHint')} bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
+    <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || t('workbenchTitle.noNotes')}</div>
   </section>
   <div class="fit-actions">
-    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={language.text("切换驾驶员：") + workbench.fit.characterName} title={workbench.fit.characterName} onclick={() => explain('角色技能选择')}>
+    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={t('workbenchTitle.switchPilot', { name: workbench.fit.characterName })} title={workbench.fit.characterName} onclick={() => explain('pilot')}>
       <span class="pilot-portrait">
-        <svg viewBox="0 0 36 36" role="img" aria-label={language.text("无技能")}><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" /><text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">0</text>{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
+        <svg viewBox="0 0 36 36" role="img" aria-label={t('workbenchTitle.noSkills')}><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" /><text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">{language.number(0)}</text>{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
       </span>
-      <span class="pilot-copy"><span class="pilot-caption">{language.text("驾驶员")}</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
+      <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.pilot')}</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
       <svg class="pilot-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
     </button>
-    <button id="implant-config" aria-haspopup="dialog" aria-label={language.text("脑插与增效剂")} title={language.text("脑插与增效剂 · 选择方案")} onclick={() => explain('脑插与增效剂选择')}>
+    <button id="implant-config" aria-haspopup="dialog" aria-label={t('workbenchTitle.implants')} title={t('workbenchTitle.implantPlan')} onclick={() => explain('implants')}>
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
-      <span class="pilot-copy"><span class="pilot-caption">{language.text("脑插与增效剂")}</span><span class="pilot-name">{language.text("未选择方案")}</span></span>
+      <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.implants')}</span><span class="pilot-name">{t('workbenchTitle.noPlan')}</span></span>
     </button>
-    <span id="save">{personalLibrary.bridge && workbench.personalStatus ? renderMessage(workbench.personalStatus) : language.text(workbench.saveLabel)}</span>
+    <span id="save">{personalLibrary.bridge && workbench.personalStatus ? renderMessage(workbench.personalStatus) : renderMessage(workbench.saveLabel)}</span>
     <div id="fit-action-bottom">
-      <div class="fit-edit-tools" role="group" aria-label={language.text("装配编辑操作")}>
-        <button id="undo" disabled={!workbench.past.length} title={language.text("撤销 · Ctrl+Z")} onclick={() => workbench.undo()}>{language.text("↶ 撤销")}</button>
-        <button id="redo" disabled={!workbench.future.length} title={language.text("重做 · Ctrl+Shift+Z / Ctrl+Y")} onclick={() => workbench.redo()}>{language.text("↷ 重做")}</button>
-        <button id="save-fit" disabled={workbench.saving} title={personalLibrary.bridge ? t('personal.save') : language.text("保存独立 GUI 草稿，不写入个人装配库 · Ctrl+S")} onclick={() => workbench.retain(true)}>{language.text("保存装配")}</button>
-        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>{language.text("导出")}</button>
+      <div class="fit-edit-tools" role="group" aria-label={t('workbenchTitle.editActions')}>
+        <button id="undo" disabled={!workbench.past.length} title={t('workbenchTitle.undoHint')} onclick={() => workbench.undo()}>{t('workbenchTitle.undo')}</button>
+        <button id="redo" disabled={!workbench.future.length} title={t('workbenchTitle.redoHint')} onclick={() => workbench.redo()}>{t('workbenchTitle.redo')}</button>
+        <button id="save-fit" disabled={workbench.saving} title={personalLibrary.bridge ? t('personal.save') : t('workbenchTitle.saveHint')} onclick={() => workbench.retain(true)}>{t('workbenchTitle.save')}</button>
+        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>{t('workbenchTitle.export')}</button>
       </div>
-      <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : language.text("计算引擎尚未接入，情景不可用")} onclick={() => explain('情景计算')}>{personalLibrary.bridge ? t('fit.scenarioControls') : language.text("计算不可用 · 不应用情景 ▾")}</button>
+      <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : t('workbenchTitle.scenarioHint')} onclick={() => explain('scenario')}>{personalLibrary.bridge ? t('fit.scenarioControls') : t('workbenchTitle.scenario')}</button>
     </div>
     {#if personalLibrary.bridge}<div class="personal-actions"><PersonalFitActions /></div>{/if}
   </div>
 </div>
 
 <dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title" onclose={() => notesButton.focus()}>
-  <div class="dialog-heading"><b id="notes-title">{language.text("装配备注")}</b><button aria-label={language.text("关闭装配备注")} onclick={() => notesDialog.close()}>×</button></div>
+  <div class="dialog-heading"><b id="notes-title">{t('workbenchTitle.notes')}</b><button aria-label={t('workbenchTitle.closeNotes')} onclick={() => notesDialog.close()}>×</button></div>
   <form id="fit-notes-form" onsubmit={applyNotes}>
-    <label for="notes-input">{language.text("备注")}</label>
-    <textarea id="notes-input" aria-label={language.text("装配备注")} maxlength="4000" rows="7" placeholder={language.text("用途、操作要点、适用场景…")} bind:value={notes} bind:this={notesInput}></textarea>
-    <button type="submit">{language.text("应用")}</button><button type="button" onclick={() => notesDialog.close()}>{language.text("取消")}</button>
+    <label for="notes-input">{t('workbenchTitle.notesLabel')}</label>
+    <textarea id="notes-input" aria-label={t('workbenchTitle.notes')} maxlength="4000" rows="7" placeholder={t('workbenchTitle.notesPlaceholder')} bind:value={notes} bind:this={notesInput}></textarea>
+    <button type="submit">{t('workbenchTitle.apply')}</button><button type="button" onclick={() => notesDialog.close()}>{t('workbenchTitle.cancel')}</button>
   </form>
 </dialog>
-<dialog bind:this={unavailableDialog} aria-label={language.text("功能尚未接入")}><p>{personalLibrary.bridge ? unavailable === '情景计算' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable') : language.t('{feature}尚未接入。当前为固定演示样例，未接入计算引擎，不会读取或修改个人存档。', { feature: language.text(unavailable) })}</p><button onclick={() => unavailableDialog.close()}>{language.text("关闭")}</button></dialog>
+<dialog class="title-unavailable-dialog" bind:this={unavailableDialog} aria-label={t('workbenchTitle.unavailable')}><p>{personalLibrary.bridge ? unavailable === 'scenario' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable')
+  : unavailable === 'pilot' ? t('workbenchTitle.pilotUnavailable') : unavailable === 'implants' ? t('workbenchTitle.implantsUnavailable') : t('workbenchTitle.scenarioUnavailable')}</p><button onclick={() => unavailableDialog.close()}>{t('workbenchTitle.close')}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
 
 <style>
@@ -181,13 +184,13 @@
   .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .personal-actions { display: flex; width: 100%; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
   #save { width: 100%; text-align: right; font-size: 11px; color: var(--muted); }
-  .pilot-identity { display: flex; align-items: center; gap: 10px; border: 0; padding: 5px 8px; text-align: left; background: transparent; max-width: 190px; min-width: 0; }
+  .pilot-identity { display: flex; align-items: center; gap: 10px; border: 0; padding: 5px 8px; text-align: left; background: transparent; max-width: 100%; min-width: 0; }
   .pilot-identity:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-  .pilot-portrait { width: 34px; height: 38px; display: grid; place-items: center; color: var(--accent); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent); flex-shrink: 0; }
+  .pilot-portrait { width: 36px; height: 38px; display: grid; place-items: center; color: var(--accent); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent); flex-shrink: 0; }
   .pilot-portrait svg { width: 36px; height: 36px; }
   .pilot-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
   .pilot-caption { font-size: 10px; letter-spacing: 2px; color: var(--muted); }
-  .pilot-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pilot-name { font-size: 13px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
   .pilot-chevron { width: 14px; height: 14px; color: var(--muted); margin-left: 7px; flex-shrink: 0; }
   #implant-config { display: inline-flex; align-items: center; font-size: 11px; color: var(--accent); width: auto; max-width: 195px; min-height: 46px; gap: 8px; padding: 5px 8px; border: 0; text-align: left; justify-content: flex-start; }
   #implant-config > svg { width: 28px; height: 28px; flex: 0 0 28px; }
@@ -195,7 +198,14 @@
   #fit-action-bottom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
   .fit-edit-tools { display: flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; }
   .fit-edit-tools button { white-space: nowrap; font-size: 11px; padding: 4px 6px; }
-  .scenario-context { font-size: 11px; color: var(--accent); padding: 3px 8px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scenario-context { font-size: 11px; color: var(--accent); padding: 3px 8px; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }
+  .title.localized .fit-breadcrumb { flex-wrap: wrap; gap: 4px 16px; }
+  .title.localized .fit-breadcrumb small { white-space: normal; overflow-wrap: anywhere; }
+  .title.localized #implant-config { max-width: 100%; }
+  .title.localized #implant-config .pilot-caption { white-space: normal; overflow-wrap: anywhere; }
+  .title.localized #fit-action-bottom { flex-wrap: wrap; }
+  .title.localized .fit-edit-tools { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .title.localized .fit-edit-tools button { white-space: normal; overflow-wrap: anywhere; }
   .title.personal #fit-action-bottom { flex-wrap: wrap; }
   .title.personal .fit-edit-tools { min-width: 0; max-width: 100%; flex-wrap: wrap; }
   .title.personal .fit-edit-tools button { white-space: normal; overflow-wrap: anywhere; }

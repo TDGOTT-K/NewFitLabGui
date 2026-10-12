@@ -5,6 +5,10 @@ import { exampleFits } from '../library/model'
 import { metadata } from './drafts'
 import { WorkbenchStore } from './store.svelte'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
+import { renderMessage, type Message } from '../i18n/keyed/messages'
+import { languages, type Language } from '../i18n/languages'
+import codes from '../share/fixtures.json'
+import { decodeFitCodes } from '../share/codec'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 const item = (typeId: number) => available<CatalogItem>({ typeId, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] })
@@ -37,6 +41,59 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
+
+describe('keyed title seam', () => {
+  it('retains typed metadata notices and every draft indicator without changing opaque data during rendering', async () => {
+    const write = vi.fn()
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: write })
+    const store = new WorkbenchStore()
+    const indicators: Message[] = [store.saveLabel]
+    for (const key of ['workbenchTitle.nameChanged', 'workbenchTitle.tagsChanged', 'workbenchTitle.notesChanged'] as const) {
+      const notice = { key, params: {} } satisfies Message
+      store.edit({ name: '设置 <b>{name} $&</b>', tags: [key, 'タグ'], notes: key }, notice)
+      expect(store.message).toEqual(notice)
+      const before = JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })
+      const writes = write.mock.calls.length
+      for (const locale of Object.keys(languages) as Language[]) expect(renderMessage(locale, notice)).not.toBe(key)
+      expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
+      expect(write).toHaveBeenCalledTimes(writes)
+    }
+    indicators.push(store.saveLabel)
+    store.retain(true); indicators.push(store.saveLabel)
+    expect(store.message).toBe('GUI 草稿已保存，不会修改固定样例或个人存档')
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked') } })
+    store.retain(true); indicators.push(store.saveLabel)
+    expect(store.message).toBe('GUI 草稿存储失败，请勿关闭窗口')
+    const share = await decodeFitCodes(codes.evf2)
+    store.importShare(share); indicators.push(store.saveLabel)
+    expect(store.fitting.share).toEqual(share)
+    expect(indicators.map(message => message.key)).toEqual(['workbenchTitle.draft', 'workbenchTitle.retainedDraft',
+      'workbenchTitle.savedDraft', 'workbenchTitle.failedDraft', 'workbenchTitle.importedDraft'])
+    for (const locale of Object.keys(languages) as Language[]) {
+      for (const message of indicators) expect(renderMessage(locale, message)).not.toBe(message.key)
+    }
+    store.retain(true)
+    expect(store.message).toBe('导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档')
+  })
+
+  it('accepts typed notices during queued edits and retains cancellation/footer behavior', async () => {
+    const store = new WorkbenchStore(), original = store.fit.name
+    const { first, type } = delayedCatalog(store)
+    const pending = store.requestEquipmentEdit(moduleRequest())
+    await vi.waitFor(() => expect(type).toHaveBeenCalled())
+    store.edit({ ...metadata(store.fit), name: 'Opaque {name}' }, { key: 'workbenchTitle.nameChanged', params: {} })
+    expect(store.message).toEqual({ key: 'workbenchTitle.nameChanged', params: {} })
+    store.undo(); await pending
+    expect(store.fit.name).toBe(original)
+    expect(store.message).toBe('已撤销编辑 · 待处理装备编辑已取消')
+    first.reject(new Error('late'))
+    await Promise.resolve(); await Promise.resolve()
+    expect(store.message).toBe('已撤销编辑 · 待处理装备编辑已取消')
+    store.redo()
+    expect(store.fit.name).toBe('Opaque {name}')
+    expect(store.input.modules).toEqual([])
+  })
+})
 
 describe('complete personal saves and edit ordering', () => {
   function desktop() {
