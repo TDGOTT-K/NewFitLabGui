@@ -65,6 +65,12 @@ The operator accepted this shell-only scope for #14; full-scene frozen parity is
 to real combat work under #27/#28. No immutable sandbox baseline exists, so both sandbox
 pixel regions remain pending. Full-scene 2% pixel acceptance and real combat are not claimed
 complete. Existing references, tolerances and implemented checks are unchanged.
+The two sandbox regions also defer old-project reference capture **before navigation**:
+the old standalone `/after-hours/sandbox.html` (`body`) auto-loads live `sandbox.js`,
+and no operator-provided deterministic paused fixture/baselines exist. Its recorded
+URL/selector are metadata, not enabled capture support. Full deterministic paused reference
+setup remains deferred under #27/#28 subject to operator reference authority; it is not
+enabled automatically. All pre-existing region capture behavior is unchanged.
 Sandbox UI copy, accessible labels and retained notices use the typed keyed API in seven
 locales (machine-assisted translations, native review pending; zh-TW via pinned OpenCC).
 Scene/team/rack copy uses explicit identity-based presentation maps. Fixture names, type
