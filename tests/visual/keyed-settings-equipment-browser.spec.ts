@@ -166,16 +166,17 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await page.evaluate(kind => { (window as unknown as { browserCapability: string }).browserCapability = kind }, kind)
       await row.click({ button: 'right' }); await page.getByRole('menuitem', { name: copy['catalog.rackCapability'], exact: true }).click()
       const key = kind === 'safe' ? 'catalog.engineInvalid' : kind === 'unknown' ? 'catalog.capabilityFailed'
-        : kind === 'available' ? 'catalog.capabilityReceived' : 'catalog.unavailable'
+        : kind === 'available' ? 'catalog.capabilityReceived' : 'catalog.capabilityUnavailable'
       const dialog = page.getByRole('dialog', { name: copy['catalog.noticeTitle'], exact: true })
       await expect(dialog).toContainText(kind === 'safe' ? t(locale, key, { code: 'ENGINE_SCHEMA' }) : copy[key])
       await expect(dialog).not.toContainText('SECRET')
+      if (kind === 'unavailable') await expect(dialog).not.toContainText(copy['catalog.unavailable'])
       await review(page, info, 'capability-' + kind)
       if (kind === 'unavailable' || kind === 'safe') {
         await stable(async () => {
           await expect(page.locator('#catalog-notice-title')).toHaveText(catalogs[alternate]['catalog.noticeTitle'])
           await expect(page.getByRole('dialog')).toContainText(kind === 'safe'
-            ? t(alternate, 'catalog.engineInvalid', { code: 'ENGINE_SCHEMA' }) : catalogs[alternate]['catalog.unavailable'])
+            ? t(alternate, 'catalog.engineInvalid', { code: 'ENGINE_SCHEMA' }) : catalogs[alternate]['catalog.capabilityUnavailable'])
         })
       }
       await page.keyboard.press('Escape'); await expect(row).toBeFocused()

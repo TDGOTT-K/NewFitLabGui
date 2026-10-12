@@ -524,6 +524,7 @@
   "catalog.capabilityReceived": "目录已返回此能力；槽位编辑与技能展示尚未接入。",
   "catalog.searchFailed": "目录查询失败，当前物品不可用。请修改搜索后重试。",
   "catalog.capabilityFailed": "目录能力查询失败，当前数据不可用。",
+  "catalog.capabilityUnavailable": "此物品所请求的目录能力暂不可用。",
   "catalog.engineStart": "无法启动 NewFitlab 引擎（{code}），当前数据不可用。",
   "catalog.engineDisconnected": "NewFitlab 引擎连接已关闭（{code}），当前数据不可用。",
   "catalog.engineTimeout": "NewFitlab 引擎响应超时（{code}），当前数据不可用。",

@@ -166,7 +166,12 @@
     try {
       const result = kind === 'charges' ? await client.charges(item.typeId, activeSearch?.controller.signal) : await client[kind](item.typeId)
       if (!mounted || current !== sequence) return
-      if (result.status === 'unavailable') { await explain({ key: 'catalog.unavailable', params: {} }, result.reason); return }
+      if (result.status === 'unavailable') {
+        await explain(client.source === 'engine'
+          ? { key: 'catalog.capabilityUnavailable', params: {} } satisfies Message
+          : { key: 'catalog.unavailable', params: {} } satisfies Message, result.reason)
+        return
+      }
       // Installing and interpreting requirements belong to future fit/state clients.
       if (kind === 'charges') {
         closeMenu(false); workbench.catalogFilter = { moduleTypeId: item.typeId }

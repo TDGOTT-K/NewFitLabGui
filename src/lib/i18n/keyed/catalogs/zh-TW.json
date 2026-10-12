@@ -524,6 +524,7 @@
   "catalog.capabilityReceived": "目錄已返回此能力；槽位編輯與技能展示尚未接入。",
   "catalog.searchFailed": "目錄查詢失敗，當前物品不可用。請修改搜索後重試。",
   "catalog.capabilityFailed": "目錄能力查詢失敗，當前數據不可用。",
+  "catalog.capabilityUnavailable": "此物品所請求的目錄能力暫不可用。",
   "catalog.engineStart": "無法啟動 NewFitlab 引擎（{code}），當前數據不可用。",
   "catalog.engineDisconnected": "NewFitlab 引擎連接已關閉（{code}），當前數據不可用。",
   "catalog.engineTimeout": "NewFitlab 引擎響應超時（{code}），當前數據不可用。",

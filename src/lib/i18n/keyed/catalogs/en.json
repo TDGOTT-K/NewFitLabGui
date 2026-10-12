@@ -524,6 +524,7 @@
   "catalog.capabilityReceived": "Catalog capability received; slot editing and skill display are not connected.",
   "catalog.searchFailed": "Catalog search failed; items unavailable. Change the search and retry.",
   "catalog.capabilityFailed": "Catalog capability request failed; data unavailable.",
+  "catalog.capabilityUnavailable": "The requested catalog capability is unavailable for this item.",
   "catalog.engineStart": "Cannot start the NewFitlab engine ({code}); data unavailable.",
   "catalog.engineDisconnected": "NewFitlab engine connection closed ({code}); data unavailable.",
   "catalog.engineTimeout": "NewFitlab engine timed out ({code}); data unavailable.",

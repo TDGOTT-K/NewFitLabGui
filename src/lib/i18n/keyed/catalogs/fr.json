@@ -524,6 +524,7 @@
   "catalog.capabilityReceived": "Fonction du catalogue reçue ; modification des emplacements et affichage des compétences non connectés.",
   "catalog.searchFailed": "Échec de la recherche du catalogue ; objets indisponibles. Modifiez la recherche et réessayez.",
   "catalog.capabilityFailed": "Échec de la demande de fonction du catalogue ; données indisponibles.",
+  "catalog.capabilityUnavailable": "La fonction demandée du catalogue est indisponible pour cet objet.",
   "catalog.engineStart": "Impossible de démarrer le moteur NewFitlab ({code}) ; données indisponibles.",
   "catalog.engineDisconnected": "Connexion au moteur NewFitlab fermée ({code}) ; données indisponibles.",
   "catalog.engineTimeout": "Délai de réponse du moteur NewFitlab dépassé ({code}) ; données indisponibles.",

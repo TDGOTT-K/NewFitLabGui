@@ -30,6 +30,7 @@ export interface MessageParams {
   'catalog.browserTitle': Record<string, never>
   'catalog.capabilityFailed': Record<string, never>
   'catalog.capabilityReceived': Record<string, never>
+  'catalog.capabilityUnavailable': Record<string, never>
   'catalog.chargeFilter': { typeId: string | number }
   'catalog.clearFilter': Record<string, never>
   'catalog.closeNotice': Record<string, never>

@@ -524,6 +524,7 @@
   "catalog.capabilityReceived": "カタログ機能を取得しました。スロット編集とスキル表示は未接続です。",
   "catalog.searchFailed": "カタログ検索に失敗しました。アイテムは利用できません。検索を変更して再試行してください。",
   "catalog.capabilityFailed": "カタログ機能の取得に失敗しました。データは利用できません。",
+  "catalog.capabilityUnavailable": "このアイテムでは、要求されたカタログ機能を利用できません。",
   "catalog.engineStart": "NewFitlab エンジンを起動できません（{code}）。データは利用できません。",
   "catalog.engineDisconnected": "NewFitlab エンジンとの接続が閉じられました（{code}）。データは利用できません。",
   "catalog.engineTimeout": "NewFitlab エンジンの応答がタイムアウトしました（{code}）。データは利用できません。",

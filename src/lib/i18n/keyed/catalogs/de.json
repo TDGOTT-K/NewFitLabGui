@@ -524,6 +524,7 @@
   "catalog.capabilityReceived": "Katalogfunktion erhalten; Platzbearbeitung und Fertigkeitsanzeige sind noch nicht angebunden.",
   "catalog.searchFailed": "Katalogsuche fehlgeschlagen; Gegenstände nicht verfügbar. Suche ändern und erneut versuchen.",
   "catalog.capabilityFailed": "Abfrage der Katalogfunktion fehlgeschlagen; Daten nicht verfügbar.",
+  "catalog.capabilityUnavailable": "Die angeforderte Katalogfunktion ist für diesen Gegenstand nicht verfügbar.",
   "catalog.engineStart": "NewFitlab-Engine kann nicht gestartet werden ({code}); Daten nicht verfügbar.",
   "catalog.engineDisconnected": "Verbindung zur NewFitlab-Engine geschlossen ({code}); Daten nicht verfügbar.",
   "catalog.engineTimeout": "Zeitüberschreitung der NewFitlab-Engine ({code}); Daten nicht verfügbar.",
