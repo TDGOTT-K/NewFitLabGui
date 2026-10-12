@@ -8,6 +8,9 @@ import { REGIONS } from './regions'
 for (const region of REGIONS) {
   test(region.name, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === 'new' && !region.implemented, 'Region awaits its implementation issue')
+    // Defer before any page setup/navigation: this metadata does not authorize loading
+    // the old standalone sandbox, whose entry bundle starts live simulation.
+    if (testInfo.project.name === 'old' && region.oldCapture) test.skip(true, region.oldCapture.deferredReason)
     await page.route('https://imfishman.com/announcements/feed.json', route =>
       route.fulfill({ json: { schemaVersion: 1, announcements: [] } }))
     await page.addInitScript(() => localStorage.setItem('fitlab-language', 'zh-CN'))

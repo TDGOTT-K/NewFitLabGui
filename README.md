@@ -46,6 +46,37 @@ entry remains explicitly unavailable and does not change drafts.
 With the isolated reference and GUI dev servers running, `node tools/check-about-parity.mjs`
 checks the initial and scrolled donation content in both themes at the unchanged 2% limit.
 Images stay in memory, state reads are fixture-only and calculations/writes are blocked.
+The battle sandbox shell is delivered as an explicitly labelled fixed GUI demo at
+`#sandbox`, not live combat or an engine replay. It uses only `reference/fixture.json`
+Rifter identities, a fixed T+12s display clock and screen-layout positions. Measurements,
+locks, Memory, commands and execution results stay unavailable; no game formulas, engine
+sessions or legacy script contracts are used. Overview selection/filter/sort, panel folding,
+log/transport toggles, view/grid switches and independent team script drafts are available.
+Drafts are in memory only and never executed or automatically saved. Run, single-step,
+speed and apply controls are disabled; reset changes presentation only. Public Rifter art
+is already bundled, and the unchanged CCP frigate bracket is inlined with provenance/hash.
+No external scene assets load at runtime. The cockpit/module space, right overview, separate log and
+top transport leave separate surfaces for the future Host-backed work in #28–#29.
+The tactical surface keeps the old view's dark styling under either application theme.
+With the isolated reference and GUI servers running, `node tools/check-sandbox-styles.mjs`
+compares old computed overview/editor/cockpit/module chrome styles and relative panel geometry in both application themes,
+without running the old battle bundle, contacting a backend or capturing any images.
+The operator accepted this shell-only scope for #14; full-scene frozen parity is deferred
+to real combat work under #27/#28. No immutable sandbox baseline exists, so both sandbox
+pixel regions remain pending. Full-scene 2% pixel acceptance and real combat are not claimed
+complete. Existing references, tolerances and implemented checks are unchanged.
+The two sandbox regions also defer old-project reference capture **before navigation**:
+the old standalone `/after-hours/sandbox.html` (`body`) auto-loads live `sandbox.js`,
+and no operator-provided deterministic paused fixture/baselines exist. Its recorded
+URL/selector are metadata, not enabled capture support. Full deterministic paused reference
+setup remains deferred under #27/#28 subject to operator reference authority; it is not
+enabled automatically. All pre-existing region capture behavior is unchanged.
+Sandbox UI copy, accessible labels and retained notices use the typed keyed API in seven
+locales (machine-assisted translations, native review pending; zh-TW via pinned OpenCC).
+Scene/team/rack copy uses explicit identity-based presentation maps. Fixture names, type
+labels, source scripts and canonical observations stay opaque and unchanged. Locale/theme
+tests check strict zero horizontal text/control overflow and retained-status reactivity;
+review screenshots use the existing keyed-settings artifact upload, never baselines.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 Electron connects to the versioned NewFitlab `fit-eval-v1` stdio Host. Browser-only

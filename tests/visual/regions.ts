@@ -3,14 +3,22 @@ export interface Region {
   name: string
   /** Route hash, e.g. "#library". */
   hash: string
-  /** Same selector must exist in old and new UI. */
+  /** Shared selector, or new UI selector when old capture is explicitly deferred. */
   selector: string
+  /** Informational old-page metadata only; capture stays disabled until operator setup. */
+  oldCapture?: { url: string; selector: string; deferredReason: string }
   /** Allowed fraction of differing pixels. */
   tolerance?: number
   theme?: 'dark' | 'light'
   action?: 'fitting' | 'settings' | 'about' | 'info'
-  /** Pending regions have references but are not claimed as implemented. */
+  /** Pending regions are not claimed complete; references may still need operator provision. */
   implemented: boolean
+}
+
+const sandboxOldCapture = {
+  url: '/after-hours/sandbox.html',
+  selector: 'body',
+  deferredReason: 'No operator-provided deterministic paused fixture/baselines; the old page auto-loads live sandbox.js. Reference setup is deferred under #27/#28 and requires operator authority.',
 }
 
 export const REGIONS: Region[] = [
@@ -34,4 +42,9 @@ export const REGIONS: Region[] = [
   { name: 'about', hash: '#library', action: 'about', selector: '#flow-dialog', implemented: true },
   // Unavailable attributes only. Successful content and a frozen light fixture remain pending.
   { name: 'item-info', hash: '#library', action: 'info', selector: '#info-window', implemented: true },
+  // Fixture shell delivered in #14. Frozen dark/light sandbox acceptance remains pending:
+  // operator references are absent and workers must not create them. Supplemental isolated
+  // style checks and interaction tests do not replace immutable full-surface pixel coverage.
+  { name: 'sandbox-shell', hash: '#sandbox', selector: '#sandbox-page', theme: 'dark', implemented: false, oldCapture: sandboxOldCapture },
+  { name: 'sandbox-shell-light', hash: '#sandbox', selector: '#sandbox-page', theme: 'light', implemented: false, oldCapture: sandboxOldCapture },
 ]

@@ -98,14 +98,14 @@ for (const locale of locales) {
       await noOverflow(header)
       await screenshot(page, info, `shell-${locale}-${theme}`)
 
-      // All route titles are whole keyed templates; sandbox is still a placeholder.
+      // All route titles are keyed; the sandbox now delivers its fixture-only shell.
       for (const [route, key] of [['characters', 'shell.characters'], ['sandbox', 'shell.sandbox'], ['library', 'shell.library']] as const) {
         await header.getByRole('link', { name: catalog[key], exact: true }).click()
         await expect(page).toHaveURL(new RegExp(`#${route}$`))
         await expect(page).toHaveTitle(t(locale, 'shell.documentTitle', { application: identity.application, section: catalog[key] }))
         await expect(header.locator(`a[href="#${route}"][aria-current="page"]`)).toHaveCount(1)
         if (route === 'sandbox') {
-          await expect(page.locator('main:visible h1')).toHaveText(catalog['shell.sandbox'])
+          await expect(page.locator('main:visible h1 > span')).toHaveText(catalog['shell.sandbox'])
           await expect(page.locator('main:visible .kicker')).toHaveText(catalog['shell.sandboxKicker'])
         }
       }
