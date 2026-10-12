@@ -70,6 +70,45 @@ export interface MessageParams {
   'fit.unavailable': Record<string, never>
   'fit.value': { unit: string | number; value: string | number }
   'fit.warning': Record<string, never>
+  'fitting.applied': Record<string, never>
+  'fitting.cancelledNotice': { message: string | number }
+  'fitting.catalogUnavailable': Record<string, never>
+  'fitting.draftSaved': Record<string, never>
+  'fitting.emptyAmmo': Record<string, never>
+  'fitting.engineConnectionFailed': { code: string | number }
+  'fitting.engineDisconnected': { code: string | number }
+  'fitting.engineInvalid': { code: string | number }
+  'fitting.engineRejected': { code: string | number }
+  'fitting.engineStart': { code: string | number }
+  'fitting.engineTimeout': { code: string | number }
+  'fitting.importImmutable': Record<string, never>
+  'fitting.importRetained': Record<string, never>
+  'fitting.incompatibleAmmo': Record<string, never>
+  'fitting.initial': Record<string, never>
+  'fitting.inventoryChanged': Record<string, never>
+  'fitting.inventoryLimit': Record<string, never>
+  'fitting.inventoryRetained': Record<string, never>
+  'fitting.leave': Record<string, never>
+  'fitting.noSlot': Record<string, never>
+  'fitting.notDrone': Record<string, never>
+  'fitting.occupied': Record<string, never>
+  'fitting.pending': { typeId: string | number }
+  'fitting.queryFailed': Record<string, never>
+  'fitting.rackChanged': Record<string, never>
+  'fitting.rackMismatch': Record<string, never>
+  'fitting.rackRemoved': Record<string, never>
+  'fitting.redoAction': Record<string, never>
+  'fitting.redone': Record<string, never>
+  'fitting.rejected': { diagnostic: string | number; typeId: string | number }
+  'fitting.removed': Record<string, never>
+  'fitting.sourceUnavailable': Record<string, never>
+  'fitting.stateChanged': Record<string, never>
+  'fitting.storageFailed': Record<string, never>
+  'fitting.switchCatalog': Record<string, never>
+  'fitting.switchFit': Record<string, never>
+  'fitting.undoAction': Record<string, never>
+  'fitting.undone': Record<string, never>
+  'fitting.unsupportedState': Record<string, never>
   'header.about': Record<string, never>
   'header.dark': Record<string, never>
   'header.download': Record<string, never>
@@ -343,6 +382,61 @@ export interface MessageParams {
   'shell.library': Record<string, never>
   'shell.sandbox': Record<string, never>
   'shell.sandboxKicker': Record<string, never>
+  'slots.active': Record<string, never>
+  'slots.addCargo': Record<string, never>
+  'slots.addDrone': Record<string, never>
+  'slots.ammoHint': Record<string, never>
+  'slots.ammoLabel': { name: string | number }
+  'slots.bandwidthUnavailable': Record<string, never>
+  'slots.calibration': Record<string, never>
+  'slots.calibrationUnavailable': Record<string, never>
+  'slots.cargoBay': Record<string, never>
+  'slots.cargoCapacityHint': Record<string, never>
+  'slots.cargoCapacityUnavailable': Record<string, never>
+  'slots.cargoInventory': Record<string, never>
+  'slots.carried': Record<string, never>
+  'slots.carriedLabel': { name: string | number }
+  'slots.contextHint': Record<string, never>
+  'slots.deployed': Record<string, never>
+  'slots.deployedHint': Record<string, never>
+  'slots.deployedLabel': { name: string | number }
+  'slots.disconnectedNotice': Record<string, never>
+  'slots.droneBay': Record<string, never>
+  'slots.droneCapacityUnavailable': Record<string, never>
+  'slots.droneInventory': Record<string, never>
+  'slots.empty': Record<string, never>
+  'slots.filterAmmo': Record<string, never>
+  'slots.filterModule': Record<string, never>
+  'slots.fixtureHardpoints': Record<string, never>
+  'slots.fixtureNotice': Record<string, never>
+  'slots.fixtureSlots': Record<string, never>
+  'slots.high': Record<string, never>
+  'slots.keyboardHint': Record<string, never>
+  'slots.layoutUnavailable': Record<string, never>
+  'slots.loading': Record<string, never>
+  'slots.low': Record<string, never>
+  'slots.med': Record<string, never>
+  'slots.menu': Record<string, never>
+  'slots.moduleLabel': { index: string | number; name: string | number; rack: string | number }
+  'slots.offline': Record<string, never>
+  'slots.online': Record<string, never>
+  'slots.overload': Record<string, never>
+  'slots.quantity': Record<string, never>
+  'slots.rackActions': { rack: string | number }
+  'slots.rackMenu': Record<string, never>
+  'slots.rackState': { state: string | number }
+  'slots.removeAmmo': Record<string, never>
+  'slots.removeItem': { name: string | number }
+  'slots.removeModule': Record<string, never>
+  'slots.removeRack': Record<string, never>
+  'slots.rig': Record<string, never>
+  'slots.selectionHint': Record<string, never>
+  'slots.showInfo': Record<string, never>
+  'slots.slotLabel': { index: string | number; rack: string | number }
+  'slots.sub': Record<string, never>
+  'slots.title': Record<string, never>
+  'slots.unplacedState': { path: string | number; state: string | number }
+  'slots.usedSlots': Record<string, never>
   'window.browserClose': Record<string, never>
   'window.browserMaximize': Record<string, never>
   'window.browserMinimize': Record<string, never>

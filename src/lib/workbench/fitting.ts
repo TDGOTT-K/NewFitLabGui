@@ -1,6 +1,7 @@
 import type { CatalogClient, CatalogFilter } from '../catalog/types'
 import type { FitDrone, FitInput, FitModule, ModuleState, Rack } from '../engine/types'
 import type { PortableFit } from '../share/types'
+import type { Message } from '../i18n/keyed/messages'
 
 export interface CargoEntry { typeId: number; count: number }
 /** GUI inventories project into the complete Host request at evaluation time. */
@@ -25,44 +26,47 @@ export function fittingFromInput(request: FitInput): FittingState {
     ...(cargo === undefined ? { cargoForm: 'absent' as const } : cargo === null ? { cargoForm: 'null' as const } : {}) }
 }
 export type EditTarget = { rack: Rack; index: number; ammo?: boolean } | { bay: 'drone' | 'cargo' }
-export class FittingUnavailable extends Error {}
-const fail = (message: string): never => { throw new FittingUnavailable(message) }
-const missing = '目录能力不可用；装配未修改'
+export class FittingUnavailable extends Error {
+  readonly diagnostic: Message
+  constructor(diagnostic: Message) { super(diagnostic.key); this.diagnostic = diagnostic }
+}
+const fail = (diagnostic: Message): never => { throw new FittingUnavailable(diagnostic) }
+const missing: Message = { key: 'fitting.catalogUnavailable', params: {} } satisfies Message
 
 /** Prepare an edit against one immutable GUI snapshot; never infer compatibility from names/paths. */
 export async function install(state: FittingState, client: CatalogClient, typeId: number, target: EditTarget | null): Promise<FittingState> {
   const item = await client.type(typeId)
-  if (item.status !== 'available') return fail(item.reason)
+  if (item.status !== 'available') return fail(missing)
   const next = structuredClone(state)
   if (target && 'bay' in target) {
     if (target.bay === 'drone') {
       const kind = await client.inventory?.(typeId)
       if (kind?.status !== 'available') return fail(missing)
-      if (kind.value !== 'drone') return fail('此物品不是目录声明的无人机')
+      if (kind.value !== 'drone') return fail({ key: 'fitting.notDrone', params: {} } satisfies Message)
       const entry = next.drones.find(entry => entry.typeId === typeId)
-      if (entry) { if (entry.count >= 100000) return fail('GUI 库存数量达到上限'); entry.count++ }
+      if (entry) { if (entry.count >= 100000) return fail({ key: 'fitting.inventoryLimit', params: {} } satisfies Message); entry.count++ }
       else next.drones.push({ typeId, index: next.drones.length, count: 1, active: 0 })
     } else {
       delete next.cargoForm
       // Cargo is GUI inventory, not installation: any catalog-resolved item may be carried.
       const entry = next.cargo.find(entry => entry.typeId === typeId)
-      if (entry) { if (entry.count >= 100000) return fail('GUI 库存数量达到上限'); entry.count++ }
+      if (entry) { if (entry.count >= 100000) return fail({ key: 'fitting.inventoryLimit', params: {} } satisfies Message); entry.count++ }
       else next.cargo.push({ typeId, count: 1 })
     }
     return next
   }
   if (target?.ammo) {
     const module = next.input.modules.find(m => m.rack === target.rack && m.index === target.index)
-    if (!module) return fail('空槽没有可关联弹药的装备')
+    if (!module) return fail({ key: 'fitting.emptyAmmo', params: {} } satisfies Message)
     const charges = await client.charges(module.typeId)
-    if (charges.status !== 'available') return fail(charges.reason)
-    if (!charges.value.includes(typeId)) return fail('目录未声明此弹药与装备兼容')
+    if (charges.status !== 'available') return fail(missing)
+    if (!charges.value.includes(typeId)) return fail({ key: 'fitting.incompatibleAmmo', params: {} } satisfies Message)
     module.chargeTypeId = typeId
     return next
   }
   const rack = await client.rack(typeId)
-  if (rack.status !== 'available') return fail(rack.reason)
-  if (target && target.rack !== rack.value) return fail('目录声明的安装槽位不匹配')
+  if (rack.status !== 'available') return fail(missing)
+  if (target && target.rack !== rack.value) return fail({ key: 'fitting.rackMismatch', params: {} } satisfies Message)
   const layout = await client.layout?.(state.input.hullTypeId)
   if (layout?.status !== 'available' || layout.value.source !== 'engine') return fail(missing)
   const count = layout.value.racks[rack.value]
@@ -70,8 +74,8 @@ export async function install(state: FittingState, client: CatalogClient, typeId
   if (rack.value === 'sub' && layout.value.unsupported?.includes('subsystem.contributions')) return fail(missing)
   const index = target?.index ?? Array.from({ length: count }, (_, i) => i).find(i =>
     !next.input.modules.some(m => m.rack === rack.value && m.index === i))
-  if (index === undefined || !Number.isInteger(index) || index < 0 || index >= count) return fail('没有可用的目录槽位')
-  if (next.input.modules.some(m => m.rack === rack.value && m.index === index)) return fail('槽位已占用，请先卸载装备')
+  if (index === undefined || !Number.isInteger(index) || index < 0 || index >= count) return fail({ key: 'fitting.noSlot', params: {} } satisfies Message)
+  if (next.input.modules.some(m => m.rack === rack.value && m.index === index)) return fail({ key: 'fitting.occupied', params: {} } satisfies Message)
   const states = await client.states?.(typeId)
   if (states?.status !== 'available' || !states.value.length) return fail(missing)
   next.input.modules.push({ rack: rack.value, index, typeId, state: states.value.includes('online') ? 'online' : states.value[0]! })
@@ -90,7 +94,7 @@ export function remove(state: FittingState, target: EditTarget): FittingState {
 export async function changeState(state: FittingState, client: CatalogClient, module: FitModule, value: ModuleState): Promise<FittingState> {
   const states = await (client.acceptedStates?.(module.typeId) ?? client.states?.(module.typeId))
   if (states?.status !== 'available') return fail(missing)
-  if (!states.value.includes(value)) return fail('目录未声明此装备支持该状态')
+  if (!states.value.includes(value)) return fail({ key: 'fitting.unsupportedState', params: {} } satisfies Message)
   const next = structuredClone(state)
   const current = next.input.modules.find(m => m.rack === module.rack && m.index === module.index && m.typeId === module.typeId)
   if (current) current.state = value

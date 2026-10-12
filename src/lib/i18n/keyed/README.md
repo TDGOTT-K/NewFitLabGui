@@ -1,5 +1,24 @@
 # Keyed UI messages (issue #46)
 
+## Fitting slots and footer (#62, child of #45)
+
+FittingSlots, WorkbenchStatus and fitting-domain diagnostics are keyed. The store
+retains typed mutation, rejection and cancellation notices; footer composition
+uses whole templates and renderMessage at presentation, without replaying edits.
+Host failures follow the existing safe-code policy; unknown exceptions and catalog
+unavailability use generic owned copy, never arbitrary provider/process text.
+Opaque Host issues and official language.item names remain unchanged.
+
+The three completely migrated files leave the legacy boundary. store.svelte.ts
+remains listed because its unchanged portable pilot defaults are canonical legacy
+model data and its metadata API still accepts legacy callers. That fallback is
+unchanged; all owned fitting/footer producers retain descriptors. No exemption is
+added, and persistence/serialization algorithms,
+ordered edit queue, cancellation ownership, independent history and Host gates
+remain unchanged. Machine-assisted translations await native review; unchanged
+pinned OpenCC generates zh-TW. Seven-locale/both-theme surface and footer evidence
+uses existing keyed-settings routing, without baseline or CI changes. #45 stays open.
+
 ## Workbench inspector (#60, child of #45)
 
 FittingInspector shell labels, accessibility copy, source/loading notices and

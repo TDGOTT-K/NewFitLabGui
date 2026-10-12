@@ -1,19 +1,31 @@
 <script lang="ts">
-  import { language, t } from "../../settings/language.svelte"
+  import { language, renderMessage, t } from "../../settings/language.svelte"
   import { tick } from 'svelte'
-  import { workbench } from '../../workbench/store.svelte'
+  import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
   import type { ModuleState, Rack } from '../../engine/types'
   import type { EditTarget } from '../../workbench/fitting'
+  import type { Message } from '../../i18n/keyed/messages'
   import { itemInfo } from '../../item-info/state.svelte'
   import { modulePath } from '../../engine/types'
 
   const racks: Rack[] = ['high', 'med', 'low', 'rig', 'sub']
-  const labels: Record<Rack, string> = { high: '高槽', med: '中槽', low: '低槽', rig: '改装件', sub: '子系统' }
+  const labels: Record<Rack, Message> = {
+    high: { key: 'slots.high', params: {} } satisfies Message,
+    med: { key: 'slots.med', params: {} } satisfies Message,
+    low: { key: 'slots.low', params: {} } satisfies Message,
+    rig: { key: 'slots.rig', params: {} } satisfies Message,
+    sub: { key: 'slots.sub', params: {} } satisfies Message,
+  }
   const states: ModuleState[] = ['offline', 'online', 'active', 'overload']
-  const stateLabels: Record<ModuleState, string> = { offline: '离线', online: '在线', active: '激活', overload: '超载' }
+  const stateLabels: Record<ModuleState, Message> = {
+    offline: { key: 'slots.offline', params: {} } satisfies Message,
+    online: { key: 'slots.online', params: {} } satisfies Message,
+    active: { key: 'slots.active', params: {} } satisfies Message,
+    overload: { key: 'slots.overload', params: {} } satisfies Message,
+  }
   let layout = $state<FittingLayout | null>(null)
-  let layoutNotice = $state('读取槽位目录…')
+  let layoutNotice = $state<Message | null>({ key: 'slots.loading', params: {} } satisfies Message)
   let items = $state<Record<number, CatalogItem>>({})
   let supportedStates = $state<Record<number, ModuleState[]>>({})
   let supportedCharges = $state<Record<number, number[]>>({})
@@ -22,6 +34,8 @@
   let menu = $state<HTMLElement>()
   let menuOrigin: HTMLElement | null = null
   let menuLeft = $state(0), menuTop = $state(0)
+  const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
+  const hardpoint = (point: string) => layout?.hardpoints?.[point as 'turret' | 'launcher'] ?? '—'
   const hullTypeId = $derived(workbench.fitting.input.hullTypeId)
   const unplaced = $derived(workbench.fitting.input.modules.filter((module, position, modules) => !layout ||
     layout.racks[module.rack] === null || module.index < 0 || module.index >= layout.racks[module.rack]! ||
@@ -30,13 +44,13 @@
   $effect(() => {
     const client = workbench.catalogClient, hull = hullTypeId
     let current = true
-    layout = null; layoutNotice = '读取槽位目录…'
+    layout = null; layoutNotice = { key: 'slots.loading', params: {} } satisfies Message
     void client.layout?.(hull).then(result => {
       if (!current) return
-      if (result.status === 'available') { layout = result.value; layoutNotice = '' }
-      else layoutNotice = result.reason
-    }).catch(() => { if (current) layoutNotice = '槽位目录查询失败；布局不可用' })
-    if (!client.layout) layoutNotice = '尚未接入槽位目录；布局不可用'
+      if (result.status === 'available') { layout = result.value; layoutNotice = null }
+      else layoutNotice = { key: 'slots.layoutUnavailable', params: {} } satisfies Message
+    }).catch(error => { if (current) layoutNotice = fittingFailure(error) })
+    if (!client.layout) layoutNotice = { key: 'slots.layoutUnavailable', params: {} } satisfies Message
     return () => { current = false }
   })
   $effect(() => {
@@ -84,7 +98,12 @@
     menuLeft = Math.max(0, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - 210))
     menuTop = Math.max(0, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - 250))
     menuTarget = target; menuRack = rack
-    await tick(); menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    await tick()
+    if (menu) {
+      menuLeft = Math.max(0, Math.min(menuLeft, innerWidth - menu.offsetWidth))
+      menuTop = Math.max(0, Math.min(menuTop, innerHeight - menu.offsetHeight))
+      menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    }
   }
   function closeMenu(focus = true) {
     if (!menuTarget && !menuRack) return
@@ -113,21 +132,21 @@
   if (event.target instanceof Element && !event.target.closest('.fitting-menu, .rack-operations')) closeMenu(false)
 }} onblur={() => closeMenu(false)} />
 
-<div class="panel-title">{language.text("舰船配置")} <small>{language.text("右键查看对象操作")}</small></div>
+<div class="panel-title">{t('slots.title')} <small>{t('slots.contextHint')}</small></div>
 <span class="sr-only" id="fitting-source">{layout?.source === 'display-fixture'
-  ? language.text("固定视觉样例，非实时引擎；槽位兼容性与安装暂不可用。装备与库存仅保留于本窗口 GUI。")
+  ? t('slots.fixtureNotice')
   : layout ? t('fit.nativeLayout')
-  : language.text("槽位目录未连接；布局与计算不可用。")}</span>
+  : t('slots.disconnectedNotice')}</span>
 <div id="slots" data-source={layout?.source ?? 'unavailable'} aria-describedby="fitting-source">
   {#if !layout}
-    <div class="hint" role="status">{language.text(layoutNotice)}</div>
+    <div class="hint" role="status">{layoutNotice ? renderMessage(layoutNotice) : t('slots.layoutUnavailable')}</div>
   {/if}
     {#if unplaced.length}
       <div class="fitted-identities">
         <p class="hint">{layout ? t('fit.nativeLayout') : t('catalog.fittedIdentities')}</p>
         {#each unplaced as module}
           <div class="module" data-fitted-type-id={module.typeId}>
-            <span class="name">{name(module.typeId)}<small>{modulePath(module)} · {language.text(stateLabels[module.state])}</small></span>
+            <span class="name">{name(module.typeId)}<small>{t('slots.unplacedState', { path: modulePath(module), state: renderMessage(stateLabels[module.state]) })}</small></span>
           </div>
           {#if module.chargeTypeId}<div class="ammo" data-fitted-type-id={module.chargeTypeId}><span>{name(module.chargeTypeId)}</span></div>{/if}
           {#each workbench.evaluation?.issues.filter(issue => issue.path === modulePath(module) || issue.path === modulePath(module) + '/charge') ?? [] as issue}
@@ -139,18 +158,18 @@
   {#each racks as rack}
     {#if layout && layout.racks[rack] !== null && layout.racks[rack]! > 0}
       <div class="slot-heading">
-        <span>{language.text(labels[rack])}</span>
-        {#if ['high', 'med', 'low'].includes(rack)}<button class="rack-operations" aria-label={`${language.text(labels[rack])}${language.text('批量操作')}`}
-          onclick={event => openMenu(event, null, rack)}>{language.text("整组 ▾")}</button>{/if}
+        <span>{renderMessage(labels[rack])}</span>
+        {#if ['high', 'med', 'low'].includes(rack)}<button class="rack-operations" aria-label={t('slots.rackActions', { rack: renderMessage(labels[rack]) })}
+          onclick={event => openMenu(event, null, rack)}>{t('slots.rackMenu')}</button>{/if}
         <span class="slot-limits">
           {#if rack === 'high' && layout.hardpoints}
             {#each ['turret', 'launcher'] as point}
-              <span class="hardpoint" title={layout.source === 'engine' ? t('fit.nativeLayout') : language.text("固定样例挂点显示；未连接引擎读数")}><img src={`${point}.png`} alt="" width="26" height="26" />
-                {#if layout.source === 'display-fixture' && !workbench.fitting.input.modules.length}<b class="limit-free">0</b>{:else}—{/if} / {layout.hardpoints[point as 'turret' | 'launcher'] ?? '—'}</span>
+              <span class="hardpoint" title={layout.source === 'engine' ? t('fit.nativeLayout') : t('slots.fixtureHardpoints')}><img src={`${point}.png`} alt="" width="26" height="26" />
+                {#if layout.source === 'display-fixture' && !workbench.fitting.input.modules.length}<b class="limit-free">{language.number(0)}</b>{:else}—{/if} / {hardpoint(point)}</span>
             {/each}
           {/if}
-          {#if rack === 'rig'}<span title={language.text("校准值未连接引擎读数")}>{language.text("校准 — / —")}</span>{/if}
-          <span title={layout.source === 'display-fixture' ? language.text("固定视觉样例槽位，不用于兼容性判断") : language.text("GUI 已用槽位 / 目录槽位")}><b
+          {#if rack === 'rig'}<span title={t('slots.calibrationUnavailable')}>{t('slots.calibration')}</span>{/if}
+          <span title={layout.source === 'display-fixture' ? t('slots.fixtureSlots') : t('slots.usedSlots')}><b
             class:limit-free={workbench.fitting.input.modules.filter(m => m.rack === rack).length < layout.racks[rack]!}
             class:limit-full={workbench.fitting.input.modules.filter(m => m.rack === rack).length === layout.racks[rack]}>{workbench.fitting.input.modules.filter(m => m.rack === rack).length}</b> / {layout.racks[rack]}</span>
         </span>
@@ -160,19 +179,19 @@
         {@const target = { rack, index }}
         <div class="slot" class:selected={selected(target)} class:offline={module?.state === 'offline'}
           class:state-active={module?.state === 'active'} class:state-overload={module?.state === 'overload'} data-rack={rack} data-index={index}
-          ondrop={event => drop(event, target)} role="group" aria-label={`${language.text(labels[rack])} ${index + 1}`}>
-          <div class="module" role="button" tabindex="0" data-fitted-type-id={module?.typeId} aria-label={`${language.text(labels[rack])} ${index + 1} ${module ? name(module.typeId) : language.text('空槽')}`}
+          ondrop={event => drop(event, target)} role="group" aria-label={t('slots.slotLabel', { rack: renderMessage(labels[rack]), index: index + 1 })}>
+          <div class="module" role="button" tabindex="0" data-fitted-type-id={module?.typeId} aria-label={t('slots.moduleLabel', { rack: renderMessage(labels[rack]), index: index + 1, name: module ? name(module.typeId) : t('slots.empty') })}
             onclick={() => select(target)} onkeydown={event => keySelect(event, target)} oncontextmenu={event => openMenu(event, target)}>
             {#if module}<img src={`https://images.evetech.net/types/${module.typeId}/icon?size=64`} alt="" />{:else}<span class="empty-symbol">＋</span>{/if}
-            <span class="name" class:empty-text={!module}>{#if module}{name(module.typeId)}<small>{language.text(stateLabels[module.state])}</small>{:else}{language.text(labels[rack])}{/if}</span>
+            <span class="name" class:empty-text={!module}>{#if module}{name(module.typeId)}<small>{renderMessage(stateLabels[module.state])}</small>{:else}{renderMessage(labels[rack])}{/if}</span>
           </div>
           {#if module && (supportedCharges[module.typeId]?.length || module.chargeTypeId)}
             {@const ammoTarget = { rack, index, ammo: true }}
-            <div class="ammo" class:selected={selected(ammoTarget)} data-fitted-type-id={module.chargeTypeId} tabindex="0" role="button" aria-label={`${name(module.typeId)}${language.text('弹药槽')}`}
+            <div class="ammo" class:selected={selected(ammoTarget)} data-fitted-type-id={module.chargeTypeId} tabindex="0" role="button" aria-label={t('slots.ammoLabel', { name: name(module.typeId) })}
               onclick={() => select(ammoTarget)} onkeydown={event => keySelect(event, ammoTarget)} oncontextmenu={event => openMenu(event, ammoTarget)}
               ondrop={event => drop(event, ammoTarget)}>
               {#if module.chargeTypeId}<img src={`https://images.evetech.net/types/${module.chargeTypeId}/icon?size=64`} alt="" /><span>{name(module.chargeTypeId)}</span>
-              {:else}<span>↳</span><span>{language.text("弹药槽 · 点击筛选 / 拖入装填")}</span>{/if}
+              {:else}<span>↳</span><span>{t('slots.ammoHint')}</span>{/if}
             </div>
           {/if}
           {#each workbench.evaluation?.issues.filter(issue => issue.path === modulePath(target) || issue.path === modulePath(target) + '/charge') ?? [] as issue}
@@ -187,53 +206,53 @@
   {#each ['drone', 'cargo'] as kind}
     {@const bay = kind as 'drone' | 'cargo'}
     {@const entries = bay === 'drone' ? workbench.fitting.drones : workbench.fitting.cargo}
-    <section class="bay-config-section" role="group" aria-label={bay === 'drone' ? language.text("无人机库存") : language.text("货舱库存")} class:bay-selected={selected({ bay })} data-bay={bay} ondrop={event => drop(event, { bay })}>
-      <div class="slot-heading"><button class="bay-filter" onclick={() => select({ bay })}>{bay === 'drone' ? language.text("无人机库") : language.text("货舱")}</button>
-        {#if bay === 'drone'}<span class="drone-bay-resources"><span class="bay-capacity">{language.text("带宽")} <b>—</b> / — Mbit/s</span><span class="bay-capacity">{language.text("机库")} <b>—</b> / — m³</span></span>
-        {:else}<span class="bay-capacity" title={language.text("货舱占用与容量未连接引擎")}><b>—</b> / — m³</span>{/if}</div>
+    <section class="bay-config-section" role="group" aria-label={bay === 'drone' ? t('slots.droneInventory') : t('slots.cargoInventory')} class:bay-selected={selected({ bay })} data-bay={bay} ondrop={event => drop(event, { bay })}>
+      <div class="slot-heading"><button class="bay-filter" onclick={() => select({ bay })}>{bay === 'drone' ? t('slots.droneBay') : t('slots.cargoBay')}</button>
+        {#if bay === 'drone'}<span class="drone-bay-resources"><span class="bay-capacity">{t('slots.bandwidthUnavailable')}</span><span class="bay-capacity">{t('slots.droneCapacityUnavailable')}</span></span>
+        {:else}<span class="bay-capacity" title={t('slots.cargoCapacityHint')}>{t('slots.cargoCapacityUnavailable')}</span>{/if}</div>
       {#each entries as entry, index (index)}
         <div class="bay-config-item" data-type-id={entry.typeId}>
           {#each workbench.evaluation?.issues.filter(issue => bay === 'drone' && 'index' in entry && issue.path === 'drone:' + entry.index) ?? [] as issue}
             <div class="slot-issue" data-issue-path={issue.path} role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path!, code: issue.code, message: issue.message })}</div>
           {/each}
           <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
-          <label>{bay === 'drone' ? language.text("数量") : language.text("携带")}<input type="number" min="1" max="100000" value={entry.count}
-            aria-label={`${name(entry.typeId)}${language.text('携带数量')}`} onchange={event => {
+          <label>{bay === 'drone' ? t('slots.quantity') : t('slots.carried')}<input type="number" min="1" max="100000" value={entry.count}
+            aria-label={t('slots.carriedLabel', { name: name(entry.typeId) })} onchange={event => {
               workbench.editInventory(bay, entry.typeId, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.count)
             }} /></label>
-          {#if 'active' in entry}<label>{language.text("出动")}<input type="number" min="0" max={entry.count} value={entry.active} aria-label={`${name(entry.typeId)}${language.text('出动数量')}`}
-            title={language.text("GUI 请求数量，不代表引擎确认的出动能力")} onchange={event => {
+          {#if 'active' in entry}<label>{t('slots.deployed')}<input type="number" min="0" max={entry.count} value={entry.active} aria-label={t('slots.deployedLabel', { name: name(entry.typeId) })}
+            title={t('slots.deployedHint')} onchange={event => {
               workbench.editInventory(bay, entry.typeId, entry.count, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.active)
             }} /></label>{/if}
-          <button aria-label={language.text('移除') + name(entry.typeId)} onclick={() => workbench.editInventory(bay, entry.typeId, 0)}>×</button>
+          <button aria-label={t('slots.removeItem', { name: name(entry.typeId) })} onclick={() => workbench.editInventory(bay, entry.typeId, 0)}>×</button>
         </div>
       {/each}
-      <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> {language.text("拖入")}{bay === 'drone' ? language.text("无人机") : language.text("物品")} {language.text("· 点击筛选浏览器")}</button>
+      <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> {bay === 'drone' ? t('slots.addDrone') : t('slots.addCargo')}</button>
     </section>
   {/each}
 </div>
-<div class="hint">{language.text("点击槽位筛选装备 · 点击弹药槽筛选兼容弹药")}<br />{language.text("按 Esc 关闭菜单 · Ctrl / ⌘ + Z 撤销最近一次操作")}</div>
+<div class="hint">{t('slots.selectionHint')}<br />{t('slots.keyboardHint')}</div>
 {#if menuTarget || menuRack}
-  <div class="fitting-menu" role="menu" tabindex="-1" aria-label={language.text("槽位操作")} bind:this={menu} style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
+  <div class="fitting-menu" role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
     {#if menuRack}
       {@const rack = menuRack}
       {#each states.filter(state => workbench.fitting.input.modules.filter(m => m.rack === rack).some(m => supportedStates[m.typeId]?.includes(state))) as state}<button role="menuitem" disabled={
         !workbench.fitting.input.modules.filter(m => m.rack === rack).every(m => supportedStates[m.typeId]?.includes(state))}
-        onclick={() => rackState(rack, state)}>{language.text("整组")}{language.text(stateLabels[state])}</button>{/each}
-      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{language.text("卸载整组装备及弹药")}</button>
+        onclick={() => rackState(rack, state)}>{t('slots.rackState', { state: renderMessage(stateLabels[state]) })}</button>{/each}
+      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{t('slots.removeRack')}</button>
     {:else if menuTarget && 'rack' in menuTarget}
       {@const target = menuTarget}
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
-      <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? language.text("筛选兼容弹药") : language.text("筛选槽位装备")}</button>
+      <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? t('slots.filterAmmo') : t('slots.filterModule')}</button>
       {#if module}
         {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem"
-          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{language.text(stateLabels[state])}</button>{/each}{/if}
-        <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? language.text("卸载弹药") : language.text("卸载装备及弹药")}</button>
+          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{renderMessage(stateLabels[state])}</button>{/each}{/if}
+        <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? t('slots.removeAmmo') : t('slots.removeModule')}</button>
         {#if !target.ammo || module.chargeTypeId}
           <button role="menuitem" onclick={() => {
             const typeId = target.ammo ? module.chargeTypeId! : module.typeId
             closeMenu(); itemInfo.open(typeId, workbench.catalogClient, menuOrigin)
-          }}>{language.text("查看信息")}</button>
+          }}>{t('slots.showInfo')}</button>
         {/if}
       {/if}
     {/if}
@@ -243,14 +262,14 @@
 <style>
   .slot-issue { width: 100%; font-size: 11px; padding: 6px; color: var(--muted); overflow-wrap: anywhere; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
-  .panel-title { padding: 13px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); font-weight: 600; letter-spacing: 1px; }
+  .panel-title { padding: 13px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); font-weight: 600; letter-spacing: 1px; }
   .panel-title small { font-size: 10px; letter-spacing: 0; color: var(--muted); font-weight: 400; }
   #slots { padding: 5px 17px; }
-  .slot-heading { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; letter-spacing: 2px; padding: 15px 0 7px; }
+  .slot-heading { display: flex; justify-content: space-between; flex-wrap: wrap; color: var(--muted); font-size: 11px; letter-spacing: 2px; padding: 15px 0 7px; }
   .slot { background: var(--row); margin-bottom: 6px; border: 1px solid var(--line); position: relative; transition: border-color .12s, background .12s; }
   .slot.selected, .ammo.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
   .module { display: flex; align-items: center; gap: 10px; min-height: 53px; padding: 6px 9px; cursor: pointer; }
-  .module img { width: 36px; height: 36px; }
+  .module img { width: 36px; height: 36px; flex-shrink: 0; }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .name small { display: block; font-size: 10px; color: var(--muted); }
   .empty-symbol { height: 35px; width: 35px; display: grid; place-items: center; border: 1px dashed var(--line); color: var(--muted); font-size: 20px; }
@@ -261,14 +280,15 @@
   .state-overload .name small { color: var(--state-overload-text); }
   .slot-limits { display: flex; align-items: center; gap: 16px; letter-spacing: 0; }
   .slot-limits > span:last-child { border-left: 1px solid var(--line); padding-left: 14px; }
-  .slot-limits b, .bay-capacity b { font-weight: 500; }
+  .slot-limits b { font-weight: 500; }
   .limit-free { color: var(--limit-free); }
   .limit-full { color: var(--limit-full); }
   .hardpoint { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
   .hardpoint img { object-fit: contain; }
   .rack-operations { font-size: 10px; padding: 2px 6px; margin-left: 6px; margin-right: auto; align-self: center; color: var(--muted); }
   .ammo { border: 1px solid var(--line); border-width: 1px 0 0; display: flex; align-items: center; gap: 9px; padding: 5px 9px; font-size: 11px; min-height: 35px; cursor: pointer; background: var(--bg); }
-  .ammo img { height: 22px; width: 22px; }
+  .ammo img { height: 22px; width: 22px; flex-shrink: 0; }
+  .ammo > span { min-width: 0; overflow-wrap: anywhere; }
   #bay-config { padding: 0 18px 16px; }
   .bay-config-section { margin-top: 16px; }
   .bay-config-section .slot-heading { padding-left: 0; padding-right: 0; flex-wrap: wrap; gap: 8px; }
@@ -284,6 +304,6 @@
   .bay-capacity { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .drone-bay-resources { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px 14px; }
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }
-  .fitting-menu { position: fixed; z-index: 10; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px var(--shadow); }
-  .fitting-menu button { display: block; width: 100%; text-align: left; border: 0; }
+  .fitting-menu { position: fixed; z-index: 10; min-width: 200px; max-width: min(360px, 100vw); padding: 6px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px var(--shadow); }
+  .fitting-menu button { display: block; width: 100%; text-align: left; border: 0; white-space: normal; overflow-wrap: anywhere; }
 </style>

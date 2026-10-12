@@ -3,7 +3,8 @@ import type { Availability, CatalogClient, CatalogItem, FittingLayout } from '..
 import type { ModuleState, Rack } from '../engine/types'
 import { exampleFits } from '../library/model'
 import { metadata } from './drafts'
-import { WorkbenchStore } from './store.svelte'
+import { WorkbenchStore, fittingFailure, renderWorkbenchNotice } from './store.svelte'
+import { HostClientError } from '../engine/host-contract'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { renderMessage, type Message } from '../i18n/keyed/messages'
 import { languages, type Language } from '../i18n/languages'
@@ -60,10 +61,10 @@ describe('keyed title seam', () => {
     }
     indicators.push(store.saveLabel)
     store.retain(true); indicators.push(store.saveLabel)
-    expect(store.message).toBe('GUI 草稿已保存，不会修改固定样例或个人存档')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('GUI 草稿已保存，不会修改固定样例或个人存档')
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked') } })
     store.retain(true); indicators.push(store.saveLabel)
-    expect(store.message).toBe('GUI 草稿存储失败，请勿关闭窗口')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('GUI 草稿存储失败，请勿关闭窗口')
     const share = await decodeFitCodes(codes.evf2)
     store.importShare(share); indicators.push(store.saveLabel)
     expect(store.fitting.share).toEqual(share)
@@ -73,7 +74,7 @@ describe('keyed title seam', () => {
       for (const message of indicators) expect(renderMessage(locale, message)).not.toBe(message.key)
     }
     store.retain(true)
-    expect(store.message).toBe('导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档')
   })
 
   it('accepts typed notices during queued edits and retains cancellation/footer behavior', async () => {
@@ -85,10 +86,10 @@ describe('keyed title seam', () => {
     expect(store.message).toEqual({ key: 'workbenchTitle.nameChanged', params: {} })
     store.undo(); await pending
     expect(store.fit.name).toBe(original)
-    expect(store.message).toBe('已撤销编辑 · 待处理装备编辑已取消')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('已撤销编辑 · 待处理装备编辑已取消')
     first.reject(new Error('late'))
     await Promise.resolve(); await Promise.resolve()
-    expect(store.message).toBe('已撤销编辑 · 待处理装备编辑已取消')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('已撤销编辑 · 待处理装备编辑已取消')
     store.redo()
     expect(store.fit.name).toBe('Opaque {name}')
     expect(store.input.modules).toEqual([])
@@ -171,6 +172,57 @@ describe('complete personal saves and edit ordering', () => {
 })
 
 describe('ordered workbench edits', () => {
+  it('renders retained pending, rejection and mixed cancellation notices in every locale without edits, evaluation or storage writes', async () => {
+    const write = vi.fn()
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: write })
+    const store = new WorkbenchStore(), evaluate = vi.fn()
+    store.engineClient = { evaluateFit: evaluate }
+    const { first, type } = delayedCatalog(store)
+    const edit = store.requestEquipmentEdit(moduleRequest())
+    await vi.waitFor(() => expect(type).toHaveBeenCalledTimes(1))
+    const pending = structuredClone(store.message)
+    const before = JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })
+    const writes = write.mock.calls.length
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(renderWorkbenchNotice(locale, pending)).toContain('42')
+      expect(renderWorkbenchNotice(locale, pending)).not.toContain('fitting.pending')
+    }
+    expect(type).toHaveBeenCalledTimes(1); expect(evaluate).not.toHaveBeenCalled()
+    expect(write).toHaveBeenCalledTimes(writes)
+    expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
+    first.reject(new Error('private provider path {name}')); await edit
+    expect(store.message).toEqual({ kind: 'rejected', typeId: 42, diagnostic: { key: 'fitting.queryFailed', params: {} } })
+    const rejected = structuredClone(store.message)
+    for (const locale of Object.keys(languages) as Language[]) expect(renderWorkbenchNotice(locale, rejected)).not.toMatch(/private|provider|\{name\}/)
+    expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
+    const old = delayedCatalog(store), outstanding = store.requestEquipmentEdit(moduleRequest())
+    await vi.waitFor(() => expect(old.type).toHaveBeenCalledTimes(1))
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('private storage') } })
+    store.open({ ...exampleFits[0]!, id: 'another-fixture' }); await outstanding
+    expect(store.message).toEqual({ kind: 'cancelled', notice: { key: 'fitting.storageFailed', params: {} } })
+    const mixed = JSON.stringify(store.message), snapshot = JSON.stringify(store.snapshot())
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(renderWorkbenchNotice(locale, store.message)).not.toMatch(/private|fitting\./)
+      expect(renderWorkbenchNotice(locale, store.message)).not.toBe(renderWorkbenchNotice(locale, { key: 'fitting.storageFailed', params: {} }))
+    }
+    expect(JSON.stringify(store.message)).toBe(mixed); expect(JSON.stringify(store.snapshot())).toBe(snapshot)
+    old.first.resolve(item(42)); await Promise.resolve(); await Promise.resolve()
+    expect(JSON.stringify(store.message)).toBe(mixed)
+  })
+
+  it.each([
+    ['ENGINE_START', 'fitting.engineStart'], ['ENGINE_EXIT', 'fitting.engineDisconnected'],
+    ['ENGINE_EOF', 'fitting.engineDisconnected'], ['ENGINE_CLOSED', 'fitting.engineDisconnected'],
+    ['ENGINE_TIMEOUT', 'fitting.engineTimeout'], ['ENGINE_PROTOCOL', 'fitting.engineInvalid'],
+    ['ENGINE_SCHEMA', 'fitting.engineInvalid'], [-32602, 'fitting.engineRejected'],
+    ['private/path', 'fitting.engineConnectionFailed'],
+  ])('retains only safe Host code %s without provider/process text', (code, key) => {
+    const diagnostic = fittingFailure(new HostClientError(code, 'private stderr {name}', { secret: 'private' }))
+    expect(diagnostic).toEqual({ key, params: { code: code === 'private/path' ? 'ENGINE_FAILURE' : String(code) } })
+    for (const locale of Object.keys(languages) as Language[]) expect(renderMessage(locale, diagnostic)).not.toMatch(/private|stderr|secret|\{name\}/)
+    expect(fittingFailure(new Error('arbitrary'))).toEqual({ key: 'fitting.queryFailed', params: {} })
+    expect(fittingFailure('arbitrary')).toEqual({ key: 'fitting.queryFailed', params: {} })
+  })
   it('keeps two overlapping cargo adds in request order even when the second metadata is ready first; undo/redo steps separately', async () => {
     const store = new WorkbenchStore()
     const { first, second, type } = delayedCatalog(store)
@@ -278,7 +330,7 @@ describe('ordered workbench edits', () => {
     await vi.waitFor(() => expect(type).toHaveBeenCalledWith(42))
     first.reject(new Error('目录失败；装配未修改'))
     await one
-    expect(store.message).toContain('目录失败')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('目录查询失败')
     second.resolve(item(43)); await two
     expect(store.fitting.cargo).toEqual([{ typeId: 43, count: 1 }])
     expect(store.past).toHaveLength(1)
@@ -292,11 +344,11 @@ describe('ordered workbench edits', () => {
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
     store.undo(); await install
     expect(store.fit.name).toBe(originalName)
-    expect(store.message).toBe('已撤销编辑 · 待处理装备编辑已取消')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('已撤销编辑 · 待处理装备编辑已取消')
     first.reject(new Error('Late catalog failure'))
     await Promise.resolve(); await Promise.resolve()
     expect(store.fitting.input.modules).toEqual([])
-    expect(store.message).toBe('已撤销编辑 · 待处理装备编辑已取消')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toBe('已撤销编辑 · 待处理装备编辑已取消')
     store.redo()
     expect(store.fit.name).toBe('Renamed')
     expect(store.fitting.input.modules).toEqual([])
@@ -311,7 +363,7 @@ describe('ordered workbench edits', () => {
     const state = store.setRackState('med', 'active')
     const add = store.requestEquipmentEdit(cargo(99))
     await state
-    expect(store.message).toContain('目录未声明')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('目录未声明')
     expect(store.fitting.input.modules.map(module => module.state)).toEqual(['online', 'online'])
     await add
     expect(store.past).toHaveLength(3)
@@ -329,7 +381,7 @@ describe('ordered workbench edits', () => {
     if (action === 'catalog') store.catalogClient = catalog
     if (action === 'leave') store.cancelPending()
     await Promise.all([one, two])
-    expect(store.message).toContain('待处理装备编辑已取消')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('待处理装备编辑已取消')
     expect(type).not.toHaveBeenCalledWith(43)
     store.catalogClient = catalog
     await store.requestEquipmentEdit(cargo(44))
@@ -350,8 +402,8 @@ describe('ordered workbench edits', () => {
     if (action === 'open') store.open({ ...exampleFits[0]!, id: 'another-fixture' })
     else store[action]()
     await install
-    expect(store.message).toContain('草稿存储失败')
-    expect(store.message).toContain('待处理装备编辑已取消')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('草稿存储失败')
+    expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('待处理装备编辑已取消')
     first.resolve(item(42))
     await Promise.resolve(); await Promise.resolve()
     expect(store.fitting.input.modules).toEqual([])

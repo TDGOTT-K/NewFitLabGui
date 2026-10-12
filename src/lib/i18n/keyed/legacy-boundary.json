@@ -21,12 +21,9 @@
     "src/lib/ui/characters/Characters.svelte",
     "src/lib/ui/characters/Portrait.svelte",
     "src/lib/ui/workbench/EquipmentBrowser.svelte",
-    "src/lib/ui/workbench/FittingSlots.svelte",
     "src/lib/ui/workbench/PendingPanel.svelte",
     "src/lib/ui/workbench/Workbench.svelte",
-    "src/lib/ui/workbench/WorkbenchStatus.svelte",
     "src/lib/workbench/drafts.ts",
-    "src/lib/workbench/fitting.ts",
     "src/lib/workbench/store.svelte.ts",
     "src/main.ts"
   ]
