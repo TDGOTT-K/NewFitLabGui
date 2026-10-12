@@ -1,0 +1,193 @@
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
+import { languages, type Language } from '../../src/lib/i18n/languages'
+import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
+import { officialName } from '../../src/lib/catalog/localization'
+
+async function locale(page: Page, value: Language) {
+  await page.evaluate(async value => {
+    const path = '/src/lib/settings/language.svelte.ts'
+    const { language } = await import(/* @vite-ignore */ path)
+    language.set(value)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }, value)
+  await expect(page.locator('html')).toHaveAttribute('lang', value)
+}
+async function retained(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const storage = { ...localStorage }; delete storage['fitlab-language']
+    return JSON.stringify({ snapshot: workbench.snapshot(), input: workbench.input, past: workbench.past,
+      future: workbench.future, message: workbench.message, selected: workbench.selectedTarget,
+      request: workbench.equipmentRequest, filter: workbench.catalogFilter, evaluation: workbench.evaluation,
+      storage, calls: (window as unknown as { fittingCalls: Record<string, number> }).fittingCalls })
+  })
+}
+async function overflow(root: Locator) {
+  expect(await root.evaluate(root => {
+    const bounds = root.getBoundingClientRect(), failures: string[] = []
+    for (const element of [root, ...root.querySelectorAll('*')]) {
+      if (!(element instanceof HTMLElement) || !element.checkVisibility({ checkVisibilityCSS: true }) || element.classList.contains('sr-only')) continue
+      const rect = element.getBoundingClientRect(), style = getComputedStyle(element)
+      if (element.clientWidth && element.scrollWidth > element.clientWidth) failures.push('scroll: ' + (element.id || element.className))
+      if (rect.left < bounds.left || rect.right > bounds.right) failures.push('bounds: ' + (element.id || element.className))
+      if (element.textContent?.trim() && (['hidden', 'clip'].includes(style.overflowX) || style.textOverflow === 'ellipsis')) failures.push('mask: ' + (element.tagName + ' ' + element.className))
+      if (element instanceof HTMLInputElement) {
+        const context = document.createElement('canvas').getContext('2d')!; context.font = style.font
+        const available = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20
+        if (context.measureText(element.value).width > available) failures.push('input value: ' + element.getAttribute('aria-label'))
+      }
+      for (const child of element.childNodes) {
+        if (child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim()) continue
+        const range = document.createRange(); range.selectNodeContents(child)
+        for (const text of range.getClientRects()) if (text.left < rect.left || text.right > rect.right || text.left < bounds.left || text.right > bounds.right) failures.push('text: ' + child.textContent)
+      }
+    }
+    return failures
+  }), 'strict zero horizontal text/control overflow; no clipping or ellipsis').toEqual([])
+}
+async function review(page: Page, info: TestInfo, name: string) {
+  const fitting = page.locator('.fitting')
+  await overflow(fitting); await overflow(page.locator('footer.status'))
+  if (await page.locator('.fitting-menu').count()) await overflow(page.locator('.fitting-menu'))
+  const size = await fitting.evaluate(element => ({ client: element.clientHeight, scroll: element.scrollHeight }))
+  for (let offset = 0; offset < size.scroll; offset += size.client || size.scroll) {
+    await fitting.evaluate((element, offset) => { element.scrollTop = offset }, offset)
+    const path = info.outputPath('settings-fitting-' + name + '-' + offset + '.png')
+    await page.screenshot({ path }); await info.attach(name + '-' + offset, { path, contentType: 'image/png' })
+  }
+  await fitting.evaluate(element => { element.scrollTop = 0 })
+}
+type Mode = 'ready' | 'loading' | 'unavailable' | 'safe-error' | 'unknown-error' | 'edit-pending'
+async function catalog(page: Page, mode: Mode) {
+  await page.evaluate(async ({ mode, names }) => {
+    const path = '/src/lib/workbench/store.svelte.ts', contract = '/src/lib/engine/host-contract.ts'
+    const { workbench } = await import(/* @vite-ignore */ path), { HostClientError } = await import(/* @vite-ignore */ contract)
+    const harness = window as unknown as { fittingCalls: Record<string, number>; releaseLayout: () => void; releaseEdit: () => void }
+    harness.fittingCalls ??= {}
+    const call = (name: string) => { harness.fittingCalls[name] = (harness.fittingCalls[name] ?? 0) + 1 }
+    const available = <T,>(value: T) => ({ status: 'available' as const, value })
+    const layout = { source: 'engine' as const, racks: { high: 3, med: 2, low: 2, rig: 1, sub: 1 }, hardpoints: { turret: 3, launcher: 2 } }
+    // Synthetic presentation metadata only; real Host acceptance remains mandatory.
+    workbench.catalogClient = {
+      search: async () => { call('search'); return { source: 'engine', items: [] } },
+      type: async (typeId: number) => { call('type'); return available({ typeId, name: '設定 {name} <b>$&', englishName: 'Opaque {name} <b>$&', groupId: 0, path: [], ...(typeId === 42 ? { names } : {}) }) },
+      layout: async () => {
+        call('layout')
+        if (mode === 'loading') await new Promise<void>(resolve => { harness.releaseLayout = resolve })
+        if (mode === 'unavailable') return { status: 'unavailable', reason: 'private provider unavailability' }
+        if (mode === 'safe-error') throw new HostClientError('ENGINE_SCHEMA', 'private process stderr', { secret: 'private' })
+        if (mode === 'unknown-error') throw new Error('private exception text')
+        return available(layout)
+      },
+      rack: async () => { call('rack'); if (mode === 'edit-pending') await new Promise<void>(resolve => { harness.releaseEdit = resolve }); return available('high' as const) },
+      charges: async () => { call('charges'); return available([99]) },
+      states: async () => { call('states'); return available(['offline', 'online', 'active', 'overload'] as import('../../src/lib/engine/types').ModuleState[]) },
+      acceptedStates: async () => { call('acceptedStates'); return available(['offline', 'online', 'active', 'overload'] as import('../../src/lib/engine/types').ModuleState[]) },
+      inventory: async () => { call('inventory'); return available('drone' as const) },
+      requirements: async () => available([]),
+    }
+    workbench.engineClient = { async evaluateFit() { call('evaluate'); return { items: {}, stats: {}, issues: [] } } }
+  }, { mode, names: official.items[0]!.type.names })
+}
+
+for (const selected of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
+  test(`${selected} ${theme}: fitting surface and retained footer diagnostics`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'New keyed fitting surface')
+    await page.addInitScript(({ selected, theme }) => {
+      localStorage.setItem('fitlab-language', selected); localStorage.setItem('fitlab.theme', theme)
+    }, { selected, theme })
+    await page.goto('/#library'); await page.locator('.library-row').click()
+    if (theme === 'light') await expect(page.locator('html')).toHaveClass(/light/)
+    else await expect(page.locator('html')).not.toHaveClass(/light/)
+    const alternate: Language = selected === 'en' ? 'de' : 'en', copy = catalogs[selected]
+    const stable = async () => {
+      const before = await retained(page)
+      await locale(page, alternate); await locale(page, selected)
+      expect(await retained(page)).toBe(before)
+    }
+    await expect(page.locator('.fitting .panel-title')).toContainText(copy['slots.title'])
+    await stable(); await review(page, info, selected + '-' + theme + '-fixture')
+
+    await catalog(page, 'loading'); await expect(page.locator('#slots .hint').first()).toHaveText(copy['slots.loading'])
+    const loading = await retained(page)
+    await locale(page, alternate); await expect(page.locator('#slots .hint').first()).toHaveText(catalogs[alternate]['slots.loading'])
+    expect(await retained(page)).toBe(loading); await locale(page, selected)
+    await review(page, info, selected + '-' + theme + '-loading')
+    await catalog(page, 'unavailable'); await expect(page.locator('#slots .hint').first()).toHaveText(copy['slots.layoutUnavailable'])
+    await stable(); await review(page, info, selected + '-' + theme + '-unavailable')
+    // Late layout responses must not replace a newer unavailable result.
+    await page.evaluate(() => (window as unknown as { releaseLayout: () => void }).releaseLayout())
+    await expect(page.locator('#slots .hint').first()).toHaveText(copy['slots.layoutUnavailable'])
+    for (const mode of ['safe-error', 'unknown-error'] as const) {
+      await catalog(page, mode)
+      await expect(page.locator('#slots .hint').first()).toHaveText(mode === 'safe-error' ? t(selected, 'fitting.engineInvalid', { code: 'ENGINE_SCHEMA' }) : copy['fitting.queryFailed'])
+      await expect(page.locator('.fitting')).not.toContainText(/private|stderr|secret/)
+      await stable(); await review(page, info, selected + '-' + theme + '-' + mode)
+    }
+    await catalog(page, 'ready')
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      await workbench.requestEquipmentEdit({ typeId: 42, gesture: 'keyboard', target: { rack: 'high', index: 0 } })
+      await workbench.requestEquipmentEdit({ typeId: 99, gesture: 'keyboard', target: { moduleTypeId: 42, rack: 'high', index: 0 } })
+      await workbench.requestEquipmentEdit({ typeId: 123, gesture: 'keyboard', target: { bay: 'drone' } })
+      await workbench.requestEquipmentEdit({ typeId: 100, gesture: 'keyboard', target: { bay: 'cargo' } })
+      workbench.editInventory('drone', 123, 3, 2)
+      workbench.fit.name = '設定 {name} <b>$&'; workbench.fit.tags = ['タグ {count}']; workbench.fit.notes = 'Opaque <b>$&'
+    })
+    const module = page.locator('.slot[data-rack="high"][data-index="0"] .module')
+    await expect(module).toContainText(officialName(official.items[0]!.type.names, selected)!)
+    await expect(module.locator('small')).toHaveText(copy['slots.online'])
+    await expect(page.locator('[data-bay="drone"] input').first()).toHaveValue('3')
+    await stable(); await review(page, info, selected + '-' + theme + '-inventory')
+    await module.press('Shift+F10')
+    await expect(page.locator('.fitting-menu')).toHaveAccessibleName(copy['slots.menu'])
+    const menuState = await retained(page)
+    await locale(page, alternate); await expect(page.locator('.fitting-menu')).toHaveAccessibleName(catalogs[alternate]['slots.menu'])
+    expect(await retained(page)).toBe(menuState); await locale(page, selected)
+    await review(page, info, selected + '-' + theme + '-module-menu')
+    await page.keyboard.press('Escape'); await expect(module).toBeFocused()
+    await page.getByRole('button', { name: t(selected, 'slots.rackActions', { rack: copy['slots.high'] }) }).click()
+    await stable(); await review(page, info, selected + '-' + theme + '-rack-menu')
+    await page.keyboard.press('Escape')
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      await workbench.requestEquipmentEdit({ typeId: 100, gesture: 'keyboard', target: { moduleTypeId: 42, rack: 'high', index: 0 } })
+    })
+    await expect(page.locator('#message')).toContainText(copy['fitting.incompatibleAmmo'])
+    const rejected = await retained(page)
+    await locale(page, alternate); await expect(page.locator('#message')).toContainText(catalogs[alternate]['fitting.incompatibleAmmo'])
+    expect(await retained(page)).toBe(rejected); await locale(page, selected)
+    await review(page, info, selected + '-' + theme + '-rejected')
+    await catalog(page, 'edit-pending')
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      void workbench.requestEquipmentEdit({ typeId: 43, gesture: 'keyboard', target: { rack: 'high', index: 1 } })
+    })
+    await expect(page.locator('#message')).toHaveText(t(selected, 'fitting.pending', { typeId: 43 }))
+    const pending = await retained(page)
+    await locale(page, alternate); await expect(page.locator('#message')).toHaveText(t(alternate, 'fitting.pending', { typeId: 43 }))
+    expect(await retained(page)).toBe(pending); await locale(page, selected)
+    await review(page, info, selected + '-' + theme + '-pending')
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function(key, value) { if (key === 'newfitlab.gui.fixture-drafts.v1') throw new Error('private storage denial'); return original.call(this, key, value) }
+      workbench.undo()
+    })
+    await expect(page.locator('#message')).toHaveText(t(selected, 'fitting.cancelledNotice', { message: copy['fitting.storageFailed'] }))
+    const mixed = await retained(page)
+    await locale(page, alternate); await expect(page.locator('#message')).toHaveText(t(alternate, 'fitting.cancelledNotice', { message: catalogs[alternate]['fitting.storageFailed'] }))
+    expect(await retained(page)).toBe(mixed); await locale(page, selected)
+    await page.evaluate(() => (window as unknown as { releaseEdit: () => void }).releaseEdit())
+    await expect(page.locator('#message')).toHaveText(t(selected, 'fitting.cancelledNotice', { message: copy['fitting.storageFailed'] }))
+    await review(page, info, selected + '-' + theme + '-mixed-cancelled')
+    await expect(page.locator('#editor-page h1 b')).toHaveCount(0)
+    await expect(page.locator('.bay-config-item > span b')).toHaveCount(0)
+  })
+}

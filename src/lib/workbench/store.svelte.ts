@@ -2,18 +2,52 @@ import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
-import { changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, install, remove, type EditTarget, type FittingState } from './fitting'
+import { changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, FitResult, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
 import { fittingFromShare } from '../share/codec'
 import type { PortableFit } from '../share/types'
-import type { Message } from '../i18n/keyed/messages'
+import { renderMessage, type Message } from '../i18n/keyed/messages'
+import type { Language } from '../i18n/languages'
+import { translateFor } from '../i18n/translator'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
-import { HOST_SCHEMA } from '../engine/host-contract'
+import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
+
+/** Only typed local diagnostics and the existing safe Host codes cross the UI edge. */
+export function fittingFailure(cause: unknown): Message {
+  if (cause instanceof FittingUnavailable) return cause.diagnostic
+  if (!(cause instanceof HostClientError)) return { key: 'fitting.queryFailed', params: {} } satisfies Message
+  const code = typeof cause.code === 'number' ? String(cause.code)
+    : /^[A-Z_]+$/.test(cause.code) ? cause.code : 'ENGINE_FAILURE'
+  if (code === 'ENGINE_START') return { key: 'fitting.engineStart', params: { code } } satisfies Message
+  if (['ENGINE_EXIT', 'ENGINE_EOF', 'ENGINE_CLOSED'].includes(code)) return { key: 'fitting.engineDisconnected', params: { code } } satisfies Message
+  if (code === 'ENGINE_TIMEOUT') return { key: 'fitting.engineTimeout', params: { code } } satisfies Message
+  if (['ENGINE_PROTOCOL', 'ENGINE_SCHEMA'].includes(code)) return { key: 'fitting.engineInvalid', params: { code } } satisfies Message
+  if (typeof cause.code === 'number') return { key: 'fitting.engineRejected', params: { code } } satisfies Message
+  return { key: 'fitting.engineConnectionFailed', params: { code } } satisfies Message
+}
 
 type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'>
 const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName })
 interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName'> }
+export type WorkbenchNotice = string | Message | { kind: 'cancelled'; notice: WorkbenchNotice }
+  | { kind: 'rejected'; typeId: number; diagnostic: Message }
+type CancellationReason = 'leave' | 'catalog' | 'switch' | 'undo' | 'redo'
+const cancellation: Record<CancellationReason, Message> = {
+  leave: { key: 'fitting.leave', params: {} } satisfies Message,
+  catalog: { key: 'fitting.switchCatalog', params: {} } satisfies Message,
+  switch: { key: 'fitting.switchFit', params: {} } satisfies Message,
+  undo: { key: 'fitting.undoAction', params: {} } satisfies Message,
+  redo: { key: 'fitting.redoAction', params: {} } satisfies Message,
+}
+/** Composition stays local to the fitting footer; retained descriptors never read locale. */
+export function renderWorkbenchNotice(locale: Language, notice: WorkbenchNotice): string {
+  if (typeof notice === 'string') return translateFor(locale, notice)
+  if ('kind' in notice) return notice.kind === 'cancelled'
+    ? renderMessage(locale, { key: 'fitting.cancelledNotice', params: { message: renderWorkbenchNotice(locale, notice.notice) } } satisfies Message)
+    : renderMessage(locale, { key: 'fitting.rejected', params: { typeId: notice.typeId, diagnostic: renderMessage(locale, notice.diagnostic) } } satisfies Message)
+  return renderMessage(locale, notice)
+}
 
 // Acquire storage lazily inside readDraft/writeDraft's try blocks: even the
 // window.localStorage getter can throw when browser persistence is denied.
@@ -29,7 +63,7 @@ export class WorkbenchStore {
   past = $state<Snapshot[]>([])
   future = $state<Snapshot[]>([])
   saveLabel = $state<Message>({ key: 'workbenchTitle.draft', params: {} } satisfies Message)
-  message = $state<string | Message>('装配已保留，计算不可用：参考环境不连接计算引擎，也不修改存档')
+  message = $state<WorkbenchNotice>({ key: 'fitting.initial', params: {} } satisfies Message)
   catalogFilter = $state<CatalogFilter>(null)
   equipmentRequest = $state<EquipmentEditRequest | null>(null)
   equipmentDrag = $state<number | null>(null)
@@ -37,7 +71,7 @@ export class WorkbenchStore {
   get catalogClient() { return this.currentCatalogClient }
   set catalogClient(client: CatalogClient) {
     if (client === this.currentCatalogClient) return
-    this.cancelPending('切换目录客户端')
+    this.cancelPending('catalog')
     this.currentCatalogClient = client
   }
   engineClient = $state.raw<EngineClient>(defaultEngineClient)
@@ -47,24 +81,24 @@ export class WorkbenchStore {
   selectedTarget = $state<EditTarget | null>(null)
   private editQueue: Promise<void> = Promise.resolve()
   private pendingEdits = new Set<{ cancel: () => void }>()
-  cancelPending(reason = '离开装配工作台') {
+  cancelPending(reason: CancellationReason = 'leave') {
     const cancelled = this.pendingEdits.size > 0
     for (const edit of this.pendingEdits) edit.cancel()
     this.pendingEdits.clear()
     this.editQueue = Promise.resolve()
     this.equipmentDrag = null
-    if (cancelled) this.message = `${reason} · 待处理装备编辑已取消`
+    if (cancelled) this.message = { kind: 'cancelled', notice: cancellation[reason] }
     return cancelled
   }
 
   /** Fitting edits run in request order against the latest fitting, not the click-time snapshot.
    * Metadata stays immediate and is captured only when an equipment edit commits.
    * Cancellation releases the queue even if an old catalog lookup never settles. */
-  private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: string | Message,
+  private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
-    failure = (error: unknown) => error instanceof Error ? error.message : '目录查询失败；装配未修改'): Promise<void> {
+    failure: (error: unknown) => WorkbenchNotice = fittingFailure): Promise<void> {
     if (client !== this.catalogClient) {
-      this.message = '切换目录客户端 · 待处理装备编辑已取消'
+      this.message = { kind: 'cancelled', notice: cancellation.catalog }
       return Promise.resolve()
     }
     const edit = { cancel: () => {} }
@@ -75,7 +109,7 @@ export class WorkbenchStore {
       try {
         const next = await apply($state.snapshot(this.fitting))
         if (!this.pendingEdits.has(edit)) return
-        this.commit({ metadata: metadata(this.fit), fitting: next }, personalLibrary.bridge && typeof message === 'string'
+        this.commit({ metadata: metadata(this.fit), fitting: next }, personalLibrary.bridge
           ? { key: 'personal.edited', params: {} } satisfies Message : message)
       } catch (error) {
         if (this.pendingEdits.has(edit)) this.message = failure(error)
@@ -85,7 +119,7 @@ export class WorkbenchStore {
     this.editQueue = done
     return done
   }
-  private editFitting(apply: (current: FittingState) => FittingState, message: string) {
+  private editFitting(apply: (current: FittingState) => FittingState, message: Message) {
     if (this.pendingEdits.size) void this.enqueueEdit(apply, message)
     else this.commit({ metadata: metadata(this.fit), fitting: apply($state.snapshot(this.fitting)) }, personalLibrary.bridge
       ? { key: 'personal.edited', params: {} } satisfies Message : message)
@@ -93,12 +127,12 @@ export class WorkbenchStore {
   private importedEquipment(): boolean {
     if (!this.fitting.share) return false
     this.message = personalLibrary.bridge ? { key: 'personal.importImmutable', params: {} } satisfies Message
-      : '导入装备快照仅在本窗口保留；装备编辑尚未接入，便携字段未修改'
+      : { key: 'fitting.importImmutable', params: {} } satisfies Message
     return true
   }
   importShare(fit: PortableFit) {
     const fitting = fittingFromShare(fit)
-    const cancelled = this.cancelPending('切换装配')
+    const cancelled = this.cancelPending('switch')
     const message = cancelled
       ? { key: 'share.importedCancelled', params: { format: fit.format } } satisfies Message
       : { key: 'share.imported', params: { format: fit.format } } satisfies Message
@@ -122,12 +156,12 @@ export class WorkbenchStore {
   async requestEquipmentEdit(request: EquipmentEditRequest, client = this.catalogClient) {
     if (this.importedEquipment()) return
     this.equipmentRequest = { ...request, target: request.target ? structuredClone($state.snapshot(request.target)) : null }
-    this.message = `装备编辑请求 · ${request.typeId} · 正在查询目录元数据；装配未修改`
+    this.message = { key: 'fitting.pending', params: { typeId: request.typeId } } satisfies Message
     const typeId = request.typeId
     const target = structuredClone($state.snapshot(filterTarget(this.equipmentRequest.target, this.selectedTarget)))
     await this.enqueueEdit(current => install(current, client, typeId, target),
-      personalLibrary.bridge ? { key: 'personal.edited', params: {} } satisfies Message : '装备编辑已应用 · 仅保留于本窗口 GUI；计算不可用', client,
-      error => `装备编辑请求 · ${typeId} · ${error instanceof Error ? error.message : '目录查询失败'}；装配未修改`)
+      personalLibrary.bridge ? { key: 'personal.edited', params: {} } satisfies Message : { key: 'fitting.applied', params: {} } satisfies Message, client,
+      error => ({ kind: 'rejected', typeId, diagnostic: fittingFailure(error) }))
   }
 
   snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: { id: this.fit.id, shipId: this.fit.shipId, characterName: this.fit.characterName } } }
@@ -145,14 +179,14 @@ export class WorkbenchStore {
   removeEquipment(target: EditTarget) {
     if (this.importedEquipment()) return
     const selected = structuredClone($state.snapshot(target))
-    this.editFitting(current => remove(current, selected), '已卸载装备或弹药 · 可撤销；计算不可用')
+    this.editFitting(current => remove(current, selected), { key: 'fitting.removed', params: {} } satisfies Message)
   }
   removeRack(rack: Rack) {
     if (this.importedEquipment()) return
     this.editFitting(next => {
       next.input.modules = next.input.modules.filter(m => m.rack !== rack)
       return next
-    }, '已卸载整组装备及弹药 · 可撤销；计算不可用')
+    }, { key: 'fitting.rackRemoved', params: {} } satisfies Message)
   }
   async setRackState(rack: Rack, state: ModuleState) {
     if (this.importedEquipment()) return
@@ -160,12 +194,12 @@ export class WorkbenchStore {
     await this.enqueueEdit(async next => {
       for (const module of next.input.modules.filter(m => m.rack === rack)) next = await changeState(next, client, module, state)
       return next
-    }, '整组装备状态已修改 · 可撤销；计算不可用', client)
+    }, { key: 'fitting.rackChanged', params: {} } satisfies Message, client)
   }
   async setModuleState(module: FitModule, state: ModuleState) {
     if (this.importedEquipment()) return
     const client = this.catalogClient, selected = { ...module }
-    await this.enqueueEdit(current => changeState(current, client, selected, state), '装备状态已修改 · 可撤销；计算不可用', client)
+    await this.enqueueEdit(current => changeState(current, client, selected, state), { key: 'fitting.stateChanged', params: {} } satisfies Message, client)
   }
   editInventory(bay: 'drone' | 'cargo', typeId: number, count: number, active?: number) {
     if (this.importedEquipment()) return
@@ -183,13 +217,13 @@ export class WorkbenchStore {
         entry.count = count; next.cargo = next.cargo.filter(entry => entry.count > 0)
       }
       return next
-    }, 'GUI 库存已修改 · 可撤销；容量与出动限制未计算')
+    }, { key: 'fitting.inventoryChanged', params: {} } satisfies Message)
   }
 
   open(source: LibraryFit) {
     const personal = personalLibrary.fits.find(fit => fit.id === source.id)
     if (personal) { this.openPersonal(personal); return }
-    const cancelled = this.cancelPending('切换装配')
+    const cancelled = this.cancelPending('switch')
     this.selectedTarget = null
     this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     if (this.fit.id !== source.id) {
@@ -199,11 +233,11 @@ export class WorkbenchStore {
     }
     this.retain()
     if (personalLibrary.bridge) this.message = { key: cancelled ? 'personal.cancelled' : 'personal.sample', params: {} } satisfies Message
-    if (cancelled && typeof this.message === 'string' && !this.message.includes('待处理装备编辑已取消')) this.message += ' · 待处理装备编辑已取消'
+    if (cancelled && !personalLibrary.bridge && !(typeof this.message !== 'string' && 'kind' in this.message && this.message.kind === 'cancelled')) this.message = { kind: 'cancelled', notice: this.message }
   }
 
   openPersonal(source: PersonalFit) {
-    const cancelled = this.cancelPending('切换装配')
+    const cancelled = this.cancelPending('switch')
     const { schemaVersion: _schema, ...input } = structuredClone($state.snapshot(source.request))
     this.fit = { ...displayIdentity({ ...source, shipId: input.hullTypeId }), ...metadata(source) }
     this.fitting = fittingFromInput(input)
@@ -218,7 +252,7 @@ export class WorkbenchStore {
   }
 
   newPersonal(hullTypeId: number, name = 'Fit') {
-    const cancelled = this.cancelPending('切换装配')
+    const cancelled = this.cancelPending('switch')
     this.fit = { id: 'personal-' + crypto.randomUUID(), shipId: hullTypeId, characterName: '', name, notes: '', tags: [] }
     this.fitting = emptyFitting(hullTypeId)
     this.past = []; this.future = []; this.evaluation = null
@@ -265,25 +299,25 @@ export class WorkbenchStore {
   }
 
   undo() {
-    const cancelled = this.cancelPending('撤销')
+    const cancelled = this.cancelPending('undo')
     const previous = this.past.at(-1)
     if (!previous) return
     this.future = [...this.future, this.snapshot()]
     this.past = this.past.slice(0, -1)
     this.restore(previous)
-    this.message = '已撤销编辑'; this.retain()
-    if (cancelled) this.message += ' · 待处理装备编辑已取消'
+    this.message = { key: 'fitting.undone', params: {} } satisfies Message; this.retain()
+    if (cancelled) this.message = { kind: 'cancelled', notice: this.message }
   }
 
   redo() {
-    const cancelled = this.cancelPending('重做')
+    const cancelled = this.cancelPending('redo')
     const next = this.future.at(-1)
     if (!next) return
     this.past = [...this.past, this.snapshot()]
     this.future = this.future.slice(0, -1)
     this.restore(next)
-    this.message = '已重做编辑'; this.retain()
-    if (cancelled) this.message += ' · 待处理装备编辑已取消'
+    this.message = { key: 'fitting.redone', params: {} } satisfies Message; this.retain()
+    if (cancelled) this.message = { kind: 'cancelled', notice: this.message }
   }
 
   retain(explicit = false) {
@@ -295,16 +329,16 @@ export class WorkbenchStore {
     }
     if (this.fitting.share) {
       this.saveLabel = { key: 'workbenchTitle.importedDraft', params: {} } satisfies Message
-      if (explicit) this.message = '导入草稿及全部便携字段仅保留于本窗口；请勿关闭，不写入存档'
+      if (explicit) this.message = { key: 'fitting.importRetained', params: {} } satisfies Message
       return
     }
     const saved = writeDraft(guiStorage, this.fit)
     this.saveLabel = saved ? (explicit ? { key: 'workbenchTitle.savedDraft', params: {} } satisfies Message
       : { key: 'workbenchTitle.retainedDraft', params: {} } satisfies Message)
       : { key: 'workbenchTitle.failedDraft', params: {} } satisfies Message
-    if (explicit || !saved) this.message = saved ? 'GUI 草稿已保存，不会修改固定样例或个人存档' : 'GUI 草稿存储失败，请勿关闭窗口'
+    if (explicit || !saved) this.message = saved ? { key: 'fitting.draftSaved', params: {} } satisfies Message : { key: 'fitting.storageFailed', params: {} } satisfies Message
     if (explicit && saved && (this.fitting.input.modules.length || this.fitting.drones.length || this.fitting.cargo.length)) {
-      this.message = '名称、标签和备注草稿已保存；装备及库存仅保留于本窗口 GUI，不写入存档'
+      this.message = { key: 'fitting.inventoryRetained', params: {} } satisfies Message
     }
   }
 }

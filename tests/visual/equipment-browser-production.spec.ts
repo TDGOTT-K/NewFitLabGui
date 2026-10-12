@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { t } from '../../src/lib/i18n/keyed/messages'
 
 test('production renderer has no display catalog and reports unavailable after search/reload', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'Production GUI catalog boundary only')
@@ -26,7 +27,7 @@ test('production renderer has no display catalog and reports unavailable after s
   await expect(page.locator('#tree .item, #tree details')).toHaveCount(0)
   await expect(page.locator('#catalog-source')).not.toContainText('固定演示目录')
   await expect(page.locator('#slots')).toHaveAttribute('data-source', 'unavailable')
-  await expect(page.locator('#slots')).toContainText('尚未接入槽位目录')
+  await expect(page.locator('#slots')).toContainText(t('zh-CN', 'slots.layoutUnavailable'))
   await expect(page.locator('#slots .slot')).toHaveCount(0)
   await expect(page.locator('#fitting-source')).not.toContainText('固定视觉样例')
   await page.locator('#search').fill('碳铅弹 S')
