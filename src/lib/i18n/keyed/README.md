@@ -1,5 +1,21 @@
 # Keyed UI messages (issue #46)
 
+## Workbench title (#58, child of #45)
+
+WorkbenchTitle uses whole keyed labels, accessibility copy and unavailable-feature
+dialogs. Metadata edits retain typed messages; the draft save indicator is a
+Message rendered at the UI edge. The only store API change is accepting either
+legacy strings or Message metadata notices. Queue/cancellation/footer diagnostics,
+personal save logic, serialization and other workbench consumers remain unchanged
+and explicitly legacy. Only WorkbenchTitle leaves the legacy boundary.
+
+The title locale tests cover seven locales/both themes, strict zero horizontal
+text/control overflow, retained state and opaque user content. Review screenshots
+use the existing keyed-settings artifact glob, never frozen baselines. New copy
+is machine-assisted and awaits native review; pinned OpenCC generates zh-TW.
+Official Host names and exact fe828641 runtime/provenance stay unchanged. This is
+not completion of the workbench, library, characters or tracker #45.
+
 New UI, including #43, must use the reactive exports from
 `lib/settings/language.svelte`: `t('settings.title')`,
 `t('settings.languageSummary', { count, name })`, and `renderMessage(message)`.

@@ -90,6 +90,25 @@ test('notes apply/cancel, tags add/edit/remove and local undo/redo', async ({ pa
   await expect(page.locator('#fit-notes-text')).toHaveText('暂无备注')
 })
 
+test('IME composition does not commit or cancel a metadata edit', async ({ page }) => {
+  await page.locator('#rename-fit').click()
+  const name = page.locator('.fit-name-input')
+  await name.fill('組み立て中')
+  await name.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(name).toBeVisible()
+  await name.dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+  await expect(name).toHaveValue('組み立て中')
+  await name.press('Enter')
+  await expect(page.locator('#editor-page h1')).toHaveText('組み立て中')
+  await page.locator('.add-fit-tag').click()
+  const tag = page.locator('.fit-tag-input')
+  await tag.fill('編集中')
+  await tag.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(tag).toBeVisible()
+  await tag.press('Escape')
+  await expect(page.locator('.fit-tag')).toHaveText(['参考'])
+})
+
 test('new edits invalidate redo and textbox shortcuts stay native', async ({ page }) => {
   const edit = page.getByRole('button', { name: '编辑装配名称' })
   const name = page.getByRole('textbox', { name: '装配名称', exact: true })

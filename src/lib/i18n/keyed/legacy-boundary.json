@@ -26,7 +26,6 @@
     "src/lib/ui/workbench/PendingPanel.svelte",
     "src/lib/ui/workbench/Workbench.svelte",
     "src/lib/ui/workbench/WorkbenchStatus.svelte",
-    "src/lib/ui/workbench/WorkbenchTitle.svelte",
     "src/lib/workbench/drafts.ts",
     "src/lib/workbench/fitting.ts",
     "src/lib/workbench/inspector.ts",

@@ -316,6 +316,52 @@ export interface MessageParams {
   'window.group': Record<string, never>
   'window.maximize': Record<string, never>
   'window.minimize': Record<string, never>
+  'workbenchTitle.addTag': Record<string, never>
+  'workbenchTitle.apply': Record<string, never>
+  'workbenchTitle.cancel': Record<string, never>
+  'workbenchTitle.close': Record<string, never>
+  'workbenchTitle.closeNotes': Record<string, never>
+  'workbenchTitle.draft': Record<string, never>
+  'workbenchTitle.editActions': Record<string, never>
+  'workbenchTitle.editName': Record<string, never>
+  'workbenchTitle.editNameHint': Record<string, never>
+  'workbenchTitle.editNotes': Record<string, never>
+  'workbenchTitle.editNotesHint': Record<string, never>
+  'workbenchTitle.editTag': Record<string, never>
+  'workbenchTitle.export': Record<string, never>
+  'workbenchTitle.failedDraft': Record<string, never>
+  'workbenchTitle.implantPlan': Record<string, never>
+  'workbenchTitle.implants': Record<string, never>
+  'workbenchTitle.implantsUnavailable': Record<string, never>
+  'workbenchTitle.importedDraft': Record<string, never>
+  'workbenchTitle.kicker': Record<string, never>
+  'workbenchTitle.library': Record<string, never>
+  'workbenchTitle.name': Record<string, never>
+  'workbenchTitle.nameChanged': Record<string, never>
+  'workbenchTitle.noNotes': Record<string, never>
+  'workbenchTitle.noPlan': Record<string, never>
+  'workbenchTitle.noSkills': Record<string, never>
+  'workbenchTitle.notes': Record<string, never>
+  'workbenchTitle.notesChanged': Record<string, never>
+  'workbenchTitle.notesLabel': Record<string, never>
+  'workbenchTitle.notesPlaceholder': Record<string, never>
+  'workbenchTitle.pilot': Record<string, never>
+  'workbenchTitle.pilotUnavailable': Record<string, never>
+  'workbenchTitle.redo': Record<string, never>
+  'workbenchTitle.redoHint': Record<string, never>
+  'workbenchTitle.retainedDraft': Record<string, never>
+  'workbenchTitle.save': Record<string, never>
+  'workbenchTitle.saveHint': Record<string, never>
+  'workbenchTitle.savedDraft': Record<string, never>
+  'workbenchTitle.scenario': Record<string, never>
+  'workbenchTitle.scenarioHint': Record<string, never>
+  'workbenchTitle.scenarioUnavailable': Record<string, never>
+  'workbenchTitle.switchPilot': { name: string | number }
+  'workbenchTitle.tags': Record<string, never>
+  'workbenchTitle.tagsChanged': Record<string, never>
+  'workbenchTitle.unavailable': Record<string, never>
+  'workbenchTitle.undo': Record<string, never>
+  'workbenchTitle.undoHint': Record<string, never>
 }
 export type MessageKey = keyof MessageParams
 export type MessageArgs<K extends MessageKey> = MessageParams[K] extends Record<string, never> ? [params?: MessageParams[K]] : [params: MessageParams[K]]
