@@ -78,6 +78,40 @@ export interface MessageParams {
   'header.navigation': Record<string, never>
   'header.settings': Record<string, never>
   'header.utilities': Record<string, never>
+  'inspector.ammoUnavailable': Record<string, never>
+  'inspector.applyScenario': Record<string, never>
+  'inspector.calculating': Record<string, never>
+  'inspector.calculationDialog': Record<string, never>
+  'inspector.close': Record<string, never>
+  'inspector.disconnectedNotice': Record<string, never>
+  'inspector.engineConnectionFailed': { code: string | number }
+  'inspector.engineDisconnected': { code: string | number }
+  'inspector.engineInvalid': { code: string | number }
+  'inspector.engineRejected': { code: string | number }
+  'inspector.engineStart': { code: string | number }
+  'inspector.engineTimeout': { code: string | number }
+  'inspector.equipmentDialog': Record<string, never>
+  'inspector.equipmentUnavailable': Record<string, never>
+  'inspector.evaluationFailed': Record<string, never>
+  'inspector.featureUnavailable': Record<string, never>
+  'inspector.fixtureNotice': Record<string, never>
+  'inspector.imageUnavailable': Record<string, never>
+  'inspector.localFixture': Record<string, never>
+  'inspector.localUnavailable': Record<string, never>
+  'inspector.noScenario': Record<string, never>
+  'inspector.resources': Record<string, never>
+  'inspector.resourcesUnavailable': Record<string, never>
+  'inspector.scenario': Record<string, never>
+  'inspector.scenarioDialog': Record<string, never>
+  'inspector.scenarioUnavailable': Record<string, never>
+  'inspector.settings': Record<string, never>
+  'inspector.ship': Record<string, never>
+  'inspector.shipActions': Record<string, never>
+  'inspector.shipLabel': Record<string, never>
+  'inspector.showInfo': Record<string, never>
+  'inspector.statsUnavailable': Record<string, never>
+  'inspector.unavailable': Record<string, never>
+  'inspector.unloadAmmo': Record<string, never>
   'itemInfo.attributesUnavailable': Record<string, never>
   'itemInfo.close': Record<string, never>
   'itemInfo.diagnosticCatalogUnavailable': Record<string, never>

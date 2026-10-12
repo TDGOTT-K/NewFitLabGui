@@ -1,5 +1,32 @@
 # Keyed UI messages (issue #46)
 
+## Workbench inspector (#60, child of #45)
+
+FittingInspector shell labels, accessibility copy, source/loading notices and
+complete retained dialogs are keyed. Its local evaluation model retains Message
+diagnostics with the existing HostClientError safe-code policy, never exception
+text or provider data; unknown failures use a generic message. Locale switches
+render retained state without re-evaluating or changing fitting/history/storage.
+Partial results, supplied zero, missing/unsupported values, physical Host issues,
+input cloning and stale-response protection are unchanged.
+
+Only FittingInspector and workbench/inspector leave the legacy boundary. The
+language.item parameter now accepts name-only identity fields; its implementation
+is identical. All six existing UI consumers (browser, inspector, slots, Item Info,
+library and ship picker) remain compatible. Official maps retain selected-locale
+then English fallback. Fixture hulls use the existing legacy game-name path;
+game-terms.json remains explicitly retained, not replaced by invented taxonomy.
+Existing keyed stat labels/units and other workbench/store/footer consumers are
+outside this child. No runtime, transport, persistence or portable changes.
+
+keyed-settings-workbench-inspector.spec.ts adds seven-locale/both-theme review
+screenshots and zero horizontal text/control overflow checks, including retained
+menus/dialogs, loading, error and partial-result states. Evidence uses the existing
+keyed-settings artifact routing, never frozen baselines. Machine-assisted copy
+awaits native review; unchanged pinned OpenCC generates zh-TW. Exact fe828641 and
+the mandatory real Host/save/restart and frozen checks remain unchanged. #45 is
+still the open whole-application acceptance tracker.
+
 ## Workbench title (#58, child of #45)
 
 WorkbenchTitle uses whole keyed labels, accessibility copy and unavailable-feature

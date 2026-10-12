@@ -16,15 +16,17 @@
   let evaluation = $state<InspectorEvaluation | null>(null)
   let dialog: HTMLDialogElement
   let origin: HTMLElement | null = null
-  let feature = $state('')
+  let feature = $state<Message>({ key: 'inspector.scenarioDialog', params: {} } satisfies Message)
   let imageFailed = $state(false)
   let shipElement: HTMLDivElement
   let menu = $state<HTMLElement>()
   let menuOpen = $state(false), menuLeft = $state(8), menuTop = $state(8)
+  const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
   const hull = $derived(hullIndex.get(input.hullTypeId))
   let officialHull = $state<CatalogItem | null>(null)
   const hullName = $derived(officialHull ? language.item(officialHull) : workbench.catalogClient.source === 'engine'
-    ? t('catalog.itemUnavailable', { typeId: input.hullTypeId }) : language.name(hull?.name ?? '舰船', hull?.en))
+    ? t('catalog.itemUnavailable', { typeId: input.hullTypeId }) : hull
+      ? language.item({ name: hull.name, englishName: hull.en }) : t('inspector.ship'))
   $effect(() => {
     const catalog = workbench.catalogClient, id = input.hullTypeId
     let active = true
@@ -34,8 +36,8 @@
     }).catch(() => {})
     return () => { active = false }
   })
-  const status = $derived(!evaluation ? '计算中 · 当前数据不可用' : evaluation.status === 'received'
-    ? t('fit.available') : '计算不可用 · 当前数据不可用')
+  const status = $derived(!evaluation ? t('inspector.calculating') : evaluation.status === 'received'
+    ? t('fit.available') : t('inspector.unavailable'))
   const result = $derived(evaluation?.result)
   const value = (key: string, unit: string, percent = false) => {
     const number = stat(result, key)
@@ -56,15 +58,19 @@
     return () => { active = false }
   })
 
-  function explain(name: string) {
+  function explain(message: Message) {
     origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    feature = name
+    feature = message
     dialog.showModal()
     void tick().then(() => { if (dialog.open) dialog.querySelector<HTMLButtonElement>('button')?.focus() })
   }
   function shipAction() {
     if (desktopHost()) itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
-    else explain('装备安装与弹药装填')
+    else explain({ key: 'inspector.equipmentDialog', params: {} } satisfies Message)
+  }
+  function scenarioAction(calculation = false) {
+    explain(calculation ? { key: 'inspector.calculationDialog', params: {} } satisfies Message
+      : { key: 'inspector.scenarioDialog', params: {} } satisfies Message)
   }
   async function openShipMenu(event: MouseEvent | KeyboardEvent) {
     event.preventDefault(); event.stopPropagation()
@@ -102,28 +108,28 @@
       event.preventDefault(); shipAction()
     }
   }}>
-  <div class="ship-label" translate="no">{officialHull?.englishName ?? (workbench.catalogClient.source === 'engine' ? '' : hull?.en ?? 'Ship')}</div>
+  <div class="ship-label" translate="no">{officialHull?.englishName ?? (workbench.catalogClient.source === 'engine' ? '' : hull?.en ?? t('inspector.shipLabel'))}</div>
   {#if input.hullTypeId === 587 && !imageFailed}
     <img src="./rifter-render.png" alt={hullName} onerror={() => { imageFailed = true }} />
   {:else}
-    <div class="image-unavailable">{language.text("舰船图像不可用")}</div>
+    <div class="image-unavailable">{t('inspector.imageUnavailable')}</div>
   {/if}
-  <div class="ship-caption">{hullName}<small>{desktopHost() ? t('fit.equipmentHint') : language.text("装备安装与弹药装填暂不可用")}</small></div>
+  <div class="ship-caption">{hullName}<small>{desktopHost() ? t('fit.equipmentHint') : t('inspector.equipmentUnavailable')}</small></div>
 </div>
 {#if menuOpen}
-  <div class="ship-menu" role="menu" aria-label={language.text("舰船操作")} tabindex="-1" bind:this={menu}
-    style:left={`${menuLeft}px`} style:top={`${menuTop}px`} onkeydown={menuKeys}>
+  <div class="ship-menu" role="menu" aria-label={t('inspector.shipActions')} tabindex="-1" bind:this={menu}
+    style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
     <div class="menu-title">{hullName}</div>
-    <button role="menuitem" disabled title={language.text("弹药操作未接入")}>{language.text("卸载所有弹药")}</button>
+    <button role="menuitem" disabled title={t('inspector.ammoUnavailable')}>{t('inspector.unloadAmmo')}</button>
     <button role="menuitem" onclick={() => {
       closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
-    }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>{language.text("查看信息")}</span></button>
+    }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>{t('inspector.showInfo')}</span></button>
   </div>
 {/if}
-<div class="panel-title"><span>{language.text("装配资源")}</span><small id="engine-status" role="status">{language.text(status)}</small></div>
+<div class="panel-title"><span>{t('inspector.resources')}</span><small id="engine-status" role="status">{status}</small></div>
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
      No meters, zero values, or speculative engine stat keys are rendered. -->
-<div id="resources" class:has-results={evaluation?.status === 'received'} aria-label={evaluation?.status === 'received' ? language.text("装配资源") : language.text("CPU、能量栅格与其他资源数值不可用")}>
+<div id="resources" class:has-results={evaluation?.status === 'received'} aria-label={evaluation?.status === 'received' ? t('inspector.resources') : t('inspector.resourcesUnavailable')}>
   {#if evaluation?.status === 'received'}
     {#each resources as resource}
       {@const used = stat(result, resource.key + '.used')}
@@ -138,16 +144,19 @@
     {/each}
   {/if}
 </div>
-  <div class="notice">{unavailable ? renderMessage(unavailable) : evaluation?.error ? language.text(evaluation.error) : (evaluation?.status === 'received' ? t('fit.available') : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
-  ? language.text("演示模式：尚未接入计算引擎，不会修改存档")
-  : language.text("尚未接入可用计算结果，不会修改存档"))}</div>
+  <div class="notice">{unavailable ? renderMessage(unavailable) : evaluation?.error ? renderMessage(evaluation.error) : (evaluation?.status === 'received' ? t('fit.available') : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
+  ? t('inspector.fixtureNotice')
+  : t('inspector.disconnectedNotice'))}</div>
 <div id="ship-stats" class:live={!!desktopHost()}>
   {#if evaluation?.status === 'received'}
     {#each defenses as defense}
+      {@const hitpoints = 'hp.' + defense.key}
+      {@const hitpointUnit = 'HP'}
       <section class="stat-block defense"><div class="stat-line"><span>{renderMessage(defense.label)}</span>
-        <output data-stat={'hp.' + defense.key} data-value={stat(result, 'hp.' + defense.key)}>{value('hp.' + defense.key, 'HP')}</output></div>
+        <output data-stat={hitpoints} data-value={stat(result, hitpoints)}>{value(hitpoints, hitpointUnit)}</output></div>
         <div class="resists">{#each channels as channel}
-          <span>{renderMessage(channel.label)}<output data-stat={`resist.${defense.key}.${channel.key}`}>{value(`resist.${defense.key}.${channel.key}`, '', true)}</output></span>
+          {@const resistance = `resist.${defense.key}.${channel.key}`}
+          <span>{renderMessage(channel.label)}<output data-stat={resistance}>{value(resistance, '', true)}</output></span>
         {/each}</div>
       </section>
     {/each}
@@ -155,17 +164,17 @@
       {#each shipStats as entry}<div class="stat-line"><span>{renderMessage(entry.label)}</span>
         <output data-stat={entry.key} data-value={stat(result, entry.key)}>{value(entry.key, entry.unit)}</output></div>{/each}
     </section>
-  {:else}<div class="stat-block profile-note" role="status">{language.text("资源、属性与估价暂不可用")}</div>{/if}
+  {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
     <p class="notice" role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</p>
   {/each}
   <section id="scenario-controls">
-    <div class="panel-title scenario-heading"><span>{language.text("情景设置")}</span><button id="edit-scenario" onclick={() => explain('情景设置')}>{language.text("设置")}</button></div>
+    <div class="panel-title scenario-heading"><span>{t('inspector.scenario')}</span><button id="edit-scenario" onclick={() => scenarioAction()}>{t('inspector.settings')}</button></div>
     <div class="scenario-inline">
-      <select id="active-scenario" aria-label={language.text("应用情景")} title={language.text("情景计算尚未接入")} onchange={() => explain('情景计算')}>
-        <option value="">{language.text("不应用情景")}</option>
+      <select id="active-scenario" aria-label={t('inspector.applyScenario')} title={t('inspector.scenarioUnavailable')} onchange={() => scenarioAction(true)}>
+        <option value="">{t('inspector.noScenario')}</option>
       </select>
-      <small>{language.text("仅本地 ·")} {import.meta.env.DEV ? language.text("演示样例") : language.text("计算不可用")}</small>
+      <small>{import.meta.env.DEV ? t('inspector.localFixture') : t('inspector.localUnavailable')}</small>
     </div>
   </section>
 </div>
@@ -175,8 +184,8 @@
   // steal focus back if the user has already moved to another workbench control.
   if (!dialog.open && (document.activeElement === document.body || dialog.contains(document.activeElement))) origin?.focus()
 }}>
-  <div class="dialog-title"><b id="inspector-dialog-title">{language.text("功能尚未接入")}</b><button aria-label={language.text("关闭")} onclick={() => dialog.close()}>×</button></div>
-  <p>{desktopHost() ? t('fit.scenarioUnavailable') : language.text(feature) + language.text("尚未接入。资源、属性与估价暂不可用；不会读取或修改个人存档。")}</p>
+  <div class="dialog-title"><b id="inspector-dialog-title">{t('inspector.featureUnavailable')}</b><button aria-label={t('inspector.close')} onclick={() => dialog.close()}>×</button></div>
+  <p>{desktopHost() ? t('fit.scenarioUnavailable') : renderMessage(feature)}</p>
 </dialog>
 
 <style>
@@ -207,8 +216,7 @@
   .notice { font-size: 10px; color: var(--muted); padding: 0 16px 10px; line-height: 1.8; overflow-wrap: anywhere; }
   .stat-block { padding: 8px 16px 12px; }
   .profile-note { color: var(--muted); font-size: 10px; padding: 3px 0 9px; }
-  .scenario-heading { gap: 8px; }
-  #ship-stats.live .scenario-heading { flex-wrap: wrap; }
+  .scenario-heading { gap: 8px; flex-wrap: wrap; }
   .scenario-inline { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
   .scenario-inline select { min-width: 0; flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 8px; font: 13.3333px Arial, sans-serif; }
   .scenario-inline small { width: 100%; color: var(--muted); }

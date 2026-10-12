@@ -12,7 +12,7 @@ class LanguagePreference {
   t(key: string, params?: Parameters) { return legacyT(this.current, key, params) }
   name(name: string, english = '') { return gameName(name, english, this.current) }
   official(names: HostNames | undefined, english?: string) { return officialName(names, this.current, english) }
-  item(item: CatalogItem) { return item.names ? this.official(item.names, item.englishName)! : this.name(item.name, item.englishName) }
+  item(item: Pick<CatalogItem, 'name' | 'englishName' | 'names'>) { return item.names ? this.official(item.names, item.englishName)! : this.name(item.name, item.englishName) }
   path(item: CatalogItem) { return item.path.map((key, index) => item.pathNames
     ? this.official(item.pathNames[index]) ?? keyedT(this.current, 'catalog.metadataUnavailable') : this.text(key)) }
   number(value: number, options?: Intl.NumberFormatOptions) { return formatNumber(this.current, value, options) }

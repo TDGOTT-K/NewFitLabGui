@@ -1,11 +1,29 @@
 import type { EngineClient } from '../engine/client'
 import type { FitInput, FitResult } from '../engine/types'
-import { hostFailureMessage } from '../engine/host-contract'
+import { HostClientError } from '../engine/host-contract'
+import type { Message } from '../i18n/keyed/messages'
 
 export interface InspectorEvaluation {
   status: 'unavailable' | 'received'
   result: FitResult | null
-  error?: string
+  error?: Message
+}
+
+/** Same safe-code policy as the legacy Host boundary; never retain process text/data. */
+function failure(cause: unknown): Message {
+  if (!(cause instanceof HostClientError)) return { key: 'inspector.evaluationFailed', params: {} } satisfies Message
+  const code = typeof cause.code === 'number' ? String(cause.code)
+    : /^[A-Z_]+$/.test(cause.code) ? cause.code : 'ENGINE_FAILURE'
+  if (code === 'ENGINE_START') return { key: 'inspector.engineStart', params: { code } } satisfies Message
+  if (['ENGINE_EXIT', 'ENGINE_EOF', 'ENGINE_CLOSED'].includes(code)) {
+    return { key: 'inspector.engineDisconnected', params: { code } } satisfies Message
+  }
+  if (code === 'ENGINE_TIMEOUT') return { key: 'inspector.engineTimeout', params: { code } } satisfies Message
+  if (['ENGINE_PROTOCOL', 'ENGINE_SCHEMA'].includes(code)) {
+    return { key: 'inspector.engineInvalid', params: { code } } satisfies Message
+  }
+  if (typeof cause.code === 'number') return { key: 'inspector.engineRejected', params: { code } } satisfies Message
+  return { key: 'inspector.engineConnectionFailed', params: { code } } satisfies Message
 }
 
 /** Physical fitting errors are normal Host results: keep both partial stats and issues. */
@@ -17,7 +35,6 @@ export async function evaluateInspector(client: EngineClient, input: FitInput): 
       (!Object.keys(result.stats).length && !Object.values(result.items).some(item => Object.keys(item).length))
     return { status: unavailable ? 'unavailable' : 'received', result: disconnected || unavailable && !result.issues.length ? null : result }
   } catch (cause) {
-    const error = hostFailureMessage(cause)
-    return { status: 'unavailable', result: null, ...(error ? { error } : {}) }
+    return { status: 'unavailable', result: null, error: failure(cause) }
   }
 }
