@@ -376,3 +376,42 @@ claim frozen light-reference coverage or successful numeric-state acceptance.
 
 CI runs on the dedicated Windows runner tagged `newfitlabgui`. Only owner-originated
 events from this private repository may execute on the operator's computer.
+
+Review screenshot artifacts retain their three existing names and seven-day retention.
+Each now contains a lossless `settings.tar.br`, `share.tar.br` or `host.tar.br` and its
+matching `.manifest.json`. Solid Brotli compression shares repeated image bytes without
+changing any PNG, filename, scroll position or screenshot assertion. Every original
+`test-results`-relative path remains a separate tar entry, including byte-identical images.
+The manifest records the exact PR head (or push commit), group/directory counts and byte
+totals, each PNG's SHA-256 and the archive's SHA-256. CI independently reopens the written
+archive and compares every entry against the original screenshot inventory before uploading.
+
+After downloading and unzipping an artifact, use this checkout's built-in Node tool:
+
+```powershell
+node tools/review-evidence.cjs verify <group>.tar.br <group>.manifest.json <expected-40-character-head>
+node tools/review-evidence.cjs restore <group>.tar.br <group>.manifest.json <new-destination> <expected-40-character-head>
+```
+
+Restore verifies the complete archive before writing and refuses any existing destination;
+its parent must exist. Unsafe/colliding paths, links, corruption and trailing data fail.
+The restored PNGs retain their original paths and bytes and can be opened normally.
+Packaging never deletes or rewrites screenshots. A packaging/verification failure remains
+a CI failure and the existing original-path uploads preserve available evidence; missing
+screenshots after an early failure are reported explicitly. Test failures and the existing
+`visual-failures` upload remain unchanged. The overall job must still pass within 30 minutes,
+including uploads; completed test steps alone do not make a cancelled run acceptable.
+
+The approved current review inventory is 890 settings PNGs, 84 share PNGs and 308 Host PNGs
+(1,282 separate paths). On the 17a355a validation inventory (211,649,314 settings bytes,
+11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
+(settings), 10,208,158 bytes (share) and 53,113,827 bytes (Host), produced and independently
+checked in 13.899 seconds. These limits (120/12/58 MiB per group,
+60 seconds packaging and full verification) are CI failures if exceeded; they never permit
+omitting evidence. The prior raw settings artifact grew from 442 paths/97.9 MB on #61 to
+792 paths/185.4 MB after fitting and 890 paths/207.7 MB after EquipmentBrowser. The latest
+uncompressed-path transport spent 716, 64 and 269 seconds respectively on settings, share
+and Host. The measured lossless payload projects roughly 6.6, 0.9 and 3.1 minutes
+at those observed per-group rates, leaving a small but measurable margin within the same
+30-minute end-to-end limit; slower external transfer can still fail the job and requires
+transport diagnosis, not skipped screenshots or acceptance of a cancelled run.

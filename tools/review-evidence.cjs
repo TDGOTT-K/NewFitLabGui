@@ -1,0 +1,236 @@
+// Lossless review transport only: original screenshots and test gates are untouched.
+const fs = require('node:fs')
+const path = require('node:path')
+const { createHash } = require('node:crypto')
+const { brotliCompressSync, brotliDecompressSync, constants } = require('node:zlib')
+
+const GROUPS = ['settings', 'share', 'host']
+const EXPECTED_COUNTS = { settings: 890, share: 84, host: 308 }
+const ARCHIVE_BUDGETS = { settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 }
+const PACK_BUDGET_MS = 60_000
+const LIMIT = 512 * 1024 * 1024
+const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+const fail = message => { throw new Error(message) }
+const safePath = name => {
+  if (typeof name !== 'string' || !/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(name) ||
+      name.split('/').some(part => part === '.' || part === '..' || /[. ]$/.test(part) ||
+        /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) fail('Unsafe evidence path')
+  return name
+}
+function noLinks(target) {
+  const absolute = path.resolve(target), parsed = path.parse(absolute)
+  let current = parsed.root
+  for (const part of absolute.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part)
+    const stat = fs.lstatSync(current)
+    if (stat.isSymbolicLink()) fail('Linked evidence path')
+  }
+}
+function regularFile(file) {
+  noLinks(file)
+  const stat = fs.lstatSync(file)
+  if (!stat.isFile() || stat.size > LIMIT) fail('Invalid evidence file')
+  return stat
+}
+function belongs(group, name) {
+  const parts = name.split('/')
+  if (parts.length !== 2 || !parts[1].endsWith('.png')) return false
+  return group === 'settings' ? parts[0].startsWith('keyed-settings-') && parts[1].startsWith('settings-')
+    : group === 'share' ? parts[0].startsWith('keyed-share-') && parts[1].startsWith('share-')
+      : group === 'host' && ['host-catalog-localization', 'personal-fitting-localization'].includes(parts[0])
+}
+function inventory(root, group) {
+  if (!GROUPS.includes(group)) fail('Unknown evidence group')
+  noLinks(root)
+  if (!fs.lstatSync(root).isDirectory()) fail('Invalid screenshot root')
+  const entries = []
+  for (const directory of fs.readdirSync(root).sort()) {
+    const relevant = group === 'settings' ? directory.startsWith('keyed-settings-')
+      : group === 'share' ? directory.startsWith('keyed-share-')
+        : ['host-catalog-localization', 'personal-fitting-localization'].includes(directory)
+    if (!relevant) continue
+    const dir = path.join(root, directory)
+    noLinks(dir)
+    if (!fs.lstatSync(dir).isDirectory()) fail('Invalid evidence directory')
+    for (const file of fs.readdirSync(dir)) {
+      const name = `${directory}/${file}`
+      if (!belongs(group, name)) continue
+      safePath(name)
+      const full = path.join(root, name)
+      regularFile(full)
+      const bytes = fs.readFileSync(full)
+      entries.push({ path: name, bytes: bytes.length, sha256: digest(bytes) })
+    }
+  }
+  // Place matching screenshot states together so solid compression shares their bytes.
+  entries.sort((a, b) => {
+    const left = path.posix.basename(a.path), right = path.posix.basename(b.path)
+    return left < right ? -1 : left > right ? 1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0
+  })
+  return entries
+}
+function summary(entries) {
+  const directories = {}
+  for (const entry of entries) {
+    const key = entry.path.split('/')[0]
+    const item = directories[key] ??= { count: 0, bytes: 0 }
+    item.count++; item.bytes += entry.bytes
+  }
+  return { count: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), directories }
+}
+function tarHeader(entry) {
+  safePath(entry.path)
+  let name = entry.path, prefix = ''
+  if (Buffer.byteLength(name) > 100) {
+    const slash = name.lastIndexOf('/')
+    prefix = name.slice(0, slash); name = name.slice(slash + 1)
+  }
+  if (Buffer.byteLength(name) > 100 || Buffer.byteLength(prefix) > 155) fail('Evidence path exceeds ustar limits')
+  const header = Buffer.alloc(512)
+  header.write(name, 0, 100); header.write('0000644\0', 100)
+  header.write('0000000\0', 108); header.write('0000000\0', 116)
+  header.write(entry.bytes.toString(8).padStart(11, '0') + '\0', 124)
+  header.write('00000000000\0', 136); header.fill(32, 148, 156)
+  header.write('0', 156); header.write('ustar\0', 257); header.write('00', 263)
+  header.write(prefix, 345, 155)
+  header.write(header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0') + '\0 ', 148)
+  return header
+}
+const padding = bytes => (512 - bytes % 512) % 512
+function validateManifest(manifest, head) {
+  if (manifest.format !== 1 || !GROUPS.includes(manifest.group) || !/^[a-f0-9]{40}$/.test(manifest.head) ||
+      head && manifest.head !== head || !Array.isArray(manifest.entries) || !manifest.entries.length ||
+      manifest.entries.length > 100000) fail('Invalid evidence manifest/head')
+  const seen = new Set()
+  for (const entry of manifest.entries) {
+    safePath(entry.path)
+    const folded = entry.path.toLowerCase()
+    if (seen.has(folded)) fail('Duplicate evidence path collision')
+    seen.add(folded)
+    if (!belongs(manifest.group, entry.path) || !Number.isSafeInteger(entry.bytes) || entry.bytes < 0 ||
+        entry.bytes > LIMIT || !/^[a-f0-9]{64}$/.test(entry.sha256)) fail('Invalid evidence inventory entry')
+  }
+  const expected = summary(manifest.entries)
+  const tarBytes = 1024 + manifest.entries.reduce((sum, entry) => sum + 512 + entry.bytes + padding(entry.bytes), 0)
+  if (JSON.stringify(manifest.inventory) !== JSON.stringify(expected) || manifest.tarBytes !== tarBytes ||
+      tarBytes > LIMIT || manifest.archive?.name !== `${manifest.group}.tar.br` ||
+      !Number.isSafeInteger(manifest.archive.bytes) || manifest.archive.bytes <= 0 || manifest.archive.bytes > LIMIT ||
+      !/^[a-f0-9]{64}$/.test(manifest.archive.sha256)) fail('Invalid evidence inventory/archive totals')
+}
+function verifyEvidence(archiveFile, manifestFile, options = {}) {
+  regularFile(manifestFile); regularFile(archiveFile)
+  if (fs.statSync(manifestFile).size > 16 * 1024 * 1024) fail('Oversized evidence manifest')
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
+  validateManifest(manifest, options.head)
+  const archive = fs.readFileSync(archiveFile)
+  if (archive.length !== manifest.archive.bytes || digest(archive) !== manifest.archive.sha256) fail('Evidence archive hash mismatch')
+  const decoded = brotliDecompressSync(archive, { maxOutputLength: manifest.tarBytes, info: true })
+  if (decoded.engine.bytesWritten !== archive.length) fail('Trailing compressed evidence data')
+  const tar = decoded.buffer
+  if (tar.length !== manifest.tarBytes) fail('Evidence archive length mismatch')
+  let position = 0
+  const verified = []
+  for (const entry of manifest.entries) {
+    if (!tar.subarray(position, position + 512).equals(tarHeader(entry))) fail('Evidence tar header/path mismatch')
+    position += 512
+    const bytes = tar.subarray(position, position + entry.bytes)
+    if (bytes.length !== entry.bytes || digest(bytes) !== entry.sha256) fail('Evidence PNG hash mismatch')
+    position += entry.bytes
+    if (tar.subarray(position, position + padding(entry.bytes)).some(byte => byte !== 0)) fail('Invalid evidence tar padding')
+    position += padding(entry.bytes)
+    verified.push({ entry, bytes })
+  }
+  if (tar.length - position !== 1024 || tar.subarray(position).some(byte => byte !== 0)) fail('Trailing evidence archive data')
+  if (options.sourceRoot && JSON.stringify(inventory(options.sourceRoot, manifest.group)) !== JSON.stringify(manifest.entries)) {
+    fail('Original evidence inventory changed')
+  }
+  return { manifest, verified }
+}
+function packGroup(root, output, group, head) {
+  if (!/^[a-f0-9]{40}$/.test(head)) fail('Exact evidence head required')
+  const entries = inventory(root, group)
+  if (!entries.length) fail(`No ${group} screenshots captured; preserving upstream result and original upload fallback`)
+  const chunks = []
+  for (const entry of entries) {
+    const file = path.join(root, entry.path)
+    regularFile(file)
+    const bytes = fs.readFileSync(file)
+    if (bytes.length !== entry.bytes || digest(bytes) !== entry.sha256) fail('Original screenshot changed during packaging')
+    chunks.push(tarHeader(entry), bytes, Buffer.alloc(padding(entry.bytes)))
+  }
+  chunks.push(Buffer.alloc(1024))
+  const tarBytes = chunks.reduce((sum, bytes) => sum + bytes.length, 0)
+  if (tarBytes > LIMIT) fail('Evidence archive exceeds size limit')
+  const archive = brotliCompressSync(Buffer.concat(chunks), { params: {
+    [constants.BROTLI_PARAM_QUALITY]: 4, [constants.BROTLI_PARAM_LGWIN]: 24,
+  } })
+  if (archive.length > ARCHIVE_BUDGETS[group]) fail(`${group} evidence archive exceeds measured transport budget`)
+  noLinks(output)
+  const destination = path.join(output, group)
+  fs.mkdirSync(destination) // Refuse stale bundles rather than reusing or deleting them.
+  const archiveFile = path.join(destination, `${group}.tar.br`)
+  const manifestFile = path.join(destination, `${group}.manifest.json`)
+  const manifest = { format: 1, group, head, inventory: summary(entries), tarBytes,
+    archive: { name: `${group}.tar.br`, bytes: archive.length, sha256: digest(archive) }, entries }
+  fs.writeFileSync(archiveFile, archive, { flag: 'wx' })
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })
+  // Independently re-open the persisted archive and re-read every original PNG.
+  verifyEvidence(archiveFile, manifestFile, { sourceRoot: root, head })
+  return manifest
+}
+function ensureParent(target) {
+  const absolute = path.resolve(target), parent = path.dirname(absolute)
+  if (!fs.existsSync(absolute)) {
+    if (parent === absolute) fail('Missing filesystem root')
+    ensureParent(parent); fs.mkdirSync(absolute)
+  }
+  noLinks(absolute)
+  if (!fs.lstatSync(absolute).isDirectory()) fail('Invalid evidence output parent')
+}
+function restoreEvidence(archiveFile, manifestFile, destination, head) {
+  // Validate the complete archive and manifest before creating any destination.
+  const { manifest, verified } = verifyEvidence(archiveFile, manifestFile, { head })
+  const target = path.resolve(destination)
+  noLinks(path.dirname(target))
+  fs.mkdirSync(target) // Explicitly new destination only, never overwrite existing data.
+  for (const { entry, bytes } of verified) {
+    const file = path.join(target, entry.path), directory = path.dirname(file)
+    ensureParent(directory)
+    fs.writeFileSync(file, bytes, { flag: 'wx' })
+  }
+  if (JSON.stringify(inventory(target, manifest.group)) !== JSON.stringify(manifest.entries)) fail('Restored evidence inventory mismatch')
+  return manifest
+}
+
+module.exports = { inventory, packGroup, verifyEvidence, restoreEvidence, EXPECTED_COUNTS, ARCHIVE_BUDGETS, PACK_BUDGET_MS }
+if (require.main === module) {
+  try {
+    const [command, first, second, third, fourth] = process.argv.slice(2)
+    if (command === 'pack' && first && second && third && !fourth) {
+      const started = Date.now()
+      if (!fs.existsSync(first)) fail('No test-results directory exists after an early test failure; preserving upstream status and original-path upload fallback')
+      for (const group of GROUPS) {
+        const actual = inventory(first, group).length
+        if (actual === 0) fail(`No ${group} screenshots were captured; preserving upstream status and original-path upload fallback`)
+        if (actual !== EXPECTED_COUNTS[group]) fail(`Expected ${EXPECTED_COUNTS[group]} ${group} screenshots, found ${actual}`)
+      }
+      ensureParent(path.dirname(path.resolve(second)))
+      fs.mkdirSync(second)
+      for (const group of GROUPS) {
+        const manifest = packGroup(first, second, group, third)
+        console.log(`${group}: verified ${manifest.inventory.count} PNGs, ${manifest.inventory.bytes} original bytes, ${manifest.archive.bytes} archive bytes; SHA256 ${manifest.archive.sha256}; head ${manifest.head}`)
+      }
+      const elapsed = Date.now() - started
+      if (elapsed > PACK_BUDGET_MS) fail(`Evidence packaging/verification exceeded ${PACK_BUDGET_MS} ms (${elapsed} ms)`)
+      console.log(`Packaging and full original/archive verification: ${elapsed} ms`)
+    } else if (command === 'verify' && first && second && !fourth) {
+      const { manifest } = verifyEvidence(first, second, { head: third })
+      console.log(`Verified ${manifest.inventory.count} PNGs; head ${manifest.head}; archive SHA256 ${manifest.archive.sha256}`)
+    } else if (command === 'restore' && first && second && third) {
+      const manifest = restoreEvidence(first, second, third, fourth)
+      console.log(`Restored and verified ${manifest.inventory.count} original PNGs in ${path.resolve(third)}`)
+    } else fail('Usage: review-evidence.cjs pack <test-results> <new-output-directory> <head> | verify <tar.br> <manifest> [head] | restore <tar.br> <manifest> <new-destination> [head]')
+  } catch (error) {
+    console.error(error.message); process.exitCode = 1
+  }
+}

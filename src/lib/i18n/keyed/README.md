@@ -1,5 +1,29 @@
 # Keyed UI messages (issue #46)
 
+## Equipment browser (#67, child of #45)
+
+EquipmentBrowser shell, counts, filters, accessibility, menus and notices use
+whole keyed messages. Search, continuation and capability errors retain typed
+descriptors rendered at the UI edge. The pure catalogFailure helper preserves
+the existing safe Host-code policy; unknown exceptions use caller-specific owned
+copy, never exception text/data. Adapter unavailability reasons remain canonical
+data and are not translated or echoed. Locale switching does not replay queries.
+
+The four Workbench wrapper accessibility labels are keyed; lifecycle, drag/drop,
+fitting, persistence and evaluation stay unchanged. Only these two fully migrated
+components leave the legacy boundary. language.branch copies the previous branch
+expressions exactly: official map selection and metadata-unavailable fallback,
+or existing legacy fixture-label lookup when no map is supplied. language.item,
+language.path, catalog adapters/tree/types, canonical paths and all query/paging
+algorithms remain unchanged. Fixture taxonomy, aliases, supplements and game-terms
+are explicitly retained; this does not complete tracker #45.
+
+Machine-assisted UI translations await native review. Pinned OpenCC generates
+zh-TW/schema. Seven-locale/both-theme browser tests check strict zero horizontal
+overflow and retained-state/call-count invariance. Review screenshots use existing
+keyed-settings routing; no baselines, tolerances, implemented flags, dependencies,
+runtime provenance, Host gates or CI configuration change.
+
 ## Fitting slots and footer (#62, child of #45)
 
 FittingSlots, WorkbenchStatus and fitting-domain diagnostics are keyed. The store

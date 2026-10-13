@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { language, t } from "../../settings/language.svelte"
+  import { t } from "../../settings/language.svelte"
   import { personalLibrary } from '../../library/personal.svelte'
   import { onDestroy, onMount, type Snippet } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
@@ -18,17 +18,17 @@
   onDestroy(() => { workbench.cancelPending(); itemInfo.close(false) })
 </script>
 
-<main id="editor-page" aria-label={personalLibrary.bridge ? t('personal.workbench') : language.text("装配工作台 · 固定演示样例")}>
+<main id="editor-page" aria-label={personalLibrary.bridge ? t('personal.workbench') : t('workbench.fixtureLabel')}>
   <WorkbenchTitle />
   <div class="workspace">
-    <aside class="browser" aria-label={language.text("装备浏览器")}>
+    <aside class="browser" aria-label={t('catalog.browserTitle')}>
       {#if browser}{@render browser()}{:else}<EquipmentBrowser />{/if}
     </aside>
-    <section class="fitting" aria-label={language.text("舰船配置")} ondrop={event => workbench.dropEquipment(event)}
+    <section class="fitting" aria-label={t('slots.title')} ondrop={event => workbench.dropEquipment(event)}
       ondragover={event => { if (workbench.equipmentDrag !== null) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' } }}>
       {#if slots}{@render slots()}{:else}<FittingSlots />{/if}
     </section>
-    <aside class="inspector" aria-label={language.text("装配检查器")}>
+    <aside class="inspector" aria-label={t('workbench.inspectorLabel')}>
       {#if inspector}{@render inspector()}{:else}<FittingInspector input={workbench.input} client={workbench.engineClient} unavailable={workbench.fitting.share ? evaluationLimit(workbench.fitting.share) : undefined} />{/if}
     </aside>
   </div>

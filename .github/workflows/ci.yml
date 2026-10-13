@@ -51,17 +51,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm.cmd run test:host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package and verify lossless screenshot review evidence
+        id: evidence
+        if: always()
+        env:
+          EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node tools/review-evidence.cjs pack test-results output/review-evidence "$env:EVIDENCE_HEAD"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: keyed-settings-seven-locale-review
-          path: test-results/keyed-settings-*/settings-*.png
+          path: ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/settings/*' || 'test-results/keyed-settings-*/settings-*.png' }}
+          compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: keyed-share-seven-locale-review
-          path: test-results/keyed-share-*/share-*.png
+          path: ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/share/*' || 'test-results/keyed-share-*/share-*.png' }}
+          compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -74,6 +84,7 @@ jobs:
         with:
           name: official-host-catalog-seven-locale-review
           path: |
-            test-results/host-catalog-localization/*.png
-            test-results/personal-fitting-localization/*.png
+            ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/host/*' || 'test-results/host-catalog-localization/*.png' }}
+            ${{ steps.evidence.outcome != 'success' && 'test-results/personal-fitting-localization/*.png' || '' }}
+          compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
           retention-days: 7

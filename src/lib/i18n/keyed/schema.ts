@@ -22,20 +22,61 @@ export interface MessageParams {
   'about.thanks': Record<string, never>
   'about.title': Record<string, never>
   'about.tools': Record<string, never>
+  'catalog.abyssEntry': Record<string, never>
+  'catalog.abyssHint': Record<string, never>
+  'catalog.abyssUnavailable': Record<string, never>
   'catalog.attributeLabel': Record<string, never>
   'catalog.attributeMetadata': Record<string, never>
+  'catalog.browserTitle': Record<string, never>
+  'catalog.capabilityFailed': Record<string, never>
+  'catalog.capabilityReceived': Record<string, never>
+  'catalog.capabilityUnavailable': Record<string, never>
+  'catalog.chargeFilter': { typeId: string | number }
+  'catalog.clearFilter': Record<string, never>
+  'catalog.closeNotice': Record<string, never>
+  'catalog.demoCapability': Record<string, never>
+  'catalog.disconnectedHint': Record<string, never>
+  'catalog.droneFilter': Record<string, never>
+  'catalog.engineConnectionFailed': { code: string | number }
+  'catalog.engineCountHint': Record<string, never>
+  'catalog.engineDisconnected': { code: string | number }
+  'catalog.engineInvalid': { code: string | number }
+  'catalog.engineRejected': { code: string | number }
+  'catalog.engineSource': Record<string, never>
+  'catalog.engineStart': { code: string | number }
+  'catalog.engineTimeout': { code: string | number }
+  'catalog.filterButton': { filter: string | number }
+  'catalog.filterCategory': Record<string, never>
   'catalog.fittedIdentities': Record<string, never>
+  'catalog.fixtureCountHint': Record<string, never>
+  'catalog.fixtureSource': Record<string, never>
+  'catalog.gestureHint': Record<string, never>
+  'catalog.groupLabel': Record<string, never>
+  'catalog.install': Record<string, never>
+  'catalog.itemCount': { count: number }
   'catalog.itemIdentity': { typeId: string | number }
   'catalog.itemUnavailable': { typeId: string | number }
   'catalog.loadMore': Record<string, never>
   'catalog.loadedItemCount': { count: number }
+  'catalog.loading': Record<string, never>
   'catalog.loadingMore': Record<string, never>
+  'catalog.menuLabel': Record<string, never>
   'catalog.metadataReady': Record<string, never>
   'catalog.metadataUnavailable': Record<string, never>
   'catalog.moreFailed': Record<string, never>
   'catalog.noLoadedMatches': Record<string, never>
+  'catalog.noMatches': Record<string, never>
+  'catalog.noticeTitle': Record<string, never>
+  'catalog.rackCapability': Record<string, never>
+  'catalog.rackFilter': { index: string | number; rack: string | number }
+  'catalog.requirementsCapability': Record<string, never>
+  'catalog.searchFailed': Record<string, never>
+  'catalog.searchLabel': Record<string, never>
+  'catalog.searchPlaceholder': Record<string, never>
   'catalog.shipAction': { name: string | number }
   'catalog.sourceMetadata': Record<string, never>
+  'catalog.unavailable': Record<string, never>
+  'catalog.unavailableLabel': Record<string, never>
   'catalog.unitLabel': Record<string, never>
   'catalog.valueLabel': Record<string, never>
   'fit.align': Record<string, never>
@@ -444,6 +485,8 @@ export interface MessageParams {
   'window.group': Record<string, never>
   'window.maximize': Record<string, never>
   'window.minimize': Record<string, never>
+  'workbench.fixtureLabel': Record<string, never>
+  'workbench.inspectorLabel': Record<string, never>
   'workbenchTitle.addTag': Record<string, never>
   'workbenchTitle.apply': Record<string, never>
   'workbenchTitle.cancel': Record<string, never>

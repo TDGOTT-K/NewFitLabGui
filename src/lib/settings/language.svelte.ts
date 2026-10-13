@@ -1,7 +1,7 @@
 import { languages, isLanguage, readLanguage, translateFor, t as legacyT, gameName, type Language, type Parameters } from '../i18n/translator'
 import { t as keyedT, renderMessage as keyedMessage, formatNumber, formatDate, type Message, type MessageKey, type MessageArgs } from '../i18n/keyed/messages'
 import { officialName } from '../catalog/localization'
-import type { CatalogItem } from '../catalog/types'
+import type { CatalogBranch, CatalogItem } from '../catalog/types'
 import type { HostNames } from '../engine/host-contract'
 export { languages, type Language }
 
@@ -13,6 +13,10 @@ class LanguagePreference {
   name(name: string, english = '') { return gameName(name, english, this.current) }
   official(names: HostNames | undefined, english?: string) { return officialName(names, this.current, english) }
   item(item: Pick<CatalogItem, 'name' | 'englishName' | 'names'>) { return item.names ? this.official(item.names, item.englishName)! : this.name(item.name, item.englishName) }
+  /** Existing branch presentation only; canonical names/paths and fixture fallback stay unchanged. */
+  branch(branch: Pick<CatalogBranch, 'name' | 'names'>): string {
+    return branch.names ? this.official(branch.names) ?? keyedT(this.current, 'catalog.metadataUnavailable') : this.text(branch.name)
+  }
   path(item: CatalogItem) { return item.path.map((key, index) => item.pathNames
     ? this.official(item.pathNames[index]) ?? keyedT(this.current, 'catalog.metadataUnavailable') : this.text(key)) }
   number(value: number, options?: Intl.NumberFormatOptions) { return formatNumber(this.current, value, options) }
