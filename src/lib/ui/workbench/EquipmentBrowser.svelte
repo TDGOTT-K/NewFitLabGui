@@ -1,6 +1,6 @@
 <script lang="ts">
   import { language, t, renderMessage } from "../../settings/language.svelte"
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { HostClientError } from '../../engine/host-contract'
   import { catalogFailure } from '../../catalog/presentation'
   import type { Message } from '../../i18n/keyed/messages'
@@ -54,7 +54,8 @@
     for (const item of results.items) item.pathNames?.forEach((map, index) => {
       names[JSON.stringify(item.path.slice(0, index + 1))] = map
     })
-    if (Object.keys(names).length) pathNames = { ...pathNames, ...names }
+    // Retain previous official maps without subscribing this merge to its own output.
+    if (Object.keys(names).length) pathNames = { ...untrack(() => pathNames), ...names }
   })
 
   // One catalog owns both browser intent and fitting compatibility/layout metadata.

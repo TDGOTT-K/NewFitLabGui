@@ -65,18 +65,20 @@ async function review(page: Page, info: TestInfo, name: string) {
 }
 
 async function harness(page: Page) {
-  await page.evaluate(async item => {
+  await page.evaluate(async ({ item, continuation }) => {
     const adapterPath = '/src/lib/catalog/adapter.ts', contractPath = '/src/lib/engine/host-contract.ts'
     const storePath = '/src/lib/workbench/store.svelte.ts'
     const { defaultCatalogClient: client } = await import(/* @vite-ignore */ adapterPath)
     const { HostClientError } = await import(/* @vite-ignore */ contractPath)
     const { workbench } = await import(/* @vite-ignore */ storePath)
     const controls = window as unknown as {
-      browserCalls: { search: unknown[]; capability: string[]; evaluate: number }
+      browserCalls: { search: unknown[]; capability: string[]; edit: number; evaluate: number }
+      browserPathReads: number
       browserFailPage: boolean; browserCapability: 'unavailable' | 'safe' | 'unknown' | 'available'
       releaseBrowser: () => void
     }
-    controls.browserCalls = { search: [], capability: [], evaluate: 0 }
+    controls.browserCalls = { search: [], capability: [], edit: 0, evaluate: 0 }
+    controls.browserPathReads = 0
     controls.browserFailPage = false; controls.browserCapability = 'unavailable'
     Object.defineProperty(client, 'source', { value: 'engine', configurable: true })
     // Synthetic presentation harness only; live Host acceptance remains mandatory.
@@ -91,11 +93,14 @@ async function harness(page: Page) {
       }
       if (request.query === 'unavailable') return { items: [], source: 'engine', unavailable: 'SECRET canonical reason' }
       if (request.query === 'empty') return { items: [], source: 'engine', total: 0 }
+      if (request.query === 'accumulated' && request.filter) return { items: [], source: 'engine', total: 0 }
+      const entry = request.query === 'accumulated' && offset ? continuation : item
       const names = request.query === 'english' ? { en: item.type.categoryNames.en }
-        : request.query === 'missing' ? {} : item.type.categoryNames
-      const normalized = { typeId: item.type.typeId + offset, name: item.type.name, englishName: item.type.name,
-        groupId: item.type.groupId, names: item.type.names,
-        path: [`Category ${item.type.categoryId}`, item.groupName], pathNames: [names, item.type.groupNames] }
+        : request.query === 'missing' ? {} : entry.type.categoryNames
+      const normalized = { typeId: entry.type.typeId + (request.query === 'accumulated' ? 0 : offset), name: entry.type.name, englishName: entry.type.name,
+        groupId: entry.type.groupId, names: entry.type.names,
+        path: [`Category ${entry.type.categoryId}`, entry.groupName],
+        get pathNames() { controls.browserPathReads++; return [names, entry.type.groupNames] } }
       if (request.query === 'partial') return { items: offset ? [normalized] : [], source: 'engine',
         ...(offset ? {} : { nextOffset: 1 }) }
       return { items: [normalized], source: 'engine', total: 2, ...(offset ? {} : { nextOffset: 1 }) }
@@ -109,10 +114,82 @@ async function harness(page: Page) {
         return { status: 'available', value: kind === 'rack' ? 'high' : [] }
       }
     }
+    const requestEdit = workbench.requestEquipmentEdit.bind(workbench)
+    workbench.requestEquipmentEdit = (...args: Parameters<typeof requestEdit>) => { controls.browserCalls.edit++; return requestEdit(...args) }
     workbench.engineClient = { async evaluateFit() { controls.browserCalls.evaluate++; return { items: {}, stats: {}, issues: [] } } }
     workbench.fit = { ...workbench.fit, name: '設定 {name} <b>$&', notes: 'opaque {notes}', tags: ['タグ {tag}'] }
-  }, official.items[0]!)
+  }, { item: official.items[0]!, continuation: official.items[1]! })
 }
+
+test('accumulated official path maps survive paging and empty filters without effect churn', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic browser regression only')
+  await page.addInitScript(() => { localStorage.setItem('fitlab-language', 'de') })
+  await page.route('https://images.evetech.net/**', route => route.abort())
+  await page.goto('/#library'); await page.locator('.library-row').first().click()
+  await harness(page)
+  const tree = page.locator('#tree')
+  const settles = async () => {
+    const reads = await page.evaluate(async () => {
+      const path = '/node_modules/svelte/src/index-client.js'
+      const { tick } = await import(/* @vite-ignore */ path)
+      const controls = window as unknown as { browserPathReads: number }
+      await tick()
+      const before = controls.browserPathReads
+      // Cross a task boundary as well as flushing effects: repeated self-merges must stop.
+      await new Promise<void>(resolve => setTimeout(resolve, 0)); await tick()
+      return { before, after: controls.browserPathReads }
+    })
+    expect(reads.before).toBeGreaterThan(0)
+    // Two responses contain only three item visits in total; leave room for tree
+    // derivation/proxy reads, but reject the hundreds of repeated self-merges.
+    expect(reads.before).toBeLessThanOrEqual(32)
+    expect(reads.after).toBe(reads.before)
+  }
+  await page.locator('#search').fill('accumulated')
+  await expect(tree.locator('[data-id="587"]')).toBeVisible()
+  await settles()
+  const initialCalls = await page.evaluate(() => (window as unknown as {
+    browserCalls: { edit: number; evaluate: number }
+  }).browserCalls)
+  await page.locator('.load-more').click()
+  await expect(tree.locator('[data-id="2889"]')).toBeVisible()
+  await expect(tree.locator('.item')).toHaveCount(2)
+  await settles()
+  for (const entry of [official.items[0]!, official.items[1]!]) {
+    const path = [`Category ${entry.type.categoryId}`, entry.groupName]
+    await page.evaluate(async path => {
+      const storePath = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ storePath)
+      workbench.catalogFilter = { path }
+    }, path)
+    await expect(tree.locator('[role="status"]')).toHaveText(catalogs.de['catalog.noMatches'])
+    await expect(tree.locator('.item')).toHaveCount(0)
+    const label = (locale: Language) => t(locale, 'catalog.filterButton', { filter:
+      [entry.type.categoryNames, entry.type.groupNames].map(names => officialName(names, locale)!).join(' / ') })
+    await expect(page.locator('#filter button')).toHaveText(label('de'))
+    await settles()
+    const before = await retained(page)
+    await setLocale(page, 'ru')
+    await expect(page.locator('#filter button')).toHaveText(label('ru'))
+    await settles()
+    expect(await retained(page)).toBe(before)
+    await setLocale(page, 'de')
+    await expect(page.locator('#filter button')).toHaveText(label('de'))
+    await settles()
+    expect(await retained(page)).toBe(before)
+  }
+  const calls = await page.evaluate(() => (window as unknown as {
+    browserCalls: { search: { query: string; offset?: number; filter?: unknown }[]; edit: number; evaluate: number }
+  }).browserCalls)
+  expect(calls.search.map(call => ({ query: call.query, offset: call.offset ?? 0, filter: call.filter ?? null }))).toEqual([
+    { query: 'accumulated', offset: 0, filter: null },
+    { query: 'accumulated', offset: 1, filter: null },
+    ...[official.items[0]!, official.items[1]!].map(entry => ({ query: 'accumulated', offset: 0,
+      filter: { path: [`Category ${entry.type.categoryId}`, entry.groupName] } })),
+  ])
+  expect(initialCalls.edit).toBe(0)
+  expect(calls.edit).toBe(initialCalls.edit); expect(calls.evaluate).toBe(initialCalls.evaluate)
+})
 
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light'] as const) {
   test(`${locale} ${theme}: equipment browser retained presentation and strict overflow`, async ({ page }, info) => {
