@@ -1,4 +1,10 @@
 {
+  "library": {
+    "scope": "Issue #69, child of #45: Library shell, counts, tag controls, accessibility, empty and row fallback presentation only.",
+    "translations": "Machine-assisted owned UI messages in en/ja/de/ru/fr; native-language review pending. zh-CN interaction copy preserved; zh-TW uses unchanged pinned OpenCC.",
+    "boundary": "Official language.item names and English fallback are unchanged. Existing language.branch encapsulates the identical legacy taxonomy presentation. Canonical ship-root and faction-logo constants are exported unchanged from model for invariant tests; no taxonomy translations, adapter, selection, filtering, ordering, persistence or Host changes.",
+    "loading": "Pending or unavailable official hull metadata retains the existing catalog.itemUnavailable fallback; locale switches read retained maps without replaying loads. No new loading lifecycle or invented names/prices."
+  },
   "equipmentBrowser": {
     "scope": "Issue #67, child of #45: EquipmentBrowser shell and retained catalog diagnostics; four Workbench wrapper accessibility labels only.",
     "translations": "Machine-assisted owned UI copy in en/ja/de/ru/fr; native review pending. zh-CN wording preserved; zh-TW generated with unchanged pinned OpenCC.",

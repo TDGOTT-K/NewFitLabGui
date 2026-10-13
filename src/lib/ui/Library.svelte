@@ -4,7 +4,7 @@
   import type { CatalogItem } from '../catalog/types'
   import { tick, untrack } from 'svelte'
   import { HostClientError } from '../engine/host-contract'
-  import { exampleFits, filterFits, hullIndex, libraryTree, matchesScope, scopedTags, UNTAGGED,
+  import { exampleFits, filterFits, hullIndex, libraryTree, matchesScope, scopedTags, UNTAGGED, SHIP_ROOT, FACTION_LOGOS,
     type LibraryBranch, type LibraryFilter } from '../library/model'
   import { librarySelection } from '../library/selection.svelte'
   import ShareDialog from './ShareDialog.svelte'
@@ -13,7 +13,7 @@
 
   let { hidden = false }: { hidden?: boolean } = $props()
   const EXPANDED_KEY = 'fitlab.examples.library-expanded'
-  const factions: Record<string, number> = { '艾玛': 500003, '加达里': 500001, '盖伦特': 500004, '米玛塔尔': 500002 }
+  const factions = FACTION_LOGOS
   let query = $state('')
   let filter = $state<LibraryFilter>(null)
   let tags = $state<string[]>([])
@@ -30,7 +30,7 @@
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
   const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!)
     : hullStatus[id] === 'unavailable' ? t('catalog.itemUnavailable', { typeId: id }) : t('catalog.loading')
-    : language.name(hullIndex.get(id)?.name ?? '未知舰船', hullIndex.get(id)?.en)
+    : hullIndex.has(id) ? language.item({ name: hullIndex.get(id)!.name, englishName: hullIndex.get(id)!.en }) : t('library.unknownHull')
   // Load visible hulls and example-fit identities only, not the whole SDE. Preference
   // changes read retained maps; they never reload, mutate user content, or reorder the tree.
   $effect(() => {
@@ -93,7 +93,7 @@
       const value: unknown = stored ? JSON.parse(stored) : null
       if (Array.isArray(value) && value.every(key => typeof key === 'string')) return new Set(value)
     } catch { /* A blocked or malformed preference never prevents library use. */ }
-    return new Set([JSON.stringify(['舰船'])])
+    return new Set([JSON.stringify([SHIP_ROOT])])
   }
 
   function setExpanded(key: string, open: boolean) {
@@ -121,7 +121,7 @@
     return filter !== null && 'path' in filter && JSON.stringify(filter.path) === branch.key
   }
 
-  function tagLabel(tag: string) { return tag === UNTAGGED ? language.text('无标签') : tag }
+  function tagLabel(tag: string) { return tag === UNTAGGED ? t('library.untagged') : tag }
 
   async function openTagPicker() {
     tagPickerOpen = !tagPickerOpen
@@ -206,7 +206,7 @@
           {#if factions[child.name]}
             <img class="faction-tree-icon" src="https://images.evetech.net/corporations/{factions[child.name]}/logo?size=64" alt="" loading="lazy" />
           {/if}
-          <span>{language.text(child.name)}</span><small>{allFits.filter(fit => matchesScope(fit, { path: child.path })).length}</small>
+          <span>{language.branch(child)}</span><small>{language.number(allFits.filter(fit => matchesScope(fit, { path: child.path })).length)}</small>
         </button>
       </summary>
       <div class="library-tree-children">{@render branches(child)}</div>
@@ -218,16 +218,16 @@
       aria-pressed={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
       onclick={() => selectScope({ hullId: hull.id })}>
       <img src={hull.id === 587 ? 'rifter.png' : `https://images.evetech.net/types/${hull.id}/icon?size=32`} alt="" loading="lazy" />
-      <span>{hullName(hull.id)}</span><small>{allFits.filter(fit => fit.shipId === hull.id).length}</small>
+      <span>{hullName(hull.id)}</span><small>{language.number(allFits.filter(fit => fit.shipId === hull.id).length)}</small>
     </button>
   {/each}
 {/snippet}
 
-<main id="library-page" {hidden} aria-label={language.text("装配库 · 固定演示样例")}>
+<main id="library-page" {hidden} aria-label={t('library.fixtureLabel')}>
   <div class="library-heading">
-    <div><small>{language.text("FIT LIBRARY / 装配库")}</small><h1>{language.text("装配库")}</h1></div>
+    <div><small>{t('library.kicker')}</small><h1>{t('shell.library')}</h1></div>
     {#if personalLibrary.bridge}<ShipPicker />{/if}
-    <button id="import-fit-image" class="scan-fit-image" aria-label={language.text("从图片导入装配")} title={language.text("扫描分享图片中的装配码")}
+    <button id="import-fit-image" class="scan-fit-image" aria-label={t('library.importImage')} title={t('library.scanHint')}
       onclick={() => { shareOpen = true }}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M2 12h20" /><path d="M7 7h3v3H7zm7 0h3v3h-3zM7 15h3v3H7zm7 0h3v3h-3z" />
@@ -236,50 +236,50 @@
   </div>
   {#if personalLibrary.error}<p role="alert">{renderMessage(personalLibrary.error)}</p>{/if}
   <div class="library-workspace">
-    <aside id="library-nav" aria-label={language.text("装配分类")}>
-      <div class="library-nav-heading">{language.text("舰船")}</div>
-      <div class="library-nav-search"><input id="library-search" aria-label={language.text("搜索装配库")} placeholder={language.text("搜索装配、舰船或标签")} bind:value={query} /></div>
+    <aside id="library-nav" aria-label={t('library.categories')}>
+      <div class="library-nav-heading">{language.branch({ name: SHIP_ROOT })}</div>
+      <div class="library-nav-search"><input id="library-search" aria-label={t('library.searchLabel')} placeholder={t('library.searchPlaceholder')} bind:value={query} /></div>
       <div class="library-tag-filter">
-        <div class="library-tag-caption">{language.text("标签筛选")}</div>
+        <div class="library-tag-caption">{t('library.tagFilter')}</div>
         <div class="library-selected-tags">
           {#each tags as tag (tag)}
-            <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={language.text("移除筛选标签：") + tagLabel(tag)}
+            <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={t('library.removeTag', { tag: tagLabel(tag) })}
               onclick={() => { tags = tags.filter(t => t !== tag); addTagButton.focus() }}>×</button></span>
-          {:else}<span class="filter-tag-placeholder">{language.text("不限标签")}</span>{/each}
-          <button class="add-filter-tag" aria-label={language.text("添加筛选标签")} aria-haspopup="dialog" aria-expanded={tagPickerOpen}
+          {:else}<span class="filter-tag-placeholder">{t('library.anyTag')}</span>{/each}
+          <button class="add-filter-tag" aria-label={t('library.addTag')} aria-haspopup="dialog" aria-expanded={tagPickerOpen}
             bind:this={addTagButton} onclick={openTagPicker}>＋</button>
         </div>
-        <div class="library-tag-picker" role="dialog" aria-label={language.text("添加筛选标签")} hidden={!tagPickerOpen}>
-          <input aria-label={language.text("搜索筛选标签")} placeholder={language.text("搜索标签…")} bind:value={tagQuery} bind:this={tagSearch} />
+        <div class="library-tag-picker" role="dialog" aria-label={t('library.addTag')} hidden={!tagPickerOpen}>
+          <input aria-label={t('library.searchTags')} placeholder={t('library.tagPlaceholder')} bind:value={tagQuery} bind:this={tagSearch} />
           <div class="library-tag-choices">
             {#each tagChoices as tag (tag)}
-              <button onclick={() => addTag(tag)}><span>{tagLabel(tag)}</span><small>{allFits.filter(fit =>
-                matchesScope(fit, filter) && (tag === UNTAGGED ? !fit.tags.length : fit.tags.includes(tag))).length}</small></button>
-            {:else}<div class="tag-picker-empty">{tagQuery.trim() ? language.text("没有匹配标签") : language.text("没有更多可用标签")}</div>{/each}
+              <button onclick={() => addTag(tag)}><span>{tagLabel(tag)}</span><small>{language.number(allFits.filter(fit =>
+                matchesScope(fit, filter) && (tag === UNTAGGED ? !fit.tags.length : fit.tags.includes(tag))).length)}</small></button>
+            {:else}<div class="tag-picker-empty">{tagQuery.trim() ? t('library.noMatchingTags') : t('library.noMoreTags')}</div>{/each}
           </div>
         </div>
       </div>
-      <div class="library-tree-scroll" role="group" aria-label={language.text("舰船分类树")}>
+      <div class="library-tree-scroll" role="group" aria-label={t('library.treeLabel')}>
         <button type="button" data-library-filter="" class:active={filter === null} aria-pressed={filter === null}
-          onclick={() => selectScope(null)}><span>{language.text("全部装配")}</span><small>{allFits.length}</small></button>
+          onclick={() => selectScope(null)}><span>{t('library.allFits')}</span><small>{language.number(allFits.length)}</small></button>
         {@render branches(libraryTree)}
       </div>
     </aside>
-    <section class="library-results" aria-label={language.text("装配列表")}>
-      <div class="library-searchbar"><span id="library-count" role="status">{visibleFits.length} / {allFits.length} {language.text("份装配")}</span></div>
+    <section class="library-results" aria-label={t('library.resultsLabel')}>
+      <div class="library-searchbar"><span id="library-count" role="status">{t('library.fitCount', { visible: visibleFits.length, count: allFits.length })}</span></div>
       <div id="library-list">
         {#each visibleFits as fit (fit.id)}
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}>
             <img src={fit.shipId === 587 ? 'rifter.png' : `https://images.evetech.net/types/${fit.shipId}/icon?size=64`} alt="" />
             <span class="library-fit-identity"><b><span translate="no">{fit.name}</span></b>
-              <small>{hullName(fit.shipId)} · <span translate="no">{fit.characterName || '无技能'}</span></small>
+              <small>{hullName(fit.shipId)} · <span translate="no">{fit.characterName || t('workbenchTitle.noSkills')}</span></small>
               {#if fit.id.startsWith('personal-')}<small>{t('personal.label')}</small>{/if}
               <span class="library-tags">{#each fit.tags as tag (tag)}<span>{tag}</span>{/each}</span>
             </span>
-            <span class="library-fit-notes" class:is-empty={!fit.notes} title={fit.notes || language.text("暂无备注")}>{fit.notes || language.text("暂无备注")}</span>
-            <span class="library-fit-price" title={language.text("演示模式：尚未接入计算引擎，估价不可用")}><small>{language.text("参考估价")}</small><b>{language.text("暂不可用")}</b></span>
+            <span class="library-fit-notes" class:is-empty={!fit.notes} title={fit.notes || t('library.noNotes')}>{fit.notes || t('library.noNotes')}</span>
+            <span class="library-fit-price" title={t('library.priceHint')}><small>{t('library.referencePrice')}</small><b>{t('fit.unavailable')}</b></span>
           </button>
-        {:else}<div class="library-empty" role="status">{language.text("此分类下没有匹配装配，可调整分类或搜索条件。")}</div>{/each}
+        {:else}<div class="library-empty" role="status">{t('library.noMatches')}</div>{/each}
         <div class="library-paste-space"></div>
       </div>
     </section>
@@ -345,7 +345,7 @@
   .library-fit-identity { min-width: 0; }
   .library-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
   .library-tags > span { font-size: 10px; border: 1px solid var(--line); padding: 1px 6px; color: var(--muted); }
-  .library-fit-notes { font-size: 11px; line-height: 1.7; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; line-clamp: 3; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .library-fit-notes { font-size: 11px; line-height: 1.7; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
   .library-fit-notes.is-empty { opacity: .5; }
   .library-fit-price { text-align: right; white-space: nowrap; }
   .library-fit-price > b { font-size: 12px; font-weight: 500; color: var(--accent); }
