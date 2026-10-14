@@ -1,6 +1,6 @@
 # Old FitLab: agent interfaces and mapping ledger
 
-Read [scope/provenance](old-fitlab-interactions.md). This ledger is **old-source evidence, not a certified NewFitlab API map**. The requested target is NewFitlab `docs/ARCHITECTURE.md` §8 (`EngineSession`, `NEngine.Cli`, `NEngine.Mcp`), but the owner's research boundary forbids NewFitlab project/session access. That document/contracts were not accessed. Every new-side destination below is consequently an **explicit unverified gap, no owner assigned**. An old native tool name is not evidence that a new EngineSession method or CLI/MCP command exists. Resolving these gaps requires a separately permitted architecture/contract review, not engine execution or implementation here.
+Read [scope/provenance](old-fitlab-interactions.md). This ledger is **old-source evidence, not a certified NewFitlab API map**. Issue #66 requests mapping to NewFitlab `docs/ARCHITECTURE.md` §8 (`EngineSession`, `NEngine.Cli`, `NEngine.Mcp`), but the coordinator's assigned research scope excludes NewFitlab project/session access. The access restriction comes from that assignment, not issue #66. That document/contracts were not accessed. Every new-side destination below is consequently an **explicit unverified gap, no owner assigned**. An old native tool name is not evidence that a new EngineSession method or CLI/MCP command exists. Resolving these gaps requires a separately permitted architecture/contract review, not engine execution or implementation here.
 
 ## Transports, envelopes and safety semantics
 
