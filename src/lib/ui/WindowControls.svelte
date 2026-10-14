@@ -11,6 +11,9 @@
 </div>
 
 <style>
+  .web-window-controls, .web-window-controls button {
+    -webkit-app-region: no-drag;
+  }
   .web-window-controls { display: flex; align-self: stretch; flex-shrink: 0; margin-left: 16px; }
   button { width: 46px; padding: 0; border: 0; font: 20px 'Segoe UI', sans-serif; cursor: default; }
   .window-close:hover { background: var(--close-hover); color: var(--on-close-hover); }
