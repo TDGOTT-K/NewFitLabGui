@@ -62,8 +62,10 @@
               break
             } catch (error) {
               if (!active) return
-              const transient = !(error instanceof HostClientError) ||
-                ['ENGINE_START', 'ENGINE_TIMEOUT', 'ENGINE_IO', 'ENGINE_EXIT', 'ENGINE_EOF', 'ENGINE_FAILURE'].includes(String(error.code))
+              // Stream/startup failures are latched by the existing main transport.
+              // Only request-level internal errors (or a rejected bridge call) can
+              // recover here; schema/invalid-params failures remain unavailable.
+              const transient = !(error instanceof HostClientError) || error.code === -32603 || error.code === 'ENGINE_FAILURE'
               if (!transient || attempt === 2) {
                 hullStatus = { ...hullStatus, [id]: 'unavailable' }
                 break
