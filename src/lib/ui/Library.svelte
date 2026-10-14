@@ -2,7 +2,8 @@
   import { language, t, renderMessage } from "../settings/language.svelte"
   import { defaultCatalogClient } from '../catalog/adapter'
   import type { CatalogItem } from '../catalog/types'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import { HostClientError } from '../engine/host-contract'
   import { exampleFits, filterFits, hullIndex, libraryTree, matchesScope, scopedTags, UNTAGGED,
     type LibraryBranch, type LibraryFilter } from '../library/model'
   import { librarySelection } from '../library/selection.svelte'
@@ -23,10 +24,12 @@
   let addTagButton: HTMLButtonElement
   let shareOpen = $state(false)
   let officialHulls = $state<Record<number, CatalogItem>>({})
+  let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
   const allFits = $derived([...personalLibrary.fits.map(personalRow), ...exampleFits])
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
-  const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!) : t('catalog.itemUnavailable', { typeId: id })
+  const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!)
+    : hullStatus[id] === 'unavailable' ? t('catalog.itemUnavailable', { typeId: id }) : t('catalog.loading')
     : language.name(hullIndex.get(id)?.name ?? '未知舰船', hullIndex.get(id)?.en)
   // Load visible hulls and example-fit identities only, not the whole SDE. Preference
   // changes read retained maps; they never reload, mutate user content, or reorder the tree.
@@ -40,16 +43,42 @@
     }
     visit(libraryTree)
     let active = true
-    void (async () => {
-      for (const id of ids) {
-        if (!active) break
-        try {
-          const result = await defaultCatalogClient.type(id)
-          if (active && result.status === 'available') officialHulls = { ...officialHulls, [id]: result.value }
-        } catch { /* Missing metadata stays unavailable, without legacy substitution. */ }
-      }
-    })()
-    return () => { active = false }
+    let cancelDelay: (() => void) | undefined
+    // Only expansion/fit identity changes restart this sweep, never lookup state or
+    // language changes. Re-expansion can retry failures; retain successful official maps.
+    untrack(() => {
+      const pending = [...ids].filter(id => !officialHulls[id])
+      hullStatus = { ...hullStatus, ...Object.fromEntries(pending.map(id => [id, 'loading' as const])) }
+      void (async () => {
+        for (const id of pending) {
+          // One RPC at a time, at most three attempts per hull in this sweep.
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (!active) return
+            try {
+              const result = await defaultCatalogClient.type(id)
+              if (!active) return
+              if (result.status === 'available') officialHulls = { ...officialHulls, [id]: result.value }
+              else hullStatus = { ...hullStatus, [id]: 'unavailable' }
+              break
+            } catch (error) {
+              if (!active) return
+              const transient = !(error instanceof HostClientError) ||
+                ['ENGINE_START', 'ENGINE_TIMEOUT', 'ENGINE_IO', 'ENGINE_EXIT', 'ENGINE_EOF', 'ENGINE_FAILURE'].includes(String(error.code))
+              if (!transient || attempt === 2) {
+                hullStatus = { ...hullStatus, [id]: 'unavailable' }
+                break
+              }
+              await new Promise<void>(resolve => {
+                const timer = setTimeout(resolve, 500 * (attempt + 1))
+                cancelDelay = () => { clearTimeout(timer); resolve() }
+              })
+              cancelDelay = undefined
+            }
+          }
+        }
+      })()
+    })
+    return () => { active = false; cancelDelay?.() }
   })
   const availableTags = $derived(scopedTags(allFits, filter))
   const tagChoices = $derived(availableTags.filter(tag => !tags.includes(tag) &&
