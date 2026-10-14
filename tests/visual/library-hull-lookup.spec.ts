@@ -22,6 +22,7 @@ declare global {
       succeed: boolean
       permanent: boolean
       starts: number
+      settled: number
       release?: () => void
     }
   }
@@ -65,7 +66,7 @@ async function openLibrary(page: Page, theme: 'dark' | 'light', succeed: boolean
     localStorage.setItem('fitlab-language', 'zh-CN')
     localStorage.setItem('fitlab.theme', theme)
     localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify(path.map((_, i) => JSON.stringify(path.slice(0, i + 1)))))
-    window.libraryLookupTest = { calls: 0, succeed, permanent, starts: 0 }
+    window.libraryLookupTest = { calls: 0, succeed, permanent, starts: 0, settled: 0 }
     const call = async (operation: string, params = {}) => {
       const bridge = window as unknown as { libraryHostCall: (operation: string, params: unknown, succeed: boolean) => Promise<{ reply: unknown; starts: number }> }
       const result = await bridge.libraryHostCall(operation, params, window.libraryLookupTest.succeed)
@@ -82,6 +83,7 @@ async function openLibrary(page: Page, theme: 'dark' | 'light', succeed: boolean
         const state = window.libraryLookupTest
         if (typeId === hull.type.typeId) state.calls++
         const reply = await call('catalogType', { typeId })
+        if (typeId === hull.type.typeId) state.settled++
         if (typeId === hull.type.typeId && state.succeed && state.calls > 1 && !state.permanent)
           await new Promise<void>(resolve => { state.release = resolve })
         return reply
@@ -91,6 +93,7 @@ async function openLibrary(page: Page, theme: 'dark' | 'light', succeed: boolean
   }, { hull, path, theme, succeed, permanent })
   await page.goto('/#library')
   await expect.poll(() => page.evaluate(() => window.libraryLookupTest.calls)).toBe(1)
+  await expect.poll(() => page.evaluate(() => window.libraryLookupTest.settled)).toBe(1)
 }
 
 const hullRow = (page: Page) => page.locator(`[data-library-filter="h:${hull.type.typeId}"]`)
