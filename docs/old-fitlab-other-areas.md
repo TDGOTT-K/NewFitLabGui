@@ -75,3 +75,5 @@ Startup fetch (HTTPS, credentials omitted,8s timeout,≤200000 chars) validates 
 | Battle scenes/runtime | Source-only `sandbox-scenes` load/catalog/prepare plus `sandbox` start/step/apply/close; prepare compiles finite supplied fit/scene, preserves library fit; runtime owns process/session, invalidation and cleanup. | `server.py:305–313`; `sandbox_scenes.py:18–37`, `48–165`; `sandbox_runtime.py:18–100` |
 
 Agent transports/tool operations are separately enumerated in [agent mapping](old-fitlab-agents.md); generic raw discovery is not a finite promise of native tool support.
+
+Separate dormant UI code `stats-view.js:3–23` renders base-attribute estimates from `stats.js:2–13`, with a HP/EHP toggle invoking the supplied callback and hover explanations labelled base data / skills and bonuses not connected. This is **UI-side legacy calculation**, distinct from the local-service calculator table. Current `app.js:1–47` imports native/engine renderers instead; no current main-app import of this base-stat renderer was found. Its presence is recorded without making it the authoritative current workflow or proposing to port its formulas.
