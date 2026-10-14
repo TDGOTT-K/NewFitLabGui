@@ -35,8 +35,8 @@ test('disconnected browser import does not navigate, migrate accounts, change a 
   const before = await page.evaluate(() => ({ ...localStorage }))
   await page.getByRole('button', { name: '新增角色或文件夹' }).click()
   await page.getByRole('menuitem', { name: '从 EVE 官网导入', exact: true }).click()
-  await expect(page.locator('#character-status')).toContainText('OAuth 注册和授权确认（#36）')
-  await expect(page.locator('#character-status')).toContainText('不会读取或迁移旧账号')
+  await expect(page.locator('#character-status')).toContainText('Host 认证技能契约（#39）')
+  await expect(page.locator('#character-status')).toContainText('尚未同步技能')
   await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeVisible()
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before)
   expect(page.url()).toContain('#characters')
@@ -74,7 +74,7 @@ test('main bridge quote states retain source/time/cache and never change fit tot
   // Synthetic bridge replies only, not live engine/provider results.
   await page.addInitScript(values => {
     let index = 0
-    window.fitlabProviders = { ssoStatus: async () => ({ status: 'disconnected', reason: 'REGISTRATION_REQUIRED' }),
+    window.fitlabProviders = { ssoStatus: async () => ({ status: 'disconnected', reason: 'HOST_UNAVAILABLE' }),
       marketQuote: async typeId => { if (typeId !== 587) throw Error('wrong fixture'); return values[index++] } }
   }, quotes)
   await page.goto('/#library')
@@ -119,10 +119,22 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
       node: typeof (globalThis as Record<string, unknown>).require, process: typeof (globalThis as Record<string, unknown>).process,
     }))
     expect(result.keys).toEqual(['ssoStatus', 'marketQuote'])
-    expect(result.sso).toMatchObject({ status: 'disconnected', reason: 'REGISTRATION_REQUIRED', needsUserIssue: 36 })
+    expect(result.sso).toMatchObject({ status: 'disconnected', reason: 'HOST_UNAVAILABLE', needsUserIssue: 39 })
     expect(result.quote).toMatchObject({ status: 'disconnected', value: null, source: { reason: 'CONSENT_REQUIRED', fetchedAt: null } })
     expect(result.invalid).toEqual({ ok: false, code: 'INVALID_REQUEST' })
     expect(result.node).toBe('undefined'); expect(result.process).toBe('undefined')
+    const accountState = await page.evaluate(async () => ({ keys: Object.keys(window.fitlabAccounts!),
+      value: await window.fitlabAccounts!.status(), login: await window.fitlabAccounts!.login() }))
+    expect(accountState.keys).toEqual(['status', 'login', 'sync', 'forget', 'startup', 'market'])
+    expect(accountState.value).toMatchObject({ characters: [], marketEnabled: false, hostAvailable: false })
+    expect(accountState.login).toMatchObject({ code: 'HOST_UNAVAILABLE', characters: [] })
+    await page.locator('.utility-navigation a[aria-haspopup=dialog]').first().click()
+    await page.locator('[data-provider-settings]').click()
+    await expect(page.locator('[data-account-login]')).toBeDisabled()
+    await expect(page.locator('[data-market-enabled]')).not.toBeChecked()
+    await page.locator('[data-market-enabled]').click()
+    await expect(page.locator('[data-market-enabled]')).toBeChecked()
+    await page.keyboard.press('Escape')
     const saved = { 'newfitlab.gui.characters.v1': JSON.stringify({ characters: [], folders: [] }),
       'newfitlab.gui.fixture-drafts.v1': '{}', 'fitlab-language': 'zh-CN', 'fitlab-theme': 'dark' }
     await page.evaluate(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value) }, saved)
@@ -132,6 +144,9 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
     await reopened.waitForURL('http://127.0.0.1:5310/')
     await reopened.waitForLoadState('domcontentloaded')
     expect(await reopened.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(saved))).toEqual(saved)
+    expect(await reopened.evaluate(() => window.fitlabAccounts!.status())).toMatchObject({ marketEnabled: true })
+    await reopened.evaluate(() => window.fitlabAccounts!.market(false))
+    expect(await reopened.evaluate(() => window.fitlabProviders!.marketQuote(587))).toMatchObject({ status: 'disconnected', value: null })
   } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
 })
 
@@ -149,6 +164,6 @@ test('malformed/rejected bridge never exposes diagnostics or source-free prices'
   await page.goto('/#characters')
   await page.getByRole('button', { name: '新增角色或文件夹' }).click()
   await page.getByRole('menuitem', { name: '从 EVE 官网导入', exact: true }).click()
-  await expect(page.locator('#character-status')).toHaveText('EVE SSO 状态读取失败，未导入角色。')
+  await expect(page.locator('#character-status')).toHaveText('账号操作失败，未导入技能，现有配置保持不变。')
   await expect(page.locator('body')).not.toContainText('private diagnostic')
 })

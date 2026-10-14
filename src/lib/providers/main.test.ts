@@ -128,7 +128,7 @@ describe('provider IPC, preload and separate GUI storage', () => {
     }
     expect(market.quote).not.toHaveBeenCalled()
     expect(await handler({ trusted: true }, 'ssoStatus')).toEqual(ssoStatus())
-    expect(ssoStatus()).toMatchObject({ status: 'disconnected', reason: 'REGISTRATION_REQUIRED', needsUserIssue: 36 })
+    expect(ssoStatus()).toMatchObject({ status: 'disconnected', reason: 'HOST_UNAVAILABLE', needsUserIssue: 39 })
     await handler({ trusted: true }, 'marketQuote', { typeId: 587 })
     expect(market.quote).toHaveBeenCalledWith(587)
     market.quote.mockRejectedValueOnce(new Error('private diagnostic'))

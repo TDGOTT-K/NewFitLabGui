@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { language } from "../../settings/language.svelte"
+  import { language, renderMessage } from "../../settings/language.svelte"
+  import { accountDiagnostic } from '../../providers/accounts'
+  import type { Message } from '../../i18n/keyed/messages'
   import { onMount } from 'svelte'
   import Portrait from './Portrait.svelte'
   import { providerClient } from '../../providers/client'
@@ -20,7 +22,7 @@
   let draft = $state<GuiCharacter | null>(null)
   let dirty = $state(false)
   let busy = $state(false)
-  let status = $state('')
+  let status = $state<string | Message>('')
   let search = $state('')
   let skillSearch = $state('')
   let learned = $state(true)
@@ -208,8 +210,7 @@
   async function importFromEve() {
     menu = null
     const result = await providerClient.sso()
-    status = result.reason === 'PROVIDER_UNAVAILABLE' ? 'EVE SSO 状态读取失败，未导入角色。'
-      : 'EVE SSO 未连接：需要新 GUI 的 OAuth 注册和授权确认（#36）。不会读取或迁移旧账号。'
+    status = accountDiagnostic(result.reason === 'PROVIDER_UNAVAILABLE' ? 'PROVIDER_UNAVAILABLE' : 'HOST_UNAVAILABLE')!
   }
   function tabKeys(event: KeyboardEvent) {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
@@ -245,7 +246,7 @@
       <div class="character-tree-footer">{language.text("Ctrl+C / V 复制粘贴 · 右键管理")}</div>
     </aside>
     <section class="character-editor" aria-label={language.text("角色技能编辑器")}>
-      <div id="character-status" role="status">{language.text(status)}</div>
+      <div id="character-status" role="status">{typeof status === 'string' ? language.text(status) : renderMessage(status)}</div>
       <div id="character-detail">
         <div class="character-skill-toolbar">
           <b id="character-skill-count">{count(current) ?? '—'} {language.text("项已学技能")}</b>

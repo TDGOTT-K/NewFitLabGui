@@ -2,18 +2,24 @@
   import { theme } from '../theme.svelte'
   import { language, languages, t, renderMessage } from '../settings/language.svelte'
   import type { Message } from '../i18n/keyed/messages'
+  import ProviderSettings from './ProviderSettings.svelte'
+  import type { AccountBridge } from '../providers/accounts'
+
+  const accountBridge: AccountBridge | undefined = typeof window === 'undefined' ? undefined : window.fitlabAccounts
+  let providers = $state(false)
 
   let dialog: HTMLDialogElement
   let opener: HTMLElement | null = null
   export function open() {
     if (dialog.open) return
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    providers = false
     dialog.showModal()
   }
   function restoreFocus() { opener?.focus() }
   function keepFocusInside(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
-    const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([hidden]), select:not(:disabled)')]
+    const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([hidden]), select:not(:disabled), input:not(:disabled)')]
     const first = controls[0], last = controls.at(-1)
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault()
@@ -33,6 +39,9 @@
     <button type="button" lang={language.current} aria-label={t('settings.close')} onclick={() => dialog.close()}>×</button>
   </div>
   <div class="flow-body">
+    {#if providers && accountBridge}
+      <ProviderSettings bridge={accountBridge} back={() => { providers = false }} />
+    {:else}
     <div class="app-settings-row">
       <label for="settings-language" lang={language.current}>{t('settings.language')}</label>
       <select id="settings-language" translate="no" value={language.current} aria-describedby="settings-language-summary"
@@ -83,6 +92,10 @@
         <button type="button" disabled title={t('settings.announcements.disconnected')}>{t('settings.announcements.view')}</button>
       </div>
     </section>
+    {#if accountBridge}
+      <button type="button" data-provider-settings onclick={() => { providers = true }}>{t('accounts.open')}</button>
+    {/if}
+    {/if}
   </div>
   <p id="flow-error"></p>
 </dialog>
