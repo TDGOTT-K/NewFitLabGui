@@ -3,9 +3,9 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { brotliCompressSync, brotliDecompressSync, constants } = require('node:zlib')
+const { DECLARED_EVIDENCE, validateDeclaredEntries } = require('./review-evidence-registry.cjs')
 
 const GROUPS = ['settings', 'share', 'host']
-const EXPECTED_COUNTS = { settings: 890, share: 84, host: 308 }
 const ARCHIVE_BUDGETS = { settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 }
 const PACK_BUDGET_MS = 60_000
 const LIMIT = 512 * 1024 * 1024
@@ -146,10 +146,11 @@ function verifyEvidence(archiveFile, manifestFile, options = {}) {
   }
   return { manifest, verified }
 }
-function packGroup(root, output, group, head) {
+function packGroup(root, output, group, head, options = {}) {
   if (!/^[a-f0-9]{40}$/.test(head)) fail('Exact evidence head required')
   const entries = inventory(root, group)
   if (!entries.length) fail(`No ${group} screenshots captured; preserving upstream result and original upload fallback`)
+  validateDeclaredEntries(entries, group, options.registry ?? DECLARED_EVIDENCE)
   const chunks = []
   for (const entry of entries) {
     const file = path.join(root, entry.path)
@@ -202,7 +203,8 @@ function restoreEvidence(archiveFile, manifestFile, destination, head) {
   return manifest
 }
 
-module.exports = { inventory, packGroup, verifyEvidence, restoreEvidence, EXPECTED_COUNTS, ARCHIVE_BUDGETS, PACK_BUDGET_MS }
+module.exports = { inventory, packGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries,
+  DECLARED_EVIDENCE, ARCHIVE_BUDGETS, PACK_BUDGET_MS }
 if (require.main === module) {
   try {
     const [command, first, second, third, fourth] = process.argv.slice(2)
@@ -212,7 +214,7 @@ if (require.main === module) {
       for (const group of GROUPS) {
         const actual = inventory(first, group).length
         if (actual === 0) fail(`No ${group} screenshots were captured; preserving upstream status and original-path upload fallback`)
-        if (actual !== EXPECTED_COUNTS[group]) fail(`Expected ${EXPECTED_COUNTS[group]} ${group} screenshots, found ${actual}`)
+        validateDeclaredEntries(inventory(first, group), group, DECLARED_EVIDENCE)
       }
       ensureParent(path.dirname(path.resolve(second)))
       fs.mkdirSync(second)
