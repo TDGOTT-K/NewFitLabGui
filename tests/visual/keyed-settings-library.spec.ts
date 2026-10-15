@@ -178,9 +178,12 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await stable(async () => { await expect(unknown).toContainText(catalogs[alternate]['library.unknownHull']) })
 
     await syntheticHost(page)
-    await expect(page.locator('.library-fit-identity')).toContainText(t(locale, 'catalog.itemUnavailable', { typeId: 587 }))
+    // The merged bounded retry path exposes a truthful loading state while the
+    // synthetic Host response is intentionally held; exhaustion is covered by
+    // library-hull-lookup.spec.ts and transitions to the localized unavailable copy.
+    await expect(page.locator('.library-fit-identity')).toContainText(t(locale, 'catalog.loading'))
     await review(page, info, 'loading')
-    await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(t(alternate, 'catalog.itemUnavailable', { typeId: 587 })) })
+    await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(t(alternate, 'catalog.loading')) })
     await page.evaluate(() => { (window as unknown as { releaseLibrary: () => void }).releaseLibrary() })
     await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, locale)!)
     await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, alternate)!) })
@@ -207,7 +210,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       const { personalLibrary } = await import(/* @vite-ignore */ personalPath)
       personalLibrary.fits = [...personalLibrary.fits]
     })
-    await expect(page.locator('[data-fit-id="personal-english"]')).toContainText('Rifter')
+    // Successful official metadata is retained across the personal-list update;
+    // its locale-aware Host name remains the canonical presentation.
+    await expect(page.locator('[data-fit-id="personal-english"]')).toContainText(officialName(official.items[0]!.type.names, locale)!)
     const fallback = page.locator('[data-fit-id="personal-fallback"]')
     await expect(fallback).toContainText(t(locale, 'catalog.itemUnavailable', { typeId: 999999 }))
     await expect(fallback).toContainText(copy['workbenchTitle.noSkills'])
