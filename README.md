@@ -402,8 +402,8 @@ screenshots after an early failure are reported explicitly. Test failures and th
 `visual-failures` upload remain unchanged. The overall job must still pass within 30 minutes,
 including uploads; completed test steps alone do not make a cancelled run acceptable.
 
-The approved current review inventory is 890 settings PNGs, 84 share PNGs and 308 Host PNGs
-(1,282 separate paths). On the 17a355a validation inventory (211,649,314 settings bytes,
+The 17a355a validation inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
+(1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
 11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
 (settings), 10,208,158 bytes (share) and 53,113,827 bytes (Host), produced and independently
 checked in 13.899 seconds. These limits (120/12/58 MiB per group,

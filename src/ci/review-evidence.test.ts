@@ -11,16 +11,19 @@ const require = createRequire(import.meta.url)
 type Manifest = { format: number; group: string; head: string; tarBytes: number;
   inventory: { count: number; bytes: number; directories: Record<string, { count: number; bytes: number }> };
   archive: { name: string; bytes: number; sha256: string }; entries: { path: string; bytes: number; sha256: string }[] }
-const { packGroup, verifyEvidence, restoreEvidence, EXPECTED_COUNTS, ARCHIVE_BUDGETS, PACK_BUDGET_MS } = require('../../tools/review-evidence.cjs') as {
-  packGroup(root: string, output: string, group: string, head: string): Manifest
+const { packGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries, ARCHIVE_BUDGETS, PACK_BUDGET_MS } = require('../../tools/review-evidence.cjs') as {
+  packGroup(root: string, output: string, group: string, head: string, options?: { registry?: Registry }): Manifest
   verifyEvidence(archive: string, manifest: string, options?: { sourceRoot?: string; head?: string }): { manifest: Manifest }
   restoreEvidence(archive: string, manifest: string, destination: string, head?: string): Manifest
-  EXPECTED_COUNTS: Record<string, number>
+  validateDeclaredEntries(entries: { path: string }[], group: string, registry: Registry): { path: string }[]
   ARCHIVE_BUDGETS: Record<string, number>
   PACK_BUDGET_MS: number
 }
+type Registry = Record<string, (string | { paths?: string[]; pattern?: RegExp })[]>
 const roots: string[] = [], head = '1'.repeat(40)
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+const testPaths = ['keyed-settings-example/settings-first.png', 'keyed-settings-example/settings-duplicate.png']
+const testRegistry: Registry = { settings: [{ paths: testPaths }] }
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })))
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'newfitlab-evidence-test-')); roots.push(root)
@@ -32,7 +35,7 @@ function fixture() {
   mkdirSync(join(source, dir, 'attachments'))
   writeFileSync(join(source, dir, 'attachments', 'copy.png'), original)
   writeFileSync(join(source, dir, 'unrouted.png'), original)
-  const manifest = packGroup(source, output, 'settings', head)
+  const manifest = packGroup(source, output, 'settings', head, { registry: testRegistry })
   const archive = join(output, 'settings', 'settings.tar.br'), file = join(output, 'settings', 'settings.manifest.json')
   const rewrite = () => writeFileSync(file, JSON.stringify(manifest))
   const tarChange = (change: (tar: Buffer) => Buffer) => {
@@ -52,11 +55,18 @@ describe('lossless screenshot review evidence transport', () => {
     for (const entry of f.manifest.entries) expect(readFileSync(join(destination, entry.path))).toEqual(f.original)
     expect(existsSync(join(destination, f.dir, 'attachments'))).toBe(false)
   })
-  it('pins the audited 1282-path inventory and measured lossless archive/runtime budgets', () => {
-    expect(EXPECTED_COUNTS).toEqual({ settings: 890, share: 84, host: 308 })
-    expect(Object.values(EXPECTED_COUNTS).reduce((sum, count) => sum + count, 0)).toBe(1282)
+  it('preserves the measured lossless archive/runtime budgets', () => {
     expect(ARCHIVE_BUDGETS).toEqual({ settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 })
     expect(PACK_BUDGET_MS).toBe(60_000)
+  })
+  it('accepts every declared shot, rejects a missing declaration, and rejects a stray PNG', () => {
+    const f = fixture()
+    expect(validateDeclaredEntries(f.manifest.entries, 'settings', testRegistry)).toEqual(f.manifest.entries)
+    const missing: Registry = { settings: [{ paths: [...testPaths, 'keyed-settings-example/settings-declared.png'] }] }
+    expect(() => validateDeclaredEntries(f.manifest.entries, 'settings', missing)).toThrow(/Missing declared settings screenshot/)
+    writeFileSync(join(f.source, f.dir, 'settings-stray.png'), f.original)
+    const output = join(f.root, 'stray-bundles'); mkdirSync(output)
+    expect(() => packGroup(f.source, output, 'settings', head, { registry: testRegistry })).toThrow(/Undeclared settings screenshot/)
   })
   it('rejects wrong head, changed original content and extra original inventory', () => {
     const f = fixture()
@@ -112,7 +122,7 @@ describe('lossless screenshot review evidence transport', () => {
     mkdirSync(destination); writeFileSync(join(destination, 'keep'), 'unchanged')
     expect(() => restoreEvidence(f.archive, f.file, destination)).toThrow(/EEXIST/)
     expect(readFileSync(join(destination, 'keep'), 'utf8')).toBe('unchanged')
-    expect(() => packGroup(f.source, f.output, 'settings', head)).toThrow(/EEXIST/)
+    expect(() => packGroup(f.source, f.output, 'settings', head, { registry: testRegistry })).toThrow(/EEXIST/)
   })
   it('rejects linked source/destination parents and explicitly fails missing screenshots', () => {
     const f = fixture(), linked = join(f.root, 'linked')
@@ -125,7 +135,7 @@ describe('lossless screenshot review evidence transport', () => {
     const f = fixture(), output = join(f.root, 'new-parent', 'bundle')
     const result = spawnSync(process.execPath, ['tools/review-evidence.cjs', 'pack', f.source, output, head], { encoding: 'utf8' })
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('Expected 890 settings screenshots, found 2')
+    expect(result.stderr).toContain('Undeclared settings screenshot')
     for (const entry of f.manifest.entries) expect(readFileSync(join(f.source, entry.path))).toEqual(f.original)
     const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
     expect(workflow).not.toContain('continue-on-error:')
