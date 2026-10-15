@@ -1,24 +1,40 @@
-// Declarations for the screenshot review surfaces.  A declaration is either an
-// exact path (used by small, focused registries) or a path pattern (used by the
-// locale/theme matrices emitted by the visual specs).  The registry is kept in
-// CommonJS so the CI packer and Vitest can consume the same source of truth.
-const locales = '(?:zh-CN|zh-TW|en|ja|de|ru|fr)'
-const themes = '(?:dark|light)'
-// Every review screenshot emitted by the keyed specs carries its locale and
-// theme in the file name.  Keeping the directory and filename rules together
-// prevents unrelated PNGs (for example a test attachment copied into a suite
-// directory) from silently entering the lossless archive.  New declared shots
-// in an existing visual suite remain valid without changing a brittle count.
+// Declarations are the source of truth for review evidence. Patterned suites
+// carry an explicit required matrix so a skipped interaction/locale/theme
+// cannot be hidden by a single regex-matching screenshot.
+const locales = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr']
+const themes = ['dark', 'light']
+const localePattern = '(?:zh-CN|zh-TW|en|ja|de|ru|fr)'
+const themePattern = '(?:dark|light)'
+const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const matrix = (make, states) => locales.flatMap(locale =>
+  themes.flatMap(theme =>
+    states.map(state => new RegExp(make(escape(locale), escape(theme), escape(state))))
+  )
+)
+const settingsBaseStates = ['base', 'bottom']
+const fittingStates = ['fixture', 'loading', 'unavailable', 'safe-error', 'unknown-error', 'inventory', 'module-menu', 'rack-menu', 'rejected', 'pending', 'mixed-cancelled']
+const inspectorStates = ['fixture', 'scenarioDialog', 'equipmentDialog', 'calculationDialog', 'menu', 'loading', 'safe-error', 'unknown-error', 'received', 'partial', 'official', 'image-fallback']
+const titleStates = ['initial', 'pilotUnavailable', 'implantsUnavailable', 'scenarioUnavailable', 'notes', 'edited', 'storage-failure', 'imported']
+const equipmentStates = ['fixture', 'menu', 'capability-unavailable', 'path-filter', 'page-error', 'loading', 'abyss']
+const shareStates = ['invalid', 'extended', 'fingerprint', 'preview', 'export', 'refused']
+const hostCatalogBasicStates = ['loading', 'metadata', 'tabEffects', 'tabRequirements', 'tabTraits']
+const hostCatalogStateStates = ['quote-0', 'quote-1', 'quote-2', 'quote-3', 'quote-4', 'quote-5', 'quote-6', 'quote-7', 'unavailable', 'mismatch', 'error']
+const personalStates = ['picker', 'stats', 'delete', 'import']
+const settingsDeclarations = [
+  { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-${locale}-${theme}${state === 'bottom' ? '-bottom' : ''}\\.png$`, settingsBaseStates) },
+  { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${localePattern}-${themePattern}\\.png$`), required: matrix((locale, theme) => `^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${locale}-${theme}\\.png$`, ['sandbox']) },
+  { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-fitting-${localePattern}-${themePattern}-(?:${fittingStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-fitting-${locale}-${theme}-${state}-\\d+\\.png$`, fittingStates) },
+  { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-workbench-inspector-${localePattern}-${themePattern}-(?:${inspectorStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-workbench-inspector-${locale}-${theme}-${state}-\\d+\\.png$`, inspectorStates) },
+  { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-workbench-title-${localePattern}-${themePattern}-(?:${titleStates.join('|')})(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-workbench-title-${locale}-${theme}-${state}(?:-bottom)?\\.png$`, titleStates) },
+  { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-equipment-browser-(?:${equipmentStates.join('|')})\\.png$`), required: equipmentStates.map(state => new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-equipment-browser-${escape(state)}\\.png$`)) },
+]
 const DECLARED_EVIDENCE = Object.freeze({
-  settings: Object.freeze([
-    { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-[A-Za-z0-9-]*${locales}-${themes}(?:-[A-Za-z0-9-]+)*\\.png$`) },
-    // Equipment-browser captures use the test's locale/theme in the Playwright
-    // output directory; their basename is the declared interaction state.
-    { pattern: /^keyed-settings-[A-Za-z0-9-]+\/settings-equipment-browser-(?:fixture|menu|capability-unavailable|path-filter|page-error|loading|abyss)\.png$/ },
-  ]),
-  share: Object.freeze([{ pattern: new RegExp(`^keyed-share-[A-Za-z0-9-]+/share-[A-Za-z0-9-]*${locales}-${themes}(?:-[A-Za-z0-9-]+)*\\.png$`) }]),
+  settings: Object.freeze(settingsDeclarations),
+  share: Object.freeze([{ pattern: new RegExp(`^keyed-share-[A-Za-z0-9-]+/share-(?:${shareStates.join('|')})-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-share-[A-Za-z0-9-]+/share-${state}-${locale}-${theme}(?:-bottom)?\\.png$`, shareStates) }]),
   host: Object.freeze([
-    { pattern: new RegExp(`^(?:host-catalog-localization|personal-fitting-localization)/[A-Za-z0-9-]*${locales}-${themes}(?:-[A-Za-z0-9-]+)*\\.png$`) },
+    { pattern: new RegExp(`^host-catalog-localization/item-info-${localePattern}-${themePattern}-(?:${hostCatalogBasicStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-${locale}-${theme}-${state}\\.png$`, hostCatalogBasicStates) },
+    { pattern: new RegExp(`^host-catalog-localization/item-info-states-${localePattern}-${themePattern}-(?:${hostCatalogStateStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-states-${locale}-${theme}-${state}\\.png$`, hostCatalogStateStates) },
+    { pattern: new RegExp(`^personal-fitting-localization/${localePattern}-${themePattern}-(?:${personalStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^personal-fitting-localization/${locale}-${theme}-${state}\\.png$`, personalStates) },
   ]),
 })
 
@@ -49,6 +65,14 @@ function validateDeclaredEntries(entries, group, registry = DECLARED_EVIDENCE) {
     }
   }
   for (const path of exact) if (!actual.has(path)) throw new Error(`Missing declared ${group} screenshot: ${path}`)
+  for (const declaration of declarations) {
+    if (!declaration || typeof declaration !== 'object' || !Array.isArray(declaration.required)) continue
+    for (const requirement of declaration.required) {
+      const matches = typeof requirement === 'string' ? actual.has(requirement)
+        : requirement instanceof RegExp && [...actual].some(value => requirement.test(value))
+      if (!matches) throw new Error(`Missing declared ${group} screenshot: ${requirement}`)
+    }
+  }
   return entries
 }
 

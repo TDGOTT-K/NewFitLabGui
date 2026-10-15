@@ -19,7 +19,7 @@ const { packGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries, ARC
   ARCHIVE_BUDGETS: Record<string, number>
   PACK_BUDGET_MS: number
 }
-type Registry = Record<string, (string | { paths?: string[]; pattern?: RegExp })[]>
+type Registry = Record<string, (string | { paths?: string[]; pattern?: RegExp; required?: (string | RegExp)[] })[]>
 const roots: string[] = [], head = '1'.repeat(40)
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const testPaths = ['keyed-settings-example/settings-first.png', 'keyed-settings-example/settings-duplicate.png']
@@ -67,6 +67,15 @@ describe('lossless screenshot review evidence transport', () => {
     writeFileSync(join(f.source, f.dir, 'settings-stray.png'), f.original)
     const output = join(f.root, 'stray-bundles'); mkdirSync(output)
     expect(() => packGroup(f.source, output, 'settings', head, { registry: testRegistry })).toThrow(/Undeclared settings screenshot/)
+  })
+  it('requires every declared patterned state instead of accepting one regex match', () => {
+    const declared = 'keyed-settings-example/settings-declared.png'
+    const patterned: Registry = { settings: [{
+      pattern: /^keyed-settings-example\/settings-(?:declared|other)\.png$/,
+      required: [/^keyed-settings-example\/settings-declared\.png$/, /^keyed-settings-example\/settings-other\.png$/],
+    }] }
+    expect(() => validateDeclaredEntries([{ path: declared }], 'settings', patterned)).toThrow(/Missing declared settings screenshot/)
+    expect(validateDeclaredEntries([{ path: declared }, { path: 'keyed-settings-example/settings-other.png' }], 'settings', patterned)).toHaveLength(2)
   })
   it('rejects wrong head, changed original content and extra original inventory', () => {
     const f = fixture()
