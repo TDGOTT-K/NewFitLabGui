@@ -20,6 +20,7 @@ const shareStates = ['invalid', 'extended', 'fingerprint', 'preview', 'export', 
 const hostCatalogBasicStates = ['loading', 'metadata', 'tabEffects', 'tabRequirements', 'tabTraits']
 const hostCatalogStateStates = ['quote-0', 'quote-1', 'quote-2', 'quote-3', 'quote-4', 'quote-5', 'quote-6', 'quote-7', 'unavailable', 'mismatch', 'error']
 const personalStates = ['picker', 'stats', 'delete', 'import']
+const libraryStates = ['fixture', 'tags', 'empty', 'fallbacks', 'untagged', 'filtered', 'loading', 'unknown-hull-notes']
 const settingsDeclarations = [
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-${locale}-${theme}${state === 'bottom' ? '-bottom' : ''}\\.png$`, settingsBaseStates) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${localePattern}-${themePattern}\\.png$`), required: matrix((locale, theme) => `^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${locale}-${theme}\\.png$`, ['sandbox']) },
@@ -27,6 +28,7 @@ const settingsDeclarations = [
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-workbench-inspector-${localePattern}-${themePattern}-(?:${inspectorStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-workbench-inspector-${locale}-${theme}-${state}-\\d+\\.png$`, inspectorStates) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-workbench-title-${localePattern}-${themePattern}-(?:${titleStates.join('|')})(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-workbench-title-${locale}-${theme}-${state}(?:-bottom)?\\.png$`, titleStates) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-equipment-browser-(?:${equipmentStates.join('|')})\\.png$`), required: equipmentStates.map(state => new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-equipment-browser-${escape(state)}\\.png$`)) },
+  { pattern: new RegExp(`^keyed-settings-library-[A-Za-z0-9-]+canonical-state-${localePattern}-${themePattern}-new/settings-library-(?:${libraryStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-library-[A-Za-z0-9-]+canonical-state-${locale}-${theme}-new/settings-library-${state}\\.png$`, libraryStates) },
 ]
 const DECLARED_EVIDENCE = Object.freeze({
   settings: Object.freeze(settingsDeclarations),
