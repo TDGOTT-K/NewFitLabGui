@@ -32,6 +32,7 @@ const DECLARED_EVIDENCE = Object.freeze({
   settings: Object.freeze(settingsDeclarations),
   share: Object.freeze([{ pattern: new RegExp(`^keyed-share-[A-Za-z0-9-]+/share-(?:${shareStates.join('|')})-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-share-[A-Za-z0-9-]+/share-${state}-${locale}-${theme}(?:-bottom)?\\.png$`, shareStates) }]),
   host: Object.freeze([
+    { pattern: new RegExp(`^host-catalog-localization/${localePattern}-${themePattern}-browser\\.png$`), required: matrix((locale, theme) => `^host-catalog-localization/${locale}-${theme}-browser\\.png$`, ['browser']) },
     { pattern: new RegExp(`^host-catalog-localization/item-info-${localePattern}-${themePattern}-(?:${hostCatalogBasicStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-${locale}-${theme}-${state}\\.png$`, hostCatalogBasicStates) },
     { pattern: new RegExp(`^host-catalog-localization/item-info-states-${localePattern}-${themePattern}-(?:${hostCatalogStateStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-states-${locale}-${theme}-${state}\\.png$`, hostCatalogStateStates) },
     { pattern: new RegExp(`^personal-fitting-localization/${localePattern}-${themePattern}-(?:${personalStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^personal-fitting-localization/${locale}-${theme}-${state}\\.png$`, personalStates) },
