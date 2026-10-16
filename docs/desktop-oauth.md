@@ -34,7 +34,11 @@ ESI skill-row DTO or successful import is supplied. The no-encryption notice
 explains the one-shot limit once Host support becomes available; no import is
 claimed today.
 
-Public market settings persist opt-in independently, defaulting off. The fixed
+Public market settings persist opt-in independently, defaulting off. The GUI's
+existing explicit `FITLAB_MARKET_CONSENT=esi-tranquility-average` launch flag is
+retained only as the fallback when GUI provider preferences do not exist. A saved
+UI preference, including opt-out, always overrides that flag; malformed preferences
+fail closed. No configuration or token migration is performed. The fixed
 ESI Tranquility `markets/prices` provider supplies `average_price` in ISK, labelled
 as an average rather than a purchase quote, with existing timestamp/provenance and
 fresh/cached/stale/missing states. Opt-out aborts outstanding price requests and

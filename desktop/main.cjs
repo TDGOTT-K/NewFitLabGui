@@ -13,7 +13,7 @@ const { Accounts, registerAccountIpc } = require('./accounts.cjs')
 const { EveOAuth } = require('./eve-oauth.cjs')
 configureGuiStorage(app, process.env.FITLAB_GUI_DATA_ROOT)
 const engine = new HostTransport(hostOptions())
-const market = new MarketProvider()
+const market = new MarketProvider({ consent: process.env.FITLAB_MARKET_CONSENT })
 const accounts = new Accounts(app.getPath('userData'), safeStorage,
   new EveOAuth({ openExternal: url => shell.openExternal(url) }), market)
 const windows = new Set()

@@ -24,7 +24,9 @@ class Accounts {
     this.initialized = true
     try {
       this.entries = await this.storage.read()
-      const settings = await this.preferences.read({ version: 1, marketEnabled: false })
+      // Preserve the GUI's explicit public-provider launch consent only when no
+      // GUI preference exists. A saved UI opt-out always overrides that flag.
+      const settings = await this.preferences.read({ version: 1, marketEnabled: this.market.enabled })
       if (settings?.version !== 1 || typeof settings.marketEnabled !== 'boolean' ||
         Object.keys(settings).some(k => !['version', 'marketEnabled'].includes(k))) throw new Error('STORAGE_FAILED')
       this.market.enabled = settings.marketEnabled

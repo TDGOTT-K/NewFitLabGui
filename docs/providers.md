@@ -7,6 +7,10 @@ configuration containing credentials, or personal directories were read or copie
 
 ## Findings and port decisions
 
+These are the historical #13 audit decisions. The authoritative #36 operator
+decisions supersede the original registration and one-shot choices below; see
+[the current desktop account boundary](desktop-oauth.md).
+
 | Legacy boundary | Valid design retained | Rejected or deferred |
 | --- | --- | --- |
 | SSO | Public native-app S256 PKCE, random state/verifier, ten-minute single-use transaction, issuer identity/scope verification, one-shot skill snapshot with provenance; no stored tokens | Old hardcoded client registration/callback and HTTP cookie/server ownership are not desktop registration. Generic token/identity reads are not size-bounded; pending transactions lack a count limit; ESI rows need strict validation. Do not copy browser redirect or write into the old library. |
@@ -27,25 +31,27 @@ Positive quotes below 0.01 ISK display as `<0.01 ISK`, never a rounded zero;
 the unrounded provider amount remains in the quote response.
 The cache respects an earlier provider expiry as well as the one-hour maximum.
 
-Networking is **off by default**. Once the operator grants provider consent, set
-`FITLAB_MARKET_CONSENT=esi-tranquility-average` in Electron main's launch environment.
-This authorizes only the fixed public ESI endpoint, not OAuth or other network
+Networking is **off by default**. The desktop Settings account/public-price subview
+now provides a persisted opt-in. The existing explicit launch-environment setting
+`FITLAB_MARKET_CONSENT=esi-tranquility-average` remains a fallback only when GUI
+provider preferences do not exist. A saved UI preference (including opt-out)
+overrides the environment; malformed preferences fail closed. This authorizes
+only the fixed public ESI endpoint, not OAuth or other network
 destinations. Browser-only development/production cannot fetch prices. The item
 information quote displays the source/time/cache status in its tooltip, including
 stale or missing states. It is a unit market average, not a purchase quote.
 Fit/library totals remain unavailable until a declared EngineClient operation exists.
 
-SSO is intentionally disconnected pending [user inputs in #36](https://github.com/TDGOTT-K/NewFitLabGui/issues/36).
-There is no OAuth listener, token exchange, authorization URL, account import or
-token persistence in this delivery. The import action explains the missing inputs
-without navigating or altering an existing draft. No legacy account migration runs.
-Do not enable login merely by setting an old application's client ID. A subsequent
-consented login implementation must keep tokens/verifiers exclusively in main,
-bind/expire/limit one-shot PKCE transactions, strictly validate the issuer and skill
-snapshot, and use a declared Host snapshot adapter. Prefer discarding tokens after
-one-shot import; if persistence is required, use Electron `safeStorage` with an
-available protected OS backend and fail closed (never plaintext or Linux
-`basic_text`). Neither renderer storage nor Git may contain credentials or tokens.
+Issue #36 adds independent main-only OAuth and safeStorage-protected refresh-token
+storage under the operator-approved native registration. The separate account
+bridge exposes only character identity/last sync and bounded control/diagnostic
+metadata; neither renderer storage nor Git may contain credentials or tokens.
+Actual login/import is still disconnected pending the declared, merged
+[Host authenticated skill-snapshot contract in #39](https://github.com/TDGOTT-K/NewFitLabGui/issues/39).
+The import action explains that dependency without navigating or altering an
+existing draft. No legacy account migration runs, and no successful skill sync or
+guessed Host adapter is supplied. See [desktop OAuth](desktop-oauth.md) for the
+current PKCE, protected persistence, no-encryption and per-character lifecycle.
 
 Electron explicitly preserves `%APPDATA%/newfitlab-gui` (the existing package-name
 Electron default) for both GUI and Chromium session data. It creates only this

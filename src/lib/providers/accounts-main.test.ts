@@ -140,6 +140,29 @@ describe('protected GUI-owned accounts', () => {
     await restarted.run('market', { enabled: false }); await restarted.market.quote(587)
     expect(fetchImpl).not.toHaveBeenCalled()
   })
+  it('preserves explicit GUI launch consent only as a missing-preference fallback; saved opt-out wins', async () => {
+    const directory = await root(), fetchImpl = vi.fn()
+    for (const consent of [undefined, '', 'true', 'other-provider']) {
+      const accounts = new Accounts(directory, protectedStorage, provider(), new MarketProvider({ consent, fetchImpl }))
+      expect((await accounts.run('status')).marketEnabled).toBe(false)
+    }
+    const accounts = new Accounts(directory, protectedStorage, provider(),
+      new MarketProvider({ consent: 'esi-tranquility-average', fetchImpl }))
+    expect((await accounts.run('status')).marketEnabled).toBe(true)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(await readdir(directory)).toEqual([]) // No automatic configuration/token migration.
+    await accounts.run('market', { enabled: false })
+    const restarted = new Accounts(directory, protectedStorage, provider(),
+      new MarketProvider({ consent: 'esi-tranquility-average', fetchImpl }))
+    expect((await restarted.run('status')).marketEnabled).toBe(false)
+    await restarted.market.quote(587)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    await restarted.preferences.write({ version: 1, marketEnabled: 'malformed' })
+    const malformed = new Accounts(directory, protectedStorage, provider(),
+      new MarketProvider({ consent: 'esi-tranquility-average', fetchImpl }))
+    expect(await malformed.run('status')).toMatchObject({ marketEnabled: false, code: 'STORAGE_FAILED' })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
   it('serializes refresh/forget, aborts outstanding market requests on opt-out and cannot return cached values while disabled', async () => {
     const directory = await root(), oauth = provider(), accounts = new Accounts(directory, protectedStorage, oauth, new MarketProvider())
     await accounts.login(); accounts.access.clear()
