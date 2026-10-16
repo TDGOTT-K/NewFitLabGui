@@ -21,12 +21,20 @@ const hostCatalogBasicStates = ['loading', 'metadata', 'tabEffects', 'tabRequire
 const hostCatalogStateStates = ['quote-0', 'quote-1', 'quote-2', 'quote-3', 'quote-4', 'quote-5', 'quote-6', 'quote-7', 'unavailable', 'mismatch', 'error']
 const personalStates = ['picker', 'stats', 'delete', 'import']
 const libraryStates = ['fixture', 'tags', 'empty', 'fallbacks', 'untagged', 'filtered', 'loading', 'unknown-hull-notes']
+const characterStates = ['none', 'all-five', 'expanded', 'search', 'skill-info', 'avatar', 'empty', 'filter', 'roster-search', 'plans', 'import',
+  'root-menu', 'new-dialog', 'builtin-menu', 'copy-dialog', 'custom-edit', 'preset', 'clear', 'saved', 'custom-menu', 'rename-dialog', 'renamed',
+  'folder-new-dialog', 'folder-rename-dialog', 'folder-delete-dialog', 'discard-dialog', 'copied', 'paste-ready', 'delete-dialog', 'deleted',
+  'clipboard-empty', 'clipboard-invalid', 'selection-unavailable', 'selection-invalid', 'selection-failed', 'preset-unavailable', 'preset-invalid',
+  'preset-failed', 'unsaved', 'storage-failed', 'provided-points', 'catalog-unavailable', 'catalog-failed', 'production-unavailable', 'production-import']
+const characterScrollStates = ['all-five', 'expanded', 'filter', 'custom-edit', 'preset', 'clear', 'copied', 'paste-ready', 'provided-points']
+const characterShots = characterStates.flatMap(state => characterScrollStates.includes(state) ? [state + '-0', state + '-1'] : [state + '-0'])
 // Account states with characters require both scroll positions; additional
 // positions remain accepted so longer translations are never omitted.
 const accountStates = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-busy', 'market-enabled']
 const accountShots = accountStates.flatMap(state =>
   ['empty', 'market-enabled'].includes(state) ? [`${state}-0`] : [`${state}-0`, `${state}-1`])
 const settingsDeclarations = [
+  { pattern: new RegExp(`^keyed-settings-characters-[A-Za-z0-9-]+/settings-characters-${localePattern}-${themePattern}-(?:${characterStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, shot) => `^keyed-settings-characters-[A-Za-z0-9-]+/settings-characters-${locale}-${theme}-${shot}\\.png$`, characterShots) },
   { pattern: new RegExp(`^keyed-settings-accounts-[A-Za-z0-9-]+/settings-accounts-${localePattern}-${themePattern}-(?:${accountStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, shot) => `^keyed-settings-accounts-[A-Za-z0-9-]+/settings-accounts-${locale}-${theme}-${shot}\\.png$`, accountShots) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-${locale}-${theme}${state === 'bottom' ? '-bottom' : ''}\\.png$`, settingsBaseStates) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${localePattern}-${themePattern}\\.png$`), required: matrix((locale, theme) => `^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${locale}-${theme}\\.png$`, ['sandbox']) },

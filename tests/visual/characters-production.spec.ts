@@ -6,7 +6,9 @@ test('packaged character page excludes mock catalogs and does not contact SSO or
   test.skip(testInfo.project.name !== 'new','Production boundary only')
   const root = resolve('dist')
   for (const file of readdirSync(resolve(root,'assets')).filter(f => f.endsWith('.js'))) {
-    expect(readFileSync(resolve(root,'assets',file),'utf8')).not.toMatch(/Advanced Planetology|开发演示目录：技能等级仅为 GUI 选择/)
+    // Translated diagnostic copy is now shared catalog data, not a fixture leak.
+    // Keep the public skill-data sentinel; assert runtime fixture isolation below.
+    expect(readFileSync(resolve(root,'assets',file),'utf8')).not.toMatch(/Advanced Planetology/)
   }
   const requests: string[] = []
   page.on('request',r => { if (new URL(r.url()).origin !== 'http://built-characters.test') requests.push(r.url()) })
@@ -22,6 +24,8 @@ test('packaged character page excludes mock catalogs and does not contact SSO or
   await expect(page.locator('#character-skill-count')).toHaveText('— 项已学技能')
   await expect(page.locator('#character-skill-points strong')).toHaveText('—')
   await expect(page.locator('.character-skill-group')).toHaveCount(0)
+  await expect(page.locator('.character-skill-info')).toHaveCount(0)
+  await expect(page.locator('.source-note')).toHaveCount(0)
   await page.getByRole('button',{name:'新增角色或文件夹'}).click()
   await page.getByRole('menuitem',{name:'从 EVE 官网导入',exact:true}).click()
   await expect(page.locator('#character-status')).toContainText('登录和技能导入尚不可用')

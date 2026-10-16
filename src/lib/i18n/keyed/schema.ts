@@ -107,6 +107,94 @@ export interface MessageParams {
   'catalog.unavailableLabel': Record<string, never>
   'catalog.unitLabel': Record<string, never>
   'catalog.valueLabel': Record<string, never>
+  'characters.add': Record<string, never>
+  'characters.allFive': Record<string, never>
+  'characters.allFivePortrait': Record<string, never>
+  'characters.avatar': Record<string, never>
+  'characters.avatarNotice': Record<string, never>
+  'characters.builtinSummary': { count: string | number }
+  'characters.catalogFailed': Record<string, never>
+  'characters.clear': Record<string, never>
+  'characters.clipboardEmpty': Record<string, never>
+  'characters.clipboardInvalid': Record<string, never>
+  'characters.confirm': Record<string, never>
+  'characters.copied': Record<string, never>
+  'characters.copy': Record<string, never>
+  'characters.copyAction': Record<string, never>
+  'characters.copyTitle': Record<string, never>
+  'characters.create': Record<string, never>
+  'characters.custom': Record<string, never>
+  'characters.customSummary': { count: string | number }
+  'characters.defaultFolder': Record<string, never>
+  'characters.delete': Record<string, never>
+  'characters.deleteFolder': Record<string, never>
+  'characters.deleteFolderPrompt': Record<string, never>
+  'characters.deletePrompt': { name: string | number }
+  'characters.deleted': Record<string, never>
+  'characters.discard': Record<string, never>
+  'characters.discardPrompt': Record<string, never>
+  'characters.discardTitle': Record<string, never>
+  'characters.draftNotice': Record<string, never>
+  'characters.edit': Record<string, never>
+  'characters.editing': { name: string | number }
+  'characters.editor': Record<string, never>
+  'characters.empty': Record<string, never>
+  'characters.endEdit': Record<string, never>
+  'characters.folderName': Record<string, never>
+  'characters.groupCount': { count: string | number }
+  'characters.groupPoints': { points: string | number }
+  'characters.import': Record<string, never>
+  'characters.infoUnavailable': Record<string, never>
+  'characters.invalidPreset': Record<string, never>
+  'characters.invalidSelection': Record<string, never>
+  'characters.kicker': Record<string, never>
+  'characters.learnedCount': { count: string | number }
+  'characters.learnedOnly': Record<string, never>
+  'characters.level': { level: string | number; name: string | number }
+  'characters.levels': { name: string | number }
+  'characters.list': Record<string, never>
+  'characters.menu': Record<string, never>
+  'characters.mockNotice': Record<string, never>
+  'characters.moveFolder': { name: string | number }
+  'characters.moveRoot': Record<string, never>
+  'characters.name': Record<string, never>
+  'characters.newCustom': Record<string, never>
+  'characters.newFolder': Record<string, never>
+  'characters.newTitle': Record<string, never>
+  'characters.none': Record<string, never>
+  'characters.pasteReady': Record<string, never>
+  'characters.planLibrary': Record<string, never>
+  'characters.planUngrouped': Record<string, never>
+  'characters.plansBoundary': Record<string, never>
+  'characters.plansCatalogUnavailable': Record<string, never>
+  'characters.plansUnavailable': Record<string, never>
+  'characters.pointsHint': Record<string, never>
+  'characters.preset': { level: string | number }
+  'characters.presetFailed': Record<string, never>
+  'characters.rename': Record<string, never>
+  'characters.renameFolder': Record<string, never>
+  'characters.renameTitle': Record<string, never>
+  'characters.renamed': Record<string, never>
+  'characters.roster': Record<string, never>
+  'characters.save': Record<string, never>
+  'characters.saveChanges': Record<string, never>
+  'characters.saved': Record<string, never>
+  'characters.searchCharacters': Record<string, never>
+  'characters.searchPlans': Record<string, never>
+  'characters.searchPlansPlaceholder': Record<string, never>
+  'characters.searchRoster': Record<string, never>
+  'characters.searchSkills': Record<string, never>
+  'characters.selectionFailed': Record<string, never>
+  'characters.shortcuts': Record<string, never>
+  'characters.skillsTab': Record<string, never>
+  'characters.skillsUnavailable': Record<string, never>
+  'characters.sourceNote': Record<string, never>
+  'characters.sp': Record<string, never>
+  'characters.storageFailed': Record<string, never>
+  'characters.totalPoints': Record<string, never>
+  'characters.ungrouped': Record<string, never>
+  'characters.unsaved': Record<string, never>
+  'characters.views': Record<string, never>
   'fit.align': Record<string, never>
   'fit.armor': Record<string, never>
   'fit.available': Record<string, never>

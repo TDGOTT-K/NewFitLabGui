@@ -5,6 +5,11 @@ export interface GuiCharacter { id: string; name: string; profile: SkillProfile;
 export interface CharacterFolder { id: string; name: string }
 export interface CharacterStorage { characters: GuiCharacter[]; folders: CharacterFolder[] }
 export const CHARACTER_KEY = 'newfitlab.gui.characters.v1'
+// Frozen model/clipboard identities, never localized presentation copy.
+export const ALL_FIVE_NAME = '全技能 V · 模拟角色'
+export const NO_SKILLS_NAME = '无技能 · 基础对照'
+export const DEFAULT_FOLDER_NAME = '默认'
+export const COPY_SUFFIX = ' · 副本'
 const empty = (): CharacterStorage => ({ characters: [], folders: [] })
 export const copyProfile = (profile: SkillProfile): SkillProfile => ({ defaultLevel: profile.defaultLevel, levels: { ...profile.levels } })
 export function validProfile(value: unknown): value is SkillProfile {

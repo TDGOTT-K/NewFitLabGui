@@ -53,6 +53,31 @@ function fixture() {
   return { root, source, output, dir, original, manifest, archive, file, rewrite, tarChange }
 }
 describe('lossless screenshot review evidence transport', () => {
+  it.each(['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'])('requires every Characters state/theme/scroll for %s in the full matrix', missingLocale => {
+    const states = ['none', 'all-five', 'expanded', 'search', 'skill-info', 'avatar', 'empty', 'filter', 'roster-search', 'plans', 'import',
+      'root-menu', 'new-dialog', 'builtin-menu', 'copy-dialog', 'custom-edit', 'preset', 'clear', 'saved', 'custom-menu', 'rename-dialog', 'renamed',
+      'folder-new-dialog', 'folder-rename-dialog', 'folder-delete-dialog', 'discard-dialog', 'copied', 'paste-ready', 'delete-dialog', 'deleted',
+      'clipboard-empty', 'clipboard-invalid', 'selection-unavailable', 'selection-invalid', 'selection-failed', 'preset-unavailable', 'preset-invalid',
+      'preset-failed', 'unsaved', 'storage-failed', 'provided-points', 'catalog-unavailable', 'catalog-failed', 'production-unavailable', 'production-import']
+    const scrollStates = ['all-five', 'expanded', 'filter', 'custom-edit', 'preset', 'clear', 'copied', 'paste-ready', 'provided-points']
+    const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
+      ['dark', 'light'].flatMap(theme => states.flatMap(state =>
+        (scrollStates.includes(state) ? [0, 1] : [0]).map(position => ({
+          path: `keyed-settings-characters-synthetic-new/settings-characters-${locale}-${theme}-${state}-${position}.png`,
+        })))))
+    const declarations = DECLARED_EVIDENCE.settings!.filter(declaration => typeof declaration === 'object' && declaration.pattern?.test(shots[0]!.path))
+    expect(declarations).toHaveLength(1)
+    const registry: Registry = { settings: declarations }
+    expect(validateDeclaredEntries(shots, 'settings', registry)).toEqual(shots)
+    for (const missing of shots.filter(shot => shot.path.includes('-' + missingLocale + '-'))) {
+      expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'settings', registry)).toThrow(/Missing declared settings screenshot/)
+    }
+    const extra = { path: 'keyed-settings-characters-synthetic-new/settings-characters-ru-light-expanded-9.png' }
+    expect(validateDeclaredEntries([...shots, extra], 'settings', registry)).toHaveLength(shots.length + 1)
+    for (const suffix of ['en-dark-success-0', 'es-dark-none-0', 'de-unknown-expanded-1']) {
+      expect(() => validateDeclaredEntries([...shots, { path: `keyed-settings-characters-synthetic-new/settings-characters-${suffix}.png` }], 'settings', registry)).toThrow(/Undeclared settings screenshot/)
+    }
+  })
   it('declares every account locale/theme/state and required scroll position without accepting unknown states', () => {
     const states = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-busy', 'market-enabled']
     const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>

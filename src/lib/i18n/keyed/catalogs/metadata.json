@@ -1,4 +1,10 @@
 {
+  "characters": {
+    "scope": "Issue #79, child of #45: Characters shell, Portrait accessible names, complete existing dialogs and retained GUI-only skill diagnostics.",
+    "translations": "Machine-assisted owned UI copy in en/ja/de/ru/fr; native-language review pending. zh-CN interaction wording preserved; zh-TW uses unchanged pinned OpenCC. Existing reused keyed copy retains its license notices.",
+    "boundary": "Canonical builtin names, default folder and copy suffix remain unchanged model/clipboard constants. Skill identities, groups, Roman levels and SP retain existing data/fallback behavior through language.item/branch, not new official translations. Model/storage algorithms and #36 provider/account behavior are unchanged; authenticated import remains unavailable pending #39.",
+    "diagnostics": "CharacterAvailability is a local normalized GUI Message seam, not shared catalog Availability or a Host DTO. Locale changes render retained descriptors without replaying catalog/selection/preset/points requests or modifying canonical data. Missing points remain unavailable. Development fixture stays development-only."
+  },
   "library": {
     "scope": "Issue #69, child of #45: Library shell, counts, tag controls, accessibility, empty and row fallback presentation only.",
     "translations": "Machine-assisted owned UI messages in en/ja/de/ru/fr; native-language review pending. zh-CN interaction copy preserved; zh-TW uses unchanged pinned OpenCC.",
