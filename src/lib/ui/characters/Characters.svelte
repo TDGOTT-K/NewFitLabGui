@@ -45,6 +45,15 @@
   const count = (c: GuiCharacter): number | null => catalog
     ? catalog.items.filter(s => levelOf(c.profile, s.typeId) > 0).length
     : c.profile.defaultLevel === 0 ? Object.values(c.profile.levels).filter(n => n > 0).length : null
+  function skillCount(c: GuiCharacter, toolbar = false): Message {
+    const value = count(c)
+    if (toolbar) return value === null ? { key: 'characters.learnedUnknown', params: {} } satisfies Message
+      : { key: 'characters.learnedCount', params: { count: value } } satisfies Message
+    if (builtin(c)) return value === null ? { key: 'characters.builtinUnknown', params: {} } satisfies Message
+      : { key: 'characters.builtinSummary', params: { count: value } } satisfies Message
+    return value === null ? { key: 'characters.customUnknown', params: {} } satisfies Message
+      : { key: 'characters.customSummary', params: { count: value } } satisfies Message
+  }
   const query = $derived(skillSearch.trim().toLocaleLowerCase())
   const visibleSkills = $derived((catalog?.items ?? []).slice().sort((a,b) => a.name.localeCompare(b.name, 'zh-CN')).filter(s =>
     (!query || matchesName(s.name, s.englishName, query) || String(s.typeId).includes(query)) &&
@@ -252,7 +261,7 @@
       <div id="character-status" role="status">{status ? renderMessage(status) : ''}</div>
       <div id="character-detail">
         <div class="character-skill-toolbar">
-          <b id="character-skill-count">{t('characters.learnedCount', { count: count(current) === null ? '—' : language.number(count(current)!) })}</b>
+          <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
           <span id="character-skill-points" title={t('characters.pointsHint')}><span>{t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
@@ -262,7 +271,7 @@
           {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}
           {#each groups as group (group)}
             <details class="character-skill-group" open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
-              <summary><span>{language.branch({ name: group })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: language.number(visibleSkills.filter(s => s.group === group).length) })}</small></summary>
+              <summary><span>{language.branch({ name: group })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
                 <div class="character-skill"><span><button class="character-skill-info" onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
                   {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy} onmouseenter={() => preview = {typeId:skill.typeId,level:n}} onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
@@ -283,7 +292,7 @@
 
 {#snippet row(c: GuiCharacter)}
   <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
-    <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{builtin(c) ? t('characters.builtinSummary', { count: count(c) === null ? '—' : language.number(count(c)!) }) : t('characters.customSummary', { count: count(c) === null ? '—' : language.number(count(c)!) })}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
+    <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}
 {#if menu}

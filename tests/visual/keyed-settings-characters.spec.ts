@@ -136,7 +136,7 @@ for (const method of ['catalog','select','preset','points']) {
 ` })
   })
   await page.goto('/#characters')
-  await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedCount', { count: '0' }))
+  await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedCount', { count: 0 }))
 }
 async function mode(page: Page, method: string, value: Mode) {
   await page.evaluate(({ method, value }) => {
@@ -173,7 +173,7 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await shot('none')
     expect(JSON.parse(await clipboard(page, 'copy'))).toEqual({ format: 'newfitlab-gui-character', version: 1, name: NO_SKILLS_NAME, profile: { defaultLevel: 0, levels: {} } })
     await page.locator('[data-id=all5]').click()
-    await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedCount', { count: '505' }))
+    await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedCount', { count: 505 }))
     await expect(page.locator('#character-skill-points strong')).toHaveText('—')
     await shot('all-five')
     await page.locator('.character-skill-group summary').first().click()
@@ -346,7 +346,7 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     })
     await page.goto('http://built-characters.test/#characters')
     await page.locator('[data-id=all5]').click()
-    await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedCount', { count: '—' }))
+    await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedUnknown'))
     await expect(page.locator('#character-skills')).toHaveText(catalogs[value]['characters.skillsUnavailable'])
     await expect(page.locator('#character-skill-points strong')).toHaveText('—')
     await review(page, info, value, theme, 'production-unavailable')

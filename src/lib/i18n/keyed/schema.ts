@@ -112,7 +112,8 @@ export interface MessageParams {
   'characters.allFivePortrait': Record<string, never>
   'characters.avatar': Record<string, never>
   'characters.avatarNotice': Record<string, never>
-  'characters.builtinSummary': { count: string | number }
+  'characters.builtinSummary': { count: number }
+  'characters.builtinUnknown': Record<string, never>
   'characters.catalogFailed': Record<string, never>
   'characters.clear': Record<string, never>
   'characters.clipboardEmpty': Record<string, never>
@@ -124,7 +125,8 @@ export interface MessageParams {
   'characters.copyTitle': Record<string, never>
   'characters.create': Record<string, never>
   'characters.custom': Record<string, never>
-  'characters.customSummary': { count: string | number }
+  'characters.customSummary': { count: number }
+  'characters.customUnknown': Record<string, never>
   'characters.defaultFolder': Record<string, never>
   'characters.delete': Record<string, never>
   'characters.deleteFolder': Record<string, never>
@@ -141,15 +143,16 @@ export interface MessageParams {
   'characters.empty': Record<string, never>
   'characters.endEdit': Record<string, never>
   'characters.folderName': Record<string, never>
-  'characters.groupCount': { count: string | number }
+  'characters.groupCount': { count: number }
   'characters.groupPoints': { points: string | number }
   'characters.import': Record<string, never>
   'characters.infoUnavailable': Record<string, never>
   'characters.invalidPreset': Record<string, never>
   'characters.invalidSelection': Record<string, never>
   'characters.kicker': Record<string, never>
-  'characters.learnedCount': { count: string | number }
+  'characters.learnedCount': { count: number }
   'characters.learnedOnly': Record<string, never>
+  'characters.learnedUnknown': Record<string, never>
   'characters.level': { level: string | number; name: string | number }
   'characters.levels': { name: string | number }
   'characters.list': Record<string, never>
