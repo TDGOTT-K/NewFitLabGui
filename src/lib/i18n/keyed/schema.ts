@@ -241,6 +241,31 @@ export interface MessageParams {
   'itemInfo.traitsCalculationNote': Record<string, never>
   'itemInfo.traitsUnavailable': Record<string, never>
   'itemInfo.valuationLabel': Record<string, never>
+  'library.addTag': Record<string, never>
+  'library.allFits': Record<string, never>
+  'library.anyTag': Record<string, never>
+  'library.categories': Record<string, never>
+  'library.fitCount': { count: number; visible: string | number }
+  'library.fixtureLabel': Record<string, never>
+  'library.importImage': Record<string, never>
+  'library.kicker': Record<string, never>
+  'library.noMatches': Record<string, never>
+  'library.noMatchingTags': Record<string, never>
+  'library.noMoreTags': Record<string, never>
+  'library.noNotes': Record<string, never>
+  'library.priceHint': Record<string, never>
+  'library.referencePrice': Record<string, never>
+  'library.removeTag': { tag: string | number }
+  'library.resultsLabel': Record<string, never>
+  'library.scanHint': Record<string, never>
+  'library.searchLabel': Record<string, never>
+  'library.searchPlaceholder': Record<string, never>
+  'library.searchTags': Record<string, never>
+  'library.tagFilter': Record<string, never>
+  'library.tagPlaceholder': Record<string, never>
+  'library.treeLabel': Record<string, never>
+  'library.unknownHull': Record<string, never>
+  'library.untagged': Record<string, never>
   'personal.cancel': Record<string, never>
   'personal.cancelled': Record<string, never>
   'personal.confirm': { name: string | number }

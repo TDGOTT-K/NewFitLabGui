@@ -1,5 +1,30 @@
 # Keyed UI messages (issue #46)
 
+## Library (#69, child of #45)
+
+Library shell, counts, tag controls, accessibility, empty states and row fallbacks
+use whole keyed messages. Existing shell.library, workbenchTitle.noSkills,
+fit.unavailable, personal labels/errors and catalog.itemUnavailable are reused.
+Pending or unavailable official metadata keeps its existing unavailable fallback;
+language.item still selects official names with the unchanged English fallback.
+Opaque fit/pilot names, tags and notes remain untouched. Notes wrap without a
+line-clipping mask. Counts use ICU plurals/Intl with the selected locale.
+
+Canonical ship-root and faction-logo constants are exported unchanged from model.
+language.branch encapsulates the same existing legacy taxonomy presentation; no
+market/faction, game-term or filtering/selection/order/persistence behavior changes.
+Only Library.svelte leaves the legacy boundary. Locale changes neither mutate
+canonical state nor replay model/search/load calls. #45 remains open, and
+#63/#64/#66, characters/auth/skills and adapters/contracts remain deferred.
+
+Machine-assisted UI translations await native review. Pinned generation is
+unchanged. keyed-settings-library.spec.ts covers seven locales and both themes
+at 1440x900, strict zero horizontal text/control overflow without clipping or
+masks, retained filters/selections/maps and loading/unavailable/empty/fallback
+presentation. Review screenshots use existing keyed-settings routing. Frozen
+references/tolerances/implemented flags, CI, dependencies and exact fe828641
+runtime provenance and mandatory real Host/Electron gates remain unchanged.
+
 ## Equipment browser (#67, child of #45)
 
 EquipmentBrowser shell, counts, filters, accessibility, menus and notices use

@@ -1,0 +1,242 @@
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
+import { languages, type Language } from '../../src/lib/i18n/languages'
+import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
+import { officialName } from '../../src/lib/catalog/localization'
+import type { CatalogQuery } from '../../src/lib/catalog/types'
+
+async function setLocale(page: Page, locale: Language) {
+  await page.evaluate(async value => {
+    const path = '/src/lib/settings/language.svelte.ts'
+    const { language } = await import(/* @vite-ignore */ path)
+    language.set(value)
+    const svelte = '/node_modules/svelte/src/index-client.js'
+    await (await import(/* @vite-ignore */ svelte)).tick()
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+  }, locale)
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
+}
+
+async function retained(page: Page) {
+  return page.evaluate(async () => {
+    const modelPath = '/src/lib/library/model.ts', personalPath = '/src/lib/library/personal.svelte.ts'
+    const languagePath = '/src/lib/settings/language.svelte.ts'
+    const storePath = '/src/lib/workbench/store.svelte.ts'
+    const model = await import(/* @vite-ignore */ modelPath)
+    const { personalLibrary } = await import(/* @vite-ignore */ personalPath)
+    const { workbench } = await import(/* @vite-ignore */ storePath)
+    const { t: message } = await import(/* @vite-ignore */ languagePath)
+    const storage = { ...localStorage }; delete storage['fitlab-language']
+    return JSON.stringify({ tree: model.libraryTree, fits: model.exampleFits, catalog: model.exampleCatalog,
+      personal: personalLibrary.fits, selectedId: personalLibrary.selectedId, error: personalLibrary.error,
+      snapshot: workbench.snapshot(), input: workbench.input, past: workbench.past, future: workbench.future,
+      storage, calls: (window as unknown as { libraryCalls: unknown }).libraryCalls,
+      filter: [...document.querySelectorAll('#library-nav button[aria-pressed="true"]')].map(button => button.getAttribute('data-library-filter')),
+      query: (document.querySelector('#library-search') as HTMLInputElement).value,
+      tagQuery: (document.querySelector('.library-tag-picker input') as HTMLInputElement).value,
+      tags: [...document.querySelectorAll('.filter-tag > span')].map(tag => tag.textContent === message('library.untagged') ? model.UNTAGGED : tag.textContent),
+      rows: [...document.querySelectorAll('.library-row')].map(row => row.getAttribute('data-fit-id')) })
+  })
+}
+
+async function noOverflow(root: Locator) {
+  expect(await root.evaluate(root => {
+    const bounds = root.getBoundingClientRect(), failures: string[] = []
+    for (const element of [root, ...root.querySelectorAll('*')]) {
+      if (!(element instanceof HTMLElement) || !element.checkVisibility({ checkVisibilityCSS: true })) continue
+      const rect = element.getBoundingClientRect(), style = getComputedStyle(element)
+      if (element.clientWidth && element.scrollWidth > element.clientWidth) failures.push('scroll: ' + (element.id || element.className))
+      if (rect.left < bounds.left || rect.right > bounds.right) failures.push('bounds: ' + element.className)
+      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none') failures.push('clamp: ' + element.className)
+      if (element instanceof HTMLInputElement) {
+        const context = document.createElement('canvas').getContext('2d')!; context.font = style.font
+        const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        if (context.measureText(element.value || element.placeholder).width > width) failures.push('input: ' + element.getAttribute('aria-label'))
+      }
+      for (const child of element.childNodes) {
+        if (child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim()) continue
+        if (['hidden', 'clip'].includes(style.overflowX) || ['hidden', 'clip'].includes(style.overflowY)) failures.push('mask: ' + element.className)
+        const range = document.createRange(); range.selectNodeContents(child)
+        for (const text of range.getClientRects()) {
+          if (text.left < rect.left || text.right > rect.right || text.left < bounds.left || text.right > bounds.right) failures.push('text: ' + child.textContent)
+        }
+      }
+    }
+    return failures
+  }), 'strict zero horizontal overflow; no clipping, ellipsis or masks').toEqual([])
+}
+
+async function review(page: Page, info: TestInfo, state: string) {
+  await noOverflow(page.locator('#library-page'))
+  const path = info.outputPath('settings-library-' + state + '.png')
+  await page.screenshot({ path }); await info.attach(state, { path, contentType: 'image/png' })
+}
+
+async function syntheticHost(page: Page) {
+  await page.addInitScript(fixture => {
+    // Public synthetic presentation only, never a live calculation/save claim.
+    const controls = window as unknown as { libraryCalls: { type: number[]; modelType: number[]; search: number; list: number; save: number; select: number }; releaseLibrary: () => void }
+    controls.libraryCalls = { type: [], modelType: [], search: 0, list: 0, save: 0, select: 0 }
+    const ok = (result: unknown) => ({ ok: true, result })
+    const categories = [...new Set(fixture.items.map(item => item.type.categoryId))].map(categoryId => ({ categoryId,
+      groups: fixture.items.filter(item => item.type.categoryId === categoryId).map(item => ({ groupId: item.type.groupId, name: item.groupName, published: true })) }))
+    Object.assign(window, { fitlabEngine: {
+      engineInfo: async () => ok({ schemaVersion: 'fit-eval-v1', engineVersion: 'public-test-only', dataBuild: fixture.dataBuild,
+        dataSourceSha256: fixture.dataSourceSha256, unsupported: [], categories }),
+      catalogType: async ({ typeId }: { typeId: number }) => {
+        controls.libraryCalls.type.push(typeId)
+        if (typeId === 587) await new Promise<void>(resolve => { controls.releaseLibrary = resolve })
+        const entry = fixture.items.find(item => item.type.typeId === typeId)
+        return entry ? ok(entry) : { ok: false, error: { code: 'ENGINE_UNAVAILABLE', message: 'synthetic unavailable' } }
+      },
+      searchCatalog: async () => { controls.libraryCalls.search++; return ok({ total: 0, offset: 0, types: [] }) },
+    } })
+  }, official)
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { libraryCalls: { type: number[] } }).libraryCalls.type)).toEqual([587])
+  await page.evaluate(async () => {
+    const path = '/src/lib/library/personal.svelte.ts'
+    const { personalLibrary } = await import(/* @vite-ignore */ path)
+    const controls = window as unknown as { libraryCalls: { modelType: number[]; search: number; list: number; save: number; select: number } }
+    const adapter = '/src/lib/catalog/adapter.ts'
+    const { defaultCatalogClient: client } = await import(/* @vite-ignore */ adapter)
+    const type = client.type.bind(client), search = client.search.bind(client)
+    client.type = (id: number) => { controls.libraryCalls.modelType.push(id); return type(id) }
+    client.search = (request: CatalogQuery) => { controls.libraryCalls.search++; return search(request) }
+    personalLibrary.load = async () => { controls.libraryCalls.list++; return false }
+    personalLibrary.save = async () => { controls.libraryCalls.save++; return false }
+    personalLibrary.select = async () => { controls.libraryCalls.select++; return false }
+  })
+}
+
+for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
+  test(`Library keyed presentation and canonical state ${locale} ${theme}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'Library migration only')
+    test.setTimeout(60000)
+    await page.addInitScript(({ locale, theme }) => {
+      localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
+    }, { locale, theme })
+    await page.route('https://images.evetech.net/**', route => route.abort())
+    await page.goto('/#library')
+    const copy = catalogs[locale], alternate: Language = locale === 'de' ? 'ru' : 'de'
+    const root = page.locator('#library-page'), search = page.locator('#library-search')
+    const picker = page.locator('.library-tag-picker'), add = page.locator('.add-filter-tag')
+    const stable = async (assertions: () => Promise<void>) => {
+      const before = await retained(page)
+      await setLocale(page, alternate); await assertions(); await noOverflow(root)
+      expect(await retained(page)).toBe(before)
+      await setLocale(page, locale); expect(await retained(page)).toBe(before)
+    }
+    await expect(root).toHaveAttribute('aria-label', copy['library.fixtureLabel'])
+    await expect(page.locator('.library-heading h1')).toHaveText(copy['shell.library'])
+    await expect(page.locator('.library-heading small')).toHaveText(copy['library.kicker'])
+    await expect(page.locator('#library-nav')).toHaveAttribute('aria-label', copy['library.categories'])
+    await expect(search).toHaveAttribute('aria-label', copy['library.searchLabel'])
+    await expect(search).toHaveAttribute('placeholder', copy['library.searchPlaceholder'])
+    await expect(page.locator('.library-tree-scroll')).toHaveAttribute('aria-label', copy['library.treeLabel'])
+    await expect(page.locator('.library-results')).toHaveAttribute('aria-label', copy['library.resultsLabel'])
+    await expect(page.locator('#library-count')).toHaveText(t(locale, 'library.fitCount', { visible: 1, count: 1 }))
+    await expect(page.locator('#import-fit-image')).toHaveAttribute('aria-label', copy['library.importImage'])
+    await expect(page.locator('#import-fit-image')).toHaveAttribute('title', copy['library.scanHint'])
+    await expect(page.locator('.library-tag-caption')).toHaveText(copy['library.tagFilter'])
+    await expect(page.locator('.filter-tag-placeholder')).toHaveText(copy['library.anyTag'])
+    await expect(page.locator('[data-library-filter=""] > span')).toHaveText(copy['library.allFits'])
+    await expect(page.locator('.library-fit-price small')).toHaveText(copy['library.referencePrice'])
+    await expect(page.locator('.library-fit-price b')).toHaveText(copy['fit.unavailable'])
+    await expect(page.locator('.library-fit-price')).toHaveAttribute('title', copy['library.priceHint'])
+    await review(page, info, 'fixture')
+    await add.click()
+    await expect(picker).toHaveAttribute('aria-label', copy['library.addTag'])
+    await expect(picker.locator('input')).toHaveAttribute('aria-label', copy['library.searchTags'])
+    await expect(picker.locator('input')).toHaveAttribute('placeholder', copy['library.tagPlaceholder'])
+    await picker.locator('button').click()
+    await expect(page.locator('.filter-tag button')).toHaveAttribute('aria-label', t(locale, 'library.removeTag', { tag: '参考' }))
+    await add.click(); await expect(picker).toContainText(copy['library.noMoreTags'])
+    await picker.locator('input').fill('missing'); await expect(picker).toContainText(copy['library.noMatchingTags'])
+    await review(page, info, 'tags')
+    await stable(async () => { await expect(picker).toContainText(catalogs[alternate]['library.noMatchingTags']) })
+    await picker.locator('input').press('Escape'); await page.locator('.filter-tag button').click()
+    await search.fill('missing'); await expect(page.locator('.library-empty')).toHaveText(copy['library.noMatches'])
+    await review(page, info, 'empty')
+    await stable(async () => { await expect(page.locator('.library-empty')).toHaveText(catalogs[alternate]['library.noMatches']) })
+    await search.press('Escape'); await page.locator('.library-row').click()
+    await page.evaluate(() => { location.hash = 'library' })
+    await expect(root).toBeVisible()
+    await stable(async () => { await expect(page.locator('.library-heading h1')).toHaveText(catalogs[alternate]['shell.library']) })
+
+    await page.evaluate(async () => {
+      const path = '/src/lib/library/personal.svelte.ts'
+      const { personalLibrary } = await import(/* @vite-ignore */ path)
+      personalLibrary.fits = [{ id: 'personal-unknown', name: 'opaque {name} <b>$&', characterName: '', tags: [],
+        notes: 'Opaque notes {notes} <b>$&\n'.repeat(5), request: { hullTypeId: 999999, modules: [], drones: [], cargo: [] },
+        revision: 1, updatedAt: '2026-10-01T00:00:00Z' }]
+    })
+    const unknown = page.locator('[data-fit-id="personal-unknown"]')
+    await expect(unknown).toContainText(copy['library.unknownHull'])
+    await expect(unknown.locator('.library-fit-notes')).toHaveText('Opaque notes {notes} <b>$&\n'.repeat(5))
+    await review(page, info, 'unknown-hull-notes')
+    await stable(async () => { await expect(unknown).toContainText(catalogs[alternate]['library.unknownHull']) })
+
+    await syntheticHost(page)
+    // The merged bounded retry path exposes a truthful loading state while the
+    // synthetic Host response is intentionally held; exhaustion is covered by
+    // library-hull-lookup.spec.ts and transitions to the localized unavailable copy.
+    await expect(page.locator('.library-fit-identity')).toContainText(t(locale, 'catalog.loading'))
+    await review(page, info, 'loading')
+    await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(t(alternate, 'catalog.loading')) })
+    await page.evaluate(() => { (window as unknown as { releaseLibrary: () => void }).releaseLibrary() })
+    await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, locale)!)
+    await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, alternate)!) })
+    await page.evaluate(async () => {
+      const path = '/src/lib/library/personal.svelte.ts'
+      const { personalLibrary } = await import(/* @vite-ignore */ path)
+      const row = (id: string, hullTypeId: number) => ({ id, name: 'opaque {name} <b>$&', characterName: '', notes: '', tags: [],
+        request: { hullTypeId, modules: [], drones: [], cargo: [] }, revision: 1, updatedAt: '2026-10-01T00:00:00Z' })
+      personalLibrary.fits = [row('personal-fallback', 999999), row('personal-english', 587)]
+      personalLibrary.selectedId = 'personal-english'
+      personalLibrary.error = { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } }
+    })
+    await expect.poll(() => page.evaluate(() => (window as unknown as { libraryCalls: { type: number[] } }).libraryCalls.type)).toEqual([587, 999999])
+    // Second metadata pass uses the retained official item; exercise its official English fallback.
+    await page.evaluate(async () => {
+      const path = '/src/lib/catalog/adapter.ts'
+      const { defaultCatalogClient: client } = await import(/* @vite-ignore */ path)
+      const original = client.type.bind(client)
+      client.type = async (id: number) => {
+        const result = await original(id)
+        return result.status === 'available' ? { ...result, value: { ...result.value, names: { en: result.value.englishName } } } : result
+      }
+      const personalPath = '/src/lib/library/personal.svelte.ts'
+      const { personalLibrary } = await import(/* @vite-ignore */ personalPath)
+      personalLibrary.fits = [...personalLibrary.fits]
+    })
+    // Successful official metadata is retained across the personal-list update;
+    // its locale-aware Host name remains the canonical presentation.
+    await expect(page.locator('[data-fit-id="personal-english"]')).toContainText(officialName(official.items[0]!.type.names, locale)!)
+    const fallback = page.locator('[data-fit-id="personal-fallback"]')
+    await expect(fallback).toContainText(t(locale, 'catalog.itemUnavailable', { typeId: 999999 }))
+    await expect(fallback).toContainText(copy['workbenchTitle.noSkills'])
+    await expect(fallback.locator('.library-fit-notes')).toHaveText(copy['library.noNotes'])
+    await expect(root.getByRole('alert')).toHaveText(t(locale, 'personal.failure', { code: 'LIBRARY_IPC' }))
+    await review(page, info, 'fallbacks')
+    await stable(async () => {
+      await expect(fallback).toContainText(t(alternate, 'catalog.itemUnavailable', { typeId: 999999 }))
+      await expect(fallback.locator('.library-fit-notes')).toHaveText(catalogs[alternate]['library.noNotes'])
+      await expect(fallback).toContainText(catalogs[alternate]['workbenchTitle.noSkills'])
+      await expect(page.locator('[data-fit-id="personal-english"]')).toContainText('Rifter')
+    })
+    await add.click(); await expect(picker).toContainText(copy['library.untagged'])
+    await review(page, info, 'untagged'); await picker.locator('button').filter({ hasText: copy['library.untagged'] }).click()
+    await expect(page.locator('.library-row')).toHaveCount(2)
+    // Retain the sentinel, while only its label changes.
+    await stable(async () => { await expect(page.locator('.filter-tag > span')).toHaveText(catalogs[alternate]['library.untagged']) })
+    await page.locator('.filter-tag button').click()
+    await page.locator('[data-library-filter=\'g:["舰船"]\']').click()
+    await search.fill('Rifter')
+    await expect(page.locator('.library-row')).toHaveCount(2)
+    await stable(async () => { await expect(search).toHaveValue('Rifter') })
+    await review(page, info, 'filtered')
+    const calls = await page.evaluate(() => (window as unknown as { libraryCalls: { search: number; list: number; save: number; select: number } }).libraryCalls)
+    expect(calls.search).toBe(0); expect(calls.list).toBe(0); expect(calls.save).toBe(0); expect(calls.select).toBe(0)
+  })
+}

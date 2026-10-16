@@ -17,7 +17,6 @@
     "src/lib/router.svelte.ts",
     "src/lib/settings/language.svelte.ts",
     "src/lib/theme.svelte.ts",
-    "src/lib/ui/Library.svelte",
     "src/lib/ui/characters/Characters.svelte",
     "src/lib/ui/characters/Portrait.svelte",
     "src/lib/ui/workbench/PendingPanel.svelte",

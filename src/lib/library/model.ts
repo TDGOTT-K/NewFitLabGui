@@ -27,6 +27,9 @@ export const exampleFits: readonly LibraryFit[] = fixture.fits
 export const exampleCatalog: readonly LibraryHull[] = catalog
 export const hullIndex = new Map(exampleCatalog.map(hull => [hull.id, hull]))
 export const UNTAGGED = '__untagged__'
+// Canonical UI identities, independent of presentation locale.
+export const SHIP_ROOT = '舰船'
+export const FACTION_LOGOS: Record<string, number> = { '艾玛': 500003, '加达里': 500001, '盖伦特': 500004, '米玛塔尔': 500002 }
 
 export function buildTree(hulls: readonly LibraryHull[]): LibraryBranch {
   const root: LibraryBranch = { key: '', name: '', path: [], children: [], hulls: [] }

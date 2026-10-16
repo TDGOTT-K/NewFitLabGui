@@ -1,7 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { buildTree, exampleCatalog, exampleFits, filterFits, libraryTree, matchesScope, scopedTags, UNTAGGED } from './model'
+import { buildTree, exampleCatalog, exampleFits, filterFits, libraryTree, matchesScope, scopedTags, UNTAGGED, SHIP_ROOT, FACTION_LOGOS } from './model'
+import { languages, type Language } from '../i18n/languages'
+import { t } from '../i18n/keyed/messages'
+import official from '../catalog/official-test-fixture.json'
+import type { CatalogItem } from '../catalog/types'
 
 describe('fixed example library', () => {
+  it('keeps canonical root, faction identities, keys, ordering and filters independent of presentation', () => {
+    expect(SHIP_ROOT).toBe('舰船')
+    expect(FACTION_LOGOS).toEqual({ '艾玛': 500003, '加达里': 500001, '盖伦特': 500004, '米玛塔尔': 500002 })
+    const before = JSON.stringify({ exampleFits, exampleCatalog, libraryTree, FACTION_LOGOS })
+    const entry = official.items[0]!.type
+    const item: CatalogItem = { typeId: entry.typeId, name: entry.name, englishName: entry.name,
+      names: entry.names, groupId: entry.groupId, path: ['Category 6', 'Frigate'] }
+    const fit = exampleFits[0]!, scope = { path: [SHIP_ROOT, '护卫舰'] }, tags = ['参考']
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(t(locale, 'library.fitCount', { visible: 1, count: 1 })).toContain('1')
+      expect(t(locale, 'library.untagged')).not.toBe(UNTAGGED)
+      expect(filterFits(exampleFits, scope, tags, 'Rifter', { 587: item })).toEqual([fit])
+      for (const name of Object.values(entry.names)) {
+        expect(filterFits(exampleFits, { hullId: 587 }, [], name, { 587: item })).toEqual([fit])
+      }
+      expect(filterFits(exampleFits, scope, tags, 'Rifter', {})).toEqual([])
+      expect(scopedTags(exampleFits, scope)).toEqual(tags)
+      expect(libraryTree.children[0]!.key).toBe(JSON.stringify([SHIP_ROOT]))
+      expect(JSON.stringify({ exampleFits, exampleCatalog, libraryTree, FACTION_LOGOS })).toBe(before)
+      expect(scope).toEqual({ path: ['舰船', '护卫舰'] })
+      expect(tags).toEqual(['参考'])
+    }
+  })
+
   it('uses only the non-personal reference fitting', () => {
     expect(exampleFits.map(fit => fit.id)).toEqual(['visual-rifter'])
     expect(exampleFits[0]?.notes).toBe('固定视觉样例，不含个人存档')
