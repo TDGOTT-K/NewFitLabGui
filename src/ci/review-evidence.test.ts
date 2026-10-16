@@ -12,13 +12,14 @@ type Manifest = { format: number; group: string; head: string; tarBytes: number;
   inventory: { count: number; bytes: number; directories: Record<string, { count: number; bytes: number }> };
   archive: { name: string; bytes: number; sha256: string }; entries: { path: string; bytes: number; sha256: string }[] }
 type SetOptions = { sourceRoot?: string; expectedEntries?: Manifest['entries']; group?: string; head?: string; registry?: Registry }
-const { packGroup, packGroupArchives, verifyArchiveSet, verifyGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries, ARCHIVE_BUDGETS, ARCHIVE_CAP, PACK_BUDGET_MS } = require('../../tools/review-evidence.cjs') as {
+const { packGroup, packGroupArchives, verifyArchiveSet, verifyGroup, verifyEvidence, restoreEvidence, restoreGroup, validateDeclaredEntries, ARCHIVE_BUDGETS, ARCHIVE_CAP, PACK_BUDGET_MS } = require('../../tools/review-evidence.cjs') as {
   packGroup(root: string, output: string, group: string, head: string, options?: { registry?: Registry }): Manifest | Manifest[]
   packGroupArchives(root: string, output: string, group: string, head: string, options?: { registry?: Registry }): Manifest[]
   verifyArchiveSet(archives: { archiveFile: string; manifestFile: string }[], options?: SetOptions): { manifests: Manifest[]; entries: Manifest['entries'] }
   verifyGroup(directory: string, group: string, options?: SetOptions): { manifests: Manifest[]; entries: Manifest['entries'] }
   verifyEvidence(archive: string, manifest: string, options?: { sourceRoot?: string; head?: string }): { manifest: Manifest }
   restoreEvidence(archive: string, manifest: string, destination: string, head?: string): Manifest
+  restoreGroup(directory: string, group: string, destination: string, options?: SetOptions): void
   validateDeclaredEntries(entries: { path: string }[], group: string, registry: Registry): { path: string }[]
   ARCHIVE_BUDGETS: Record<string, number>
   ARCHIVE_CAP: number
@@ -86,6 +87,20 @@ describe('lossless screenshot review evidence transport', () => {
     expect(ARCHIVE_CAP).toBe(125829120)
     expect(PACK_BUDGET_MS).toBe(60_000)
   })
+  it.each(['share', 'host'])('keeps the smaller %s whole-group archive and budget intact', group => {
+    const f = fixture(), directories = group === 'share' ? ['keyed-share-one', 'keyed-share-two']
+      : ['host-catalog-localization', 'personal-fitting-localization']
+    const paths = directories.map(directory => `${directory}/${group === 'share' ? 'share-' : ''}example.png`)
+    for (const file of paths) {
+      mkdirSync(join(f.source, file.split('/')[0]!)); writeFileSync(join(f.source, file), f.original)
+    }
+    const registry: Registry = { [group]: [{ paths }] }
+    const manifests = packGroupArchives(f.source, f.output, group, head, { registry })
+    expect(manifests).toHaveLength(1)
+    expect(manifests[0]!.archive.name).toBe(`${group}.tar.br`)
+    expect(manifests[0]!.entries).toHaveLength(2)
+    expect(verifyGroup(join(f.output, group), group, { head, registry }).manifests).toEqual(manifests)
+  })
   it('splits by directory deterministically and verifies the exact archive union', () => {
     const f = fixture(), secondDir = 'keyed-settings-second', secondPath = `${secondDir}/settings-second.png`
     mkdirSync(join(f.source, secondDir)); writeFileSync(join(f.source, secondPath), Buffer.from('second PNG'))
@@ -122,10 +137,24 @@ describe('lossless screenshot review evidence transport', () => {
     const missing = references[1]!.archiveFile, moved = join(f.root, 'held.tar.br')
     renameSync(missing, moved)
     expect(() => verifyGroup(directory, 'settings', { head, registry })).toThrow(/Missing or stray/)
+    const destination = join(f.root, 'restored-group')
+    expect(() => restoreGroup(directory, 'settings', destination, { head, registry })).toThrow(/Missing or stray/)
+    expect(existsSync(destination)).toBe(false)
     renameSync(moved, missing)
     writeFileSync(join(directory, 'stray.tar.br'), readFileSync(missing))
     expect(() => verifyGroup(directory, 'settings', { head, registry })).toThrow(/Missing or stray/)
     rmSync(join(directory, 'stray.tar.br'))
+    // Corruption in a later part must fail before creating the unified destination.
+    const intact = readFileSync(missing)
+    writeFileSync(missing, Buffer.from('corrupt'))
+    expect(() => restoreGroup(directory, 'settings', destination, { head, registry })).toThrow(/hash mismatch/)
+    expect(existsSync(destination)).toBe(false)
+    writeFileSync(missing, intact)
+    restoreGroup(directory, 'settings', destination, { head, registry })
+    for (const entry of union.entries) expect(readFileSync(join(destination, entry.path))).toEqual(readFileSync(join(f.source, entry.path)))
+    expect(() => restoreGroup(directory, 'settings', destination, { head, registry })).toThrow(/EEXIST/)
+    const linked = join(f.root, 'restore-link'); symlinkSync(f.source, linked, 'junction')
+    expect(() => restoreGroup(directory, 'settings', join(linked, 'new'), { head, registry })).toThrow(/Linked/)
     for (const [index, reference] of references.entries()) {
       const destination = join(f.root, `restored-part-${index}`)
       const manifest = restoreEvidence(reference.archiveFile, reference.manifestFile, destination, head)

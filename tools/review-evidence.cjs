@@ -193,7 +193,9 @@ function packGroupArchives(root, output, group, head, options = {}) {
   const entries = inventory(root, group)
   if (!entries.length) fail(`No ${group} screenshots captured; preserving upstream result and original upload fallback`)
   validateDeclaredEntries(entries, group, options.registry ?? DECLARED_EVIDENCE)
-  const partitions = partitionEntries(entries)
+  // Settings is the growing 120 MiB evidence set addressed by #77. Keep the
+  // smaller share/host bundles and their existing whole-group budgets intact.
+  const partitions = group === 'settings' ? partitionEntries(entries) : [{ directory: null, entries }]
   const names = partitions.length === 1
     ? [`${group}.tar.br`]
     : partitions.map((_, index) => `${group}-${String(index + 1).padStart(3, '0')}.tar.br`)
@@ -230,6 +232,9 @@ function verifyArchiveSet(archives, options = {}) {
   const manifests = archives.map(archive => verifyEvidence(archive.archiveFile, archive.manifestFile, { head: options.head }).manifest)
   const group = options.group ?? manifests[0].group
   if (manifests.some(manifest => manifest.group !== group || manifest.head !== manifests[0].head)) fail('Evidence archive group/head mismatch')
+  if (group !== 'settings' && manifests.reduce((sum, manifest) => sum + manifest.archive.bytes, 0) > ARCHIVE_BUDGETS[group]) {
+    fail(`${group} evidence archive exceeds measured transport budget`)
+  }
   const entries = manifests.flatMap(manifest => manifest.entries).sort(entryOrder)
   const seen = new Set()
   for (const entry of entries) {
@@ -291,8 +296,28 @@ function restoreEvidence(archiveFile, manifestFile, destination, head) {
   if (JSON.stringify(inventory(target, manifest.group)) !== JSON.stringify(manifest.entries)) fail('Restored evidence inventory mismatch')
   return manifest
 }
+function restoreGroup(directory, group, destination, options = {}) {
+  // Verify the full set and its exact union before creating any destination.
+  const { set, manifests, entries } = verifyGroup(directory, group, options)
+  const target = path.resolve(destination)
+  noLinks(path.dirname(target))
+  fs.mkdirSync(target) // As for single-archive restore, never merge or overwrite existing data.
+  for (const expected of manifests) {
+    const archive = expected.archive.name
+    const { manifest, verified } = verifyEvidence(path.join(directory, archive),
+      path.join(directory, archive.replace(/\.tar\.br$/, '.manifest.json')), { head: set.head })
+    if (JSON.stringify(manifest) !== JSON.stringify(expected)) fail('Evidence manifest changed during restore')
+    for (const { entry, bytes } of verified) {
+      const file = path.join(target, entry.path)
+      ensureParent(path.dirname(file))
+      fs.writeFileSync(file, bytes, { flag: 'wx' })
+    }
+  }
+  if (JSON.stringify(inventory(target, group)) !== JSON.stringify(entries)) fail('Restored evidence inventory mismatch')
+  return set
+}
 
-module.exports = { inventory, packGroup, packGroupArchives, verifyArchiveSet, verifyGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries,
+module.exports = { inventory, packGroup, packGroupArchives, verifyArchiveSet, verifyGroup, verifyEvidence, restoreEvidence, restoreGroup, validateDeclaredEntries,
   DECLARED_EVIDENCE, ARCHIVE_BUDGETS, ARCHIVE_CAP, PACK_BUDGET_MS }
 if (require.main === module) {
   try {
@@ -314,6 +339,9 @@ if (require.main === module) {
       const elapsed = Date.now() - started
       if (elapsed > PACK_BUDGET_MS) fail(`Evidence packaging/verification exceeded ${PACK_BUDGET_MS} ms (${elapsed} ms)`)
       console.log(`Packaging and full original/archive verification: ${elapsed} ms`)
+    } else if (command === 'restore-group' && first && GROUPS.includes(second) && third) {
+      const set = restoreGroup(first, second, third, { head: fourth })
+      console.log(`Restored and verified ${set.inventory.count} original PNGs from ${set.archives.length} archives in ${path.resolve(third)}`)
     } else if (command === 'verify-group' && first && GROUPS.includes(second) && !fourth) {
       const { entries, set } = verifyGroup(first, second, { head: third })
       console.log(`Verified ${set.archives.length} archives and exact union of ${entries.length} PNGs; head ${set.head}`)
@@ -323,7 +351,7 @@ if (require.main === module) {
     } else if (command === 'restore' && first && second && third) {
       const manifest = restoreEvidence(first, second, third, fourth)
       console.log(`Restored and verified ${manifest.inventory.count} original PNGs in ${path.resolve(third)}`)
-    } else fail('Usage: review-evidence.cjs pack <test-results> <new-output-directory> <head> | verify-group <group-directory> <group> [head] | verify <tar.br> <manifest> [head] | restore <tar.br> <manifest> <new-destination> [head]')
+    } else fail('Usage: review-evidence.cjs pack <test-results> <new-output-directory> <head> | verify-group <group-directory> <group> [head] | restore-group <group-directory> <group> <new-destination> [head] | verify <tar.br> <manifest> [head] | restore <tar.br> <manifest> <new-destination> [head]')
   } catch (error) {
     console.error(error.message); process.exitCode = 1
   }
