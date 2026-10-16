@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,12 +11,15 @@ const require = createRequire(import.meta.url)
 type Manifest = { format: number; group: string; head: string; tarBytes: number;
   inventory: { count: number; bytes: number; directories: Record<string, { count: number; bytes: number }> };
   archive: { name: string; bytes: number; sha256: string }; entries: { path: string; bytes: number; sha256: string }[] }
-const { packGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries, ARCHIVE_BUDGETS, PACK_BUDGET_MS } = require('../../tools/review-evidence.cjs') as {
-  packGroup(root: string, output: string, group: string, head: string, options?: { registry?: Registry }): Manifest
+const { packGroup, packGroupArchives, verifyArchiveSet, verifyEvidence, restoreEvidence, validateDeclaredEntries, ARCHIVE_BUDGETS, ARCHIVE_CAP, PACK_BUDGET_MS } = require('../../tools/review-evidence.cjs') as {
+  packGroup(root: string, output: string, group: string, head: string, options?: { registry?: Registry }): Manifest | Manifest[]
+  packGroupArchives(root: string, output: string, group: string, head: string, options?: { registry?: Registry }): Manifest[]
+  verifyArchiveSet(archives: { archiveFile: string; manifestFile: string }[], options?: { sourceRoot?: string; expectedEntries?: Manifest['entries']; group?: string; head?: string; registry?: Registry }): { manifests: Manifest[]; entries: Manifest['entries'] }
   verifyEvidence(archive: string, manifest: string, options?: { sourceRoot?: string; head?: string }): { manifest: Manifest }
   restoreEvidence(archive: string, manifest: string, destination: string, head?: string): Manifest
   validateDeclaredEntries(entries: { path: string }[], group: string, registry: Registry): { path: string }[]
   ARCHIVE_BUDGETS: Record<string, number>
+  ARCHIVE_CAP: number
   PACK_BUDGET_MS: number
 }
 type Registry = Record<string, (string | { paths?: string[]; pattern?: RegExp; required?: (string | RegExp)[] })[]>
@@ -36,7 +39,7 @@ function fixture() {
   mkdirSync(join(source, dir, 'attachments'))
   writeFileSync(join(source, dir, 'attachments', 'copy.png'), original)
   writeFileSync(join(source, dir, 'unrouted.png'), original)
-  const manifest = packGroup(source, output, 'settings', head, { registry: testRegistry })
+  const manifest = packGroup(source, output, 'settings', head, { registry: testRegistry }) as Manifest
   const archive = join(output, 'settings', 'settings.tar.br'), file = join(output, 'settings', 'settings.manifest.json')
   const rewrite = () => writeFileSync(file, JSON.stringify(manifest))
   const tarChange = (change: (tar: Buffer) => Buffer) => {
@@ -78,7 +81,38 @@ describe('lossless screenshot review evidence transport', () => {
   })
   it('preserves the measured lossless archive/runtime budgets', () => {
     expect(ARCHIVE_BUDGETS).toEqual({ settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 })
+    expect(ARCHIVE_CAP).toBe(125829120)
     expect(PACK_BUDGET_MS).toBe(60_000)
+  })
+  it('splits by directory deterministically and verifies the exact archive union', () => {
+    const f = fixture(), secondDir = 'keyed-settings-second', secondPath = `${secondDir}/settings-second.png`
+    mkdirSync(join(f.source, secondDir)); writeFileSync(join(f.source, secondPath), Buffer.from('second PNG'))
+    const registry: Registry = { settings: [{ paths: [...testPaths, secondPath] }] }
+    const firstOutput = join(f.root, 'split-one'), secondOutput = join(f.root, 'split-two')
+    mkdirSync(firstOutput); mkdirSync(secondOutput)
+    const first = packGroupArchives(f.source, firstOutput, 'settings', head, { registry })
+    const second = packGroupArchives(f.source, secondOutput, 'settings', head, { registry })
+    expect(first.map(manifest => manifest.archive.name)).toEqual(['settings-001.tar.br', 'settings-002.tar.br'])
+    expect(first.map(manifest => manifest.archive.sha256)).toEqual(second.map(manifest => manifest.archive.sha256))
+    const references = first.map(manifest => ({
+      archiveFile: join(firstOutput, 'settings', manifest.archive.name),
+      manifestFile: join(firstOutput, 'settings', manifest.archive.name.replace('.tar.br', '.manifest.json')),
+    }))
+    const union = verifyArchiveSet(references, { sourceRoot: f.source, group: 'settings', head, registry })
+    expect(new Set(union.entries.map(entry => entry.path))).toEqual(new Set([...testPaths, secondPath]))
+    expect(() => verifyArchiveSet(references.slice(0, 1), { sourceRoot: f.source, group: 'settings', head, registry })).toThrow(/union/)
+    expect(() => verifyArchiveSet([...references, references[0]!], { sourceRoot: f.source, group: 'settings', head, registry })).toThrow(/Duplicate evidence path/)
+    const stray = { path: 'keyed-settings-stray/settings-stray.png', bytes: 1, sha256: hash(Buffer.from('x')) }
+    expect(() => verifyArchiveSet(references, { expectedEntries: [...union.entries, stray], group: 'settings', head, registry })).toThrow(/union/)
+  })
+  it('fails loudly when a single directory archive exceeds the unchanged cap', () => {
+    const root = mkdtempSync(join(tmpdir(), 'newfitlab-evidence-over-cap-')); roots.push(root)
+    const source = join(root, 'test-results'), output = join(root, 'bundles'), directory = 'keyed-settings-over-cap'
+    mkdirSync(join(source, directory), { recursive: true }); mkdirSync(output)
+    const file = `${directory}/settings-over-cap.png`
+    writeFileSync(join(source, file), randomBytes(ARCHIVE_CAP + 1))
+    const registry: Registry = { settings: [{ paths: [file] }] }
+    expect(() => packGroupArchives(source, output, 'settings', head, { registry })).toThrow(/120 MiB cap; single evidence group cannot be split/)
   })
   it('accepts every declared shot, rejects a missing declaration, and rejects a stray PNG', () => {
     const f = fixture()

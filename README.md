@@ -378,15 +378,18 @@ CI runs on the dedicated Windows runner tagged `newfitlabgui`. Only owner-origin
 events from this private repository may execute on the operator's computer.
 
 Review screenshot artifacts retain their three existing names and seven-day retention.
-Each now contains a lossless `settings.tar.br`, `share.tar.br` or `host.tar.br` and its
-matching `.manifest.json`. Solid Brotli compression shares repeated image bytes without
-changing any PNG, filename, scroll position or screenshot assertion. Every original
-`test-results`-relative path remains a separate tar entry, including byte-identical images.
-The manifest records the exact PR head (or push commit), group/directory counts and byte
-totals, each PNG's SHA-256 and the archive's SHA-256. CI independently reopens the written
-archive and compares every entry against the original screenshot inventory before uploading.
+Each contains one or more lossless Brotli-compressed tar archives and matching manifests;
+groups that fit remain named `settings.tar.br`, `share.tar.br` or `host.tar.br`, while split
+groups use stable numbered names. Directories are kept together and assigned deterministically.
+Every archive remains under the unchanged 120 MiB transport cap. Compression does not change
+any PNG, filename, scroll position or screenshot assertion. Every original `test-results`-
+relative path remains a separate tar entry, including byte-identical images. Each manifest
+records the exact PR head (or push commit), group/directory counts and byte totals, each PNG's
+SHA-256 and the archive's SHA-256. CI independently reopens each archive and verifies the
+union against the complete original screenshot inventory and declarations before uploading.
 
-After downloading and unzipping an artifact, use this checkout's built-in Node tool:
+After downloading and unzipping an artifact, verify and restore each archive using its matching
+manifest and this checkout's built-in Node tool:
 
 ```powershell
 node tools/review-evidence.cjs verify <group>.tar.br <group>.manifest.json <expected-40-character-head>

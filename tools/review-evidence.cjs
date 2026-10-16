@@ -7,6 +7,7 @@ const { DECLARED_EVIDENCE, validateDeclaredEntries } = require('./review-evidenc
 
 const GROUPS = ['settings', 'share', 'host']
 const ARCHIVE_BUDGETS = { settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 }
+const ARCHIVE_CAP = 125829120
 const PACK_BUDGET_MS = 60_000
 const LIMIT = 512 * 1024 * 1024
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -78,6 +79,25 @@ function summary(entries) {
   }
   return { count: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), directories }
 }
+function entryOrder(left, right) {
+  const leftName = path.posix.basename(left.path), rightName = path.posix.basename(right.path)
+  return leftName < rightName ? -1 : leftName > rightName ? 1 : left.path < right.path ? -1 : left.path > right.path ? 1 : 0
+}
+function assertArchiveCap(group, bytes) {
+  if (bytes > ARCHIVE_CAP) fail(`${group} evidence archive exceeds 120 MiB cap; single evidence group cannot be split`)
+}
+function partitionEntries(entries) {
+  const partitions = new Map()
+  for (const entry of entries) {
+    const directory = entry.path.split('/')[0]
+    const partition = partitions.get(directory) ?? []
+    partition.push(entry)
+    partitions.set(directory, partition)
+  }
+  return [...partitions.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).map(([directory, partition]) => ({
+    directory, entries: partition.sort(entryOrder),
+  }))
+}
 function tarHeader(entry) {
   safePath(entry.path)
   let name = entry.path, prefix = ''
@@ -113,7 +133,7 @@ function validateManifest(manifest, head) {
   const expected = summary(manifest.entries)
   const tarBytes = 1024 + manifest.entries.reduce((sum, entry) => sum + 512 + entry.bytes + padding(entry.bytes), 0)
   if (JSON.stringify(manifest.inventory) !== JSON.stringify(expected) || manifest.tarBytes !== tarBytes ||
-      tarBytes > LIMIT || manifest.archive?.name !== `${manifest.group}.tar.br` ||
+      tarBytes > LIMIT || !new RegExp(`^${manifest.group}(?:-\\d{3})?\\.tar\\.br$`).test(manifest.archive?.name ?? '') ||
       !Number.isSafeInteger(manifest.archive.bytes) || manifest.archive.bytes <= 0 || manifest.archive.bytes > LIMIT ||
       !/^[a-f0-9]{64}$/.test(manifest.archive.sha256)) fail('Invalid evidence inventory/archive totals')
 }
@@ -141,16 +161,15 @@ function verifyEvidence(archiveFile, manifestFile, options = {}) {
     verified.push({ entry, bytes })
   }
   if (tar.length - position !== 1024 || tar.subarray(position).some(byte => byte !== 0)) fail('Trailing evidence archive data')
+  if (options.sourceEntries && JSON.stringify(options.sourceEntries) !== JSON.stringify(manifest.entries)) {
+    fail('Original evidence inventory changed')
+  }
   if (options.sourceRoot && JSON.stringify(inventory(options.sourceRoot, manifest.group)) !== JSON.stringify(manifest.entries)) {
     fail('Original evidence inventory changed')
   }
   return { manifest, verified }
 }
-function packGroup(root, output, group, head, options = {}) {
-  if (!/^[a-f0-9]{40}$/.test(head)) fail('Exact evidence head required')
-  const entries = inventory(root, group)
-  if (!entries.length) fail(`No ${group} screenshots captured; preserving upstream result and original upload fallback`)
-  validateDeclaredEntries(entries, group, options.registry ?? DECLARED_EVIDENCE)
+function buildArchive(root, group, head, entries, archiveName, partition) {
   const chunks = []
   for (const entry of entries) {
     const file = path.join(root, entry.path)
@@ -165,19 +184,64 @@ function packGroup(root, output, group, head, options = {}) {
   const archive = brotliCompressSync(Buffer.concat(chunks), { params: {
     [constants.BROTLI_PARAM_QUALITY]: 4, [constants.BROTLI_PARAM_LGWIN]: 24,
   } })
+  assertArchiveCap(group, archive.length)
   if (archive.length > ARCHIVE_BUDGETS[group]) fail(`${group} evidence archive exceeds measured transport budget`)
+  return { archive, manifest: { format: 1, group, head, partition,
+    inventory: summary(entries), tarBytes,
+    archive: { name: archiveName, bytes: archive.length, sha256: digest(archive) }, entries } }
+}
+function packGroupArchives(root, output, group, head, options = {}) {
+  if (!/^[a-f0-9]{40}$/.test(head)) fail('Exact evidence head required')
+  const entries = inventory(root, group)
+  if (!entries.length) fail(`No ${group} screenshots captured; preserving upstream result and original upload fallback`)
+  validateDeclaredEntries(entries, group, options.registry ?? DECLARED_EVIDENCE)
+  const partitions = partitionEntries(entries)
+  const names = partitions.length === 1
+    ? [`${group}.tar.br`]
+    : partitions.map((_, index) => `${group}-${String(index + 1).padStart(3, '0')}.tar.br`)
+  const built = partitions.map((partition, index) => buildArchive(root, group, head, partition.entries, names[index], {
+    index: index + 1, count: partitions.length, directory: partition.directory,
+  }))
   noLinks(output)
   const destination = path.join(output, group)
   fs.mkdirSync(destination) // Refuse stale bundles rather than reusing or deleting them.
-  const archiveFile = path.join(destination, `${group}.tar.br`)
-  const manifestFile = path.join(destination, `${group}.manifest.json`)
-  const manifest = { format: 1, group, head, inventory: summary(entries), tarBytes,
-    archive: { name: `${group}.tar.br`, bytes: archive.length, sha256: digest(archive) }, entries }
-  fs.writeFileSync(archiveFile, archive, { flag: 'wx' })
-  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })
-  // Independently re-open the persisted archive and re-read every original PNG.
-  verifyEvidence(archiveFile, manifestFile, { sourceRoot: root, head })
-  return manifest
+  const manifests = []
+  for (const { archive, manifest } of built) {
+    const archiveFile = path.join(destination, manifest.archive.name)
+    const manifestFile = path.join(destination, manifest.archive.name.replace(/\.tar\.br$/, '.manifest.json'))
+    fs.writeFileSync(archiveFile, archive, { flag: 'wx' })
+    fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })
+    // Independently re-open the persisted archive and verify this partition.
+    verifyEvidence(archiveFile, manifestFile, { sourceEntries: manifest.entries, head })
+    manifests.push(manifest)
+  }
+  verifyArchiveSet(manifests.map(manifest => ({
+    archiveFile: path.join(destination, manifest.archive.name),
+    manifestFile: path.join(destination, manifest.archive.name.replace(/\.tar\.br$/, '.manifest.json')),
+  })), { sourceRoot: root, head, group, registry: options.registry ?? DECLARED_EVIDENCE })
+  return manifests
+}
+function packGroup(root, output, group, head, options = {}) {
+  const manifests = packGroupArchives(root, output, group, head, options)
+  return manifests.length === 1 ? manifests[0] : manifests
+}
+function verifyArchiveSet(archives, options = {}) {
+  if (!Array.isArray(archives) || !archives.length) fail('No evidence archives supplied')
+  const verified = archives.map(archive => verifyEvidence(archive.archiveFile, archive.manifestFile, { head: options.head }))
+  const manifests = verified.map(result => result.manifest)
+  const group = options.group ?? manifests[0].group
+  if (manifests.some(manifest => manifest.group !== group || (options.head && manifest.head !== options.head))) fail('Evidence archive group/head mismatch')
+  const entries = manifests.flatMap(manifest => manifest.entries).sort(entryOrder)
+  const seen = new Set()
+  for (const entry of entries) {
+    const folded = entry.path.toLowerCase()
+    if (seen.has(folded)) fail('Duplicate evidence path in archive union')
+    seen.add(folded)
+  }
+  const expected = options.sourceRoot ? inventory(options.sourceRoot, group) : options.expectedEntries
+  if (expected && JSON.stringify(entries) !== JSON.stringify([...expected].sort(entryOrder))) fail('Evidence archive union does not match original inventory')
+  validateDeclaredEntries(entries, group, options.registry ?? DECLARED_EVIDENCE)
+  return { manifests, entries }
 }
 function ensureParent(target) {
   const absolute = path.resolve(target), parent = path.dirname(absolute)
@@ -203,8 +267,8 @@ function restoreEvidence(archiveFile, manifestFile, destination, head) {
   return manifest
 }
 
-module.exports = { inventory, packGroup, verifyEvidence, restoreEvidence, validateDeclaredEntries,
-  DECLARED_EVIDENCE, ARCHIVE_BUDGETS, PACK_BUDGET_MS }
+module.exports = { inventory, packGroup, packGroupArchives, verifyArchiveSet, verifyEvidence, restoreEvidence, validateDeclaredEntries, assertArchiveCap,
+  DECLARED_EVIDENCE, ARCHIVE_BUDGETS, ARCHIVE_CAP, PACK_BUDGET_MS }
 if (require.main === module) {
   try {
     const [command, first, second, third, fourth] = process.argv.slice(2)
@@ -219,8 +283,8 @@ if (require.main === module) {
       ensureParent(path.dirname(path.resolve(second)))
       fs.mkdirSync(second)
       for (const group of GROUPS) {
-        const manifest = packGroup(first, second, group, third)
-        console.log(`${group}: verified ${manifest.inventory.count} PNGs, ${manifest.inventory.bytes} original bytes, ${manifest.archive.bytes} archive bytes; SHA256 ${manifest.archive.sha256}; head ${manifest.head}`)
+        const manifests = packGroupArchives(first, second, group, third)
+        for (const manifest of manifests) console.log(`${manifest.archive.name}: verified ${manifest.inventory.count} PNGs, ${manifest.inventory.bytes} original bytes, ${manifest.archive.bytes} archive bytes; SHA256 ${manifest.archive.sha256}; head ${manifest.head}`)
       }
       const elapsed = Date.now() - started
       if (elapsed > PACK_BUDGET_MS) fail(`Evidence packaging/verification exceeded ${PACK_BUDGET_MS} ms (${elapsed} ms)`)
