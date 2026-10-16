@@ -379,8 +379,10 @@ events from this private repository may execute on the operator's computer.
 
 Review screenshot artifacts retain their three existing names and seven-day retention.
 Each contains one or more lossless Brotli-compressed tar archives and matching manifests;
-groups that fit remain named `settings.tar.br`, `share.tar.br` or `host.tar.br`, while split
-groups use stable numbered names. Directories are kept together and assigned deterministically.
+single-directory groups retain `<group>.tar.br`, while multi-directory groups use stable
+numbered names such as `settings-001.tar.br`. Directories are kept together and sorted by
+path, independently of filesystem enumeration order. `<group>.set.json` records the complete
+inventory and all archive names, sizes, and hashes so missing parts cannot go unnoticed.
 Every archive remains under the unchanged 120 MiB transport cap. Compression does not change
 any PNG, filename, scroll position or screenshot assertion. Every original `test-results`-
 relative path remains a separate tar entry, including byte-identical images. Each manifest
@@ -388,16 +390,19 @@ records the exact PR head (or push commit), group/directory counts and byte tota
 SHA-256 and the archive's SHA-256. CI independently reopens each archive and verifies the
 union against the complete original screenshot inventory and declarations before uploading.
 
-After downloading and unzipping an artifact, verify and restore each archive using its matching
-manifest and this checkout's built-in Node tool:
+After downloading and unzipping an artifact, verify the complete directory first, then verify
+or restore each archive using its matching manifest and this checkout's built-in Node tool:
 
 ```powershell
-node tools/review-evidence.cjs verify <group>.tar.br <group>.manifest.json <expected-40-character-head>
-node tools/review-evidence.cjs restore <group>.tar.br <group>.manifest.json <new-destination> <expected-40-character-head>
+node tools/review-evidence.cjs verify-group <artifact-directory> <settings|share|host> <expected-40-character-head>
+node tools/review-evidence.cjs verify <archive-stem>.tar.br <archive-stem>.manifest.json <expected-40-character-head>
+node tools/review-evidence.cjs restore <archive-stem>.tar.br <archive-stem>.manifest.json <new-destination> <expected-40-character-head>
 ```
 
 Restore verifies the complete archive before writing and refuses any existing destination;
-its parent must exist. Unsafe/colliding paths, links, corruption and trailing data fail.
+use a separate new destination per part, with an existing parent. Unsafe/colliding paths,
+links, corruption and trailing data fail. Complete-set verification also rejects missing
+or stray archive/manifest files and checks the exact PNG union, including optional scroll shots.
 The restored PNGs retain their original paths and bytes and can be opened normally.
 Packaging never deletes or rewrites screenshots. A packaging/verification failure remains
 a CI failure and the existing original-path uploads preserve available evidence; missing
@@ -409,7 +414,7 @@ The 17a355a validation inventory contained 890 settings PNGs, 84 share PNGs and 
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
 11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
 (settings), 10,208,158 bytes (share) and 53,113,827 bytes (Host), produced and independently
-checked in 13.899 seconds. These limits (120/12/58 MiB per group,
+checked in 13.899 seconds. These limits (120/12/58 MiB per archive in settings/share/host,
 60 seconds packaging and full verification) are CI failures if exceeded; they never permit
 omitting evidence. The prior raw settings artifact grew from 442 paths/97.9 MB on #61 to
 792 paths/185.4 MB after fitting and 890 paths/207.7 MB after EquipmentBrowser. The latest
