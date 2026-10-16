@@ -1,6 +1,6 @@
 // Electron shell. Frameless window; the renderer draws its own title bar (AppHeader).
 // FITLAB_DEV_URL points at the Vite dev server; otherwise dist/index.html is loaded.
-const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron')
 const path = require('node:path')
 const { HostTransport, hostOptions } = require('./host-transport.cjs')
 const { registerHostIpc } = require('./host-ipc.cjs')
@@ -9,9 +9,13 @@ const { MarketProvider } = require('./providers.cjs')
 const { registerProviderIpc } = require('./provider-ipc.cjs')
 const { configureGuiStorage } = require('./gui-storage.cjs')
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('./personal-fits.cjs')
+const { Accounts, registerAccountIpc } = require('./accounts.cjs')
+const { EveOAuth } = require('./eve-oauth.cjs')
 configureGuiStorage(app, process.env.FITLAB_GUI_DATA_ROOT)
 const engine = new HostTransport(hostOptions())
 const market = new MarketProvider({ consent: process.env.FITLAB_MARKET_CONSENT })
+const accounts = new Accounts(app.getPath('userData'), safeStorage,
+  new EveOAuth({ openExternal: url => shell.openExternal(url) }), market)
 const windows = new Set()
 
 const isTrusted = event => {
@@ -21,6 +25,7 @@ const isTrusted = event => {
 registerHostIpc(ipcMain, engine, isTrusted)
 registerExternalLinks(ipcMain, shell, isTrusted)
 registerProviderIpc(ipcMain, market, isTrusted)
+registerAccountIpc(ipcMain, accounts, isTrusted)
 registerPersonalFitIpc(ipcMain, new PersonalFitLibrary(app.getPath('userData')), isTrusted)
 
 function createWindow() {
@@ -56,6 +61,13 @@ ipcMain.on('window', (event, action) => {
   else if (action === 'close') win.close()
 })
 
-app.whenReady().then(() => { engine.start(); createWindow() })
-app.on('before-quit', () => engine.dispose())
+app.whenReady().then(async () => { await accounts.run('status'); engine.start(); createWindow() })
+let quitting = false
+app.on('before-quit', event => {
+  if (quitting) return
+  event.preventDefault()
+  accounts.dispose(); market.enabled = false; engine.dispose()
+  // Let an already-started atomic write finish; no new operations can begin.
+  accounts.queue.finally(() => { quitting = true; app.quit() })
+})
 app.on('window-all-closed', () => app.quit())

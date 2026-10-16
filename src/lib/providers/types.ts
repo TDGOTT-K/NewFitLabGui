@@ -18,10 +18,10 @@ export interface MarketQuote {
 }
 export interface SsoStatus {
   status: 'disconnected'
-  reason: 'REGISTRATION_REQUIRED' | 'BROWSER_ONLY' | 'PROVIDER_UNAVAILABLE'
+  reason: 'HOST_UNAVAILABLE' | 'BROWSER_ONLY' | 'PROVIDER_UNAVAILABLE'
   provider: 'EVE SSO'
   scope: 'esi-skills.read_skills.v1'
-  needsUserIssue: 36
+  needsUserIssue: 39
 }
 export interface ProviderBridge {
   ssoStatus(): Promise<unknown>

@@ -22,6 +22,34 @@ export interface MessageParams {
   'about.thanks': Record<string, never>
   'about.title': Record<string, never>
   'about.tools': Record<string, never>
+  'accounts.back': Record<string, never>
+  'accounts.cancelled': Record<string, never>
+  'accounts.empty': Record<string, never>
+  'accounts.failed': Record<string, never>
+  'accounts.forget': Record<string, never>
+  'accounts.hostUnavailable': Record<string, never>
+  'accounts.identity': { id: string | number }
+  'accounts.lastSync': { time: string | number }
+  'accounts.loading': Record<string, never>
+  'accounts.login': Record<string, never>
+  'accounts.loginBusy': Record<string, never>
+  'accounts.marketEnable': Record<string, never>
+  'accounts.marketNote': Record<string, never>
+  'accounts.marketOff': Record<string, never>
+  'accounts.marketOn': Record<string, never>
+  'accounts.marketTitle': Record<string, never>
+  'accounts.missing': Record<string, never>
+  'accounts.neverSynced': Record<string, never>
+  'accounts.noEncryption': Record<string, never>
+  'accounts.open': Record<string, never>
+  'accounts.portBusy': Record<string, never>
+  'accounts.privacy': Record<string, never>
+  'accounts.relogin': Record<string, never>
+  'accounts.startup': Record<string, never>
+  'accounts.storageFailed': Record<string, never>
+  'accounts.sync': Record<string, never>
+  'accounts.timeout': Record<string, never>
+  'accounts.title': Record<string, never>
   'catalog.abyssEntry': Record<string, never>
   'catalog.abyssHint': Record<string, never>
   'catalog.abyssUnavailable': Record<string, never>

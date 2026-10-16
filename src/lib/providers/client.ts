@@ -38,11 +38,11 @@ export class ProviderClient {
   }
   async sso(): Promise<SsoStatus> {
     const fallback: SsoStatus = { status: 'disconnected', reason: this.bridge ? 'PROVIDER_UNAVAILABLE' : 'BROWSER_ONLY',
-      provider: 'EVE SSO', scope: 'esi-skills.read_skills.v1', needsUserIssue: 36 }
+      provider: 'EVE SSO', scope: 'esi-skills.read_skills.v1', needsUserIssue: 39 }
     if (!this.bridge) return fallback
     try {
       const value = await this.bridge.ssoStatus() as SsoStatus | null
-      if (value?.status === 'disconnected' && value.reason === 'REGISTRATION_REQUIRED') return { ...fallback, reason: value.reason }
+      if (value?.status === 'disconnected' && value.reason === 'HOST_UNAVAILABLE') return { ...fallback, reason: value.reason, needsUserIssue: 39 }
     } catch { /* Disconnected is safe even when the main bridge fails. */ }
     return fallback
   }

@@ -8,9 +8,9 @@ const HOUR = 3600000
 const RETRY = 30000
 
 function ssoStatus() {
-  // No reused legacy client ID, callback, listener, tokens or account migration.
-  return { status: 'disconnected', reason: 'REGISTRATION_REQUIRED', provider: 'EVE SSO',
-    scope: 'esi-skills.read_skills.v1', needsUserIssue: 36 }
+  // Registration approved in #36; real login/import still needs the #39 contract.
+  return { status: 'disconnected', reason: 'HOST_UNAVAILABLE', provider: 'EVE SSO',
+    scope: 'esi-skills.read_skills.v1', needsUserIssue: 39 }
 }
 
 function dateHeader(value) {
@@ -30,8 +30,15 @@ class MarketProvider {
     this.pending = null
   }
 
+  get enabled() { return this._enabled }
+  set enabled(value) {
+    this._enabled = value === true
+    if (!this._enabled) this.controller?.abort()
+  }
+
   async refresh() {
     const controller = new AbortController()
+    this.controller = controller
     const timer = setTimeout(() => controller.abort(), this.timeoutMs)
     let reader
     try {
@@ -78,6 +85,7 @@ class MarketProvider {
     } finally {
       if (reader) { try { await reader.cancel() } catch { /* Failed/closed stream. */ } }
       clearTimeout(timer)
+      this.controller = null
     }
   }
 
@@ -91,14 +99,16 @@ class MarketProvider {
       this.pending = this.refresh()
       try { await this.pending; fresh = true } finally { this.pending = null }
     }
+    if (!this.enabled) return this.result(typeId, 'disconnected', 'CONSENT_REQUIRED')
     if (!this.cache) return this.result(typeId, 'unavailable', this.failure ?? 'PROVIDER_UNAVAILABLE')
     const stale = this.now() >= this.cache.validUntil || !!this.failure
     return this.result(typeId, stale ? 'stale' : fresh ? 'fresh' : 'cached', stale ? this.failure ?? 'CACHE_EXPIRED' : null)
   }
 
   result(typeId, cacheState, reason) {
-    const source = this.cache?.source ?? { ...SOURCE, fetchedAt: null, providerDate: null, expiresAt: null, contentSha256: null }
-    const value = this.cache?.prices.get(typeId) ?? null
+    const cache = cacheState === 'disconnected' || cacheState === 'unavailable' ? null : this.cache
+    const source = cache?.source ?? { ...SOURCE, fetchedAt: null, providerDate: null, expiresAt: null, contentSha256: null }
+    const value = cache?.prices.get(typeId) ?? null
     return { typeId, status: value === null ? cacheState === 'disconnected' || cacheState === 'unavailable' ? cacheState : 'missing' : 'available',
       value, source: { ...source, cacheState, reason } }
   }

@@ -1,5 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+// Fixed controls and sanitized metadata only. No credential, URL or file API.
+contextBridge.exposeInMainWorld('fitlabAccounts', {
+  status: () => ipcRenderer.invoke('fitlab:accounts', 'status'),
+  login: () => ipcRenderer.invoke('fitlab:accounts', 'login'),
+  sync: characterId => ipcRenderer.invoke('fitlab:accounts', 'sync', { characterId }),
+  forget: characterId => ipcRenderer.invoke('fitlab:accounts', 'forget', { characterId }),
+  startup: (characterId, enabled) => ipcRenderer.invoke('fitlab:accounts', 'startup', { characterId, enabled }),
+  market: enabled => ipcRenderer.invoke('fitlab:accounts', 'market', { enabled }),
+})
+
 contextBridge.exposeInMainWorld('fitlabWindow', {
   minimize: () => ipcRenderer.send('window', 'minimize'),
   toggleMaximize: () => ipcRenderer.send('window', 'toggleMaximize'),

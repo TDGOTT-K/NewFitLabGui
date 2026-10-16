@@ -88,7 +88,7 @@ test('dirty guard cancels navigation, discarded edits do not persist, tabs and S
   await expect(page.locator('.character-person')).toHaveCount(2)
   await page.getByRole('button',{ name:'新增角色或文件夹' }).click()
   await page.getByRole('menuitem',{ name:'从 EVE 官网导入',exact:true }).click()
-  await expect(page.locator('#character-status')).toContainText('OAuth 注册和授权确认（#36）')
+  await expect(page.locator('#character-status')).toContainText('Host 认证技能契约（#39）')
   expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBeNull()
 })
 

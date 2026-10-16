@@ -13,7 +13,7 @@ describe('normalized provider client', () => {
   })
   it('preserves provenance/cache/missing and genuine zero without performing valuation', async () => {
     const q = fresh(), marketQuote = vi.fn().mockResolvedValue(q)
-    const client = new ProviderClient({ marketQuote, ssoStatus: async () => ({ status: 'disconnected', reason: 'REGISTRATION_REQUIRED' }) })
+    const client = new ProviderClient({ marketQuote, ssoStatus: async () => ({ status: 'disconnected', reason: 'HOST_UNAVAILABLE' }) })
     expect(await client.quote(587)).toEqual(q)
     expect(marketQuote).toHaveBeenCalledWith(587)
     for (const cacheState of ['fresh', 'cached', 'stale'] as const) {
@@ -24,7 +24,7 @@ describe('normalized provider client', () => {
       expect((await client.quote(587)).status).toBe('missing')
       q.status = 'available'
     }
-    expect(await client.sso()).toMatchObject({ reason: 'REGISTRATION_REQUIRED', needsUserIssue: 36 })
+    expect(await client.sso()).toMatchObject({ reason: 'HOST_UNAVAILABLE', needsUserIssue: 39 })
   })
   it('rejects source-free, mismatched, invalid and fabricated unavailable numeric replies', async () => {
     const q = fresh()
