@@ -21,7 +21,13 @@ const hostCatalogBasicStates = ['loading', 'metadata', 'tabEffects', 'tabRequire
 const hostCatalogStateStates = ['quote-0', 'quote-1', 'quote-2', 'quote-3', 'quote-4', 'quote-5', 'quote-6', 'quote-7', 'unavailable', 'mismatch', 'error']
 const personalStates = ['picker', 'stats', 'delete', 'import']
 const libraryStates = ['fixture', 'tags', 'empty', 'fallbacks', 'untagged', 'filtered', 'loading', 'unknown-hull-notes']
+// Account states with characters require both scroll positions; additional
+// positions remain accepted so longer translations are never omitted.
+const accountStates = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-busy', 'market-enabled']
+const accountShots = accountStates.flatMap(state =>
+  ['empty', 'market-enabled'].includes(state) ? [`${state}-0`] : [`${state}-0`, `${state}-1`])
 const settingsDeclarations = [
+  { pattern: new RegExp(`^keyed-settings-accounts-[A-Za-z0-9-]+/settings-accounts-${localePattern}-${themePattern}-(?:${accountStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, shot) => `^keyed-settings-accounts-[A-Za-z0-9-]+/settings-accounts-${locale}-${theme}-${shot}\\.png$`, accountShots) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-${locale}-${theme}${state === 'bottom' ? '-bottom' : ''}\\.png$`, settingsBaseStates) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${localePattern}-${themePattern}\\.png$`), required: matrix((locale, theme) => `^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${locale}-${theme}\\.png$`, ['sandbox']) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-fitting-${localePattern}-${themePattern}-(?:${fittingStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-fitting-${locale}-${theme}-${state}-\\d+\\.png$`, fittingStates) },

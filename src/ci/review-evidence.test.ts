@@ -24,6 +24,7 @@ const roots: string[] = [], head = '1'.repeat(40)
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const testPaths = ['keyed-settings-example/settings-first.png', 'keyed-settings-example/settings-duplicate.png']
 const testRegistry: Registry = { settings: [{ paths: testPaths }] }
+const { DECLARED_EVIDENCE } = require('../../tools/review-evidence-registry.cjs') as { DECLARED_EVIDENCE: Registry }
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })))
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'newfitlab-evidence-test-')); roots.push(root)
@@ -46,6 +47,26 @@ function fixture() {
   return { root, source, output, dir, original, manifest, archive, file, rewrite, tarChange }
 }
 describe('lossless screenshot review evidence transport', () => {
+  it('declares every account locale/theme/state and required scroll position without accepting unknown states', () => {
+    const states = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-busy', 'market-enabled']
+    const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
+      ['dark', 'light'].flatMap(theme => states.flatMap(state =>
+        (['empty', 'market-enabled'].includes(state) ? [0] : [0, 1]).map(position => ({
+          path: `keyed-settings-accounts-synthetic-new/settings-accounts-${locale}-${theme}-${state}-${position}.png`,
+        })))))
+    const declarations = DECLARED_EVIDENCE.settings!.filter(declaration => typeof declaration === 'object' && declaration.pattern?.test(shots[0]!.path))
+    expect(declarations).toHaveLength(1)
+    const registry: Registry = { settings: declarations }
+    expect(validateDeclaredEntries(shots, 'settings', registry)).toEqual(shots)
+    for (const missing of shots) {
+      expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'settings', registry)).toThrow(/Missing declared settings screenshot/)
+    }
+    const extraScroll = { path: 'keyed-settings-accounts-synthetic-new/settings-accounts-fr-light-multiple-2.png' }
+    expect(validateDeclaredEntries([...shots, extraScroll], 'settings', registry)).toHaveLength(shots.length + 1)
+    for (const suffix of ['en-dark-success-0', 'es-dark-empty-0', 'en-unknown-empty-0']) {
+      expect(() => validateDeclaredEntries([...shots, { path: `keyed-settings-accounts-synthetic-new/settings-accounts-${suffix}.png` }], 'settings', registry)).toThrow(/Undeclared settings screenshot/)
+    }
+  })
   it('retains duplicate-byte entries at both original paths and excludes unrouted attachment copies', () => {
     const f = fixture(), destination = join(f.root, 'restored')
     expect(f.manifest.inventory.count).toBe(2)
