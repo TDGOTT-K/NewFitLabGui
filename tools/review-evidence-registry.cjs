@@ -26,8 +26,14 @@ const characterStates = ['none', 'all-five', 'expanded', 'search', 'skill-info',
   'folder-new-dialog', 'folder-rename-dialog', 'folder-delete-dialog', 'discard-dialog', 'copied', 'paste-ready', 'delete-dialog', 'deleted',
   'clipboard-empty', 'clipboard-invalid', 'selection-unavailable', 'selection-invalid', 'selection-failed', 'preset-unavailable', 'preset-invalid',
   'preset-failed', 'unsaved', 'storage-failed', 'provided-points', 'catalog-unavailable', 'catalog-failed', 'production-unavailable', 'production-import']
-const characterScrollStates = ['all-five', 'expanded', 'filter', 'custom-edit', 'preset', 'clear', 'copied', 'paste-ready', 'provided-points']
-const characterShots = characterStates.flatMap(state => characterScrollStates.includes(state) ? [state + '-0', state + '-1'] : [state + '-0'])
+// Complete observed 1440x900 scroll coverage, identical in every locale/theme.
+// Declare each required path, not a fixed total or a single regex match.
+const characterPositions = {
+  'all-five': [0, 1], expanded: [0, 1, 2, 3], filter: [0, 1, 2, 3],
+  'custom-edit': [0, 1, 2], preset: [0, 1, 2], clear: [0, 1, 2],
+  copied: [0, 1, 2], 'paste-ready': [0, 1, 2], 'provided-points': [0, 1],
+}
+const characterShots = characterStates.flatMap(state => (characterPositions[state] ?? [0]).map(position => state + '-' + position))
 // Account states with characters require both scroll positions; additional
 // positions remain accepted so longer translations are never omitted.
 const accountStates = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-busy', 'market-enabled']

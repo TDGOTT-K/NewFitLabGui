@@ -59,10 +59,14 @@ describe('lossless screenshot review evidence transport', () => {
       'folder-new-dialog', 'folder-rename-dialog', 'folder-delete-dialog', 'discard-dialog', 'copied', 'paste-ready', 'delete-dialog', 'deleted',
       'clipboard-empty', 'clipboard-invalid', 'selection-unavailable', 'selection-invalid', 'selection-failed', 'preset-unavailable', 'preset-invalid',
       'preset-failed', 'unsaved', 'storage-failed', 'provided-points', 'catalog-unavailable', 'catalog-failed', 'production-unavailable', 'production-import']
-    const scrollStates = ['all-five', 'expanded', 'filter', 'custom-edit', 'preset', 'clear', 'copied', 'paste-ready', 'provided-points']
+    const positions: Record<string, number[]> = {
+      'all-five': [0, 1], expanded: [0, 1, 2, 3], filter: [0, 1, 2, 3],
+      'custom-edit': [0, 1, 2], preset: [0, 1, 2], clear: [0, 1, 2],
+      copied: [0, 1, 2], 'paste-ready': [0, 1, 2], 'provided-points': [0, 1],
+    }
     const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
       ['dark', 'light'].flatMap(theme => states.flatMap(state =>
-        (scrollStates.includes(state) ? [0, 1] : [0]).map(position => ({
+        (positions[state] ?? [0]).map(position => ({
           path: `keyed-settings-characters-synthetic-new/settings-characters-${locale}-${theme}-${state}-${position}.png`,
         })))))
     const declarations = DECLARED_EVIDENCE.settings!.filter(declaration => typeof declaration === 'object' && declaration.pattern?.test(shots[0]!.path))
