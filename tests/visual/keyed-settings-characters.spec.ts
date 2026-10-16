@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { catalogs, t, type Message } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
-import { ALL_FIVE_NAME, NO_SKILLS_NAME, COPY_SUFFIX, CHARACTER_KEY } from '../../src/lib/characters/model'
+import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY } from '../../src/lib/characters/model'
 
 type Mode = 'normal' | 'unavailable' | 'invalid' | 'malformed' | 'throw' | 'bare' | 'hold' | 'provided'
 type LabelKey = Extract<Message, { params: Record<string, never> }>['key']
@@ -193,6 +193,17 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await page.locator('#skill-search').fill('Gunnery')
     await page.locator('#skills-learned').check(); await expect(page.locator('.character-skill-info')).toHaveCount(1)
     await expect(page.locator('.skill-level-box[aria-pressed=true]')).toHaveCount(0)
+    const beforeFolderSearch = await retained(page), alternate: Language = value === 'de' ? 'ru' : 'de'
+    for (const searchLocale of [value, alternate, value]) {
+      await locale(page, searchLocale)
+      await page.locator('#character-search').fill(catalogs[searchLocale]['characters.defaultFolder'])
+      await expect(page.locator('.character-person')).toHaveCount(2)
+      await expect(page.locator('.character-folder summary span')).toHaveText(catalogs[searchLocale]['characters.defaultFolder'])
+      await page.locator('#character-search').fill(DEFAULT_FOLDER_NAME)
+      await expect(page.locator('.character-person')).toHaveCount(2)
+    }
+    await page.locator('#character-search').fill('')
+    expect(await retained(page)).toBe(beforeFolderSearch)
     await page.locator('#character-search').fill(copy['characters.allFive'])
     await expect(page.locator('.character-person')).toHaveCount(1); await shot('roster-search')
     await page.locator('#character-search').fill(ALL_FIVE_NAME); await expect(page.locator('.character-person')).toHaveCount(1)
