@@ -4,6 +4,8 @@ import { languages, type Language } from '../../src/lib/i18n/languages'
 import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
 import { officialName } from '../../src/lib/catalog/localization'
 
+const catalogTree = '#editor-page .catalog-browser #tree'
+
 async function locale(page: Page, value: Language) {
   await page.evaluate(async value => {
     const path = '/src/lib/settings/language.svelte.ts'
@@ -13,7 +15,11 @@ async function locale(page: Page, value: Language) {
   }, value)
   await expect(page.locator('html')).toHaveAttribute('lang', value)
 }
-async function retained(page: Page) {
+async function retained(page: Page, beforeRead?: () => void) {
+  // Catalog replacement schedules a debounced search independently of fitting edits.
+  // Finish that relevant search before including its call count in the baseline.
+  await expect(page.locator(catalogTree)).toHaveAttribute('aria-busy', 'false')
+  beforeRead?.()
   return page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)
@@ -60,18 +66,31 @@ async function review(page: Page, info: TestInfo, name: string) {
   await fitting.evaluate(element => { element.scrollTop = 0 })
 }
 type Mode = 'ready' | 'loading' | 'unavailable' | 'safe-error' | 'unknown-error' | 'edit-pending'
-async function catalog(page: Page, mode: Mode) {
-  await page.evaluate(async ({ mode, names }) => {
+type FittingHarness = {
+  fittingCalls: Record<string, number>
+  releaseLayout: () => void
+  releaseEdit: () => void
+  searchStarted: Promise<void>
+  releaseSearch: () => void
+}
+async function catalog(page: Page, mode: Mode, holdSearch = false) {
+  await page.evaluate(async ({ mode, names, holdSearch }) => {
     const path = '/src/lib/workbench/store.svelte.ts', contract = '/src/lib/engine/host-contract.ts'
     const { workbench } = await import(/* @vite-ignore */ path), { HostClientError } = await import(/* @vite-ignore */ contract)
-    const harness = window as unknown as { fittingCalls: Record<string, number>; releaseLayout: () => void; releaseEdit: () => void }
+    const harness = window as unknown as FittingHarness
     harness.fittingCalls ??= {}
+    let searchStarted!: () => void
+    harness.searchStarted = new Promise<void>(resolve => { searchStarted = resolve })
     const call = (name: string) => { harness.fittingCalls[name] = (harness.fittingCalls[name] ?? 0) + 1 }
     const available = <T,>(value: T) => ({ status: 'available' as const, value })
     const layout = { source: 'engine' as const, racks: { high: 3, med: 2, low: 2, rig: 1, sub: 1 }, hardpoints: { turret: 3, launcher: 2 } }
     // Synthetic presentation metadata only; real Host acceptance remains mandatory.
     workbench.catalogClient = {
-      search: async () => { call('search'); return { source: 'engine', items: [] } },
+      search: async () => {
+        call('search'); searchStarted()
+        if (holdSearch) await new Promise<void>(resolve => { harness.releaseSearch = resolve })
+        return { source: 'engine', items: [] }
+      },
       type: async (typeId: number) => { call('type'); return available({ typeId, name: '設定 {name} <b>$&', englishName: 'Opaque {name} <b>$&', groupId: 0, path: [], ...(typeId === 42 ? { names } : {}) }) },
       layout: async () => {
         call('layout')
@@ -89,8 +108,36 @@ async function catalog(page: Page, mode: Mode) {
       requirements: async () => available([]),
     }
     workbench.engineClient = { async evaluateFit() { call('evaluate'); return { items: {}, stats: {}, issues: [] } } }
-  }, { mode, names: official.items[0]!.type.names })
+  }, { mode, names: official.items[0]!.type.names, holdSearch })
+  // A previous client's idle tree must not satisfy the later completion check.
+  await page.evaluate(() => (window as unknown as FittingHarness).searchStarted)
 }
+
+test('retained fitting baseline waits for pending catalog search without locale replay', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'New keyed fitting surface')
+  await page.addInitScript(() => {
+    localStorage.setItem('fitlab-language', 'ja'); localStorage.setItem('fitlab.theme', 'light')
+  })
+  await page.goto('/#library'); await page.locator('.library-row').click()
+  await expect(page.locator(catalogTree)).toHaveAttribute('aria-busy', 'false')
+  const searchesBefore = await page.evaluate(() =>
+    (window as unknown as Partial<FittingHarness>).fittingCalls?.search ?? 0)
+  await catalog(page, 'ready', true)
+  let responseHeld = true
+  let readWhileResponseHeld: boolean | undefined
+  const baseline = retained(page, () => { readWhileResponseHeld = responseHeld })
+  // The response is held, not merely its debounce: a started call is not completion.
+  await expect(page.locator(catalogTree)).toHaveAttribute('aria-busy', 'true')
+  responseHeld = false
+  await page.evaluate(() => (window as unknown as FittingHarness).releaseSearch())
+  const before = await baseline
+  expect(readWhileResponseHeld, 'retained read must wait for the held search response').toBe(false)
+  expect(JSON.parse(before).calls.search).toBe(searchesBefore + 1)
+  // No-locale control, followed by the same full retained-state/call assertion.
+  expect(await retained(page)).toBe(before)
+  await locale(page, 'en'); await locale(page, 'ja')
+  expect(await retained(page)).toBe(before)
+})
 
 for (const selected of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
   test(`${selected} ${theme}: fitting surface and retained footer diagnostics`, async ({ page }, info) => {
