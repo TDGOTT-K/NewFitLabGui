@@ -182,7 +182,7 @@ describe('ordered workbench edits', () => {
     const { first, type } = delayedCatalog(store)
     const edit = store.requestEquipmentEdit(moduleRequest())
     await vi.waitFor(() => expect(type).toHaveBeenCalledTimes(1))
-    const pending = structuredClone(store.message)
+    const pending: typeof store.message = JSON.parse(JSON.stringify(store.message))
     const before = JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })
     const writes = write.mock.calls.length
     for (const locale of Object.keys(languages) as Language[]) {
@@ -194,7 +194,7 @@ describe('ordered workbench edits', () => {
     expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
     first.reject(new Error('private provider path {name}')); await edit
     expect(store.message).toEqual({ kind: 'rejected', typeId: 42, diagnostic: { key: 'fitting.queryFailed', params: {} } })
-    const rejected = structuredClone(store.message)
+    const rejected: typeof store.message = JSON.parse(JSON.stringify(store.message))
     for (const locale of Object.keys(languages) as Language[]) expect(renderWorkbenchNotice(locale, rejected)).not.toMatch(/private|provider|\{name\}/)
     expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
     const old = delayedCatalog(store), outstanding = store.requestEquipmentEdit(moduleRequest())
