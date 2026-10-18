@@ -118,6 +118,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       await page.locator('#import-fit-image').click()
       await input.fill(codes.extended3.join('\n')); await parse.click()
       await dialog.getByRole('button', { name: catalog['share.apply'], exact: true }).click()
+      await page.locator('#draft-transition-dialog [data-draft-choice="discard"]').click()
       await expect(page.locator('.inspector .notice')).toHaveText(catalog['share.limitUnsupported'])
       await page.locator('#export-fit').click()
       await expect(status).toHaveText(catalog['share.errorExportLoss'])

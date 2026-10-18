@@ -4,6 +4,7 @@ import { metadata } from './drafts'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import type { Availability, CatalogItem } from '../catalog/types'
 import fixture from '../../../reference/fixture.json'
+import { sameDraftValue } from './draft-values'
 
 const saved = (letter: 'A' | 'B'): PersonalFit => ({
   id: `personal-${letter === 'A' ? '12345678' : '22345678'}-1234-1234-1234-123456789abc`,
@@ -46,7 +47,12 @@ function request(store: WorkbenchStore, kind: typeof intents[number]) {
 describe('one guarded workbench draft boundary', () => {
   it('does not replace an edited saved fit or erase its history when reopening the SAME record', async () => {
     const store = await edited()
-    const before = store.snapshot(), past = structuredClone(store.past)
+    store.catalogClient = { search: async () => ({ source: 'engine', items: [] }),
+      type: async () => ({ status: 'available', value: { typeId: 34, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] } }),
+      rack: async () => ({ status: 'unavailable', reason: 'synthetic' }), charges: async () => ({ status: 'available', value: [] }),
+      requirements: async () => ({ status: 'available', value: [] }) }
+    await store.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    const before = store.snapshot(), past = JSON.parse(JSON.stringify(store.past))
     const opening = store.openPersonal(saved('A'))
     expect(store.transition).not.toBeNull()
     expect(store.snapshot()).toEqual(before)
@@ -55,12 +61,13 @@ describe('one guarded workbench draft boundary', () => {
     await store.resolveTransition('cancel')
     expect(await opening).toBe(false)
     expect(store.snapshot()).toEqual(before); expect(store.dirty).toBe(true)
+    expect(store.input.cargo).toEqual([{ typeId: 34, quantity: 1 }])
   })
 
   for (const intent of intents) {
     it(`${intent}: cancel is nonmutating, discard is explicit, and save precedes the intended transition`, async () => {
       for (const choice of ['cancel', 'discard', 'save'] as const) {
-        const store = await edited(), before = store.snapshot(), past = structuredClone(store.past)
+        const store = await edited(), before = store.snapshot(), past = JSON.parse(JSON.stringify(store.past))
         const save = vi.mocked(personalLibrary.save); save.mockClear()
         const pending = request(store, intent)
         expect(store.snapshot()).toEqual(before)
@@ -72,7 +79,8 @@ describe('one guarded workbench draft boundary', () => {
         }))
         else expect(save).not.toHaveBeenCalled()
         if (intent === 'quit') expect(store.quitApproved).toBe(choice !== 'cancel')
-        else if (choice !== 'cancel') expect(store.fit.name).toBe(intent === 'new' ? 'New synthetic' : saved(intent === 'switch' ? 'B' : 'A').name)
+        else if (choice !== 'cancel') expect(store.fit.name).toBe(intent === 'new' ? 'New synthetic'
+          : intent === 'same' && choice === 'save' ? before.metadata.name : saved(intent === 'switch' ? 'B' : 'A').name)
       }
     })
   }
@@ -106,6 +114,65 @@ describe('one guarded workbench draft boundary', () => {
     await store.resolveTransition('cancel'); expect(await opening).toBe(false)
   })
 
+  for (const replacement of ['same', 'new', 'switch', 'return-via-new', 'return-via-switch'] as const) {
+    it(`does not attach an old same-id save acknowledgement to a replacement draft: ${replacement}`, async () => {
+      const store = await edited(), write = deferred<boolean>()
+      vi.mocked(personalLibrary.save).mockReturnValue(write.promise)
+      const saving = store.savePersonal()
+      expect(personalLibrary.save).toHaveBeenCalledWith(expect.objectContaining({ name: store.fit.name }))
+      const changing = replacement === 'same' ? store.openPersonal(saved('A'))
+        : replacement === 'new' || replacement === 'return-via-new' ? store.newPersonal(588, 'Replacement new')
+          : store.openPersonal(saved('B'))
+      expect(store.transition).not.toBeNull()
+      await store.resolveTransition('discard'); expect(await changing).toBe(true)
+      if (replacement.startsWith('return-via-')) {
+        const returning = store.openPersonal(saved('A'))
+        await store.resolveTransition('discard'); expect(await returning).toBe(true)
+      }
+      const replacementState = JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future,
+        status: store.personalStatus, message: store.message, dirty: store.dirty, revision: store.revision })
+      write.resolve(true)
+      expect(await saving).toBe(true) // Disk acknowledged the old write, not this replacement draft.
+      expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future,
+        status: store.personalStatus, message: store.message, dirty: store.dirty, revision: store.revision })).toBe(replacementState)
+      if (store.fit.id === saved('A').id) {
+        // The old save must not replace this generation's opened baseline either.
+        store.edit({ ...metadata(store.fit), notes: 'Replacement edit' }, 'notes')
+        expect(store.dirty).toBe(true)
+        store.undo(); expect(store.dirty).toBe(false)
+      }
+    })
+  }
+
+  it('does not reidentify a reopened sample when its old personal-copy save acknowledges', async () => {
+    const store = new WorkbenchStore(), write = deferred<boolean>(), sourceId = store.fit.id
+    store.edit({ ...metadata(store.fit), name: 'Old sample copy write' }, 'rename')
+    vi.mocked(personalLibrary.save).mockReturnValue(write.promise)
+    const saving = store.savePersonal(), changing = store.openPersonal(saved('B'))
+    await store.resolveTransition('discard'); expect(await changing).toBe(true)
+    const { exampleFits } = await import('../library/model')
+    const source = exampleFits.find(fit => fit.id === sourceId)!
+    const returning = store.open(source)
+    await store.resolveTransition('discard'); expect(await returning).toBe(true)
+    const before = store.snapshot(), status = store.personalStatus
+    write.resolve(true); expect(await saving).toBe(true)
+    expect(store.snapshot()).toEqual(before); expect(store.fit.id).toBe(sourceId)
+    expect(store.personalStatus).toEqual(status); expect(store.past).toEqual([])
+  })
+
+  it('Discard/quit invalidates a Save still waiting on discarded queued edits, without starting a new disk write', async () => {
+    const store = await edited(), lookup = deferred<Availability<CatalogItem>>()
+    store.catalogClient = { search: async () => ({ source: 'engine', items: [] }), type: () => lookup.promise,
+      rack: async () => ({ status: 'unavailable', reason: 'synthetic' }), charges: async () => ({ status: 'available', value: [] }),
+      requirements: async () => ({ status: 'available', value: [] }) }
+    const editing = store.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    const saving = store.savePersonal(), closing = store.requestQuit()
+    await store.resolveTransition('discard'); expect(await closing).toBe(true)
+    expect(await saving).toBe(false); expect(personalLibrary.save).not.toHaveBeenCalled()
+    lookup.resolve({ status: 'available', value: { typeId: 34, name: 'Late', englishName: 'Late', groupId: 0, path: [] } })
+    await editing; expect(store.input.cargo).toBeNull(); expect(store.quitApproved).toBe(true)
+  })
+
   it('saves the latest queued edit before switching and ignores discarded late edits in the next fit', async () => {
     const store = await edited(), lookup = deferred<Availability<CatalogItem>>()
     store.catalogClient = { search: async () => ({ source: 'engine', items: [] }), type: () => lookup.promise,
@@ -134,6 +201,44 @@ describe('one guarded workbench draft boundary', () => {
     store.edit({ ...metadata(store.fit), name: 'Already editing' }, 'rename')
     expect(await store.restoreSelected(saved('A'), revision)).toBe(false)
     expect(store.fit.name).toBe('Already editing'); expect(store.transition).toBeNull()
+  })
+
+  it('does not apply delayed startup restoration over an already requested lookup', async () => {
+    const store = new WorkbenchStore(), revision = store.revision, lookup = deferred<Availability<CatalogItem>>()
+    store.catalogClient = { search: async () => ({ source: 'engine', items: [] }), type: () => lookup.promise,
+      rack: async () => ({ status: 'unavailable', reason: 'synthetic' }), charges: async () => ({ status: 'available', value: [] }),
+      requirements: async () => ({ status: 'available', value: [] }) }
+    const editing = store.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    expect(await store.restoreSelected(saved('A'), revision)).toBe(false)
+    expect(store.transition).toBeNull()
+    store.cancelPending(); await editing
+  })
+
+  it('Cancel keeps queued work alive; returning to the same in-memory fixture is non-destructive', async () => {
+    const store = new WorkbenchStore(), lookup = deferred<Availability<CatalogItem>>()
+    store.catalogClient = { search: async () => ({ source: 'engine', items: [] }), type: () => lookup.promise,
+      rack: async () => ({ status: 'unavailable', reason: 'synthetic' }), charges: async () => ({ status: 'available', value: [] }),
+      requirements: async () => ({ status: 'available', value: [] }) }
+    const { exampleFits } = await import('../library/model')
+    const editing = store.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    expect(await store.open(exampleFits[0]!)).toBe(true)
+    expect(store.transition).toBeNull(); expect(store.dirty).toBe(true)
+    const switching = store.openPersonal(saved('A'))
+    await store.resolveTransition('cancel'); expect(await switching).toBe(false)
+    lookup.resolve({ status: 'available', value: { typeId: 34, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] } })
+    await editing
+    expect(store.fit.id).toBe(exampleFits[0]!.id)
+    expect(store.input.cargo).toEqual([{ typeId: 34, quantity: 1 }])
+    expect(personalLibrary.select).not.toHaveBeenCalled()
+  })
+
+  it('compares complete values without conflating absent/null, signed zero or opaque portable fields', () => {
+    expect(sameDraftValue({ cargo: null }, {})).toBe(false)
+    expect(sameDraftValue({ cargo: [] }, { cargo: null })).toBe(false)
+    expect(sameDraftValue({ value: -0 }, { value: 0 })).toBe(false)
+    expect(sameDraftValue({ share: { pilot: '{name} $&', notes: '<b>保存</b>' } },
+      { share: { notes: '<b>保存</b>', pilot: '{name} $&' } })).toBe(true)
+    expect(sameDraftValue({ share: { pilot: 'A' } }, { share: { pilot: 'B' } })).toBe(false)
   })
 
   it('never claims full Save on the browser metadata-only backend and retains same-record fixture drafts', async () => {

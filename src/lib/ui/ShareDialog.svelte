@@ -47,16 +47,17 @@
     } catch (error) { if (current === generation) status = shareDiagnostic(error, { key: 'share.errorExport', params: {} } satisfies Message) }
     finally { if (current === generation) busy = false }
   }
-  function apply() {
+  async function apply() {
     if (!candidate || busy) return
-    workbench.importShare(candidate)
-    dialog.close(); open = false
-    window.location.hash = '#fitting'
+    busy = true
+    const approved = await workbench.importShare(candidate)
+    busy = false
+    if (approved) { dialog.close(); open = false; window.location.hash = '#fitting' }
   }
   async function importPersonal() {
     if (!candidate || busy) return
     busy = true
-    workbench.importShare(candidate)
+    if (!await workbench.importShare(candidate)) { busy = false; return }
     const saved = await workbench.savePersonal()
     busy = false
     if (!saved) { status = personalLibrary.error; return }
@@ -79,7 +80,7 @@
     <section aria-label={t('share.previewTitle')}><h3 translate="no">{candidate.name}</h3><p data-share-counts>{candidate.cargo
       ? t('share.preview', { hull: candidate.hullTypeId, modules: candidate.slots.filter(s => s.typeId !== null).length, drones: candidate.drones.length, cargo: candidate.cargo.length })
       : t('share.previewMissingCargo', { hull: candidate.hullTypeId, modules: candidate.slots.filter(s => s.typeId !== null).length, drones: candidate.drones.length })}</p><p translate="no">{candidate.notes}</p></section>
-    <button onclick={apply}>{t('share.apply')}</button>
+    <button disabled={busy} onclick={apply}>{t('share.apply')}</button>
     {#if personalLibrary.bridge}<button disabled={busy} onclick={importPersonal}>{t('personal.import')}</button>{/if}
   {/if}
 </dialog>

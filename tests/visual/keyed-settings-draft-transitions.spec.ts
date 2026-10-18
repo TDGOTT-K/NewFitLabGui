@@ -7,12 +7,14 @@ import { languages, type Language } from '../../src/lib/i18n/languages'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
 import type { PersonalFit } from '../../src/lib/library/personal.svelte'
 
+test.beforeEach(({}, info) => { test.skip(info.project.name !== 'new', 'GUI interaction only') })
+
 const first: PersonalFit = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Synthetic {name} $&',
   notes: '', tags: [], characterName: 'Synthetic pilot', request: { schemaVersion: 'fit-eval-v1',
     hullTypeId: fixture.fits[0]!.shipId, modules: [], drones: [], cargo: null, implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } } }
 
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
-  test(`draft guard ${locale}/${theme}: same-record cancel, saved switch, failed save and opaque retained state`, async ({ page }, info) => {
+  test(`draft guard ${locale}/${theme}: same-record cancel, save, failed save and opaque retained state`, async ({ page }, info) => {
     await page.addInitScript(({ first, locale, theme }) => {
       localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
       let library = { version: 1 as const, fits: [first], selectedId: first.id }
@@ -44,7 +46,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(dialog.getByRole('button', { name: copy['draftGuard.cancel'], exact: true })).toBeFocused()
     const before = await page.evaluate(async () => {
       const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      const libraryPath = '/src/lib/library/personal.svelte.ts', { personalLibrary } = await import(/* @vite-ignore */ libraryPath)
       return JSON.stringify({ snapshot: workbench.snapshot(), past: workbench.past, future: workbench.future,
+        selectedId: personalLibrary.selectedId, fits: personalLibrary.fits,
         saves: (window as unknown as { draftSaves: number }).draftSaves })
     })
     const bounds = await dialog.evaluate(root => {
@@ -62,12 +66,26 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       return failures
     })
     expect(bounds).toEqual([])
-    const shot = info.outputPath(`draft-guard-${locale}-${theme}.png`)
+    const shot = info.outputPath(`settings-draft-guard-${locale}-${theme}.png`)
     await page.screenshot({ path: shot }); await info.attach('draft guard', { path: shot, contentType: 'image/png' })
+    const alternate = locale === 'en' ? 'ja' : 'en'
+    await page.evaluate(async locale => {
+      const path = '/src/lib/settings/language.svelte.ts', { language } = await import(/* @vite-ignore */ path)
+      language.set(locale)
+    }, alternate)
+    await expect(dialog.locator('h2')).toHaveText(catalogs[alternate]['draftGuard.title'])
+    await expect(dialog.locator('#draft-transition-description')).toContainText('Unsaved <b>{name} $&</b>')
+    await page.evaluate(async locale => {
+      const path = '/src/lib/settings/language.svelte.ts', { language } = await import(/* @vite-ignore */ path)
+      language.set(locale)
+    }, locale)
+    await expect(dialog.locator('h2')).toHaveText(copy['draftGuard.title'])
     await page.keyboard.press('Escape')
     expect(await page.evaluate(async () => {
       const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      const libraryPath = '/src/lib/library/personal.svelte.ts', { personalLibrary } = await import(/* @vite-ignore */ libraryPath)
       return JSON.stringify({ snapshot: workbench.snapshot(), past: workbench.past, future: workbench.future,
+        selectedId: personalLibrary.selectedId, fits: personalLibrary.fits,
         saves: (window as unknown as { draftSaves: number }).draftSaves })
     })).toBe(before)
     await page.locator(`[data-fit-id="${first.id}"]`).click()
@@ -75,11 +93,42 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await dialog.getByRole('button', { name: copy['draftGuard.save'], exact: true }).click()
     await expect(dialog.getByRole('alert')).toBeVisible()
     await expect(page).toHaveURL(/#library$/)
+    const failedShot = info.outputPath(`settings-draft-guard-${locale}-${theme}-save-failed.png`)
+    await page.screenshot({ path: failedShot }); await info.attach('draft guard save failed', { path: failedShot, contentType: 'image/png' })
     await page.evaluate(() => { (window as unknown as { rejectDraftSave: boolean }).rejectDraftSave = false })
     await dialog.getByRole('button', { name: copy['draftGuard.save'], exact: true }).click()
     await expect(page).toHaveURL(/#fitting$/)
     await expect(page.locator('#editor-page h1')).toHaveText('Unsaved <b>{name} $&</b>')
     expect(await page.evaluate(() => (window as unknown as { draftSaves: number }).draftSaves)).toBe(2)
+  })
+
+  test(`draft guard ${locale}/${theme}: metadata-only browser cannot save a full draft`, async ({ page }, info) => {
+    await page.addInitScript(({ locale, theme }) => {
+      localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
+    }, { locale, theme })
+    await page.goto('/#fitting')
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      await workbench.newPersonal(587, 'Synthetic browser {name} $&')
+      void workbench.requestQuit()
+    })
+    const dialog = page.locator('#draft-transition-dialog'), copy = catalogs[locale]
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('#draft-save-unavailable')).toHaveText(copy['draftGuard.saveUnavailable'])
+    await expect(dialog.locator('[data-draft-choice="save"]')).toBeDisabled()
+    await expect(dialog.locator('[data-draft-choice="cancel"]')).toBeEnabled()
+    await expect(dialog.locator('[data-draft-choice="discard"]')).toBeEnabled()
+    expect(await dialog.evaluate(root => [root, ...root.querySelectorAll<HTMLElement>('*')].filter(element =>
+      element instanceof HTMLElement && element.checkVisibility({ checkVisibilityCSS: true }) &&
+      (element.scrollWidth > element.clientWidth || element.getBoundingClientRect().left < 0 || element.getBoundingClientRect().right > innerWidth)
+    ).map(element => element.tagName))).toEqual([])
+    const shot = info.outputPath(`settings-draft-guard-${locale}-${theme}-save-unavailable.png`)
+    await page.screenshot({ path: shot }); await info.attach('draft guard save unavailable', { path: shot, contentType: 'image/png' })
+    await dialog.locator('[data-draft-choice="cancel"]').click()
+    expect(await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      return { name: workbench.fit.name, dirty: workbench.dirty, quitApproved: workbench.quitApproved }
+    })).toEqual({ name: 'Synthetic browser {name} $&', dirty: true, quitApproved: false })
   })
 }
 

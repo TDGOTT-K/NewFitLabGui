@@ -44,6 +44,7 @@ for (const key of ['evfl1', 'evf2', 'evf3', 'evf4'] as const) test(`preview and 
   if (key === 'evf4') await expect(page.locator('.inspector')).toContainText('规则指纹未验证')
   await page.getByRole('link', { name: '← 装配库', exact: true }).click()
   await expect(page.locator('.library-row')).toContainText(fixture.fits[0]!.name)
+  page.once('dialog', dialog => dialog.accept()) // Explicitly leave the window-only imported draft.
   await page.reload(); await page.locator('.library-row').click()
   expect((await state(page)).input.modules).toEqual([])
 })

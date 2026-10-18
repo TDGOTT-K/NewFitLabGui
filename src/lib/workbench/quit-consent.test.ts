@@ -7,7 +7,8 @@ function harness() {
   const handlers = new Map<string, (event: object, value?: unknown) => void>()
   const events = new Map<string, (event: { preventDefault(): void }) => void>()
   const send = vi.fn(), closed = vi.fn(), sender = {}
-  const win = { webContents: { send, isDestroyed: () => false }, isDestroyed: () => false,
+  const win = { webContents: { send, isDestroyed: () => false,
+    on: (name: string, handler: (event: { preventDefault(): void }) => void) => events.set(name, handler) }, isDestroyed: () => false,
     on: (name: string, handler: (event: { preventDefault(): void }) => void) => events.set(name, handler),
     close: () => { const preventDefault = vi.fn(); events.get('close')!({ preventDefault }); if (!preventDefault.mock.calls.length) closed() } }
   const guard = createDraftCloseGuard({ ipcMain: { on: (name: string, handler: (event: object, value?: unknown) => void) => handlers.set(name, handler) },
@@ -43,5 +44,23 @@ describe('fixed trusted renderer draft consent before native close', () => {
     const h = harness(); h.ready(); h.guard.requestQuit()
     expect(h.request().kind).toBe('quit'); expect(h.closed).not.toHaveBeenCalled()
     h.reply({ id: h.request().id, approved: true }); expect(h.closed).toHaveBeenCalledTimes(1)
+  })
+  it('does not replay a consumed reply or replace an outstanding close request on a second quit', () => {
+    const h = harness(); h.ready(); h.win.close(); const first = h.request()
+    h.guard.requestQuit(); expect(h.request()).toEqual(first)
+    h.reply({ id: first.id, approved: true }); h.reply({ id: first.id, approved: true })
+    expect(h.closed).toHaveBeenCalledTimes(1)
+    h.win.close(); expect(h.closed).toHaveBeenCalledTimes(1)
+    expect(h.request().id).not.toBe(first.id)
+  })
+  it('invalidates old renderer consent on main-frame reload and waits for new readiness', () => {
+    const h = harness(); h.ready(); h.win.close(); const first = h.request()
+    const navigate = h.events.get('did-start-navigation') as unknown as (...args: unknown[]) => void
+    navigate({}, 'http://127.0.0.1:5310', false, true)
+    h.reply({ id: first.id, approved: true }); expect(h.closed).not.toHaveBeenCalled()
+    h.ready(); const current = h.request()
+    expect(current.id).not.toBe(first.id)
+    h.reply({ id: first.id, approved: true }); expect(h.closed).not.toHaveBeenCalled()
+    h.reply({ id: current.id, approved: true }); expect(h.closed).toHaveBeenCalledTimes(1)
   })
 })

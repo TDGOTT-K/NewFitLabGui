@@ -177,6 +177,7 @@ test('drone/cargo quantities and removal undo separately; cargo enters Host FitI
   await page.locator('#undo').click(); await expect(cargo).toHaveValue('50')
   await page.locator('#save-fit').click()
   await expect(page.locator('#message')).toContainText('装备及库存仅保留于本窗口')
+  page.once('dialog', dialog => dialog.accept()) // Explicit browser reload discard; fitting is window-only.
   await page.reload(); expect((await readState(page)).input.drones).toEqual([])
 })
 

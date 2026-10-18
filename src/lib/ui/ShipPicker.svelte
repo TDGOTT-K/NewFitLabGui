@@ -29,8 +29,8 @@
   {#if error}<p role="alert">{renderMessage(error)}</p>{/if}
   <div class="ships" aria-busy={busy}>
     {#each result.items as ship (ship.typeId)}
-      <button data-ship-id={ship.typeId} disabled={busy} onclick={() => {
-        workbench.newPersonal(ship.typeId, t('personal.defaultName')); dialog.close(); location.hash = '#fitting'
+      <button data-ship-id={ship.typeId} disabled={busy} onclick={async () => {
+        if (await workbench.newPersonal(ship.typeId, t('personal.defaultName'))) { dialog.close(); location.hash = '#fitting' }
       }}>{language.item(ship)}</button>
     {/each}
   </div>

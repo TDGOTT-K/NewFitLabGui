@@ -1,4 +1,12 @@
 {
+  "draftGuard.title": "未保存的装配更改",
+  "draftGuard.message": "“{name}”有未保存的更改。要保存、放弃更改，还是取消本次操作？",
+  "draftGuard.save": "保存",
+  "draftGuard.discard": "放弃更改",
+  "draftGuard.cancel": "取消",
+  "draftGuard.saveUnavailable": "当前浏览器后端仅保留元数据，无法保存完整装配。可取消操作或明确放弃更改。",
+  "draftGuard.saveFailed": "完整装配保存失败。当前草稿仍保留，未继续离开。",
+  "draftGuard.changedDuringSave": "保存期间又有更改。当前草稿仍保留，请再次保存或选择放弃。",
   "library.fixtureLabel": "装配库 · 固定演示样例",
   "library.kicker": "FIT LIBRARY / 装配库",
   "library.importImage": "从图片导入装配",
