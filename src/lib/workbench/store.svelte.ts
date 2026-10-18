@@ -130,14 +130,14 @@ export class WorkbenchStore {
     try {
       if (choice === 'save') {
         if (!this.canSaveFullDraft) { this.transitionError = { key: 'draftGuard.saveUnavailable', params: {} }; return }
-        if (!await this.savePersonal()) { this.transitionError = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }; return }
-        if (generation !== this.draftGeneration || this.dirty) { this.transitionError = { key: 'draftGuard.changedDuringSave', params: {} }; return }
+        if (!await this.savePersonal()) { this.transitionError = personalLibrary.error ?? ({ key: 'draftGuard.saveFailed', params: {} } satisfies Message); return }
+        if (generation !== this.draftGeneration || this.dirty) { this.transitionError = { key: 'draftGuard.changedDuringSave', params: {} } satisfies Message; return }
         // Reopening the SAME saved record must not reload the stale row captured
         // before Save. Keep the acknowledged draft/history, not the old snapshot.
         if (intent.kind === 'personal' && intent.source.id === this.fit.id) { this.finishTransition(true); return }
       }
       this.finishTransition(await this.applyTransition(intent))
-    } catch { this.transitionError = { key: 'draftGuard.saveFailed', params: {} } }
+    } catch { this.transitionError = { key: 'draftGuard.saveFailed', params: {} } satisfies Message }
     finally { this.transitionBusy = false }
   }
   private finishTransition(approved: boolean) {
