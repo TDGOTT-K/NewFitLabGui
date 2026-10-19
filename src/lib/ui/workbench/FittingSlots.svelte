@@ -218,13 +218,18 @@
           <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
           <label>{bay === 'drone' ? t('slots.quantity') : t('slots.carried')}<input type="number" min="1" max="100000" value={entry.count}
             aria-label={t('slots.carriedLabel', { name: name(entry.typeId) })} onchange={event => {
-              workbench.editInventory(bay, entry.typeId, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.count)
+              if (bay === 'cargo') workbench.editInventory('cargo', { index }, Number(event.currentTarget.value))
+              else workbench.editInventory('drone', entry.typeId, Number(event.currentTarget.value))
+              event.currentTarget.value = String(entry.count)
             }} /></label>
           {#if 'active' in entry}<label>{t('slots.deployed')}<input type="number" min="0" max={entry.count} value={entry.active} aria-label={t('slots.deployedLabel', { name: name(entry.typeId) })}
             title={t('slots.deployedHint')} onchange={event => {
-              workbench.editInventory(bay, entry.typeId, entry.count, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.active)
+              workbench.editInventory('drone', entry.typeId, entry.count, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.active)
             }} /></label>{/if}
-          <button aria-label={t('slots.removeItem', { name: name(entry.typeId) })} onclick={() => workbench.editInventory(bay, entry.typeId, 0)}>×</button>
+          <button aria-label={t('slots.removeItem', { name: name(entry.typeId) })} onclick={() => {
+            if (bay === 'cargo') workbench.editInventory('cargo', { index }, 0)
+            else workbench.editInventory('drone', entry.typeId, 0)
+          }}>×</button>
         </div>
       {/each}
       <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> {bay === 'drone' ? t('slots.addDrone') : t('slots.addCargo')}</button>

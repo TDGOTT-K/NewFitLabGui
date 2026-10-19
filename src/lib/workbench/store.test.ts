@@ -304,7 +304,7 @@ describe('ordered workbench edits', () => {
     const { first, type } = delayedCatalog(store)
     const add = store.requestEquipmentEdit(cargo(42))
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
-    store.editInventory('cargo', 42, 7)
+    store.editInventory('cargo', { index: 0 }, 7)
     first.resolve(item(42)); await add
     await vi.waitFor(() => expect(store.fitting.cargo).toEqual([{ typeId: 42, count: 7 }]))
     store.undo()
