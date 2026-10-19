@@ -98,6 +98,8 @@
   "draftGuard.saveUnavailable": "This browser backend retains metadata only and cannot save a complete fitting. Cancel or explicitly discard the changes.",
   "draftGuard.saveFailed": "The complete fitting could not be saved. Your draft is still open; the action has not continued.",
   "draftGuard.changedDuringSave": "The draft changed during saving. It is still open; save again or choose Discard changes.",
+  "characters.libraryCorrupt": "The character library is corrupt. Writes are blocked to preserve the original content. Do not clear storage; unsaved changes remain on this page.",
+  "characters.libraryUnavailable": "The character library could not be read. Writes are blocked to avoid overwriting existing content. Do not clear storage; unsaved changes remain on this page.",
   "library.fixtureLabel": "Fit library · Fixed demo fixture",
   "library.kicker": "FIT LIBRARY",
   "library.importImage": "Import fitting from image",

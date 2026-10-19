@@ -106,15 +106,57 @@ test('folders persist and deleting a folder keeps custom characters', async ({ p
   await expect(page.locator('.character-root')).toContainText('文件夹角色')
 })
 
-test('malformed and quota-blocked GUI storage do not produce a false saved state', async ({ page }) => {
-  await page.evaluate(key => localStorage.setItem(key,'{bad json'),CHARACTER_KEY)
-  await page.reload(); await expect(page.locator('.character-person')).toHaveCount(2)
+for (const raw of ['{bad json', '{"characters":[],"folders":null}']) {
+  test(`corrupt character storage blocks folder and character writes without replacing the source: ${raw}`, async ({ page }) => {
+    await page.evaluate(({ key, raw }) => localStorage.setItem(key,raw), { key: CHARACTER_KEY, raw })
+    await page.reload()
+    await expect(page.locator('.character-person')).toHaveCount(2)
+    await expect(page.locator('#character-storage-error')).toHaveAttribute('role','alert')
+    await expect(page.locator('#character-storage-error')).toContainText('角色库内容损坏')
+    await page.getByRole('button',{name:'新增角色或文件夹'}).click()
+    await page.getByRole('menuitem',{name:'新建文件夹',exact:true}).click()
+    await page.getByRole('textbox',{name:'角色名称',exact:true}).fill('不得覆盖原内容')
+    await page.getByRole('button',{name:'创建',exact:true}).click()
+    await expect(page.locator('#character-status')).toContainText('角色保存失败')
+    await expect(page.locator('.character-folder')).toHaveCount(1)
+    expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBe(raw)
+    await page.locator('.character-person').filter({hasText:'全技能 V'}).click()
+    await expect(page.locator('#character-storage-error')).toContainText('角色库内容损坏')
+    await newCharacter(page,'内存中的修改')
+    await page.getByRole('button',{name:'保存修改',exact:true}).click()
+    await expect(page.locator('#character-status')).toContainText('角色保存失败')
+    await expect(page.locator('.character-edit-footer')).toContainText('内存中的修改')
+    await expect(page.locator('.character-person')).toHaveCount(2)
+    expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBe(raw)
+    expect(await page.evaluate(() => {
+      const event = new Event('beforeunload',{cancelable:true})
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })).toBe(true)
+  })
+}
+
+test('quota-blocked readable GUI storage does not produce a false saved state', async ({ page }) => {
+  await expect(page.locator('#character-storage-error')).toHaveCount(0)
+  expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBeNull()
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('quota','QuotaExceededError') } })
   await newCharacter(page,'不能保存')
   await page.getByRole('button',{name:'保存修改',exact:true}).click()
   await expect(page.locator('#character-status')).toContainText('角色保存失败')
   await expect(page.locator('.character-edit-footer')).toContainText('不能保存')
   await expect(page.locator('.character-person')).toHaveCount(2)
+  expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBeNull()
+})
+
+test('corruption discovered while saving retains the dirty draft and a persistent read error', async ({ page }) => {
+  await newCharacter(page,'保留草稿')
+  const raw = '{corrupt after mount'
+  await page.evaluate(({ key, raw }) => localStorage.setItem(key,raw), { key: CHARACTER_KEY, raw })
+  await page.getByRole('button',{name:'保存修改',exact:true}).click()
+  await expect(page.locator('#character-storage-error')).toContainText('角色库内容损坏')
+  await expect(page.locator('#character-status')).toContainText('角色保存失败')
+  await expect(page.locator('.character-edit-footer')).toContainText('保留草稿')
+  expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBe(raw)
 })
 
 test('roster copy/paste preserves profiles without using the personal clipboard or legacy format', async ({ page }) => {
@@ -140,6 +182,7 @@ test('throwing storage acquisition leaves character navigation and drafts usable
   const errors: string[] = []; page.on('pageerror',error => errors.push(error.message))
   await page.reload()
   await expect(page.locator('.character-person')).toHaveCount(2)
+  await expect(page.locator('#character-storage-error')).toContainText('无法读取角色库')
   await newCharacter(page,'内存中的角色')
   await page.getByRole('button',{name:'保存修改',exact:true}).click()
   await expect(page.locator('#character-status')).toContainText('角色保存失败')
