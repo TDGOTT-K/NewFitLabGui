@@ -65,20 +65,20 @@ jobs:
           name: keyed-settings-seven-locale-review
           path: ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/settings/*' || 'test-results/keyed-settings-*/settings-*.png' }}
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
-          retention-days: 7
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: keyed-share-seven-locale-review
           path: ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/share/*' || 'test-results/keyed-share-*/share-*.png' }}
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
-          retention-days: 7
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: visual-failures
           path: test-results/
-          retention-days: 7
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -87,4 +87,4 @@ jobs:
             ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/host/*' || 'test-results/host-catalog-localization/*.png' }}
             ${{ steps.evidence.outcome != 'success' && 'test-results/personal-fitting-localization/*.png' || '' }}
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
-          retention-days: 7
+          retention-days: 3
