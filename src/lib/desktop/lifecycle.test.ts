@@ -19,7 +19,12 @@ function deferred() {
   const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no })
   return { promise, resolve, reject }
 }
-const turn = () => new Promise<void>(resolve => setImmediate(resolve))
+const turn = async () => {
+  // Allow queue settlement and the next-turn native quit retry, not just the
+  // microtasks within the original prevented quit dispatch.
+  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>(resolve => setImmediate(resolve))
+}
 const event = () => ({ defaultPrevented: false, preventDefault() { this.defaultPrevented = true } })
 
 // Synthetic Electron ordering, not a native single-instance/beforeunload proof.
@@ -111,7 +116,7 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
     require: (name: string) => {
       if (name === './lifecycle.cjs') {
         const module = { exports: {} }
-        runInNewContext(readFileSync(new URL('../../../desktop/lifecycle.cjs', import.meta.url), 'utf8'), { module, console: { error: errors } })
+        runInNewContext(readFileSync(new URL('../../../desktop/lifecycle.cjs', import.meta.url), 'utf8'), { module, console: { error: errors }, setImmediate })
         return module.exports
       }
       return modules[name] ?? require(name.startsWith('./') ? '../../../desktop/' + name.slice(2) : name)

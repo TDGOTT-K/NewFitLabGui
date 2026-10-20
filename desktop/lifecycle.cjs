@@ -44,7 +44,10 @@ function registerQuitDrain(app, writers, dispose) {
     draining = settleWriteQueues(writers).then(() => {
       dispose()
       ready = true
-      app.quit()
+      // With already-settled queues this continuation can run while Electron
+      // is still unwinding the prevented will-quit. Retry on the next event
+      // loop turn, otherwise that reentrant quit can be ignored indefinitely.
+      setImmediate(() => app.quit())
     }).catch(() => {
       // Unexpected queue failures must not become an unhandled rejection or a
       // successful shutdown. Never log private filesystem/account details.

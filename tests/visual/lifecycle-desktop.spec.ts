@@ -67,6 +67,16 @@ test('real Electron locks each data directory, restores the primary, and allows 
     await (await other.firstWindow()).waitForLoadState('domcontentloaded')
     expect(other.process().pid).not.toBe(primary.process().pid)
     expect(primary.process().exitCode).toBeNull()
+    await test.step('idle applications also finish a normal quit with already-settled queues', async () => {
+      // Playwright disposes its application channel on close; retain the real
+      // process handles before it so exit assertions do not use a dead channel.
+      const otherProcess = other!.process(), primaryProcess = primary.process()
+      await other!.close()
+      await expect.poll(() => otherProcess.exitCode).toBe(0)
+      expect(primaryProcess.exitCode).toBeNull()
+      await primary.close()
+      await expect.poll(() => primaryProcess.exitCode).toBe(0)
+    })
   } finally {
     if (secondary && secondary.exitCode === null && secondary.signalCode === null) secondary.kill()
     await cleanup(other); await cleanup(primary)
