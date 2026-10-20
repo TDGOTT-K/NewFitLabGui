@@ -377,7 +377,7 @@ claim frozen light-reference coverage or successful numeric-state acceptance.
 CI runs on the dedicated Windows runner tagged `newfitlabgui`. Only owner-originated
 events from this private repository may execute on the operator's computer.
 
-Review screenshot artifacts retain their three existing names and seven-day retention.
+Review screenshot artifacts retain their three existing names and three-day retention.
 Each contains one or more lossless Brotli-compressed tar archives and matching manifests.
 Settings directories use stable numbered names such as `settings-001.tar.br` (a single
 directory retains `settings.tar.br`). Share and Host keep their original single archives
