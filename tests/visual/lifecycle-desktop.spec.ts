@@ -172,3 +172,57 @@ test('real quit respects dirty Characters and waits both actual atomic write tai
     await cleanup(app); await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('a real second launch during write drain reopens the primary after persistence, then quits normally', async ({ baseURL }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gui-reopen-drain-synthetic-'))
+  const env = environment(directory, baseURL!)
+  const app = await _electron.launch({ args: ['.'], env }), rootProcess = app.process()
+  let secondary: ChildProcess | undefined
+  try {
+    let page = await app.firstWindow()
+    await page.waitForURL(baseURL! + '**')
+    await app.evaluate(({ app }) => {
+      const fs: typeof import('node:fs/promises') = process.mainModule!.require('node:fs/promises')
+      const path: typeof import('node:path') = process.mainModule!.require('node:path')
+      const rename = fs.rename
+      let release = () => {}
+      const gate: WriteGate = { arrived: [], release: () => release(), restore: () => { fs.rename = rename; release() } }
+      ;(globalThis as unknown as { gui83Writes: WriteGate }).gui83Writes = gate
+      fs.rename = async (from, to) => {
+        if (String(to) === path.join(app.getPath('userData'), 'personal-fits.v1.json')) {
+          const waiting = new Promise<void>(resolve => { release = resolve })
+          gate.arrived.push('fit'); await waiting
+        }
+        await rename(from, to)
+      }
+    })
+    await page.evaluate(fit => {
+      void (window as unknown as { fitlabPersonalFits: { save(value: typeof fit): Promise<unknown> } }).fitlabPersonalFits.save(fit)
+    }, fit)
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { gui83Writes: WriteGate }).gui83Writes.arrived)).toEqual(['fit'])
+    await app.evaluate(({ app }) => { app.quit() })
+    await expect.poll(() => app.windows().length).toBe(0)
+    expect(rootProcess.exitCode).toBeNull()
+    secondary = spawn(electron, ['.'], { env, windowsHide: true, stdio: 'ignore' })
+    const exited = new Promise<number | null>((resolve, reject) => {
+      secondary!.once('error', reject); secondary!.once('exit', resolve)
+    })
+    await expect(exited).resolves.toBe(0)
+    await app.evaluate(() => (globalThis as unknown as { gui83Writes: WriteGate }).gui83Writes.release('fit'))
+    await expect.poll(() => app.windows().length).toBe(1)
+    expect(rootProcess.exitCode).toBeNull()
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(true)
+    page = await app.firstWindow()
+    await page.waitForURL(baseURL! + '**')
+    await expect(page.locator('#app')).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { fitlabPersonalFits: { list(): Promise<unknown> } }).fitlabPersonalFits.list()))
+      .toMatchObject({ ok: true, library: { fits: [fit] } })
+    expect(JSON.parse(await readFile(join(directory, 'newfitlab-gui', 'personal-fits.v1.json'), 'utf8')).fits).toEqual([fit])
+    await app.close()
+    await expect.poll(() => rootProcess.exitCode).toBe(0)
+  } finally {
+    if (secondary && secondary.exitCode === null && secondary.signalCode === null) secondary.kill()
+    await app.evaluate(() => (globalThis as unknown as { gui83Writes: WriteGate }).gui83Writes.restore()).catch(() => {})
+    await cleanup(app); await rm(directory, { recursive: true, force: true })
+  }
+})

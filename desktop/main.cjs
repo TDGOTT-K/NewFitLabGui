@@ -26,6 +26,14 @@ function start() {
   const library = new PersonalFitLibrary(app.getPath('userData'))
   const shutdown = registerQuitDrain(app, [library, accounts], () => {
     accounts.dispose(); market.enabled = false; engine.dispose()
+  }, async () => {
+    if (!instance.hasPendingFocus()) return false
+    // Startup may itself have been interrupted by an early quit. Restore its
+    // existing provider initialization before honoring the pending launch.
+    await app.whenReady()
+    await accounts.run('status')
+    engine.start(); createWindow()
+    return true
   })
 
   const isTrusted = event => {

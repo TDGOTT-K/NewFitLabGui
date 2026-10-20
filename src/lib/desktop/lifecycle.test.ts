@@ -222,6 +222,21 @@ describe('main ownership and orderly persistence shutdown', () => {
     expect(h.app.exited).toBe(true)
   })
 
+  it('preserves a second launch during a windowless drain, then allows a later normal quit', async () => {
+    const h = shell(); const old = await h.boot(), saving = deferred()
+    h.library.queue = saving.promise
+    h.app.quit(); await turn()
+    expect(old.destroyed).toBe(true); expect(h.windows.size).toBe(0)
+    h.app.emit('second-instance')
+    saving.resolve(); await turn()
+    expect(h.app.exited).toBe(false); expect(h.windows.size).toBe(1)
+    expect(h.accounts.dispose).not.toHaveBeenCalled(); expect(h.engine.dispose).not.toHaveBeenCalled()
+    expect([...h.windows][0]!.focus).toHaveBeenCalledOnce()
+    expect(h.app.requestSingleInstanceLock).toHaveBeenCalledOnce()
+    h.app.quit(); await turn()
+    expect(h.app.exited).toBe(true); expect(h.accounts.dispose).toHaveBeenCalledOnce()
+  })
+
   it('guards startup against creating a window or starting the engine while an early quit is draining', async () => {
     const h = shell(), startup = deferred()
     h.accounts.queue = startup.promise
@@ -229,6 +244,20 @@ describe('main ownership and orderly persistence shutdown', () => {
     startup.resolve(); await turn()
     expect(h.windows.size).toBe(0); expect(h.engine.start).not.toHaveBeenCalled()
     expect(h.app.exited).toBe(true)
+  })
+
+  it('initializes a pending second launch even when an early quit interrupted startup', async () => {
+    const h = shell(), startup = deferred()
+    h.accounts.queue = startup.promise
+    h.app.quit(); h.app.emit('second-instance'); await h.boot()
+    expect(h.windows.size).toBe(0); expect(h.engine.start).not.toHaveBeenCalled()
+    startup.resolve(); await turn()
+    expect(h.app.exited).toBe(false); expect(h.windows.size).toBe(1)
+    expect(h.accounts.run).toHaveBeenCalledWith('status')
+    expect(h.engine.start).toHaveBeenCalledOnce()
+    expect([...h.windows][0]!.focus).toHaveBeenCalledOnce()
+    h.app.quit(); await turn()
+    expect(h.app.exited).toBe(true); expect(h.accounts.dispose).toHaveBeenCalledOnce()
   })
 
   it('fails closed on an unexpected rejecting queue after waiting the other queue, without raw error details', async () => {

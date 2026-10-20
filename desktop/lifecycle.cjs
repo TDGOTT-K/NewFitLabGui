@@ -14,7 +14,10 @@ function claimSingleInstance(app, windows) {
     win.focus()
   }
   app.on('second-instance', focus)
-  return { windowCreated() { if (focusPending) focus() } }
+  return {
+    hasPendingFocus: () => focusPending,
+    windowCreated() { if (focusPending) focus() },
+  }
 }
 
 async function settleWriteQueues(writers) {
@@ -32,7 +35,7 @@ async function settleWriteQueues(writers) {
   }
 }
 
-function registerQuitDrain(app, writers, dispose) {
+function registerQuitDrain(app, writers, dispose, resume = () => false) {
   let draining = null, ready = false
   app.on('will-quit', event => {
     if (ready) return
@@ -41,13 +44,15 @@ function registerQuitDrain(app, writers, dispose) {
     // will-quit follows normal window close/beforeunload. Until then services
     // stay usable, and independent Characters/draft-consent vetoes still work.
     // Characters uses synchronous localStorage.setItem, not a main write queue.
-    draining = settleWriteQueues(writers).then(() => {
+    draining = settleWriteQueues(writers).then(async () => {
+      // Leave the prevented will-quit dispatch before either recreating a
+      // window or retrying quit. A second launch while no windows exist still
+      // belongs to this primary; do not discard it when the queues settle.
+      await new Promise(resolve => setImmediate(resolve))
+      if (await resume()) { draining = null; return }
       dispose()
       ready = true
-      // With already-settled queues this continuation can run while Electron
-      // is still unwinding the prevented will-quit. Retry on the next event
-      // loop turn, otherwise that reentrant quit can be ignored indefinitely.
-      setImmediate(() => app.quit())
+      app.quit()
     }).catch(() => {
       // Unexpected queue failures must not become an unhandled rejection or a
       // successful shutdown. Never log private filesystem/account details.
