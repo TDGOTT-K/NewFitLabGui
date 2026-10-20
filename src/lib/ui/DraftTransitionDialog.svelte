@@ -54,7 +54,7 @@
   dialog { width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow: auto; padding: 20px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--dialog-backdrop); }
   h2 { font-size: 16px; margin-top: 0; overflow-wrap: anywhere; }
-  p { font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+  p { font-size: 12px; line-height: 1.7; white-space: break-spaces; overflow-wrap: anywhere; }
   .choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 </style>

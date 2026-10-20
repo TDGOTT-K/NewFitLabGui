@@ -5,22 +5,29 @@ import { join } from 'node:path'
 import { catalogs } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
-import type { PersonalFit } from '../../src/lib/library/personal.svelte'
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'new', 'GUI interaction only') })
 
-const first: PersonalFit = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Synthetic {name} $&',
+// Keep this browser fixture independent of renderer runtime modules: importing
+// the rune store's types also pulls its implementation into the Node-only check.
+const first = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Synthetic {name} $&',
   notes: '', tags: [], characterName: 'Synthetic pilot', request: { schemaVersion: 'fit-eval-v1',
     hullTypeId: fixture.fits[0]!.shipId, modules: [], drones: [], cargo: null, implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } } }
+type SyntheticBridge = {
+  list(): Promise<unknown>
+  save(fit: typeof first): Promise<unknown>
+  select(id: string): Promise<unknown>
+  delete(): Promise<unknown>
+}
 
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
   test(`draft guard ${locale}/${theme}: same-record cancel, save, failed save and opaque retained state`, async ({ page }, info) => {
     await page.addInitScript(({ first, locale, theme }) => {
       localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
       let library = { version: 1 as const, fits: [first], selectedId: first.id }
-      const harness = window as unknown as { draftSaves: number; rejectDraftSave: boolean }
+      const harness = window as unknown as { draftSaves: number; rejectDraftSave: boolean; fitlabPersonalFits: SyntheticBridge }
       harness.draftSaves = 0; harness.rejectDraftSave = false
-      window.fitlabPersonalFits = {
+      harness.fitlabPersonalFits = {
         list: async () => ({ ok: true, library: structuredClone(library) }),
         save: async fit => {
           harness.draftSaves++
@@ -60,7 +67,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         if (element.textContent?.trim() && (['hidden', 'clip'].includes(style.overflowX) || style.textOverflow === 'ellipsis')) failures.push('masked')
         for (const child of element.childNodes) if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
           const range = document.createRange(); range.selectNodeContents(child)
-          for (const text of range.getClientRects()) if (text.left < rect.left || text.right > rect.right) failures.push('text')
+          for (const text of range.getClientRects()) if (text.left < rect.left || text.right > rect.right) failures.push(`text:${element.id || element.tagName}:${text.left},${text.right} outside ${rect.left},${rect.right}`)
         }
       }
       return failures
@@ -133,17 +140,19 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
 }
 
 for (const action of ['window-close', 'app-quit'] as const) for (const choice of ['cancel', 'discard', 'save'] as const) {
-  test(`real Electron ${action}: draft ${choice} before close, synthetic disk/restart proof`, async () => {
+  test(`real Electron ${action}: draft ${choice} before close, synthetic disk/restart proof`, async ({ baseURL }) => {
     const directory = await mkdtemp(join(tmpdir(), 'newfitlab-draft-quit-'))
     const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined))
     delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_ENGINE_DLL; delete env.FITLAB_MARKET_CONSENT
-    env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'; env.FITLAB_GUI_DATA_ROOT = directory
+    env.FITLAB_DEV_URL = baseURL!; env.FITLAB_GUI_DATA_ROOT = directory
     env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_draft_guard_engine__'
     let app = await _electron.launch({ args: ['.'], env })
     try {
+      const initialProcess = app.process()
       let page = await app.firstWindow()
-      await page.waitForLoadState('domcontentloaded')
-      expect(await page.evaluate(first => window.fitlabPersonalFits!.save(first), first)).toMatchObject({ ok: true })
+      await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+      await expect(page.locator('#new-personal-fit')).toBeVisible()
+      expect(await page.evaluate(first => (window as unknown as { fitlabPersonalFits: SyntheticBridge }).fitlabPersonalFits.save(first), first)).toMatchObject({ ok: true })
       await page.reload(); await expect(page.locator('#editor-page h1')).toHaveText(first.name)
       await page.locator('#rename-fit').click(); await page.locator('.fit-name-input').fill('Quit synthetic edited')
       await page.locator('.fit-name-input').press('Enter')
@@ -160,6 +169,7 @@ for (const action of ['window-close', 'app-quit'] as const) for (const choice of
         const closed = app.waitForEvent('close')
         await page.locator(`[data-draft-choice="${choice}"]`).click(); await closed
       }
+      await expect.poll(() => initialProcess.exitCode).toBe(0)
       app = await _electron.launch({ args: ['.'], env }); page = await app.firstWindow()
       await expect(page.locator('#editor-page h1')).toHaveText(choice === 'discard' ? first.name : 'Quit synthetic edited')
       const disk = JSON.parse(await readFile(join(directory, 'newfitlab-gui', 'personal-fits.v1.json'), 'utf8'))
@@ -167,3 +177,60 @@ for (const action of ['window-close', 'app-quit'] as const) for (const choice of
     } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
   })
 }
+
+test('real Electron fitting consent does not bypass Characters veto or approve a later close', async ({ baseURL }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'newfitlab-draft-character-veto-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined))
+  delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_ENGINE_DLL; delete env.FITLAB_MARKET_CONSENT
+  env.FITLAB_DEV_URL = baseURL!; env.FITLAB_GUI_DATA_ROOT = directory
+  env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_draft_guard_engine__'
+  let app = await _electron.launch({ args: ['.'], env })
+  try {
+    const initialProcess = app.process()
+    let page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await expect(page.locator('#new-personal-fit')).toBeVisible()
+    expect(await page.evaluate(first => (window as unknown as { fitlabPersonalFits: SyntheticBridge }).fitlabPersonalFits.save(first), first)).toMatchObject({ ok: true })
+    await page.reload(); await expect(page.locator('#editor-page h1')).toHaveText(first.name)
+    await page.locator('#rename-fit').click(); await page.locator('.fit-name-input').fill('Both editors synthetic')
+    await page.locator('.fit-name-input').press('Enter')
+    await page.locator('a[href="#characters"]').click()
+    await page.getByRole('button', { name: '新增角色或文件夹' }).click()
+    await page.getByRole('menuitem', { name: '新建自定义角色', exact: true }).click()
+    await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('Unsaved synthetic pilot')
+    await page.getByRole('button', { name: '创建', exact: true }).click()
+    await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeVisible()
+    // Electron owns the unload veto. Do not attempt to dismiss a nonexistent
+    // Chromium dialog or call preventDefault on will-prevent-unload in main.
+    page.on('dialog', () => {})
+    await app.evaluate(({ BrowserWindow }) => {
+      Object.assign(globalThis, { draftCharacterVetoes: 0 })
+      BrowserWindow.getAllWindows()[0]!.webContents.on('will-prevent-unload', () => {
+        const state = globalThis as unknown as { draftCharacterVetoes: number }
+        state.draftCharacterVetoes++
+      })
+    })
+    await page.locator('.window-close').click()
+    await expect(page.locator('#draft-transition-dialog')).toBeVisible()
+    await page.locator('[data-draft-choice="discard"]').click()
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { draftCharacterVetoes: number }).draftCharacterVetoes)).toBe(1)
+    expect(initialProcess.exitCode).toBeNull()
+    await expect.poll(() => page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      return { name: workbench.fit.name, dirty: workbench.dirty, quitApproved: workbench.quitApproved }
+    })).toEqual({ name: 'Both editors synthetic', dirty: true, quitApproved: false })
+    expect(JSON.parse(await readFile(join(directory, 'newfitlab-gui', 'personal-fits.v1.json'), 'utf8')).fits[0]).toEqual(first)
+    expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.characters.v1'))).toBeNull()
+    await page.getByRole('button', { name: '保存修改', exact: true }).click()
+    await page.locator('.window-close').click()
+    await expect(page.locator('#draft-transition-dialog')).toBeVisible()
+    const closed = app.waitForEvent('close')
+    await page.locator('[data-draft-choice="save"]').click(); await closed
+    await expect.poll(() => initialProcess.exitCode).toBe(0)
+    app = await _electron.launch({ args: ['.'], env }); page = await app.firstWindow()
+    await expect(page.locator('#editor-page h1')).toHaveText('Both editors synthetic')
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('newfitlab.gui.characters.v1')))!)).toMatchObject({
+      characters: [{ name: 'Unsaved synthetic pilot', profile: { defaultLevel: 0, levels: {} } }], folders: [],
+    })
+  } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
+})
