@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import codes from '../../src/lib/share/fixtures.json' with { type: 'json' }
 import fixture from '../../reference/fixture.json' with { type: 'json' }
+import { catalogs } from '../../src/lib/i18n/keyed/messages'
 
 const KEY = 'newfitlab.gui.fixture-drafts.v1'
 async function state(page: Page) {
@@ -16,6 +17,9 @@ test.beforeEach(async ({ page }, info) => {
 })
 for (const key of ['evfl1', 'evf2', 'evf3', 'evf4'] as const) test(`preview and import ${key} into a separate GUI draft, undo/redo without writes`, async ({ page }) => {
   await page.locator('.library-row').click()
+  // Opening now awaits the guarded boundary. Capture the persistence baseline
+  // only after the workbench has mounted and acknowledged its normal retention.
+  await expect(page.locator('#save')).toHaveText(catalogs['zh-CN']['workbenchTitle.retainedDraft'])
   const saved = await page.evaluate(key => localStorage.getItem(key), KEY)
   await page.getByRole('link', { name: '← 装配库', exact: true }).click()
   await page.locator('#import-fit-image').click()
