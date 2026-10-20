@@ -56,7 +56,8 @@ describe('lossless screenshot review evidence transport', () => {
   it('requires all draft consent locale/theme/dialog states without changing transport or budgets', () => {
     const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
       ['dark', 'light'].flatMap(theme => ['', '-save-failed', '-save-unavailable'].map(state => ({
-        path: `keyed-settings-draft-transitions-synthetic-new/settings-draft-guard-${locale}-${theme}${state}.png`,
+        // Actual Playwright output truncates this suite's filename prefix.
+        path: `keyed-settings-draft-trans-83bb6-e-and-opaque-retained-state-new/settings-draft-guard-${locale}-${theme}${state}.png`,
       }))))
     const declarations = DECLARED_EVIDENCE.settings!.filter(declaration => typeof declaration === 'object' && declaration.pattern?.test(shots[0]!.path))
     expect(declarations).toHaveLength(1)
@@ -64,7 +65,7 @@ describe('lossless screenshot review evidence transport', () => {
     expect(validateDeclaredEntries(shots, 'settings', registry)).toEqual(shots)
     for (const missing of shots) expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'settings', registry))
       .toThrow(/Missing declared settings screenshot/)
-    expect(() => validateDeclaredEntries([...shots, { path: 'keyed-settings-draft-transitions-synthetic-new/settings-draft-guard-en-dark-other.png' }], 'settings', registry))
+    expect(() => validateDeclaredEntries([...shots, { path: 'keyed-settings-draft-trans-83bb6-e-and-opaque-retained-state-new/settings-draft-guard-en-dark-other.png' }], 'settings', registry))
       .toThrow(/Undeclared settings screenshot/)
   })
   it('declares every account locale/theme/state and required scroll position without accepting unknown states', () => {
