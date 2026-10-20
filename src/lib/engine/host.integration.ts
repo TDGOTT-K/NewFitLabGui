@@ -14,6 +14,7 @@ import { HostEngineClient } from './client'
 import { HostCatalogAdapter } from '../catalog/host'
 import { ALL_FIVE, type FitInput } from './types'
 import type { HostBridge, HostReply } from './host-contract'
+import { cleanupActiveOwnedElectron, runOwnedElectron } from '../../../tests/helpers/owned-electron'
 
 const require = createRequire(import.meta.url)
 const { HostTransport, hostOptions } = require('../../../desktop/host-transport.cjs')
@@ -38,7 +39,10 @@ function connect() {
   }
   return { transport, bridge, starts: () => starts }
 }
-afterEach(() => transports.splice(0).forEach(transport => transport.dispose()))
+afterEach(async () => {
+  transports.splice(0).forEach(transport => transport.dispose())
+  await cleanupActiveOwnedElectron()
+})
 
 describe('real NewFitlab fit-eval-v1 stdio', () => {
   it('authenticates the public localization fixture and English-only missing-locale fallback against the actual Host', async () => {
@@ -161,8 +165,7 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     delete env.FITLAB_DEV_URL
     delete env.FITLAB_MARKET_CONSENT
     env.FITLAB_GUI_DATA_ROOT = fixtureRoot
-    const app = await _electron.launch({ args: ['.'], env })
-    try {
+    await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async app => {
       const page = await app.firstWindow()
       await page.waitForURL('**/dist/index.html')
       await page.waitForLoadState('domcontentloaded')
@@ -184,7 +187,7 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
       // Catalog input is debounced; choosing the live adapter is not page readiness.
       await page.locator('#count').filter({ hasText: /件$/ }).waitFor()
       expect(await page.locator('#count').textContent()).toMatch(/件$/)
-    } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
+    }, { afterExit: () => rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) })
   })
 })
 
@@ -197,8 +200,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
     delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
     env.FITLAB_GUI_DATA_ROOT = fixtureRoot
-    const app = await _electron.launch({ args: ['.'], env })
-    try {
+    await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async app => {
       const page = await app.firstWindow()
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.waitForURL('**/dist/index.html')
@@ -275,6 +277,6 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await consent.locator('[data-draft-choice="discard"]').click()
       await app.close()
       expect(process.exitCode).toBe(0)
-    } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
+    }, { afterExit: () => rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) })
   })
 }
