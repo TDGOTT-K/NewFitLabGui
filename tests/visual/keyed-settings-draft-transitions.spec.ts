@@ -139,6 +139,75 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
   })
 }
 
+for (const choice of ['save', 'discard'] as const) {
+  test(`leaving fitting retains its sole pending edit until explicit ${choice}`, async ({ page }) => {
+    await page.addInitScript(first => {
+      let library = { version: 1 as const, fits: [first], selectedId: first.id }
+      const harness = window as unknown as { draftSaves: number; fitlabPersonalFits: SyntheticBridge }
+      harness.draftSaves = 0
+      harness.fitlabPersonalFits = {
+        list: async () => ({ ok: true, library: structuredClone(library) }),
+        save: async fit => {
+          harness.draftSaves++
+          library = { version: 1, fits: [structuredClone(fit)], selectedId: fit.id }
+          return { ok: true, library: structuredClone(library) }
+        },
+        select: async id => { library.selectedId = id; return { ok: true, library: structuredClone(library) } },
+        delete: async () => ({ ok: false, code: 'LIBRARY_NOT_FOUND' }),
+      }
+    }, first)
+    await page.goto('/#library')
+    await expect(page.locator('#editor-page h1')).toHaveText(first.name)
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      const gate = new Promise<void>(resolve => {
+        ;(window as unknown as { releaseDraftLookup: () => void }).releaseDraftLookup = resolve
+      })
+      workbench.catalogClient = {
+        search: async () => ({ source: 'engine', items: [] }),
+        type: async () => { await gate; return { status: 'available', value: {
+          typeId: 34, name: 'Synthetic cargo', englishName: 'Synthetic cargo', groupId: 0, path: [],
+        } } },
+        rack: async () => ({ status: 'unavailable', reason: 'synthetic' }),
+        charges: async () => ({ status: 'available', value: [] }),
+        requirements: async () => ({ status: 'available', value: [] }),
+      }
+      void workbench.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    })
+    const state = () => page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      return { dirty: workbench.dirty, cargo: workbench.input.cargo, past: workbench.past.length,
+        name: workbench.fit.name, saves: (window as unknown as { draftSaves: number }).draftSaves }
+    })
+    const pending = await state()
+    expect(pending).toEqual({ dirty: true, cargo: null, past: 0, name: first.name, saves: 0 })
+    await page.locator('#fit-library').click()
+    await expect(page.locator('#editor-page')).not.toBeVisible()
+    expect(await state()).toEqual(pending)
+    await page.locator(`[data-fit-id="${first.id}"]`).click()
+    const consent = page.locator('#draft-transition-dialog')
+    await expect(consent).toBeVisible()
+    await consent.locator('[data-draft-choice="cancel"]').click()
+    await expect(page).toHaveURL(/#library$/)
+    expect(await state()).toEqual(pending)
+    if (choice === 'save') {
+      await page.evaluate(() => (window as unknown as { releaseDraftLookup: () => void }).releaseDraftLookup())
+      await expect.poll(async () => (await state()).cargo).toEqual([{ typeId: 34, quantity: 1 }])
+      expect((await state()).dirty).toBe(true)
+    }
+    await page.locator(`[data-fit-id="${first.id}"]`).click()
+    await expect(consent).toBeVisible()
+    await consent.locator(`[data-draft-choice="${choice}"]`).click()
+    await expect(page).toHaveURL(/#fitting$/)
+    if (choice === 'discard') {
+      await page.evaluate(() => (window as unknown as { releaseDraftLookup: () => void }).releaseDraftLookup())
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+    expect(await state()).toEqual({ dirty: false, cargo: choice === 'save' ? [{ typeId: 34, quantity: 1 }] : null,
+      past: choice === 'save' ? 1 : 0, name: first.name, saves: choice === 'save' ? 1 : 0 })
+  })
+}
+
 for (const action of ['window-close', 'app-quit'] as const) for (const choice of ['cancel', 'discard', 'save'] as const) {
   test(`real Electron ${action}: draft ${choice} before close, synthetic disk/restart proof`, async ({ baseURL }) => {
     const directory = await mkdtemp(join(tmpdir(), 'newfitlab-draft-quit-'))
