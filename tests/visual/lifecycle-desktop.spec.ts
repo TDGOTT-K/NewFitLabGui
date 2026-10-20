@@ -226,3 +226,67 @@ test('a real second launch during write drain reopens the primary after persiste
     await cleanup(app); await rm(directory, { recursive: true, force: true })
   }
 })
+
+for (const veto of [false, true]) test(veto
+  ? 'a second launch during vetoed renderer unload focuses the retained window without phantom reopen'
+  : 'a second launch during real renderer unload survives the closing window', async ({ baseURL }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gui-closing-relaunch-synthetic-'))
+  const env = environment(directory, baseURL!)
+  const app = await _electron.launch({ args: ['.'], env }), rootProcess = app.process()
+  let secondary: ChildProcess | undefined
+  try {
+    const old = await app.firstWindow()
+    // Electron cancels the veto itself, without a Chrome dialog to dismiss.
+    old.on('dialog', () => {})
+    await old.waitForURL(baseURL! + '**')
+    // Pause at the actual renderer beforeunload, after native close begins.
+    // Main remains responsive, so no sleep/startup-speed race or product IPC
+    // hook is needed to deliver a real secondary during this interval.
+    await app.evaluate(async ({ BrowserWindow }) => {
+      const debug = BrowserWindow.getAllWindows()[0]!.webContents.debugger
+      ;(globalThis as unknown as { gui83Closing: boolean }).gui83Closing = false
+      debug.attach('1.3')
+      debug.on('message', (_event, method) => {
+        if (method === 'Debugger.paused') (globalThis as unknown as { gui83Closing: boolean }).gui83Closing = true
+      })
+      BrowserWindow.getAllWindows()[0]!.webContents.once('will-prevent-unload', () => {
+        ;(globalThis as unknown as { gui83Veto: boolean }).gui83Veto = true
+      })
+      await debug.sendCommand('Debugger.enable')
+    })
+    await old.evaluate(veto => {
+      const handler = (event: BeforeUnloadEvent) => { debugger; if (veto) { event.preventDefault(); event.returnValue = '' } }
+      ;(globalThis as unknown as { gui83Unload: typeof handler }).gui83Unload = handler
+      window.addEventListener('beforeunload', handler)
+    }, veto)
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.close() })
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { gui83Closing: boolean }).gui83Closing)).toBe(true)
+    expect(old.isClosed()).toBe(false)
+    secondary = spawn(electron, ['.'], { env, windowsHide: true, stdio: 'ignore' })
+    const exited = new Promise<number | null>((resolve, reject) => {
+      secondary!.once('error', reject); secondary!.once('exit', resolve)
+    })
+    await expect(exited).resolves.toBe(0)
+    await app.evaluate(({ BrowserWindow }) => { void BrowserWindow.getAllWindows()[0]!.webContents.debugger.sendCommand('Debugger.resume') })
+    if (veto) {
+      await expect.poll(() => app.evaluate(() => (globalThis as unknown as { gui83Veto: boolean }).gui83Veto)).toBe(true)
+      expect(old.isClosed()).toBe(false)
+      await old.evaluate(() => window.removeEventListener('beforeunload',
+        (globalThis as unknown as { gui83Unload: (event: BeforeUnloadEvent) => void }).gui83Unload))
+      await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.webContents.debugger.detach() })
+    } else await expect.poll(() => old.isClosed()).toBe(true)
+    await expect.poll(() => app.windows().length).toBe(1)
+    expect(rootProcess.exitCode).toBeNull()
+    const reopened = await app.firstWindow()
+    if (veto) expect(reopened).toBe(old)
+    else expect(reopened).not.toBe(old)
+    await reopened.waitForURL(baseURL! + '**')
+    await expect(reopened.locator('#app')).toBeVisible()
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(true)
+    await app.close()
+    await expect.poll(() => rootProcess.exitCode).toBe(0)
+  } finally {
+    if (secondary && secondary.exitCode === null && secondary.signalCode === null) secondary.kill()
+    await cleanup(app); await rm(directory, { recursive: true, force: true })
+  }
+})

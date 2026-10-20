@@ -5,8 +5,9 @@ function claimSingleInstance(app, windows) {
   // userData. A secondary must not construct services or register startup/IPC.
   if (!app.requestSingleInstanceLock()) { app.quit(); return null }
   let focusPending = false
+  const closing = new WeakMap()
   const focus = () => {
-    const win = [...windows].find(win => !win.isDestroyed())
+    const win = [...windows].find(win => !win.isDestroyed() && !closing.has(win))
     if (!win) { focusPending = true; return }
     focusPending = false
     if (win.isMinimized()) win.restore()
@@ -16,7 +17,29 @@ function claimSingleInstance(app, windows) {
   app.on('second-instance', focus)
   return {
     hasPendingFocus: () => focusPending,
-    windowCreated() { if (focusPending) focus() },
+    windowCreated(win) {
+      const cancelled = attempt => {
+        if (closing.get(win) !== attempt) return
+        closing.delete(win)
+        if (focusPending) focus()
+      }
+      win.on('close', event => {
+        const attempt = {}
+        closing.set(win, attempt)
+        // Inspect after all close/consent listeners. A veto keeps this window
+        // usable; a later close attempt must not inherit its pending focus.
+        setImmediate(() => { if (event.defaultPrevented) cancelled(attempt) })
+      })
+      win.webContents.on('will-prevent-unload', event => {
+        const attempt = closing.get(win)
+        if (!attempt) return
+        // Electron cancels unload by default; preventDefault here instead
+        // overrides the renderer veto. Observe that choice without changing it.
+        setImmediate(() => { if (!event.defaultPrevented) cancelled(attempt) })
+      })
+      win.on('closed', () => closing.delete(win))
+      if (focusPending) focus()
+    },
   }
 }
 

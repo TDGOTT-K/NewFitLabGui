@@ -29,7 +29,7 @@ const event = () => ({ defaultPrevented: false, preventDefault() { this.defaultP
 
 // Synthetic Electron ordering, not a native single-instance/beforeunload proof.
 // Run the real main entry, so the old entry fails assertions, not a missing helper import.
-function shell(options: { roots?: Set<string>; root?: string; accounts?: any; library?: any; market?: any } = {}) {
+function shell(options: { roots?: Set<string>; root?: string; accounts?: any; library?: any; market?: any; closeDelay?: Promise<void> } = {}) {
   const roots = options.roots ?? new Set<string>(), ready = deferred(), constructions: string[] = []
   const windows = new Set<TestWindow>(), handlers = new Map<string, (...args: any[]) => void>()
   const engine = { start: vi.fn(), dispose: vi.fn() }, market = options.market ?? { enabled: false }
@@ -73,6 +73,7 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
     dirty = false
     minimized = false
     visible = true
+    closePending = false
     loadURL = vi.fn()
     loadFile = vi.fn()
     isDestroyed() { return this.destroyed }
@@ -84,14 +85,21 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
     settings: any
     constructor(settings: any) { super(); this.settings = settings; windows.add(this) }
     close() {
+      if (this.closePending) return
       const closing = event(); this.emit('close', closing)
       if (closing.defaultPrevented) return
-      if (this.dirty) {
-        const unload = event(); this.webContents.emit('will-prevent-unload', unload)
-        if (!unload.defaultPrevented) return
+      this.closePending = true
+      const finish = () => {
+        this.closePending = false
+        if (this.dirty) {
+          const unload = event(); this.webContents.emit('will-prevent-unload', unload)
+          if (!unload.defaultPrevented) return
+        }
+        this.destroyed = true; windows.delete(this); this.emit('closed')
+        if (!windows.size && !app.quitting) app.emit('window-all-closed')
       }
-      this.destroyed = true; windows.delete(this); this.emit('closed')
-      if (!windows.size && !app.quitting) app.emit('window-all-closed')
+      if (options.closeDelay) void options.closeDelay.then(finish)
+      else finish()
     }
   }
   const register = vi.fn()
@@ -176,8 +184,9 @@ describe('main ownership and orderly persistence shutdown', () => {
   it('leaves independent close/consent cancellation intact without starting a writer drain', async () => {
     const h = shell(), win = await h.boot(), cancel = (e: ReturnType<typeof event>) => e.preventDefault()
     win.on('close', cancel)
-    h.app.quit(); await turn()
+    h.app.quit(); h.app.emit('second-instance'); await turn()
     expect(win.destroyed).toBe(false); expect(h.accounts.dispose).not.toHaveBeenCalled()
+    expect(win.focus).toHaveBeenCalledOnce()
     win.removeListener('close', cancel)
     h.handlers.get('window')!({ sender: win.webContents }, 'close'); await turn()
     expect(h.app.exited).toBe(true)
@@ -235,6 +244,30 @@ describe('main ownership and orderly persistence shutdown', () => {
     expect(h.app.requestSingleInstanceLock).toHaveBeenCalledOnce()
     h.app.quit(); await turn()
     expect(h.app.exited).toBe(true); expect(h.accounts.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('retains a second launch while the old window is closing, before the drain even starts', async () => {
+    const closing = deferred(), h = shell({ closeDelay: closing.promise }), old = await h.boot()
+    old.close(); h.app.emit('second-instance')
+    expect(old.destroyed).toBe(false)
+    closing.resolve(); await turn()
+    expect(old.destroyed).toBe(true); expect(h.app.exited).toBe(false)
+    expect(h.windows.size).toBe(1); expect([...h.windows][0]!.focus).toHaveBeenCalledOnce()
+    expect(h.accounts.dispose).not.toHaveBeenCalled(); expect(h.engine.dispose).not.toHaveBeenCalled()
+    h.app.quit(); await turn()
+    expect(h.app.exited).toBe(true); expect(h.accounts.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('consumes pending focus on a beforeunload veto without resurrecting a window on a later quit', async () => {
+    const closing = deferred(), h = shell({ closeDelay: closing.promise }), win = await h.boot()
+    win.dirty = true; win.close(); h.app.emit('second-instance')
+    closing.resolve(); await turn()
+    expect(win.destroyed).toBe(false); expect(h.app.exited).toBe(false)
+    expect(h.windows.size).toBe(1); expect(win.focus).toHaveBeenCalledOnce()
+    expect(h.accounts.dispose).not.toHaveBeenCalled()
+    win.dirty = false; h.app.quit(); await turn()
+    expect(h.windows.size).toBe(0); expect(h.app.exited).toBe(true)
+    expect(h.accounts.dispose).toHaveBeenCalledOnce()
   })
 
   it('guards startup against creating a window or starting the engine while an early quit is draining', async () => {

@@ -72,7 +72,7 @@ function start() {
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     if (dev) win.loadURL(dev)
     else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
-    instance.windowCreated()
+    instance.windowCreated(win)
   }
 
   ipcMain.on('window', (event, action) => {
