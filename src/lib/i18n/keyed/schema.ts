@@ -155,6 +155,8 @@ export interface MessageParams {
   'characters.learnedUnknown': Record<string, never>
   'characters.level': { level: string | number; name: string | number }
   'characters.levels': { name: string | number }
+  'characters.libraryCorrupt': Record<string, never>
+  'characters.libraryUnavailable': Record<string, never>
   'characters.list': Record<string, never>
   'characters.menu': Record<string, never>
   'characters.mockNotice': Record<string, never>

@@ -24,6 +24,19 @@ describe('independent GUI character storage', () => {
     expect(writeCharacters(storage, data)).toBe(true)
     expect(readCharacters(storage)).toEqual(data)
   })
+  it.each(['invalid-json', 'invalid-structure', 'unavailable'] as const)('refuses destructive writes after a failed read: %s', failure => {
+    let raw = failure === 'invalid-json' ? '{broken original' : '{"characters":[],"folders":null}'
+    const original = raw, writes: string[] = []
+    const storage = {
+      getItem: () => { if (failure === 'unavailable') throw new Error('denied'); return raw },
+      setItem: (_key: string, value: string) => { writes.push(value); raw = value },
+    }
+    readCharacters(storage)
+    writeCharacters(storage, { characters: [], folders: [{ id: 'new', name: 'New folder' }] })
+    // Check the actual side effect first, independently of the read-result API.
+    expect(raw).toBe(original)
+    expect(writes).toEqual([])
+  })
   it('reads/writes only the new GUI key and allowlisted data', () => {
     const keys: string[] = []
     let saved: string | null = null
