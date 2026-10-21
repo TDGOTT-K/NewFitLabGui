@@ -182,6 +182,24 @@ test('drone/cargo quantities and removal undo separately; cargo enters Host FitI
 })
 
 for (const index of [0, 1]) {
+  test(`duplicate cargo removal targets row ${index} without a preceding edit`, async ({ page }) => {
+    await connectTestCatalog(page)
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      workbench.fitting.cargo = [{ typeId: 99, count: 2 }, { typeId: 99, count: 7 }]
+    })
+    const rows = page.locator('[data-bay="cargo"] .bay-config-item')
+    await expect(rows).toHaveCount(2)
+    await rows.nth(index).getByRole('button', { name: '移除测试弹药' }).click()
+    await expect(rows).toHaveCount(1)
+    expect((await readState(page)).input.cargo).toEqual([{ typeId: 99, quantity: [2, 7][1 - index] }])
+    await page.locator('#undo').click()
+    expect((await readState(page)).input.cargo).toEqual([{ typeId: 99, quantity: 2 }, { typeId: 99, quantity: 7 }])
+    await page.locator('#redo').click()
+    expect((await readState(page)).input.cargo).toEqual([{ typeId: 99, quantity: [2, 7][1 - index] }])
+  })
+
   test(`duplicate cargo row ${index} edits and removes independently through the UI and undo/redo`, async ({ page }) => {
     await connectTestCatalog(page)
     await page.evaluate(async () => {
