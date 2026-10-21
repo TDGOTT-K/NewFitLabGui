@@ -148,4 +148,32 @@ describe('partial initialization ownership (no child processes)', () => {
     expect(f.root.exited).toBe(true)
     expect(body).not.toHaveBeenCalled()
   })
+  it('owns a pending launch before afterEach, then closes the late app without running its body', async () => {
+    const h = await harness(), f = synthetic(), body = vi.fn()
+    let returnApp!: (app: ElectronApplication) => void
+    const launched = new Promise<ElectronApplication>(resolve => { returnApp = resolve })
+    const execution = h.runOwnedElectron(() => launched, body, { ...f.options, captureRoot: async () => f.root })
+    const rejected = expect(execution).rejects.toThrow('cleanup began during launch')
+    const cleanup = h.cleanupActiveOwnedElectron()
+    returnApp(f.app)
+    await cleanup; await rejected
+    expect(f.root.exited).toBe(true)
+    expect(body).not.toHaveBeenCalled()
+  })
+  it('bounds an unresolved launch, reports unknown rather than absence, and still cleans its eventual app', async () => {
+    const h = await harness(), f = synthetic(), body = vi.fn()
+    let returnApp!: (app: ElectronApplication) => void
+    const launched = new Promise<ElectronApplication>(resolve => { returnApp = resolve })
+    const execution = h.runOwnedElectron(() => launched, body, { ...f.options, captureRoot: async () => f.root })
+    const rejected = expect(execution).rejects.toThrow('cleanup began during launch')
+    await expect(h.cleanupActiveOwnedElectron()).rejects.toThrow('launch still unresolved')
+    const next = vi.fn(async () => f.app)
+    await expect(h.runOwnedElectron(next, async () => {})).rejects.toThrow('no further app launched')
+    expect(next).not.toHaveBeenCalled()
+    returnApp(f.app)
+    await rejected
+    expect(f.root.exited).toBe(true)
+    expect(body).not.toHaveBeenCalled()
+    await h.cleanupActiveOwnedElectron()
+  })
 })

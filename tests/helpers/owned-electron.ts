@@ -45,10 +45,42 @@ let unsafeSetup: unknown
 export async function runOwnedElectron<T>(launch: () => Promise<ElectronApplication>,
   body: (app: ElectronApplication, root: OwnedRoot) => Promise<T>, options: Options = {}): Promise<T> {
   if (unsafeSetup) throw new Error('Earlier owned-process setup/cleanup failed; no further app launched', { cause: unsafeSetup })
-  const app = await launch()
-  // No await between successful launch and cleanup registration. Capture is part
-  // of the protected lifetime, not an unregistered setup before the try/finally.
-  return withOwnedElectron(app, Promise.resolve().then(() => (options.captureRoot ?? captureOwnedRoot)(app)), body, options)
+  let cancelled = false, appReturned = false, root: OwnedRoot | undefined
+  let finished!: (record: { cleanupErrors: string[] }) => void
+  const completion = new Promise<{ cleanupErrors: string[] }>(resolve => { finished = resolve })
+  const pending = { cleanup: async () => {
+    cancelled = true
+    const result = await bounded(completion, options.exitTimeoutMs ?? 3000)
+    if (result.status === 'fulfilled') return result.value
+    const error = new Error('Electron launch still unresolved at cleanup deadline; actual main identity/exit unknown')
+    unsafeSetup = error
+    console.error('[owned-electron pending launch]', error.message)
+    return { cleanupErrors: [error.message] }
+  } }
+  // Register even the pending launch. If afterEach runs before Playwright
+  // returns, a late app is captured/closed, never allowed into the test body.
+  active.add(pending)
+  try {
+    const app = await launch()
+    appReturned = true
+    const captured = Promise.resolve().then(() => (options.captureRoot ?? captureOwnedRoot)(app)).then(value => { root = value; return value })
+    const work = withOwnedElectron(app, captured, async (ownedApp, ownedRoot) => {
+      if (cancelled) throw new Error('Test cleanup began during launch; body not started')
+      return body(ownedApp, ownedRoot)
+    }, options)
+    // withOwnedElectron synchronously registered capture before its first await.
+    active.delete(pending)
+    return await work
+  } catch (error) {
+    if (!appReturned) {
+      unsafeSetup = error
+      console.error('[owned-electron launch failure]', { error: message(error), actualMainIdentity: 'unavailable', actualMainExit: 'unknown' })
+    }
+    throw error
+  } finally {
+    active.delete(pending)
+    finished({ cleanupErrors: root?.exited ? [] : ['Launch/setup did not establish actual main exit evidence'] })
+  }
 }
 
 /** Also called from afterEach: a Vitest test timeout does not settle the body promise. */
