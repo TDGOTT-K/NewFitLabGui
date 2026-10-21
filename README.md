@@ -76,7 +76,8 @@ locales (machine-assisted translations, native review pending; zh-TW via pinned 
 Scene/team/rack copy uses explicit identity-based presentation maps. Fixture names, type
 labels, source scripts and canonical observations stay opaque and unchanged. Locale/theme
 tests check strict zero horizontal text/control overflow and retained-status reactivity;
-review screenshots use the existing keyed-settings artifact upload, never baselines.
+review screenshots use the keyed-settings evidence group (uploaded when selected,
+otherwise reviewed locally at the exact head), never baselines.
 Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 Electron connects to the versioned NewFitlab `fit-eval-v1` stdio Host. Browser-only
@@ -342,8 +343,8 @@ runs all real Rifter/catalog/error/exit/sandboxed-Electron tests, plus official 
 real missing-locale fallback, attribute/unit metadata, non-ASCII searches and continuation
 checks. Fourteen real sandboxed-Electron locale/theme cases verify reactive hull/fitted
 equipment/charge/inventory labels, unchanged portable inputs/user text, and overflow at
-1440×900. Browser/item-info screenshots are review-only Actions artifacts named
-`official-host-catalog-seven-locale-review`; they never replace frozen references.
+1440×900. Browser/item-info screenshots are review-only evidence, uploaded when selected as
+`official-host-catalog-seven-locale-review` or reviewed locally; they never replace frozen references.
 Missing, unreadable,
 incomplete, incompatible, linked, unmanifested or hash-invalid artifacts fail the job;
 there is no skip, mock fallback or invented engine value. Unit tests also demonstrate
@@ -377,7 +378,22 @@ claim frozen light-reference coverage or successful numeric-state acceptance.
 CI runs on the dedicated Windows runner tagged `newfitlabgui`. Only owner-originated
 events from this private repository may execute on the operator's computer.
 
-Review screenshot artifacts retain their three existing names and seven-day retention.
+Review screenshot artifacts retain their three existing names with three-day retention.
+Artifact transport is non-blocking: a rejected upload (including account storage quota)
+does not fail an otherwise successful job. Tests, builds, visual/real Host checks and
+lossless evidence packing remain blocking; this does not waive screenshot review.
+The three review archives upload only for PR changes to renderer/UI/locale or capture inputs
+(`src/` except policy-only `src/ci/`, `public/`, `desktop/`, `reference/`, visual/Host/fixture
+tests, app/build manifests/configuration and capture/locale generation tools). Docs-only
+and other non-UI PRs still run every gate and pack every screenshot, but skip those uploads.
+The selector resolves the merge-base of the exact event base/head commits and compares
+that common ancestor to the PR head using a complete local Git diff, including all PR
+commits and both sides of renames/deletions, not unrelated new UI changes on main.
+Missing objects or a missing common ancestor fail closed; no paginated API or empty-list
+fallback can silently skip evidence.
+Non-PR main pushes conservatively upload all three. Existing owner/private/non-fork
+runner restrictions and read-only permissions remain unchanged. `visual-failures` stays
+conditional on `failure()` and its upload is also non-blocking.
 Each contains one or more lossless Brotli-compressed tar archives and matching manifests.
 Settings directories use stable numbered names such as `settings-001.tar.br` (a single
 directory retains `settings.tar.br`). Share and Host keep their original single archives
@@ -391,8 +407,13 @@ records the exact PR head (or push commit), group/directory counts and byte tota
 SHA-256 and the archive's SHA-256. CI independently reopens each archive and verifies the
 union against the complete original screenshot inventory and declarations before uploading.
 
-After downloading and unzipping an artifact, verify or restore the complete directory with
-this checkout's built-in Node tool:
+Use the complete directory from a downloaded/unzipped artifact **or** local evidence
+produced at the exact reviewed head by the same `npm run test:visual -- --workers=1`,
+reviewed `npm run test:host` and `node tools/review-evidence.cjs pack test-results output/review-evidence <head>`
+capture/pack commands. A quota rejection or intentional non-UI upload skip is not a reason
+to recreate images, omit locales/themes/states or accept an unverified subset. Record the
+source head separately from any runner synthetic merge SHA/tree and verify all group
+manifests/hashes and exact PNG unions with this checkout's built-in Node tool:
 
 ```powershell
 node tools/review-evidence.cjs verify-group <artifact-directory> <settings|share|host> <expected-40-character-head>
@@ -414,9 +435,15 @@ or stray archive/manifest files and checks the exact PNG union, including option
 The restored PNGs retain their original paths and bytes and can be opened normally.
 Packaging never deletes or rewrites screenshots. A packaging/verification failure remains
 a CI failure and the existing original-path uploads preserve available evidence; missing
-screenshots after an early failure are reported explicitly. Test failures and the existing
-`visual-failures` upload remain unchanged. The overall job must still pass within 30 minutes,
-including uploads; completed test steps alone do not make a cancelled run acceptable.
+screenshots after an early failure are reported explicitly. The final always-run report
+prints the run/attempt, source head, runner checkout SHA, pack/upload outcomes and exact
+absolute `test-results` and `output/review-evidence/{settings,share,host}` paths to both the
+job log and summary, including skipped/rejected uploads. These self-hosted runner paths
+are ephemeral, not new permanent retention: later checkout/cleanup may replace them.
+The report checks and states whether each directory exists; it does not claim evidence
+exists after an early failure or change any cleanup policy. Preserve the exact capture
+before replacement when local review is required. The overall job must still finish
+within 30 minutes; completed test steps alone do not make a cancelled run acceptable.
 
 The 17a355a validation inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
@@ -430,5 +457,6 @@ omitting evidence. The prior raw settings artifact grew from 442 paths/97.9 MB o
 uncompressed-path transport spent 716, 64 and 269 seconds respectively on settings, share
 and Host. The measured lossless payload projects roughly 6.6, 0.9 and 3.1 minutes
 at those observed per-group rates, leaving a small but measurable margin within the same
-30-minute end-to-end limit; slower external transfer can still fail the job and requires
-transport diagnosis, not skipped screenshots or acceptance of a cancelled run.
+30-minute end-to-end limit. Upload errors are non-blocking, but exceeding the overall
+timeout/cancellation is not successful validation; diagnose transport without skipping
+screenshots, relaxing pack budgets or accepting a cancelled run.

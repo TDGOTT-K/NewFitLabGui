@@ -30,9 +30,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # Exact event commits resolve the PR merge-base; include deletes/moves.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select review uploads from exact changed paths
+        id: review_uploads
+        run: node tools/ci-review-policy.cjs select
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run ci
@@ -60,31 +65,50 @@ jobs:
           node tools/review-evidence.cjs pack test-results output/review-evidence "$env:EVIDENCE_HEAD"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
-        if: always()
+        id: upload_settings
+        if: always() && steps.review_uploads.outputs.upload == 'true'
+        continue-on-error: true
         with:
           name: keyed-settings-seven-locale-review
           path: ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/settings/*' || 'test-results/keyed-settings-*/settings-*.png' }}
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
-          retention-days: 7
+          retention-days: 3
       - uses: actions/upload-artifact@v4
-        if: always()
+        id: upload_share
+        if: always() && steps.review_uploads.outputs.upload == 'true'
+        continue-on-error: true
         with:
           name: keyed-share-seven-locale-review
           path: ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/share/*' || 'test-results/keyed-share-*/share-*.png' }}
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
-          retention-days: 7
+          retention-days: 3
       - uses: actions/upload-artifact@v4
+        id: upload_failures
         if: failure()
+        continue-on-error: true
         with:
           name: visual-failures
           path: test-results/
-          retention-days: 7
+          retention-days: 3
       - uses: actions/upload-artifact@v4
-        if: always()
+        id: upload_host
+        if: always() && steps.review_uploads.outputs.upload == 'true'
+        continue-on-error: true
         with:
           name: official-host-catalog-seven-locale-review
           path: |
             ${{ steps.evidence.outcome == 'success' && 'output/review-evidence/host/*' || 'test-results/host-catalog-localization/*.png' }}
             ${{ steps.evidence.outcome != 'success' && 'test-results/personal-fitting-localization/*.png' || '' }}
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
-          retention-days: 7
+          retention-days: 3
+      - name: Report local review evidence paths and upload outcomes
+        if: always()
+        env:
+          EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PACK_OUTCOME: ${{ steps.evidence.outcome }}
+          REVIEW_SELECTED: ${{ steps.review_uploads.outputs.upload }}
+          UPLOAD_SETTINGS: ${{ steps.upload_settings.outcome }}
+          UPLOAD_SHARE: ${{ steps.upload_share.outcome }}
+          UPLOAD_HOST: ${{ steps.upload_host.outcome }}
+          UPLOAD_FAILURES: ${{ steps.upload_failures.outcome }}
+        run: node tools/ci-review-policy.cjs report
