@@ -98,6 +98,8 @@
   "draftGuard.saveUnavailable": "當前瀏覽器後端僅保留元數據，無法保存完整裝配。可取消操作或明確放棄更改。",
   "draftGuard.saveFailed": "完整裝配保存失敗。當前草稿仍保留，未繼續離開。",
   "draftGuard.changedDuringSave": "保存期間又有更改。當前草稿仍保留，請再次保存或選擇放棄。",
+  "characters.libraryCorrupt": "角色庫內容損壞，已阻止寫入以保留原始內容。請勿清空存儲；當前頁面的未保存修改仍保留。",
+  "characters.libraryUnavailable": "無法讀取角色庫，已阻止寫入以避免覆蓋原有內容。請勿清空存儲；當前頁面的未保存修改仍保留。",
   "library.fixtureLabel": "裝配庫 · 固定演示樣例",
   "library.kicker": "FIT LIBRARY / 裝配庫",
   "library.importImage": "從圖片導入裝配",

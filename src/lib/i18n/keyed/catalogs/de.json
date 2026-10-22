@@ -98,6 +98,8 @@
   "draftGuard.saveUnavailable": "Dieses Browser-Backend behält nur Metadaten und kann keine vollständige Ausrüstung speichern. Brechen Sie ab oder verwerfen Sie die Änderungen ausdrücklich.",
   "draftGuard.saveFailed": "Die vollständige Ausrüstung konnte nicht gespeichert werden. Ihr Entwurf bleibt geöffnet; der Vorgang wurde nicht fortgesetzt.",
   "draftGuard.changedDuringSave": "Der Entwurf wurde während des Speicherns geändert. Er bleibt geöffnet. Speichern Sie erneut oder verwerfen Sie die Änderungen.",
+  "characters.libraryCorrupt": "Die Charakterbibliothek ist beschädigt. Schreibzugriffe sind gesperrt, um den ursprünglichen Inhalt zu erhalten. Speicher nicht löschen; ungespeicherte Änderungen bleiben auf dieser Seite erhalten.",
+  "characters.libraryUnavailable": "Die Charakterbibliothek konnte nicht gelesen werden. Schreibzugriffe sind gesperrt, damit vorhandene Inhalte nicht überschrieben werden. Speicher nicht löschen; ungespeicherte Änderungen bleiben auf dieser Seite erhalten.",
   "library.fixtureLabel": "Fit-Bibliothek · Festes Demobeispiel",
   "library.kicker": "FIT LIBRARY / Fit-Bibliothek",
   "library.importImage": "Fit aus Bild importieren",

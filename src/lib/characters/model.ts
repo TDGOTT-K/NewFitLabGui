@@ -4,6 +4,9 @@ import type { DraftStorage } from '../workbench/drafts'
 export interface GuiCharacter { id: string; name: string; profile: SkillProfile; folder: string }
 export interface CharacterFolder { id: string; name: string }
 export interface CharacterStorage { characters: GuiCharacter[]; folders: CharacterFolder[] }
+export type CharacterReadProblem = 'corrupt' | 'unavailable'
+export type CharacterReadResult = { status: 'empty' | 'ok'; data: CharacterStorage } | { status: CharacterReadProblem }
+export type CharacterWriteResult = { ok: true } | { ok: false; reason: CharacterReadProblem | 'invalid' | 'write-failed' }
 export const CHARACTER_KEY = 'newfitlab.gui.characters.v1'
 // Frozen model/clipboard identities, never localized presentation copy.
 export const ALL_FIVE_NAME = '全技能 V · 模拟角色'
@@ -33,11 +36,26 @@ function sanitize(s: CharacterStorage): CharacterStorage {
   return { characters: s.characters.map(c => ({ id: c.id, name: c.name.trim(), folder: c.folder, profile: copyProfile(c.profile) })),
     folders: s.folders.map(f => ({ id: f.id, name: f.name.trim() })) }
 }
-export function readCharacters(storage: DraftStorage): CharacterStorage {
-  try { const value: unknown = JSON.parse(storage.getItem(CHARACTER_KEY) ?? 'null'); return valid(value) ? sanitize(value) : empty() }
-  catch { return empty() }
+export function readCharacters(storage: DraftStorage): CharacterReadResult {
+  let raw: string | null
+  try { raw = storage.getItem(CHARACTER_KEY) }
+  catch { return { status: 'unavailable' } }
+  // Only a missing key is a new library. Even an empty string is existing data.
+  if (raw === null) return { status: 'empty', data: empty() }
+  try {
+    const value: unknown = JSON.parse(raw)
+    return valid(value) ? { status: 'ok', data: sanitize(value) } : { status: 'corrupt' }
+  } catch { return { status: 'corrupt' } }
 }
-export function writeCharacters(storage: DraftStorage, value: CharacterStorage): boolean {
-  try { if (!valid(value)) return false; storage.setItem(CHARACTER_KEY, JSON.stringify(sanitize(value))); return true }
-  catch { return false }
+export function writeCharacters(storage: DraftStorage, value: CharacterStorage): CharacterWriteResult {
+  try {
+    if (!valid(value)) return { ok: false, reason: 'invalid' }
+    const serialized = JSON.stringify(sanitize(value))
+    // Match the fit library's read-before-mutate rule: never overwrite unreadable
+    // data, including corruption introduced after the initial page load.
+    const current = readCharacters(storage)
+    if (current.status === 'corrupt' || current.status === 'unavailable') return { ok: false, reason: current.status }
+    storage.setItem(CHARACTER_KEY, serialized)
+    return { ok: true }
+  } catch { return { ok: false, reason: 'write-failed' } }
 }

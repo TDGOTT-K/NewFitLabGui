@@ -10,6 +10,11 @@
     "translations": "Machine-assisted repository-owned UI copy; native-language review pending. zh-TW uses unchanged pinned OpenCC. Fit names remain opaque interpolated text.",
     "boundary": "Browser metadata-only storage cannot acknowledge a full fitting save. No new persistence backend, share format or computation behavior."
   },
+  "characterLibraryIntegrity": {
+    "scope": "Issue #84: persistent read-error notices only; not the full Characters localization migration in #79.",
+    "translations": "Two repository-owned messages in six source locales; machine-assisted translations await native-language review. zh-TW and schema use the unchanged pinned generator.",
+    "boundary": "Messages never echo stored contents or exception text. Model data and draft names remain opaque; locale switches do not retry storage or clear the write block."
+  },
   "library": {
     "scope": "Issue #69, child of #45: Library shell, counts, tag controls, accessibility, empty and row fallback presentation only.",
     "translations": "Machine-assisted owned UI messages in en/ja/de/ru/fr; native-language review pending. zh-CN interaction copy preserved; zh-TW uses unchanged pinned OpenCC.",

@@ -8,7 +8,7 @@
   import { matchesName } from '../../i18n/translator'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
-  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -16,6 +16,11 @@
     { id: 'none', name: NO_SKILLS_NAME, folder: 'default', profile: NO_SKILLS },
   ]
   let data = $state<CharacterStorage>({ characters: [], folders: [] })
+  let storageProblem = $state<CharacterReadProblem | null>(null)
+  const storageError = $derived(storageProblem === 'corrupt'
+    ? ({ key: 'characters.libraryCorrupt', params: {} } satisfies Message)
+    : storageProblem === 'unavailable'
+      ? ({ key: 'characters.libraryUnavailable', params: {} } satisfies Message) : null)
   let catalog = $state<SkillCatalog | null>(null)
   let catalogNotice = $state<Message | null>(null)
   let selectedId = $state('none')
@@ -69,7 +74,9 @@
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key,value) }
 
   onMount(() => {
-    data = readCharacters(storage)
+    const loaded = readCharacters(storage)
+    if (loaded.status === 'empty' || loaded.status === 'ok') data = loaded.data
+    else storageProblem = loaded.status
     let mounted = true
     void client.catalog().then(result => {
       if (!mounted) return
@@ -115,7 +122,13 @@
     draft = null; dirty = false; status = null; return true
   }
   function persist(next: CharacterStorage) {
-    if (!writeCharacters(storage, next)) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return false }
+    // Keep a failed initial read blocked for this page lifetime. Navigation and
+    // in-memory drafts must not clear the error or implicitly reset the library.
+    const result = storageProblem ? { ok: false as const, reason: storageProblem } : writeCharacters(storage, next)
+    if (!result.ok) {
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') storageProblem = result.reason
+      status = { key: 'characters.storageFailed', params: {} } satisfies Message; return false
+    }
     data = next; return true
   }
   async function select(c: GuiCharacter) {
@@ -235,6 +248,7 @@
 <svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') menu = null }} />
 <main id="characters-page" {hidden}>
   <div class="character-heading"><div><small>{t('characters.kicker')}</small>{#if !hidden}<h1>{t('shell.characters')}</h1>{/if}</div></div>
+  {#if storageError}<p id="character-storage-error" role="alert">{renderMessage(storageError)}</p>{/if}
   <div class="character-tabs" role="tablist" tabindex="-1" aria-label={t('characters.views')} onkeydown={tabKeys}>
     <button id="skills-tab" role="tab" tabindex={view === 'skills' ? 0 : -1} aria-controls="skills-panel" aria-selected={view === 'skills'} onclick={() => switchView('skills')}>{t('characters.skillsTab')}</button>
     <button id="plans-tab" role="tab" tabindex={view === 'plans' ? 0 : -1} aria-controls="plans-panel" aria-selected={view === 'plans'} onclick={() => switchView('plans')}>{t('workbenchTitle.implants')}</button>
@@ -351,6 +365,7 @@
   .character-editor { min-width:0; min-height:0; display:flex; flex-direction:column; padding:18px 22px; }
   #character-status { color:var(--hot); font-size:12px; }
   #character-status:not(:empty) { padding-bottom:12px; }
+  #character-storage-error { color:var(--hot); font-size:12px; margin:0 0 12px; overflow-wrap:anywhere; }
   #character-detail { display:flex; flex-direction:column; min-height:0; flex:1; }
   .character-skill-toolbar { display:flex; align-items:center; gap:8px; margin:12px 0; flex-wrap:wrap; }
   .character-skill-toolbar b { font-weight:400; color:var(--muted); font-size:12px; margin-right:auto; }

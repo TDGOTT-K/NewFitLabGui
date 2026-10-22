@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { CHARACTER_KEY } from '../../src/lib/characters/model'
+import { t } from '../../src/lib/i18n/keyed/messages'
+import type { Language } from '../../src/lib/i18n/languages'
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'GUI interaction checks')
@@ -106,15 +108,57 @@ test('folders persist and deleting a folder keeps custom characters', async ({ p
   await expect(page.locator('.character-root')).toContainText('文件夹角色')
 })
 
-test('malformed and quota-blocked GUI storage do not produce a false saved state', async ({ page }) => {
-  await page.evaluate(key => localStorage.setItem(key,'{bad json'),CHARACTER_KEY)
-  await page.reload(); await expect(page.locator('.character-person')).toHaveCount(2)
+for (const raw of ['{bad json', '{"characters":[],"folders":null}']) {
+  test(`corrupt character storage blocks folder and character writes without replacing the source: ${raw}`, async ({ page }) => {
+    await page.evaluate(({ key, raw }) => localStorage.setItem(key,raw), { key: CHARACTER_KEY, raw })
+    await page.reload()
+    await expect(page.locator('.character-person')).toHaveCount(2)
+    await expect(page.locator('#character-storage-error')).toHaveAttribute('role','alert')
+    await expect(page.locator('#character-storage-error')).toContainText('角色库内容损坏')
+    await page.getByRole('button',{name:'新增角色或文件夹'}).click()
+    await page.getByRole('menuitem',{name:'新建文件夹',exact:true}).click()
+    await page.getByRole('textbox',{name:'角色名称',exact:true}).fill('不得覆盖原内容')
+    await page.getByRole('button',{name:'创建',exact:true}).click()
+    await expect(page.locator('#character-status')).toContainText('角色保存失败')
+    await expect(page.locator('.character-folder')).toHaveCount(1)
+    expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBe(raw)
+    await page.locator('.character-person').filter({hasText:'全技能 V'}).click()
+    await expect(page.locator('#character-storage-error')).toContainText('角色库内容损坏')
+    await newCharacter(page,'内存中的修改')
+    await page.getByRole('button',{name:'保存修改',exact:true}).click()
+    await expect(page.locator('#character-status')).toContainText('角色保存失败')
+    await expect(page.locator('.character-edit-footer')).toContainText('内存中的修改')
+    await expect(page.locator('.character-person')).toHaveCount(2)
+    expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBe(raw)
+    expect(await page.evaluate(() => {
+      const event = new Event('beforeunload',{cancelable:true})
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })).toBe(true)
+  })
+}
+
+test('quota-blocked readable GUI storage does not produce a false saved state', async ({ page }) => {
+  await expect(page.locator('#character-storage-error')).toHaveCount(0)
+  expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBeNull()
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('quota','QuotaExceededError') } })
   await newCharacter(page,'不能保存')
   await page.getByRole('button',{name:'保存修改',exact:true}).click()
   await expect(page.locator('#character-status')).toContainText('角色保存失败')
   await expect(page.locator('.character-edit-footer')).toContainText('不能保存')
   await expect(page.locator('.character-person')).toHaveCount(2)
+  expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBeNull()
+})
+
+test('corruption discovered while saving retains the dirty draft and a persistent read error', async ({ page }) => {
+  await newCharacter(page,'保留草稿')
+  const raw = '{corrupt after mount'
+  await page.evaluate(({ key, raw }) => localStorage.setItem(key,raw), { key: CHARACTER_KEY, raw })
+  await page.getByRole('button',{name:'保存修改',exact:true}).click()
+  await expect(page.locator('#character-storage-error')).toContainText('角色库内容损坏')
+  await expect(page.locator('#character-status')).toContainText('角色保存失败')
+  await expect(page.locator('.character-edit-footer')).toContainText('保留草稿')
+  expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBe(raw)
 })
 
 test('roster copy/paste preserves profiles without using the personal clipboard or legacy format', async ({ page }) => {
@@ -140,6 +184,7 @@ test('throwing storage acquisition leaves character navigation and drafts usable
   const errors: string[] = []; page.on('pageerror',error => errors.push(error.message))
   await page.reload()
   await expect(page.locator('.character-person')).toHaveCount(2)
+  await expect(page.locator('#character-storage-error')).toContainText('无法读取角色库')
   await newCharacter(page,'内存中的角色')
   await page.getByRole('button',{name:'保存修改',exact:true}).click()
   await expect(page.locator('#character-status')).toContainText('角色保存失败')
@@ -166,4 +211,105 @@ test('canonical copy truncation, opaque pasted names and Escape retain the saved
   const saved = JSON.parse((await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY))!)
   expect(saved.characters.map((c: { name: string }) => c.name)).toEqual([name, name.slice(0, 70) + ' · 副本'])
   expect(saved.characters[1].profile).toEqual({ defaultLevel: 5, levels: { 3300: 0 } })
+})
+
+test('a persisted empty library remains writable, unlike corrupt data', async ({ page }) => {
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ characters: [], folders: [] })), CHARACTER_KEY)
+  await page.reload()
+  await expect(page.locator('#character-storage-error')).toHaveCount(0)
+  await newCharacter(page, 'First synthetic character')
+  await page.getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.character-person')).toHaveCount(3)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).characters[0].name, CHARACTER_KEY)).toBe('First synthetic character')
+})
+
+const mutations = ['rename', 'remove', 'move', 'rename-folder', 'remove-folder', 'edit', 'copy', 'paste'] as const
+for (const failure of ['corrupt', 'unavailable'] as const) for (const mutation of mutations) {
+  test(`character ${mutation} refuses ${failure} storage discovered after loading`, async ({ page }) => {
+    const seed = JSON.stringify({ folders: [{ id: 'source', name: 'Source' }, { id: 'target', name: 'Target' }], characters: [
+      { id: 'synthetic', name: 'Synthetic character', folder: 'source', profile: { defaultLevel: 0, levels: { 3300: 3 } } },
+    ] })
+    await page.evaluate(({ key, seed }) => localStorage.setItem(key, seed), { key: CHARACTER_KEY, seed })
+    await page.reload()
+    await expect(page.locator('[data-id="synthetic"]')).toBeVisible()
+    const original = failure === 'corrupt' ? '{corrupt after initial read' : seed
+    await page.evaluate(({ key, original, failure }) => {
+      localStorage.setItem(key, original)
+      const get = Storage.prototype.getItem, set = Storage.prototype.setItem
+      let writes = 0
+      Storage.prototype.getItem = function (name) {
+        if (name === key && failure === 'unavailable') throw new DOMException('synthetic denial', 'SecurityError')
+        return get.call(this, name)
+      }
+      Storage.prototype.setItem = function (name, value) { if (name === key) writes++; return set.call(this, name, value) }
+      // Test-only retained accessor bypasses our denied getter to inspect the exact source.
+      Object.assign(window, { characterStorageSnapshot: () => ({ raw: get.call(localStorage, key), writes }) })
+    }, { key: CHARACTER_KEY, original, failure })
+    if (mutation === 'rename-folder' || mutation === 'remove-folder') {
+      const folder = page.locator('.character-folder').filter({ hasText: 'Source' })
+      await folder.getByRole('button', { name: mutation === 'rename-folder' ? '重命名文件夹' : '删除文件夹', exact: true }).click()
+      if (mutation === 'rename-folder') await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('Must not persist')
+      await page.getByRole('dialog').getByRole('button', { name: '确定', exact: true }).click()
+    } else if (mutation === 'paste') {
+      await page.locator('#character-list').evaluate(el => {
+        const data = new DataTransfer()
+        data.setData('text/plain', JSON.stringify({ format: 'newfitlab-gui-character', version: 1,
+          name: 'Synthetic paste', profile: { defaultLevel: 0, levels: {} } }))
+        el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+      })
+      await page.getByRole('button', { name: '保存修改', exact: true }).click()
+    } else {
+      await menu(page, 'Synthetic character')
+      const labels = { rename: '修改名称', remove: '删除角色', move: '移到 Target', edit: '编辑角色', copy: '创建副本' }
+      await page.getByRole('menuitem', { name: labels[mutation], exact: true }).click()
+      if (mutation === 'rename' || mutation === 'copy') {
+        await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('Must not persist')
+        await page.getByRole('dialog').getByRole('button', { name: mutation === 'rename' ? '保存' : '复制', exact: true }).click()
+      } else if (mutation === 'remove') await page.getByRole('dialog').getByRole('button', { name: '删除角色', exact: true }).click()
+      if (mutation === 'edit') await page.getByRole('button', { name: '全部未学习', exact: true }).click()
+      if (mutation === 'edit' || mutation === 'copy') await page.getByRole('button', { name: '保存修改', exact: true }).click()
+    }
+    await expect(page.locator('#character-storage-error')).toContainText(failure === 'corrupt' ? '角色库内容损坏' : '无法读取角色库')
+    await expect(page.locator('#character-status')).toContainText('角色保存失败')
+    await expect(page.locator('.character-person')).toHaveCount(3)
+    await expect(page.locator('.character-folder').filter({ hasText: 'Source' })).toContainText('Synthetic character')
+    await expect(page.locator('.character-folder').filter({ hasText: 'Target' })).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { characterStorageSnapshot(): { raw: string; writes: number } }).characterStorageSnapshot()))
+      .toEqual({ raw: original, writes: 0 })
+    if (['edit', 'copy', 'paste'].includes(mutation)) {
+      await expect(page.locator('.character-edit-footer')).toBeVisible()
+      expect(await page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented
+      })).toBe(true)
+    }
+  })
+}
+
+test('retained read error translates without retrying storage or clearing its write block', async ({ page }) => {
+  await page.evaluate(key => localStorage.setItem(key, '{synthetic corrupt'), CHARACTER_KEY)
+  await page.reload()
+  await expect(page.locator('#character-storage-error')).toBeVisible()
+  // External recovery alone must not silently authorize this page's stale in-memory state.
+  await page.evaluate(key => {
+    localStorage.setItem(key, JSON.stringify({ characters: [], folders: [] }))
+    const get = Storage.prototype.getItem
+    let reads = 0
+    Storage.prototype.getItem = function (name) { if (name === key) reads++; return get.call(this, name) }
+    Object.assign(window, { retainedCharacterSnapshot: () => ({ reads, raw: get.call(localStorage, key) }) })
+  }, CHARACTER_KEY)
+  for (const locale of ['en', 'ja', 'de', 'ru', 'fr', 'zh-TW', 'zh-CN'] as Language[]) {
+    await page.locator('.utility-navigation a[aria-haspopup="dialog"]').first().click()
+    await page.locator('#settings-language').selectOption(locale)
+    await page.keyboard.press('Escape')
+    await page.evaluate(() => { location.hash = '#characters' })
+    await expect(page.locator('#character-storage-error')).toHaveText(t(locale, 'characters.libraryCorrupt'))
+  }
+  await newCharacter(page, 'Still blocked after external recovery')
+  await page.getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(page.locator('#character-status')).toContainText('角色保存失败')
+  await expect(page.locator('.character-person')).toHaveCount(2)
+  expect(await page.evaluate(() => (window as unknown as { retainedCharacterSnapshot(): { reads: number; raw: string } }).retainedCharacterSnapshot()))
+    .toEqual({ reads: 0, raw: '{"characters":[],"folders":[]}' })
 })
