@@ -11,6 +11,7 @@ const { configureGuiStorage } = require('./gui-storage.cjs')
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('./personal-fits.cjs')
 const { Accounts, registerAccountIpc } = require('./accounts.cjs')
 const { EveOAuth } = require('./eve-oauth.cjs')
+const { createDraftCloseGuard } = require('./draft-close.cjs')
 configureGuiStorage(app, process.env.FITLAB_GUI_DATA_ROOT)
 const engine = new HostTransport(hostOptions())
 const market = new MarketProvider({ consent: process.env.FITLAB_MARKET_CONSENT })
@@ -22,6 +23,8 @@ const isTrusted = event => {
   const win = BrowserWindow.fromWebContents(event.sender)
   return windows.has(win) && event.senderFrame === event.sender.mainFrame
 }
+const draftClose = createDraftCloseGuard({ ipcMain, windows, isTrusted,
+  fromSender: sender => BrowserWindow.fromWebContents(sender) })
 registerHostIpc(ipcMain, engine, isTrusted)
 registerExternalLinks(ipcMain, shell, isTrusted)
 registerProviderIpc(ipcMain, market, isTrusted)
@@ -45,6 +48,7 @@ function createWindow() {
     },
   })
   windows.add(win)
+  draftClose.attach(win)
   win.on('closed', () => windows.delete(win))
   const dev = process.env.FITLAB_DEV_URL
   win.webContents.setWindowOpenHandler(({ url }) => handleExternalPopup(shell, url))
@@ -54,6 +58,7 @@ function createWindow() {
 }
 
 ipcMain.on('window', (event, action) => {
+  if (!isTrusted(event)) return
   const win = BrowserWindow.fromWebContents(event.sender)
   if (!win) return
   if (action === 'minimize') win.minimize()
@@ -66,6 +71,9 @@ let quitting = false
 app.on('before-quit', event => {
   if (quitting) return
   event.preventDefault()
+  // Consent and all existing beforeunload vetoes run BEFORE disposal. Queue
+  // flushing/single-writer ownership remains a separate issue, not this guard.
+  if (windows.size) { draftClose.requestQuit(); return }
   accounts.dispose(); market.enabled = false; engine.dispose()
   // Let an already-started atomic write finish; no new operations can begin.
   accounts.queue.finally(() => { quitting = true; app.quit() })

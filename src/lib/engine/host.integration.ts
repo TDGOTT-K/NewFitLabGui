@@ -265,6 +265,16 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       expect(await page.locator('[data-attribute-id="37"] td').nth(2).textContent()).toBe(officialName(samples.get(587)!.attributeInfo['37']!.unit!.displayName, locale))
       expect(await overflow('#info-window')).toEqual([])
       await page.screenshot({ path: join(output, `${locale}-${theme}-item-info.png`) })
+      // The imported synthetic fit is deliberately window-only. A normal quit
+      // must ask before discarding it, even after all localization assertions.
+      const process = app.process()
+      await app.evaluate(({ app }) => { app.quit() })
+      const consent = page.locator('#draft-transition-dialog[open]')
+      await consent.waitFor()
+      expect(await consent.locator('[data-draft-choice="cancel"]').textContent()).toBe(t(locale, 'draftGuard.cancel'))
+      await consent.locator('[data-draft-choice="discard"]').click()
+      await app.close()
+      expect(process.exitCode).toBe(0)
     } finally { await app.close(); rmSync(fixtureRoot, { recursive: true, force: true }) }
   })
 }

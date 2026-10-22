@@ -107,6 +107,14 @@ export interface MessageParams {
   'catalog.unavailableLabel': Record<string, never>
   'catalog.unitLabel': Record<string, never>
   'catalog.valueLabel': Record<string, never>
+  'draftGuard.cancel': Record<string, never>
+  'draftGuard.changedDuringSave': Record<string, never>
+  'draftGuard.discard': Record<string, never>
+  'draftGuard.message': { name: string | number }
+  'draftGuard.save': Record<string, never>
+  'draftGuard.saveFailed': Record<string, never>
+  'draftGuard.saveUnavailable': Record<string, never>
+  'draftGuard.title': Record<string, never>
   'fit.align': Record<string, never>
   'fit.armor': Record<string, never>
   'fit.available': Record<string, never>

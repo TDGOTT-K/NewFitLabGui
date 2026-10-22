@@ -15,7 +15,9 @@
   // Future region components mount here without owning navigation, metadata or status.
   let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
   onMount(() => { if (!workbench.personalStatus) workbench.retain() })
-  onDestroy(() => { workbench.cancelPending(); itemInfo.close(false) })
+  // Hiding this view does not discard its store-owned draft or queued edits.
+  // Only an explicit guarded replacement/quit, undo or catalog switch cancels.
+  onDestroy(() => { workbench.equipmentDrag = null; itemInfo.close(false) })
 </script>
 
 <main id="editor-page" aria-label={personalLibrary.bridge ? t('personal.workbench') : t('workbench.fixtureLabel')}>

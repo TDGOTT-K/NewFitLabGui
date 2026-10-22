@@ -135,6 +135,8 @@ describe('complete personal saves and edit ordering', () => {
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
     const saving = store.savePersonal()
     store.newPersonal(588)
+    expect(store.transition).not.toBeNull()
+    await store.resolveTransition('discard')
     expect(store.message).toEqual({ key: 'personal.cancelled', params: {} })
     expect(await saving).toBe(false)
     first.resolve(item(42)); await edit
@@ -180,7 +182,7 @@ describe('ordered workbench edits', () => {
     const { first, type } = delayedCatalog(store)
     const edit = store.requestEquipmentEdit(moduleRequest())
     await vi.waitFor(() => expect(type).toHaveBeenCalledTimes(1))
-    const pending = structuredClone(store.message)
+    const pending: typeof store.message = JSON.parse(JSON.stringify(store.message))
     const before = JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })
     const writes = write.mock.calls.length
     for (const locale of Object.keys(languages) as Language[]) {
@@ -192,13 +194,14 @@ describe('ordered workbench edits', () => {
     expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
     first.reject(new Error('private provider path {name}')); await edit
     expect(store.message).toEqual({ kind: 'rejected', typeId: 42, diagnostic: { key: 'fitting.queryFailed', params: {} } })
-    const rejected = structuredClone(store.message)
+    const rejected: typeof store.message = JSON.parse(JSON.stringify(store.message))
     for (const locale of Object.keys(languages) as Language[]) expect(renderWorkbenchNotice(locale, rejected)).not.toMatch(/private|provider|\{name\}/)
     expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, input: store.input })).toBe(before)
     const old = delayedCatalog(store), outstanding = store.requestEquipmentEdit(moduleRequest())
     await vi.waitFor(() => expect(old.type).toHaveBeenCalledTimes(1))
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('private storage') } })
-    store.open({ ...exampleFits[0]!, id: 'another-fixture' }); await outstanding
+    store.open({ ...exampleFits[0]!, id: 'another-fixture' })
+    await store.resolveTransition('discard'); await outstanding
     expect(store.message).toEqual({ kind: 'cancelled', notice: { key: 'fitting.storageFailed', params: {} } })
     const mixed = JSON.stringify(store.message), snapshot = JSON.stringify(store.snapshot())
     for (const locale of Object.keys(languages) as Language[]) {
@@ -377,7 +380,10 @@ describe('ordered workbench edits', () => {
     const two = store.requestEquipmentEdit(cargo(43))
     await vi.waitFor(() => expect(type).toHaveBeenCalledWith(42))
     if (action === 'undo') store.undo() // Must also cancel when no committed undo history exists.
-    if (action === 'open') store.open({ ...exampleFits[0]!, id: 'another-fixture' })
+    if (action === 'open') {
+      store.open({ ...exampleFits[0]!, id: 'another-fixture' })
+      await store.resolveTransition('discard')
+    }
     if (action === 'catalog') store.catalogClient = catalog
     if (action === 'leave') store.cancelPending()
     await Promise.all([one, two])
@@ -399,7 +405,10 @@ describe('ordered workbench edits', () => {
     const install = store.requestEquipmentEdit(moduleRequest())
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked') } })
-    if (action === 'open') store.open({ ...exampleFits[0]!, id: 'another-fixture' })
+    if (action === 'open') {
+      store.open({ ...exampleFits[0]!, id: 'another-fixture' })
+      await store.resolveTransition('discard')
+    }
     else store[action]()
     await install
     expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('草稿存储失败')

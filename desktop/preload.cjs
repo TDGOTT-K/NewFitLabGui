@@ -15,6 +15,21 @@ contextBridge.exposeInMainWorld('fitlabWindow', {
   toggleMaximize: () => ipcRenderer.send('window', 'toggleMaximize'),
   close: () => ipcRenderer.send('window', 'close'),
 })
+// Dedicated fixed close-consent protocol; never exposes arbitrary channels.
+contextBridge.exposeInMainWorld('fitlabDraftClose', {
+  subscribe: (request, cancelled) => {
+    const onRequest = (_event, value) => request(value)
+    const onCancelled = (_event, id) => cancelled(id)
+    ipcRenderer.on('fitlab:draft-close-request', onRequest)
+    ipcRenderer.on('fitlab:draft-close-cancelled', onCancelled)
+    return () => {
+      ipcRenderer.removeListener('fitlab:draft-close-request', onRequest)
+      ipcRenderer.removeListener('fitlab:draft-close-cancelled', onCancelled)
+    }
+  },
+  ready: () => ipcRenderer.send('fitlab:draft-close-ready'),
+  reply: (id, approved) => ipcRenderer.send('fitlab:draft-close-reply', { id, approved }),
+})
 contextBridge.exposeInMainWorld('fitlabPersonalFits', {
   list: () => ipcRenderer.invoke('fitlab:personal-fits', 'list'),
   save: fit => ipcRenderer.invoke('fitlab:personal-fits', 'save', fit),

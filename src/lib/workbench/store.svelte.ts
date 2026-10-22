@@ -12,6 +12,7 @@ import type { Language } from '../i18n/languages'
 import { translateFor } from '../i18n/translator'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
+import { sameDraftValue } from './draft-values'
 
 /** Only typed local diagnostics and the existing safe Host codes cross the UI edge. */
 export function fittingFailure(cause: unknown): Message {
@@ -30,6 +31,10 @@ export function fittingFailure(cause: unknown): Message {
 type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'>
 const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName })
 interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName'> }
+type DraftIntent = { kind: 'fixture'; source: LibraryFit } | { kind: 'personal'; source: PersonalFit }
+  | { kind: 'new'; hullTypeId: number; name: string } | { kind: 'import'; source: PortableFit }
+  | { kind: 'quit' } | { kind: 'delete'; id: string }
+export type DraftChoice = 'save' | 'discard' | 'cancel'
 export type WorkbenchNotice = string | Message | { kind: 'cancelled'; notice: WorkbenchNotice }
   | { kind: 'rejected'; typeId: number; diagnostic: Message }
 type CancellationReason = 'leave' | 'catalog' | 'switch' | 'undo' | 'redo'
@@ -79,12 +84,101 @@ export class WorkbenchStore {
   saving = $state(false)
   personalStatus = $state<Message | null>(null)
   selectedTarget = $state<EditTarget | null>(null)
+  revision = $state(0)
+  transition = $state<{ kind: DraftIntent['kind']; name: string } | null>(null)
+  transitionBusy = $state(false)
+  transitionError = $state<Message | null>(null)
+  quitApproved = $state(false)
+  private baselines = $state.raw(new Map<string, Snapshot>())
+  private pendingCount = $state(0)
+  private intent: DraftIntent | null = null
+  private answer: ((approved: boolean) => void) | null = null
+  private applying = false
+  // A replacement can reuse the same record id. Unlike revision (every edit),
+  // this identifies the editable draft lifetime that owns an async Save.
+  private draftGeneration = 0
+  constructor() { this.markSaved(this.snapshot()) }
+  get canSaveFullDraft() { return !!personalLibrary.bridge }
+  get dirty() { return this.pendingCount > 0 || !sameDraftValue(this.snapshot(), this.baselines.get(this.fit.id)) }
+  private markSaved(snapshot: Snapshot) {
+    this.baselines = new Map(this.baselines).set(snapshot.identity!.id, structuredClone(snapshot))
+  }
+
+  /** Every draft replacement and native close decision enters here. Preparing an
+   * intent never resets history, cancels lookups or persists a new selection. */
+  private requestTransition(intent: DraftIntent): Promise<boolean> {
+    if (this.intent || this.applying) return Promise.resolve(false)
+    const sameFixture = intent.kind === 'fixture' && intent.source.id === this.fit.id
+    // Returning to the same in-memory fixture is not a replacement. In particular
+    // it must not silently cancel pending work or reset selection/history.
+    if (sameFixture && !this.saving) return Promise.resolve(true)
+    // A delete has its own explicit named-record confirmation. It cannot be used
+    // as a generic switch/discard capability by callers.
+    if (!this.saving && (!this.dirty || intent.kind === 'delete')) return this.applyTransition(intent)
+    this.intent = intent
+    this.transition = { kind: intent.kind, name: this.fit.name }
+    this.transitionError = null
+    return new Promise(resolve => { this.answer = resolve })
+  }
+  async resolveTransition(choice: DraftChoice) {
+    const intent = this.intent
+    if (!intent || this.transitionBusy) return
+    if (choice === 'cancel') { this.finishTransition(false); return }
+    if (choice === 'save' && this.saving) return
+    this.transitionBusy = true; this.transitionError = null
+    const generation = this.draftGeneration
+    try {
+      if (choice === 'save') {
+        if (!this.canSaveFullDraft) { this.transitionError = { key: 'draftGuard.saveUnavailable', params: {} }; return }
+        if (!await this.savePersonal()) { this.transitionError = personalLibrary.error ?? ({ key: 'draftGuard.saveFailed', params: {} } satisfies Message); return }
+        if (generation !== this.draftGeneration || this.dirty) { this.transitionError = { key: 'draftGuard.changedDuringSave', params: {} } satisfies Message; return }
+        // Reopening the SAME saved record must not reload the stale row captured
+        // before Save. Keep the acknowledged draft/history, not the old snapshot.
+        if (intent.kind === 'personal' && intent.source.id === this.fit.id) { this.finishTransition(true); return }
+      }
+      this.finishTransition(await this.applyTransition(intent))
+    } catch { this.transitionError = { key: 'draftGuard.saveFailed', params: {} } satisfies Message }
+    finally { this.transitionBusy = false }
+  }
+  private finishTransition(approved: boolean) {
+    const answer = this.answer
+    this.intent = null; this.answer = null; this.transition = null; this.transitionError = null
+    answer?.(approved)
+  }
+  private async applyTransition(intent: DraftIntent): Promise<boolean> {
+    this.applying = true
+    try {
+      if (intent.kind === 'quit') {
+        // Retire waiting saves too: a discarded lookup must not release a new
+        // write after close consent. Already-issued writes are not cancelled.
+        this.draftGeneration++; this.cancelPending('leave'); this.quitApproved = true
+        return true
+      }
+      this.quitApproved = false
+      if (intent.kind === 'fixture') this.replaceFixture(intent.source)
+      else if (intent.kind === 'personal') this.replacePersonal(intent.source)
+      else if (intent.kind === 'new') this.replaceNew(intent.hullTypeId, intent.name)
+      else if (intent.kind === 'import') this.replaceImport(intent.source)
+      else {
+        if (!await personalLibrary.delete(intent.id)) return false
+        if (this.fit.id === intent.id) this.replaceFixture(exampleFits[0]!)
+      }
+      return true
+    } finally { this.applying = false }
+  }
+  requestQuit() { this.quitApproved = false; return this.requestTransition({ kind: 'quit' }) }
+  revokeQuitApproval() { this.quitApproved = false }
+  restoreSelected(source: PersonalFit, revision: number) {
+    return revision !== this.revision ? Promise.resolve(false) : this.openPersonal(source)
+  }
+  deletePersonal(id: string) { return this.requestTransition({ kind: 'delete', id }) }
   private editQueue: Promise<void> = Promise.resolve()
   private pendingEdits = new Set<{ cancel: () => void }>()
   cancelPending(reason: CancellationReason = 'leave') {
     const cancelled = this.pendingEdits.size > 0
     for (const edit of this.pendingEdits) edit.cancel()
     this.pendingEdits.clear()
+    this.pendingCount = 0
     this.editQueue = Promise.resolve()
     this.equipmentDrag = null
     if (cancelled) this.message = { kind: 'cancelled', notice: cancellation[reason] }
@@ -101,9 +195,11 @@ export class WorkbenchStore {
       this.message = { kind: 'cancelled', notice: cancellation.catalog }
       return Promise.resolve()
     }
+    this.revision++; this.quitApproved = false
     const edit = { cancel: () => {} }
     const cancelled = new Promise<void>(resolve => { edit.cancel = resolve })
     this.pendingEdits.add(edit)
+    this.pendingCount = this.pendingEdits.size
     const run = this.editQueue.then(async () => {
       if (!this.pendingEdits.has(edit)) return
       try {
@@ -115,7 +211,7 @@ export class WorkbenchStore {
         if (this.pendingEdits.has(edit)) this.message = failure(error)
       }
     })
-    const done = Promise.race([run, cancelled]).then(() => { this.pendingEdits.delete(edit) })
+    const done = Promise.race([run, cancelled]).then(() => { this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size })
     this.editQueue = done
     return done
   }
@@ -130,7 +226,8 @@ export class WorkbenchStore {
       : { key: 'fitting.importImmutable', params: {} } satisfies Message
     return true
   }
-  importShare(fit: PortableFit) {
+  importShare(fit: PortableFit) { return this.requestTransition({ kind: 'import', source: structuredClone($state.snapshot(fit)) }) }
+  private replaceImport(fit: PortableFit) {
     const fitting = fittingFromShare(fit)
     const cancelled = this.cancelPending('switch')
     const message = cancelled
@@ -167,11 +264,13 @@ export class WorkbenchStore {
   snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: { id: this.fit.id, shipId: this.fit.shipId, characterName: this.fit.characterName } } }
   commit(next: Snapshot, message: string | Message) {
     next = { ...next, identity: next.identity ?? this.snapshot().identity }
-    if (JSON.stringify(this.snapshot()) === JSON.stringify(next)) return
+    if (sameDraftValue(this.snapshot(), next)) return
     this.past = [...this.past.slice(-99), this.snapshot()]; this.future = []
     this.restore(next); this.message = message; this.retain()
   }
   private restore(next: Snapshot) {
+    if (next.identity && next.identity.id !== this.fit.id) this.draftGeneration++
+    this.revision++; this.quitApproved = false
     this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
     this.fitting = structuredClone($state.snapshot(next.fitting))
     this.evaluation = null
@@ -222,21 +321,28 @@ export class WorkbenchStore {
 
   open(source: LibraryFit) {
     const personal = personalLibrary.fits.find(fit => fit.id === source.id)
-    if (personal) { this.openPersonal(personal); return }
+    return personal ? this.openPersonal(personal) : this.requestTransition({ kind: 'fixture', source: structuredClone($state.snapshot(source)) })
+  }
+  private replaceFixture(source: LibraryFit) {
     const cancelled = this.cancelPending('switch')
     this.selectedTarget = null
     this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     if (this.fit.id !== source.id) {
+      this.draftGeneration++
       this.fit = { ...displayIdentity(source), ...(personalLibrary.bridge ? metadata(source) : readDraft(guiStorage, source)) }
       this.fitting = emptyFitting(source.shipId)
       this.past = []; this.future = []
+      this.revision++
+      this.markSaved(this.snapshot())
     }
     this.retain()
     if (personalLibrary.bridge) this.message = { key: cancelled ? 'personal.cancelled' : 'personal.sample', params: {} } satisfies Message
     if (cancelled && !personalLibrary.bridge && !(typeof this.message !== 'string' && 'kind' in this.message && this.message.kind === 'cancelled')) this.message = { kind: 'cancelled', notice: this.message }
   }
 
-  openPersonal(source: PersonalFit) {
+  openPersonal(source: PersonalFit) { return this.requestTransition({ kind: 'personal', source: structuredClone($state.snapshot(source)) }) }
+  private replacePersonal(source: PersonalFit) {
+    this.draftGeneration++
     const cancelled = this.cancelPending('switch')
     const { schemaVersion: _schema, ...input } = structuredClone($state.snapshot(source.request))
     this.fit = { ...displayIdentity({ ...source, shipId: input.hullTypeId }), ...metadata(source) }
@@ -245,19 +351,23 @@ export class WorkbenchStore {
     this.past = []; this.future = []; this.evaluation = null
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     this.personalStatus = { key: 'personal.saved', params: {} } satisfies Message
+    this.revision++; this.markSaved(this.snapshot())
     this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
     void personalLibrary.select(source.id).then(selected => {
       if (!selected && this.fit.id === source.id && personalLibrary.error) this.message = personalLibrary.error
     })
   }
 
-  newPersonal(hullTypeId: number, name = 'Fit') {
+  newPersonal(hullTypeId: number, name = 'Fit') { return this.requestTransition({ kind: 'new', hullTypeId, name }) }
+  private replaceNew(hullTypeId: number, name: string) {
+    this.draftGeneration++
     const cancelled = this.cancelPending('switch')
     this.fit = { id: 'personal-' + crypto.randomUUID(), shipId: hullTypeId, characterName: '', name, notes: '', tags: [] }
     this.fitting = emptyFitting(hullTypeId)
     this.past = []; this.future = []; this.evaluation = null
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     this.personalStatus = { key: 'personal.unsaved', params: {} } satisfies Message
+    this.revision++
     this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
   }
 
@@ -265,25 +375,30 @@ export class WorkbenchStore {
     if (!personalLibrary.bridge || this.saving) return false
     this.saving = true; this.personalStatus = { key: 'personal.pending', params: {} } satisfies Message
     const requestedId = this.fit.id
+    const generation = this.draftGeneration
     try {
       // Save after every requested edit has committed, including overlapping lookups.
-      while (this.pendingEdits.size) await this.editQueue
-      if (this.fit.id !== requestedId) return false
+      while (this.pendingEdits.size && generation === this.draftGeneration) await this.editQueue
+      if (generation !== this.draftGeneration || this.fit.id !== requestedId) return false
       const originalId = requestedId, snapshot = this.snapshot()
       const id = !duplicate && originalId.startsWith('personal-') ? originalId : 'personal-' + crypto.randomUUID()
       const record: PersonalFit = { id, ...metadata(snapshot.metadata), characterName: this.fit.characterName,
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       const saved = await personalLibrary.save(record)
-      if (this.fit.id === originalId) {
-        const unchanged = JSON.stringify(this.snapshot()) === JSON.stringify(snapshot)
+      // A successful disk write is still acknowledged to its caller, but cannot
+      // mutate a new/reopened draft even if it has returned to the SAME id.
+      if (generation === this.draftGeneration && this.fit.id === originalId) {
+        const unchanged = sameDraftValue(this.snapshot(), snapshot)
         if (saved) {
           this.fit.id = id
+          if (id !== originalId) this.revision++
           // Saving a sample copy or duplicate creates a new editable identity. Undo
           // must stay in that personal fit, not switch back into its read-only source.
           const reidentify = (entry: Snapshot): Snapshot => entry.identity?.id === originalId
             ? { ...entry, identity: { ...entry.identity, id } } : entry
           this.past = this.past.map(reidentify); this.future = this.future.map(reidentify)
+          this.markSaved({ ...snapshot, identity: { ...snapshot.identity!, id } })
         }
         this.personalStatus = saved ? unchanged ? { key: 'personal.saved', params: {} } satisfies Message
           : { key: 'personal.unsaved', params: {} } satisfies Message
@@ -333,6 +448,9 @@ export class WorkbenchStore {
       return
     }
     const saved = writeDraft(guiStorage, this.fit)
+    // Browser storage acknowledges metadata only, never the full fitting input.
+    const baseline = this.baselines.get(this.fit.id)
+    if (saved && baseline) this.markSaved({ ...baseline, metadata: metadata(this.fit) })
     this.saveLabel = saved ? (explicit ? { key: 'workbenchTitle.savedDraft', params: {} } satisfies Message
       : { key: 'workbenchTitle.retainedDraft', params: {} } satisfies Message)
       : { key: 'workbenchTitle.failedDraft', params: {} } satisfies Message

@@ -177,10 +177,11 @@ test('drone/cargo quantities and removal undo separately; cargo enters Host FitI
   await page.locator('#undo').click(); await expect(cargo).toHaveValue('50')
   await page.locator('#save-fit').click()
   await expect(page.locator('#message')).toContainText('装备及库存仅保留于本窗口')
+  page.once('dialog', dialog => dialog.accept()) // Explicit browser reload discard; fitting is window-only.
   await page.reload(); expect((await readState(page)).input.drones).toEqual([])
 })
 
-test('a rename preserves a pending install; navigation explicitly cancels the next install', async ({ page }) => {
+test('a rename and temporary library navigation preserve pending installs and separate undo steps', async ({ page }) => {
   await connectTestCatalog(page)
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -204,9 +205,15 @@ test('a rename preserves a pending install; navigation explicitly cancels the ne
   await expect(page.locator('#editor-page')).not.toBeVisible()
   await page.evaluate(() => (window as unknown as { release: () => void }).release())
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
+  expect((await readState(page)).input.modules).toEqual([
+    { rack: 'high', index: 0, typeId: 42, state: 'online' },
+    { rack: 'high', index: 1, typeId: 42, state: 'online' },
+  ])
   await page.locator('.library-row').click()
-  await expect(page.locator('#message')).toContainText('待处理装备编辑已取消')
+  await expect(slot(page, 1).locator('.module')).toContainText('测试装备')
+  await expect(page.locator('#message')).not.toContainText('待处理装备编辑已取消')
+  expect((await readState(page)).input.modules).toHaveLength(2)
+  await page.locator('#undo').click()
   expect((await readState(page)).input.modules).toHaveLength(1)
   await page.locator('#undo').click()
   expect((await readState(page)).input.modules).toEqual([])

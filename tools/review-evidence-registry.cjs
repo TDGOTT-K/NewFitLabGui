@@ -27,6 +27,7 @@ const accountStates = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-bu
 const accountShots = accountStates.flatMap(state =>
   ['empty', 'market-enabled'].includes(state) ? [`${state}-0`] : [`${state}-0`, `${state}-1`])
 const settingsDeclarations = [
+  { pattern: new RegExp(`^keyed-settings-draft-trans-[A-Za-z0-9-]+/settings-draft-guard-${localePattern}-${themePattern}(?:-save-failed|-save-unavailable)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-draft-trans-[A-Za-z0-9-]+/settings-draft-guard-${locale}-${theme}${state === 'dialog' ? '' : '-' + state}\\.png$`, ['dialog', 'save-failed', 'save-unavailable']) },
   { pattern: new RegExp(`^keyed-settings-accounts-[A-Za-z0-9-]+/settings-accounts-${localePattern}-${themePattern}-(?:${accountStates.join('|')})-\\d+\\.png$`), required: matrix((locale, theme, shot) => `^keyed-settings-accounts-[A-Za-z0-9-]+/settings-accounts-${locale}-${theme}-${shot}\\.png$`, accountShots) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-${localePattern}-${themePattern}(?:-bottom)?\\.png$`), required: matrix((locale, theme, state) => `^keyed-settings-[A-Za-z0-9-]+/settings-${locale}-${theme}${state === 'bottom' ? '-bottom' : ''}\\.png$`, settingsBaseStates) },
   { pattern: new RegExp(`^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${localePattern}-${themePattern}\\.png$`), required: matrix((locale, theme) => `^keyed-settings-[A-Za-z0-9-]+/settings-sandbox-${locale}-${theme}\\.png$`, ['sandbox']) },

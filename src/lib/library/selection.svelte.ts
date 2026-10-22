@@ -2,9 +2,8 @@ import type { LibraryFit } from './model'
 import { workbench } from '../workbench/store.svelte'
 
 class LibrarySelection {
-  open(fit: LibraryFit) {
-    workbench.open(fit)
-    location.hash = 'fitting'
+  async open(fit: LibraryFit) {
+    if (await workbench.open(fit)) location.hash = 'fitting'
   }
 }
 

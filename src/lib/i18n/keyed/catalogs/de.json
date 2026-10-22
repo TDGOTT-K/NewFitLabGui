@@ -1,4 +1,12 @@
 {
+  "draftGuard.title": "Ungespeicherte Ausrüstungsänderungen",
+  "draftGuard.message": "„{name}“ enthält ungespeicherte Änderungen. Speichern, Änderungen verwerfen oder diesen Vorgang abbrechen?",
+  "draftGuard.save": "Speichern",
+  "draftGuard.discard": "Änderungen verwerfen",
+  "draftGuard.cancel": "Abbrechen",
+  "draftGuard.saveUnavailable": "Dieses Browser-Backend behält nur Metadaten und kann keine vollständige Ausrüstung speichern. Brechen Sie ab oder verwerfen Sie die Änderungen ausdrücklich.",
+  "draftGuard.saveFailed": "Die vollständige Ausrüstung konnte nicht gespeichert werden. Ihr Entwurf bleibt geöffnet; der Vorgang wurde nicht fortgesetzt.",
+  "draftGuard.changedDuringSave": "Der Entwurf wurde während des Speicherns geändert. Er bleibt geöffnet. Speichern Sie erneut oder verwerfen Sie die Änderungen.",
   "library.fixtureLabel": "Fit-Bibliothek · Festes Demobeispiel",
   "library.kicker": "FIT LIBRARY / Fit-Bibliothek",
   "library.importImage": "Fit aus Bild importieren",

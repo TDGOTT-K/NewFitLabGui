@@ -2,13 +2,13 @@
   import { t, renderMessage } from '../settings/language.svelte'
   import { personalLibrary } from '../library/personal.svelte'
   import { workbench } from '../workbench/store.svelte'
-  import { exampleFits } from '../library/model'
   let dialog: HTMLDialogElement
   let deleting = $state(false), id = $state(''), name = $state('')
   async function remove() {
     deleting = true
-    if (await personalLibrary.delete(id)) {
-      if (workbench.fit.id === id) { workbench.open(exampleFits[0]!); location.hash = '#library' }
+    const current = workbench.fit.id === id
+    if (await workbench.deletePersonal(id)) {
+      if (current) location.hash = '#library'
       dialog.close()
     }
     deleting = false
