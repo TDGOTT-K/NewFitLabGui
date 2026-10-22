@@ -4,6 +4,12 @@ import { languages, type Language } from '../../src/lib/i18n/languages'
 import { officialName } from '../../src/lib/catalog/localization'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
 import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
+import type { CatalogItem } from '../../src/lib/catalog/types'
+
+const hull: CatalogItem = { ...official.items[0]!.type, englishName: official.items[0]!.type.name, path: [],
+  attributes: official.items[0]!.attributes as CatalogItem['attributes'],
+  attributeInfo: official.items[0]!.attributeInfo as CatalogItem['attributeInfo'] }
+const speedNames = hull.attributeInfo![37]!.unit!.displayName
 
 async function setLocale(page: Page, locale: Language) {
   await page.evaluate(async locale => {
@@ -66,7 +72,7 @@ async function review(page: Page, root: Locator, info: TestInfo, name: string) {
   await root.evaluate(element => { element.scrollTop = 0 })
 }
 
-type Mode = 'partial' | 'received' | 'safe-error' | 'unknown-error' | 'pending'
+type Mode = 'partial' | 'received' | 'zero-speed' | 'unsupported-speed' | 'safe-error' | 'unknown-error' | 'pending'
 async function engine(page: Page, mode: Mode) {
   await page.evaluate(async mode => {
     const storePath = '/src/lib/workbench/store.svelte.ts', contractPath = '/src/lib/engine/host-contract.ts'
@@ -81,10 +87,11 @@ async function engine(page: Page, mode: Mode) {
       if (mode === 'safe-error') throw new HostClientError('ENGINE_EXIT', 'private path/stderr', { token: 'private' })
       if (mode === 'unknown-error') throw new Error('private provider text {name}')
       if (mode === 'pending') return new Promise(resolve => { harness.releaseInspector = () => resolve(partial) })
-      if (mode === 'received') return { items: { hull: { 48: 130 } }, stats: { 'cpu.used': 12.5, 'cpu.total': 130,
+      if (mode === 'received' || mode === 'zero-speed' || mode === 'unsupported-speed') return { items: { hull: { 48: 130 } }, stats: { 'cpu.used': 12.5, 'cpu.total': 130,
         'pg.used': 0, 'pg.total': 41, 'calibration.used': 0, 'calibration.total': 400, 'hp.shield': 350,
         'resist.shield.em': 0, 'resist.shield.thermal': 0.2, 'resist.shield.kinetic': 0.4, 'resist.shield.explosive': 0.5,
-        'speed.max': 365, 'dps.total': 0 }, issues: [] }
+        'speed.max': mode === 'zero-speed' ? 0 : 512.5, 'dps.total': 0 }, issues: [],
+        unsupported: mode === 'unsupported-speed' ? ['speed.max'] : [] }
       return partial
     } }
   }, mode)
@@ -186,6 +193,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await engine(page, mode); await expect(page.locator('#engine-status')).toHaveText(catalog['fit.available'])
       await expect(page.locator('[data-stat="dps.total"]')).toHaveText(t(locale, 'fit.value', { value: new Intl.NumberFormat(locale).format(0), unit: 'HP/s' }))
       await expect(page.locator('[data-stat="cap.stability"]')).toHaveText(catalog['fit.unavailable'])
+      await expect(page.locator('[data-stat="speed.max"]')).toHaveText(catalog['fit.unavailable'])
       if (mode === 'partial') {
         await expect(page.locator('[data-stat="cpu.used"]')).toHaveText(catalog['fit.unavailable'])
         await expect(page.locator('[data-stat="hp.shield"]')).toHaveText(catalog['fit.unavailable'])
@@ -210,13 +218,21 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         return id === item.typeId ? { status: 'available', value: item } : original.type(id)
       }
       workbench.catalogClient = client
-    }, { typeId: 587, name: official.items[0]!.type.name, englishName: official.items[0]!.type.name,
-      groupId: official.items[0]!.type.groupId, path: [], names: official.items[0]!.type.names })
+    }, hull)
     await expect(page.locator('.ship-caption')).toContainText(officialName(official.items[0]!.type.names, locale)!)
+    await engine(page, 'received')
+    const speed = page.locator('[data-stat="speed.max"]')
+    const speedText = (locale: Language) => t(locale, 'fit.value', { value: new Intl.NumberFormat(locale).format(512.5),
+      unit: officialName(speedNames, locale)! })
+    expect(512.5).not.toBe(official.items[0]!.attributes['37'])
+    await expect(speed).toHaveAttribute('data-value', '512.5')
+    await expect(speed).toHaveText(speedText(locale))
     const officialState = await state(page)
     await setLocale(page, alternate)
     await expect(page.locator('.ship-caption')).toContainText(officialName(official.items[0]!.type.names, alternate)!)
+    await expect(speed).toHaveText(speedText(alternate))
     expect(await state(page)).toBe(officialState); await setLocale(page, locale)
+    await expect(speed).toHaveText(speedText(locale))
     await review(page, inspector, info, locale + '-' + theme + '-official')
     // A missing selected entry must fall back only to the declared English name.
     await page.evaluate(async () => {
@@ -225,16 +241,137 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       const client = Object.create(original)
       client.type = async (id: number) => {
         const result = await original.type(id)
-        return result.status === 'available' ? { ...result, value: { ...result.value, names: { en: result.value.englishName } } } : result
+        if (result.status !== 'available') return result
+        const speed = result.value.attributeInfo![37]!
+        return { ...result, value: { ...result.value, names: { en: result.value.englishName },
+          attributeInfo: { ...result.value.attributeInfo, 37: { ...speed,
+            unit: { displayName: { en: speed.unit!.displayName.en! } } } } } }
       }
       workbench.catalogClient = client
     })
     await expect(page.locator('.ship-caption')).toContainText('Rifter')
+    const englishSpeed = (locale: Language) => t(locale, 'fit.value', { value: new Intl.NumberFormat(locale).format(512.5),
+      unit: speedNames.en! })
+    await expect(speed).toHaveText(englishSpeed(locale))
     const fallback = await state(page)
     await setLocale(page, alternate); await expect(page.locator('.ship-caption')).toContainText('Rifter')
+    await expect(speed).toHaveText(englishSpeed(alternate))
     expect(await state(page)).toBe(fallback); await setLocale(page, locale)
+    await expect(speed).toHaveText(englishSpeed(locale))
     await page.locator('#ship img').dispatchEvent('error')
     await expect(page.locator('.image-unavailable')).toHaveText(catalog['inspector.imageUnavailable'])
     await review(page, inspector, info, locale + '-' + theme + '-image-fallback')
   })
 }
+
+async function speedMetadata(page: Page, item: CatalogItem) {
+  await page.evaluate(async item => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const client = Object.create(workbench.catalogClient)
+    client.source = 'engine'
+    client.type = async () => ({ status: 'available', value: item })
+    workbench.catalogClient = client
+  }, item)
+}
+
+test('maximum speed: computed zero, unavailable metadata, strict identity and empty official unit', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic presentation controls only')
+  await page.addInitScript(() => localStorage.setItem('fitlab-language', 'ru'))
+  await page.goto('/#fitting')
+  await engine(page, 'received')
+  const speed = page.locator('[data-stat="speed.max"]'), unavailable = catalogs.ru['fit.unavailable']
+  await expect(speed).toHaveText(unavailable)
+  await speedMetadata(page, hull)
+  const expected = (value: string) => t('ru', 'fit.value', { value, unit: officialName(speedNames, 'ru')! })
+  await expect(speed).toHaveText(expected('512,5'))
+  await expect(speed).toHaveAttribute('data-value', '512.5')
+  const metadata = hull.attributeInfo![37]!
+  await engine(page, 'zero-speed')
+  await expect(speed).toHaveText(expected('0'))
+  await expect(speed).toHaveAttribute('data-value', '0')
+  await engine(page, 'unsupported-speed'); await expect(speed).toHaveText(unavailable)
+  await engine(page, 'partial'); await expect(speed).toHaveText(unavailable)
+  await engine(page, 'received')
+  await expect(speed).toHaveText(expected('512,5'))
+  for (const invalid of [{ ...hull, attributeInfo: undefined }, { ...hull, attributeInfo: {} },
+    ...[{ ...metadata, name: 'notMaxVelocity' }, { ...metadata, unitId: 12 }, { ...metadata, unit: null },
+      { ...metadata, unit: { displayName: {} } }, { ...metadata, unit: { displayName: { ja: 'm/sec' } } }]
+      .map(attribute => ({ ...hull, attributeInfo: { 37: attribute } }))]) {
+    await speedMetadata(page, invalid); await expect(speed).toHaveText(unavailable)
+    await expect(speed).toHaveAttribute('data-value', '512.5')
+    // Restore the valid unit between controls so a previous unavailable state cannot mask a regression.
+    await speedMetadata(page, hull)
+    await expect(speed).toHaveText(expected('512,5'))
+  }
+  await speedMetadata(page, { ...hull, attributeInfo: { 37: { ...metadata, unit: { displayName: { en: '' } } } } })
+  await expect(speed).toHaveText(t('ru', 'fit.value', { value: '512,5', unit: '' }))
+  await expect(speed).toHaveAttribute('data-value', '512.5')
+})
+
+test('maximum speed: late hull and client metadata never label a different draft', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic deferred metadata only')
+  await page.addInitScript(() => localStorage.setItem('fitlab-language', 'ru'))
+  await page.goto('/#fitting')
+  await engine(page, 'received')
+  const speed = page.locator('[data-stat="speed.max"]'), unavailable = catalogs.ru['fit.unavailable']
+  await speedMetadata(page, hull)
+  const expected = t('ru', 'fit.value', { value: '512,5', unit: officialName(speedNames, 'ru')! })
+  await expect(speed).toHaveText(expected)
+  // Explicit release/settlement controls, no sleeps or retries. Keep each request independently addressable.
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const harness = window as unknown as { speedRequests: { id: number; release: (item: unknown) => Promise<void> }[] }
+    harness.speedRequests = []
+    const client = Object.create(workbench.catalogClient)
+    client.type = (id: number) => new Promise(resolve => {
+      harness.speedRequests.push({ id, release: async item => {
+        resolve({ status: 'available', value: item })
+        const path = '/node_modules/svelte/src/index-client.js'
+        const { tick } = await import(/* @vite-ignore */ path); await tick()
+      } })
+    })
+    workbench.catalogClient = client
+  })
+  await expect(speed).toHaveText(unavailable)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { speedRequests: { id: number }[] }).speedRequests.map(request => request.id))).toEqual([587])
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.hullTypeId = 588
+  })
+  await expect.poll(() => page.evaluate(() => (window as unknown as { speedRequests: { id: number }[] }).speedRequests.map(request => request.id))).toEqual([587, 588])
+  await expect(speed).toHaveAttribute('data-value', '512.5')
+  // The old hull reply arrives after switching drafts; the new hull is still pending.
+  await page.evaluate(async item => {
+    await (window as unknown as { speedRequests: { release: (item: unknown) => Promise<void> }[] }).speedRequests[0]!.release(item)
+  }, hull)
+  await expect(speed).toHaveText(unavailable)
+  // A response to the current request with the wrong returned type identity is also invalid.
+  await page.evaluate(async item => {
+    await (window as unknown as { speedRequests: { release: (item: unknown) => Promise<void> }[] }).speedRequests[1]!.release(item)
+  }, hull)
+  await expect(speed).toHaveText(unavailable)
+  const currentHull = { ...hull, typeId: 588 }
+  await speedMetadata(page, currentHull); await expect(speed).toHaveText(expected)
+  // Same hull, old client: replacing the catalog must invalidate its already-published and pending units.
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const client = Object.create(workbench.catalogClient)
+    client.type = () => new Promise(resolve => {
+      (window as unknown as { releaseOldClient: (item: unknown) => void }).releaseOldClient = item => resolve({ status: 'available', value: item })
+    })
+    workbench.catalogClient = client
+  })
+  await expect(speed).toHaveText(unavailable)
+  await speedMetadata(page, { ...currentHull, attributeInfo: undefined }); await expect(speed).toHaveText(unavailable)
+  await page.evaluate(async item => {
+    (window as unknown as { releaseOldClient: (item: unknown) => void }).releaseOldClient(item)
+    const path = '/node_modules/svelte/src/index-client.js'
+    const { tick } = await import(/* @vite-ignore */ path); await tick()
+  }, currentHull)
+  await expect(speed).toHaveText(unavailable)
+  await speedMetadata(page, currentHull); await expect(speed).toHaveText(expected)
+})

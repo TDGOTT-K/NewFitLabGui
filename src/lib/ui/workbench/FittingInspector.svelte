@@ -1,6 +1,6 @@
 <script lang="ts">
   import { language, renderMessage, t } from "../../settings/language.svelte"
-  import type { CatalogItem } from '../../catalog/types'
+  import type { CatalogClient, CatalogItem } from '../../catalog/types'
   import type { Message } from '../../i18n/keyed/messages'
   import { tick } from 'svelte'
   import { defaultEngineClient } from '../../engine/client'
@@ -8,7 +8,7 @@
   import { hullIndex } from '../../library/model'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat } from '../../workbench/stats'
+  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit } from '../../workbench/stats'
 
   const input = $derived(workbench.input)
   const client = $derived(workbench.engineClient)
@@ -23,25 +23,29 @@
   let menuOpen = $state(false), menuLeft = $state(8), menuTop = $state(8)
   const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
   const hull = $derived(hullIndex.get(input.hullTypeId))
-  let officialHull = $state<CatalogItem | null>(null)
+  let hullMetadata = $state.raw<{ catalog: CatalogClient; item: CatalogItem } | null>(null)
+  // Guard render-time identity as well as late promises: an old unit cannot label a new draft.
+  const officialHull = $derived(hullMetadata?.catalog === workbench.catalogClient
+    && hullMetadata.item.typeId === input.hullTypeId ? hullMetadata.item : null)
+  const speedUnit = $derived(language.official(maximumSpeedUnit(officialHull, input.hullTypeId)))
   const hullName = $derived(officialHull ? language.item(officialHull) : workbench.catalogClient.source === 'engine'
     ? t('catalog.itemUnavailable', { typeId: input.hullTypeId }) : hull
       ? language.item({ name: hull.name, englishName: hull.en }) : t('inspector.ship'))
   $effect(() => {
     const catalog = workbench.catalogClient, id = input.hullTypeId
     let active = true
-    officialHull = null
+    hullMetadata = null
     if (catalog.source === 'engine') void catalog.type(id).then(result => {
-      if (active && result.status === 'available') officialHull = result.value
+      if (active && result.status === 'available') hullMetadata = { catalog, item: result.value }
     }).catch(() => {})
     return () => { active = false }
   })
   const status = $derived(!evaluation ? t('inspector.calculating') : evaluation.status === 'received'
     ? t('fit.available') : t('inspector.unavailable'))
   const result = $derived(evaluation?.result)
-  const value = (key: string, unit: string, percent = false) => {
+  const value = (key: string, unit: string | undefined, percent = false) => {
     const number = stat(result, key)
-    return number === undefined ? t('fit.unavailable') : t('fit.value', {
+    return number === undefined || unit === undefined ? t('fit.unavailable') : t('fit.value', {
       value: language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) }), unit,
     })
   }
@@ -151,7 +155,7 @@
     {/each}
     <section class="stat-block">
       {#each shipStats as entry}<div class="stat-line"><span>{renderMessage(entry.label)}</span>
-        <output data-stat={entry.key} data-value={stat(result, entry.key)}>{value(entry.key, entry.unit)}</output></div>{/each}
+        <output data-stat={entry.key} data-value={stat(result, entry.key)}>{value(entry.key, entry.key === 'speed.max' ? speedUnit : entry.unit)}</output></div>{/each}
     </section>
   {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
