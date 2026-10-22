@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test('workbench evaluates without Inspector mounted and rejects stale results across navigation', async ({ page }) => {
+test('workbench evaluates without Inspector mounted and rejects stale results across navigation', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'new', 'Workbench computation ownership is a new-UI regression, not reference capture')
   await page.goto('/#library')
   await expect(page.locator('.inspector')).toHaveCount(0)
   await page.evaluate(async () => {
