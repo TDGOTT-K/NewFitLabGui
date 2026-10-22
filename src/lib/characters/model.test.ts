@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { CHARACTER_KEY, readCharacters, writeCharacters, validProfile, copyProfile, type CharacterStorage } from './model'
+import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, readCharacters, writeCharacters, validProfile, copyProfile, type CharacterStorage } from './model'
 import { ALL_FIVE, NO_SKILLS } from '../engine/types'
 
 const example = (): CharacterStorage => ({ folders: [{ id: 'folder', name: '测试' }], characters: [
   { id: 'gui-character', name: 'GUI 测试角色', folder: 'folder', profile: { defaultLevel: 0, levels: { 3300: 3 } } },
 ] })
 describe('independent GUI character storage', () => {
+  it('keeps the canonical builtin/default/copy identities exact and opaque text unchanged', () => {
+    expect([ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX]).toEqual(['全技能 V · 模拟角色', '无技能 · 基础对照', '默认', ' · 副本'])
+    const data = example(), opaque = 'Opaque {name} <b>$&'
+    data.characters[0]!.name = opaque; data.folders[0]!.name = opaque
+    data.characters[0]!.profile = { defaultLevel: 5, levels: { 3300: 0 } }
+    let saved = ''
+    const storage = { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value } }
+    expect(writeCharacters(storage, data)).toBe(true)
+    expect(readCharacters(storage)).toEqual(data)
+  })
   it('reads/writes only the new GUI key and allowlisted data', () => {
     const keys: string[] = []
     let saved = ''

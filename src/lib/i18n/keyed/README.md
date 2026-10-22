@@ -227,6 +227,38 @@ startup/save/reopen and exact fe828641 real Host/Electron checks remain enabled;
 no CI routing/runtime/provenance or library/workbench migration is part of #54.
 The parent #45 remains open.
 
+## Characters (#79, child of #45)
+
+Characters and Portrait use keyed owned shell, dialog, accessibility and status
+messages. The GUI-only CharacterAvailability and ProfileSelection seams retain
+Message descriptors until rendering; they do not change shared Availability or
+declare a Host contract. Canonical builtin names/order/profiles, default folder
+and copy suffix are exported unchanged from model. Copy/paste payloads, slicing,
+opaque names/folders and storage/validation algorithms remain independent of
+locale. No old state is read. The model remains a documented legacy boundary for
+these canonical identities, not a new exemption for UI copy.
+
+Skill identities, groups, Roman levels and SP are existing data. language.item
+and language.branch preserve the identical fixture fallback; no official skill
+translations, prerequisite formulas or missing point totals are invented. The
+display fixture stays development-only. Diagnostic sentences in bundled locale
+catalogs are not the fixture itself: production tests retain the skill-data
+sentinel and assert no skill rows, groups, source note or external requests.
+The merged #36 provider/account diagnostic path is unchanged; login and skill
+import remain unavailable pending #39.
+
+The Characters seven-locale/both-theme visual matrix covers shell states,
+menus, distinct dialogs, clipboard/storage/adapter failures, supplied and
+unavailable totals, disconnected plans and production/import gating. Captures
+include every needed scroll position and strict zero horizontal text/control
+overflow without masking or ellipsis. Locale changes retain drafts, modal
+values, selection, filters, canonical storage and request counts. The additive
+evidence declarations require every scenario and required scroll, reject
+unknown states and reuse the unchanged capped split-archive/full-union verifier.
+References, implemented flags, tolerances, dependencies and all real Host gates
+are unchanged. Translation additions are machine-assisted, awaiting native
+review; pinned zh-TW generation and existing license notices are retained.
+
 ## Sandbox shell compatibility (#14 / PR #38)
 
 The former sandbox placeholder is now the fixed fixture shell. Its headings,

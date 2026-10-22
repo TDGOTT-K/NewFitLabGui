@@ -1,28 +1,28 @@
 <script lang="ts">
-  import { language, renderMessage } from "../../settings/language.svelte"
+  import { language, renderMessage, t } from "../../settings/language.svelte"
   import { accountDiagnostic } from '../../providers/accounts'
   import type { Message } from '../../i18n/keyed/messages'
   import { onMount } from 'svelte'
   import Portrait from './Portrait.svelte'
   import { providerClient } from '../../providers/client'
-  import { matchesName, type Parameters } from '../../i18n/translator'
+  import { matchesName } from '../../i18n/translator'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
-  import { copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
-    { id: 'all5', name: '全技能 V · 模拟角色', folder: 'default', profile: ALL_FIVE },
-    { id: 'none', name: '无技能 · 基础对照', folder: 'default', profile: NO_SKILLS },
+    { id: 'all5', name: ALL_FIVE_NAME, folder: 'default', profile: ALL_FIVE },
+    { id: 'none', name: NO_SKILLS_NAME, folder: 'default', profile: NO_SKILLS },
   ]
   let data = $state<CharacterStorage>({ characters: [], folders: [] })
   let catalog = $state<SkillCatalog | null>(null)
-  let catalogNotice = $state('')
+  let catalogNotice = $state<Message | null>(null)
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
   let dirty = $state(false)
   let busy = $state(false)
-  let status = $state<string | Message>('')
+  let status = $state<Message | null>(null)
   let search = $state('')
   let skillSearch = $state('')
   let learned = $state(true)
@@ -33,11 +33,10 @@
   let openGroups = $state<string[]>([])
   let menu = $state<{ character?: GuiCharacter; x: number; y: number } | null>(null)
   let dialog: HTMLDialogElement
-  let dialogTitle = $state('')
-  let dialogMessage = $state('')
-  let dialogParams = $state<Parameters>({})
+  let dialogTitle = $state<Message>({ key: 'characters.confirm', params: {} })
+  let dialogMessage = $state<Message>({ key: 'characters.confirm', params: {} })
   let dialogValue = $state<string | null>(null)
-  let dialogAccept = $state('确定')
+  let dialogAccept = $state<Message>({ key: 'characters.confirm', params: {} })
   let answer: (value: string | boolean | null) => void = () => {}
   let roster: HTMLDivElement
   const people = $derived([...builtins, ...data.characters])
@@ -46,15 +45,26 @@
   const count = (c: GuiCharacter): number | null => catalog
     ? catalog.items.filter(s => levelOf(c.profile, s.typeId) > 0).length
     : c.profile.defaultLevel === 0 ? Object.values(c.profile.levels).filter(n => n > 0).length : null
+  function skillCount(c: GuiCharacter, toolbar = false): Message {
+    const value = count(c)
+    if (toolbar) return value === null ? { key: 'characters.learnedUnknown', params: {} } satisfies Message
+      : { key: 'characters.learnedCount', params: { count: value } } satisfies Message
+    if (builtin(c)) return value === null ? { key: 'characters.builtinUnknown', params: {} } satisfies Message
+      : { key: 'characters.builtinSummary', params: { count: value } } satisfies Message
+    return value === null ? { key: 'characters.customUnknown', params: {} } satisfies Message
+      : { key: 'characters.customSummary', params: { count: value } } satisfies Message
+  }
   const query = $derived(skillSearch.trim().toLocaleLowerCase())
   const visibleSkills = $derived((catalog?.items ?? []).slice().sort((a,b) => a.name.localeCompare(b.name, 'zh-CN')).filter(s =>
     (!query || matchesName(s.name, s.englishName, query) || String(s.typeId).includes(query)) &&
     (!learned || !!query || levelOf(current.profile, s.typeId) > 0)))
   const groups = $derived([...new Set(visibleSkills.map(s => s.group))])
-  const folders = $derived([{ id: 'default', name: '默认' }, ...data.folders])
-  const matches = (c: GuiCharacter, folderName = '') => (c.name + ' ' + (builtin(c) ? language.text(c.name) : c.name) + ' ' + folderName).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+  const folders = $derived([{ id: 'default', name: DEFAULT_FOLDER_NAME }, ...data.folders])
+  const matches = (c: GuiCharacter, folderName = '') => (c.name + ' ' + (characterName(c)) + ' ' + folderName + ' ' + (c.folder === 'default' ? t('characters.defaultFolder') : '')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+  const characterName = (c: GuiCharacter) => c.id === 'all5' ? t('characters.allFive') : c.id === 'none' ? t('characters.none') : c.name
   const builtin = (c: GuiCharacter) => ['none','all5'].includes(c.id)
   const sp = (value: number | null) => value === null ? '—' : language.number(value)
+  const pixels = (value: number) => value + 'px'
   // Acquire storage lazily inside the model's guarded read/write, including denied getters.
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key,value) }
 
@@ -65,7 +75,7 @@
       if (!mounted) return
       if (result.status === 'available') catalog = result.value
       else catalogNotice = result.reason
-    }).catch(() => { if (mounted) catalogNotice = '技能目录暂不可用' })
+    }).catch(() => { if (mounted) catalogNotice = { key: 'characters.catalogFailed', params: {} } satisfies Message })
     const navigate = (event: MouseEvent) => {
       if (hidden || !dirty || event.defaultPrevented || event.button !== 0) return
       const link = (event.target as Element).closest('a[href^="#"]') as HTMLAnchorElement | null
@@ -92,20 +102,20 @@
     }
     return () => { cancelled = true }
   })
-  function ask(title: string, message: string, value: string | null = null, accept = '确定', params: Parameters = {}) {
+  function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
     menu = null
-    dialogTitle = title; dialogMessage = message; dialogParams = params; dialogValue = value; dialogAccept = accept
+    dialogTitle = title; dialogMessage = message; dialogValue = value; dialogAccept = accept
     dialog.showModal()
     return new Promise<string | boolean | null>(resolve => { answer = resolve })
   }
   function finish(value: string | boolean | null) { dialog.close(); answer(value) }
   async function guard() {
     if (busy) return false
-    if (dirty && !await ask('未保存的修改', '尚有未保存的角色修改，是否放弃？', null, '放弃修改')) return false
-    draft = null; dirty = false; status = ''; return true
+    if (dirty && !await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
+    draft = null; dirty = false; status = null; return true
   }
   function persist(next: CharacterStorage) {
-    if (!writeCharacters(storage, next)) { status = '角色保存失败，请检查浏览器存储；修改仍保留在当前页面'; return false }
+    if (!writeCharacters(storage, next)) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return false }
     data = next; return true
   }
   async function select(c: GuiCharacter) {
@@ -116,10 +126,10 @@
   }
   async function create(copy?: GuiCharacter) {
     if (!await guard()) return
-    const name = await ask(copy ? '复制角色' : '新建角色', '角色名称', copy ? (copy.name+' · 副本').slice(0,80) : '', copy ? '复制' : '创建')
+    const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name !== 'string') return
     draft = { id: crypto.randomUUID(), name, folder: copy && !builtin(copy) ? copy.folder : '', profile: copyProfile(copy?.profile ?? NO_SKILLS) }
-    dirty = true; learned = false; skillSearch = ''; search = ''; status = '设置技能后保存。自定义角色仅保存在新 GUI 中。'
+    dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
   }
   async function edit(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
@@ -129,25 +139,25 @@
     if (!draft || busy) return
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     if (!persist({ ...data, characters: [...data.characters.filter(c => c.id !== saved.id), saved] })) return
-    selectedId = saved.id; draft = null; dirty = false; learned = true; status = '角色已保存 · 新 GUI 独立存储'
+    selectedId = saved.id; draft = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
   }
   async function rename(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
-    const name = await ask('修改角色名称', '角色名称', c.name, '保存')
-    if (typeof name === 'string' && persist({ ...data, characters: data.characters.map(p => p.id === c.id ? { ...p, name } : p) })) status = '名称已更新'
+    const name = await ask({ key: 'characters.renameTitle', params: {} } satisfies Message, { key: 'characters.name', params: {} } satisfies Message, c.name, { key: 'characters.save', params: {} } satisfies Message)
+    if (typeof name === 'string' && persist({ ...data, characters: data.characters.map(p => p.id === c.id ? { ...p, name } : p) })) status = { key: 'characters.renamed', params: {} } satisfies Message
   }
   async function remove(c: GuiCharacter) {
-    if (builtin(c) || !await guard() || !await ask('删除角色', '删除「{name}」？', null, '删除角色', { name: c.name })) return
-    if (persist({ ...data, characters: data.characters.filter(p => p.id !== c.id) })) { selectedId = 'none'; status = '角色已删除' }
+    if (builtin(c) || !await guard() || !await ask({ key: 'characters.delete', params: {} } satisfies Message, { key: 'characters.deletePrompt', params: { name: c.name } } satisfies Message, null, { key: 'characters.delete', params: {} } satisfies Message)) return
+    if (persist({ ...data, characters: data.characters.filter(p => p.id !== c.id) })) { selectedId = 'none'; status = { key: 'characters.deleted', params: {} } satisfies Message }
   }
   async function folder() {
-    const name = await ask('新建文件夹', '文件夹名称', '', '创建')
+    const name = await ask({ key: 'characters.newFolder', params: {} } satisfies Message, { key: 'characters.folderName', params: {} } satisfies Message, '', { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name === 'string') persist({ ...data, folders: [...data.folders, { id: crypto.randomUUID(), name: name.slice(0,40) }] })
   }
   async function editFolder(id: string, deleting = false) {
     const f = data.folders.find(f => f.id === id)
     if (!f || !await guard()) return
-    const result = await ask(deleting ? '删除文件夹' : '重命名文件夹', deleting ? '角色将移到未分组。' : '文件夹名称', deleting ? null : f.name)
+    const result = await ask(deleting ? { key: 'characters.deleteFolder', params: {} } satisfies Message : { key: 'characters.renameFolder', params: {} } satisfies Message, deleting ? { key: 'characters.deleteFolderPrompt', params: {} } satisfies Message : { key: 'characters.folderName', params: {} } satisfies Message, deleting ? null : f.name)
     if (!result) return
     persist({ folders: deleting ? data.folders.filter(f => f.id !== id) : data.folders.map(f => f.id === id ? { ...f, name: String(result).slice(0,40) } : f),
       characters: deleting ? data.characters.map(c => c.folder === id ? { ...c, folder: '' } : c) : data.characters })
@@ -161,21 +171,21 @@
     busy = true
     try {
       const result = await client.select(copyProfile(draft.profile), typeId, levelOf(draft.profile,typeId) === level ? 0 : level)
-      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? '有未保存的修改' }
-      else status = result.status === 'unavailable' ? result.reason : '引擎技能选择结果无效'
-    } catch { status = '技能选择服务暂不可用，未修改等级' }
+      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message) }
+      else status = result.status === 'unavailable' ? result.reason : ({ key: 'characters.invalidSelection', params: {} } satisfies Message)
+    } catch { status = { key: 'characters.selectionFailed', params: {} } satisfies Message }
     finally { busy = false }
   }
   async function preset(level: number) {
     if (!draft || busy) return
     // Clearing is an explicit GUI selection, not a calculated engine result.
-    if (level === 0) { draft.profile = copyProfile(NO_SKILLS); dirty = true; status = '有未保存的修改'; return }
+    if (level === 0) { draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; return }
     busy = true
     try {
       const result = await client.preset(level)
-      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? '有未保存的修改' }
-      else status = result.status === 'unavailable' ? result.reason : '引擎技能预设结果无效'
-    } catch { status = '技能预设服务暂不可用，未修改等级' }
+      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message) }
+      else status = result.status === 'unavailable' ? result.reason : ({ key: 'characters.invalidPreset', params: {} } satisfies Message)
+    } catch { status = { key: 'characters.presetFailed', params: {} } satisfies Message }
     finally { busy = false }
   }
   function context(event: MouseEvent, character?: GuiCharacter) {
@@ -194,17 +204,17 @@
   function copy(event: ClipboardEvent) {
     if (draft || !event.clipboardData || (event.target as Element).closest('input')) return
     event.clipboardData.setData('text/plain', JSON.stringify({ format: 'newfitlab-gui-character', version: 1, name: current.name, profile: copyProfile(current.profile) })); event.preventDefault()
-    status = '角色已复制 · Ctrl+V 粘贴为新角色'
+    status = { key: 'characters.copied', params: {} } satisfies Message
   }
   async function paste(event: ClipboardEvent) {
     if ((event.target as Element).closest('input')) return
     event.preventDefault()
     let value: { format?: string; version?: number; name?: unknown; profile?: unknown }
     try { value = JSON.parse(event.clipboardData?.getData('text/plain') ?? '') }
-    catch { status = '剪贴板中没有可粘贴的 GUI 角色'; return }
-    if (!value || value.format !== 'newfitlab-gui-character' || value.version !== 1 || typeof value.name !== 'string' || !value.name.trim() || !validProfile(value.profile)) { status = '角色剪贴板内容无效'; return }
+    catch { status = { key: 'characters.clipboardEmpty', params: {} } satisfies Message; return }
+    if (!value || value.format !== 'newfitlab-gui-character' || value.version !== 1 || typeof value.name !== 'string' || !value.name.trim() || !validProfile(value.profile)) { status = { key: 'characters.clipboardInvalid', params: {} } satisfies Message; return }
     if (!await guard()) return
-    draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+' · 副本'), profile: copyProfile(value.profile), folder: '' }; dirty = true; learned = false; search = ''; status = '副本已准备，保存后加入角色列表。'
+    draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+COPY_SUFFIX), profile: copyProfile(value.profile), folder: '' }; dirty = true; learned = false; search = ''; status = { key: 'characters.pasteReady', params: {} } satisfies Message
   }
   async function switchView(next: 'skills' | 'plans') { if (!busy && await guard()) view = next }
   async function importFromEve() {
@@ -212,6 +222,8 @@
     const result = await providerClient.sso()
     status = accountDiagnostic(result.reason === 'PROVIDER_UNAVAILABLE' ? 'PROVIDER_UNAVAILABLE' : 'HOST_UNAVAILABLE')!
   }
+  function showAvatarNotice() { status = { key: 'characters.avatarNotice', params: {} } satisfies Message }
+  function showSkillNotice() { status = { key: 'characters.infoUnavailable', params: {} } satisfies Message }
   function tabKeys(event: KeyboardEvent) {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
     event.preventDefault()
@@ -222,80 +234,80 @@
 
 <svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') menu = null }} />
 <main id="characters-page" {hidden}>
-  <div class="character-heading"><div><small>{language.text("CHARACTER ROSTER / 角色管理")}</small>{#if !hidden}<h1>{language.text("角色管理")}</h1>{/if}</div></div>
-  <div class="character-tabs" role="tablist" tabindex="-1" aria-label={language.text("角色管理视图")} onkeydown={tabKeys}>
-    <button id="skills-tab" role="tab" tabindex={view === 'skills' ? 0 : -1} aria-controls="skills-panel" aria-selected={view === 'skills'} onclick={() => switchView('skills')}>{language.text("角色技能")}</button>
-    <button id="plans-tab" role="tab" tabindex={view === 'plans' ? 0 : -1} aria-controls="plans-panel" aria-selected={view === 'plans'} onclick={() => switchView('plans')}>{language.text("脑插与增效剂")}</button>
+  <div class="character-heading"><div><small>{t('characters.kicker')}</small>{#if !hidden}<h1>{t('shell.characters')}</h1>{/if}</div></div>
+  <div class="character-tabs" role="tablist" tabindex="-1" aria-label={t('characters.views')} onkeydown={tabKeys}>
+    <button id="skills-tab" role="tab" tabindex={view === 'skills' ? 0 : -1} aria-controls="skills-panel" aria-selected={view === 'skills'} onclick={() => switchView('skills')}>{t('characters.skillsTab')}</button>
+    <button id="plans-tab" role="tab" tabindex={view === 'plans' ? 0 : -1} aria-controls="plans-panel" aria-selected={view === 'plans'} onclick={() => switchView('plans')}>{t('workbenchTitle.implants')}</button>
   </div>
   <div id="skills-panel" role="tabpanel" aria-labelledby="skills-tab" class="character-workspace" hidden={view !== 'skills'}>
     <aside class="character-roster" oncopy={copy} onpaste={paste}>
-      <div class="character-tree-title"><span>{language.text("角色")}</span><button id="character-add" aria-label={language.text("新增角色或文件夹")} onclick={(event) => context(event)}>＋</button></div>
-      <input id="character-search" aria-label={language.text("搜索角色")} placeholder={language.text("搜索角色或文件夹")} bind:value={search} />
-      <div id="character-list" bind:this={roster} tabindex="0" role="listbox" aria-label={language.text("角色列表")} onkeydown={keys} oncontextmenu={(event) => context(event)}>
+      <div class="character-tree-title"><span>{t('characters.roster')}</span><button id="character-add" aria-label={t('characters.add')} onclick={(event) => context(event)}>＋</button></div>
+      <input id="character-search" aria-label={t('characters.searchCharacters')} placeholder={t('characters.searchRoster')} bind:value={search} />
+      <div id="character-list" bind:this={roster} tabindex="0" role="listbox" aria-label={t('characters.list')} onkeydown={keys} oncontextmenu={(event) => context(event)}>
         {#each folders as f (f.id)}
           {#if people.some(c => c.folder === f.id && matches(c, f.name)) || f.name.includes(search)}
             <details class="character-folder" open>
-              <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? language.text(f.name) : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
+              <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? t('characters.defaultFolder') : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
               {#each people.filter(c => c.folder === f.id && matches(c,f.name)) as c (c.id)}{@render row(c)}{/each}
-              {#if f.id !== 'default'}<div class="folder-actions"><button onclick={() => editFolder(f.id)}>{language.text("重命名文件夹")}</button><button onclick={() => editFolder(f.id,true)}>{language.text("删除文件夹")}</button></div>{/if}
+              {#if f.id !== 'default'}<div class="folder-actions"><button onclick={() => editFolder(f.id)}>{t('characters.renameFolder')}</button><button onclick={() => editFolder(f.id,true)}>{t('characters.deleteFolder')}</button></div>{/if}
             </details>
           {/if}
         {/each}
-        <div class="character-root"><div class="character-root-label">{language.text("未分组")}</div>{#each people.filter(c => !c.folder && matches(c)) as c (c.id)}{@render row(c)}{/each}</div>
+        <div class="character-root"><div class="character-root-label">{t('characters.ungrouped')}</div>{#each people.filter(c => !c.folder && matches(c)) as c (c.id)}{@render row(c)}{/each}</div>
       </div>
-      <div class="character-tree-footer">{language.text("Ctrl+C / V 复制粘贴 · 右键管理")}</div>
+      <div class="character-tree-footer">{t('characters.shortcuts')}</div>
     </aside>
-    <section class="character-editor" aria-label={language.text("角色技能编辑器")}>
-      <div id="character-status" role="status">{typeof status === 'string' ? language.text(status) : renderMessage(status)}</div>
+    <section class="character-editor" aria-label={t('characters.editor')}>
+      <div id="character-status" role="status">{status ? renderMessage(status) : ''}</div>
       <div id="character-detail">
         <div class="character-skill-toolbar">
-          <b id="character-skill-count">{count(current) ?? '—'} {language.text("项已学技能")}</b>
-          <button id="character-avatar" aria-label={language.text("角色头像")} onclick={() => { status = '内置头像仅作角色标识，不读取或上传个人头像' }}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
-          {#if draft}<button disabled={busy} onclick={() => preset(0)}>{language.text("全部未学习")}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{language.text("全部")} {['','I','II','III','IV','V'][n]}</button>{/each}</span>{/if}
-          <span id="character-skill-points" title={language.text("技能点由引擎提供；缺失时保持不可用")}><span>{language.text("总技能点")}</span><strong>{sp(points)}</strong><small>SP</small></span>
+          <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
+          <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
+          {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
+          <span id="character-skill-points" title={t('characters.pointsHint')}><span>{t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
         </div>
-        <div class="character-skill-filters"><input id="skill-search" aria-label={language.text("搜索技能")} placeholder={language.text("搜索技能")} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{language.text("仅已学习")}</label></div>
+        <div class="character-skill-filters"><input id="skill-search" aria-label={t('characters.searchSkills')} placeholder={t('characters.searchSkills')} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{t('characters.learnedOnly')}</label></div>
         <div id="character-skills">
-          {#if catalogNotice}<p class="pilot-empty">{language.text(catalogNotice)}</p>{/if}
+          {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}
           {#each groups as group (group)}
             <details class="character-skill-group" open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
-              <summary><span>{language.text(group)}</span><span class="group-skill-sp">{sp(groupPoints[group] ?? null)} SP</span><small>{visibleSkills.filter(s => s.group === group).length} {language.text("项")}</small></summary>
+              <summary><span>{language.branch({ name: group })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
-                <div class="character-skill"><span><button class="character-skill-info" onclick={() => { status = '官方技能说明尚未接入，不推算未提供的加成。' }}>{language.name(skill.name, skill.englishName)}</button></span><div class="skill-level-boxes" role="group" aria-label={language.name(skill.name, skill.englishName)+language.text("等级")} onmouseleave={() => preview = null}>
-                  {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={language.name(skill.name, skill.englishName)+' '+n+language.text(" 级")} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy} onmouseenter={() => preview = {typeId:skill.typeId,level:n}} onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
+                <div class="character-skill"><span><button class="character-skill-info" onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
+                  {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy} onmouseenter={() => preview = {typeId:skill.typeId,level:n}} onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
                 </div></div>
               {/each}
             </details>
-          {:else}{#if !catalogNotice}<p class="pilot-empty">{language.text("暂无已学技能。取消“仅已学习”或搜索技能以添加。")}</p>{/if}{/each}
+          {:else}{#if !catalogNotice}<p class="pilot-empty">{t('characters.empty')}</p>{/if}{/each}
         </div>
-        {#if draft}<div class="character-edit-footer"><span>{language.text("正在编辑 ·")} {draft.name}</span><button disabled={busy} onclick={guard}>{language.text("结束编辑")}</button><button id="character-save" disabled={busy} onclick={save}>{language.text("保存修改")}</button></div>{/if}
-        {#if catalog?.source === 'display-fixture' && (draft || current.id !== 'none' || visibleSkills.length > 0)}<small class="source-note">{language.text("开发演示目录 · 非实时引擎 · 前置需求与技能点不可用")}</small>{/if}
+        {#if draft}<div class="character-edit-footer"><span>{t('characters.editing', { name: draft.name })}</span><button disabled={busy} onclick={guard}>{t('characters.endEdit')}</button><button id="character-save" disabled={busy} onclick={save}>{t('characters.saveChanges')}</button></div>{/if}
+        {#if catalog?.source === 'display-fixture' && (draft || current.id !== 'none' || visibleSkills.length > 0)}<small class="source-note">{t('characters.sourceNote')}</small>{/if}
       </div>
     </section>
   </div>
   <div id="plans-panel" role="tabpanel" aria-labelledby="plans-tab" class="loadout-management" hidden={view !== 'plans'}>
-    <div class="plan-workspace"><aside class="plan-library"><b>{language.text("方案库")}</b><input aria-label={language.text("搜索方案")} placeholder={language.text("搜索方案或分组")} disabled /><small>{language.text("未分组 · 0")}</small></aside><aside class="plan-browser"><b>{language.text("脑插与增效剂")}</b><p>{language.text("尚未接入 NewFitlab 方案目录")}</p></aside><section class="plan-editor"><p role="status">{language.text("脑插、增效剂与方案计算暂不可用；不读取旧方案或个人存档。")}</p><p>{language.text("此标签保留导航入口，不代表方案管理已完成。")}</p></section></div>
+    <div class="plan-workspace"><aside class="plan-library"><b>{t('characters.planLibrary')}</b><input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} disabled /><small>{t('characters.planUngrouped')}</small></aside><aside class="plan-browser"><b>{t('workbenchTitle.implants')}</b><p>{t('characters.plansCatalogUnavailable')}</p></aside><section class="plan-editor"><p role="status">{t('characters.plansUnavailable')}</p><p>{t('characters.plansBoundary')}</p></section></div>
   </div>
 </main>
 
 {#snippet row(c: GuiCharacter)}
   <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
-    <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{builtin(c) ? language.text(c.name) : c.name}<small>{builtin(c) ? language.text("内置") : language.text("自定义角色")} · {count(c) ?? '—'} {language.text("项技能")}</small><small class="character-row-sp">— SP</small></span>
+    <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}
 {#if menu}
-  <div class="character-context-menu" role="menu" aria-label={language.text("角色管理操作")} style:left={menu.x+'px'} style:top={menu.y+'px'}>
+  <div class="character-context-menu" role="menu" aria-label={t('characters.menu')} style:left={pixels(menu.x)} style:top={pixels(menu.y)}>
     {#if menu.character}{@const c = menu.character}
-      <button role="menuitem" disabled={builtin(c)} onclick={() => rename(c)}>{language.text("修改名称")}</button><button role="menuitem" onclick={() => create(c)}>{language.text("创建副本")}</button><button role="menuitem" disabled={builtin(c)} onclick={() => edit(c)}>{language.text("编辑角色")}</button><button role="menuitem" disabled={builtin(c)} onclick={() => remove(c)}>{language.text("删除角色")}</button>
-      {#if !builtin(c)}<button role="menuitem" onclick={() => move(c,'')}>{language.text("移到未分组")}</button>{#each data.folders as f}<button role="menuitem" onclick={() => move(c,f.id)}>{language.text("移到")} {f.name}</button>{/each}{/if}
-    {:else}<button role="menuitem" onclick={() => create()}>{language.text("新建自定义角色")}</button><button role="menuitem" onclick={folder}>{language.text("新建文件夹")}</button><button role="menuitem" onclick={importFromEve}>{language.text("从 EVE 官网导入")}</button>{/if}
+      <button role="menuitem" disabled={builtin(c)} onclick={() => rename(c)}>{t('characters.rename')}</button><button role="menuitem" onclick={() => create(c)}>{t('characters.copyAction')}</button><button role="menuitem" disabled={builtin(c)} onclick={() => edit(c)}>{t('characters.edit')}</button><button role="menuitem" disabled={builtin(c)} onclick={() => remove(c)}>{t('characters.delete')}</button>
+      {#if !builtin(c)}<button role="menuitem" onclick={() => move(c,'')}>{t('characters.moveRoot')}</button>{#each data.folders as f}<button role="menuitem" onclick={() => move(c,f.id)}>{t('characters.moveFolder', { name: f.name })}</button>{/each}{/if}
+    {:else}<button role="menuitem" onclick={() => create()}>{t('characters.newCustom')}</button><button role="menuitem" onclick={folder}>{t('characters.newFolder')}</button><button role="menuitem" onclick={importFromEve}>{t('characters.import')}</button>{/if}
   </div>
 {/if}
 <dialog class="character-action-dialog" bind:this={dialog} oncancel={() => answer(null)}>
   <form onsubmit={(event) => { event.preventDefault(); if (dialogValue !== null && !dialogValue.trim()) return; finish(dialogValue === null ? true : dialogValue.trim()) }}>
-    <div class="flow-head"><b>{language.text(dialogTitle)}</b><button type="button" aria-label={language.text("关闭")} onclick={() => finish(null)}>×</button></div><div class="flow-body"><p>{language.t(dialogMessage, dialogParams)}</p>
-      {#if dialogValue !== null}<input aria-label={language.text("角色名称")} maxlength="80" required bind:value={dialogValue} />{/if}
-      <div class="character-dialog-actions"><button type="button" onclick={() => finish(null)}>{language.text("取消")}</button><button type="submit">{language.text(dialogAccept)}</button></div>
+    <div class="flow-head"><b>{renderMessage(dialogTitle)}</b><button type="button" aria-label={t('workbenchTitle.close')} onclick={() => finish(null)}>×</button></div><div class="flow-body"><p>{renderMessage(dialogMessage)}</p>
+      {#if dialogValue !== null}<input aria-label={t('characters.name')} maxlength="80" required bind:value={dialogValue} />{/if}
+      <div class="character-dialog-actions"><button type="button" onclick={() => finish(null)}>{t('workbenchTitle.cancel')}</button><button type="submit">{renderMessage(dialogAccept)}</button></div>
     </div>
   </form>
 </dialog>
