@@ -237,7 +237,7 @@
   {#if personalLibrary.error}<p role="alert">{renderMessage(personalLibrary.error)}</p>{/if}
   <div class="library-workspace">
     <aside id="library-nav" aria-label={t('library.categories')}>
-      <div class="library-nav-heading">{language.branch({ name: SHIP_ROOT })}</div>
+      <div class="library-nav-heading">{t('library.categories')}</div>
       <div class="library-nav-search"><input id="library-search" aria-label={t('library.searchLabel')} placeholder={t('library.searchPlaceholder')} bind:value={query} /></div>
       <div class="library-tag-filter">
         <div class="library-tag-caption">{t('library.tagFilter')}</div>

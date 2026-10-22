@@ -130,6 +130,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(root).toHaveAttribute('aria-label', copy['library.fixtureLabel'])
     await expect(page.locator('.library-heading h1')).toHaveText(copy['shell.library'])
     await expect(page.locator('.library-heading small')).toHaveText(copy['library.kicker'])
+    await expect(page.locator('.library-nav-heading')).toHaveText(copy['library.categories'])
     await expect(page.locator('#library-nav')).toHaveAttribute('aria-label', copy['library.categories'])
     await expect(search).toHaveAttribute('aria-label', copy['library.searchLabel'])
     await expect(search).toHaveAttribute('placeholder', copy['library.searchPlaceholder'])
@@ -162,7 +163,10 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await search.press('Escape'); await page.locator('.library-row').click()
     await page.evaluate(() => { location.hash = 'library' })
     await expect(root).toBeVisible()
-    await stable(async () => { await expect(page.locator('.library-heading h1')).toHaveText(catalogs[alternate]['shell.library']) })
+    await stable(async () => {
+      await expect(page.locator('.library-heading h1')).toHaveText(catalogs[alternate]['shell.library'])
+      await expect(page.locator('.library-nav-heading')).toHaveText(catalogs[alternate]['library.categories'])
+    })
 
     await page.evaluate(async () => {
       const path = '/src/lib/library/personal.svelte.ts'
