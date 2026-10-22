@@ -73,8 +73,9 @@ type FittingHarness = {
   searchStarted: Promise<void>
   releaseSearch: () => void
 }
-async function catalog(page: Page, mode: Mode, holdSearch = false) {
-  await page.evaluate(async ({ mode, names, holdSearch }) => {
+async function catalog(page: Page, mode: Mode, holdSearch = false,
+  hardpoints: { turret: number | null; launcher: number | null } = { turret: 3, launcher: 2 }) {
+  await page.evaluate(async ({ mode, names, holdSearch, hardpoints }) => {
     const path = '/src/lib/workbench/store.svelte.ts', contract = '/src/lib/engine/host-contract.ts'
     const { workbench } = await import(/* @vite-ignore */ path), { HostClientError } = await import(/* @vite-ignore */ contract)
     const harness = window as unknown as FittingHarness
@@ -83,7 +84,7 @@ async function catalog(page: Page, mode: Mode, holdSearch = false) {
     harness.searchStarted = new Promise<void>(resolve => { searchStarted = resolve })
     const call = (name: string) => { harness.fittingCalls[name] = (harness.fittingCalls[name] ?? 0) + 1 }
     const available = <T,>(value: T) => ({ status: 'available' as const, value })
-    const layout = { source: 'engine' as const, racks: { high: 3, med: 2, low: 2, rig: 1, sub: 1 }, hardpoints: { turret: 3, launcher: 2 } }
+    const layout = { source: 'engine' as const, racks: { high: 3, med: 2, low: 2, rig: 1, sub: 1 }, hardpoints }
     // Synthetic presentation metadata only; real Host acceptance remains mandatory.
     workbench.catalogClient = {
       search: async () => {
@@ -108,10 +109,85 @@ async function catalog(page: Page, mode: Mode, holdSearch = false) {
       requirements: async () => available([]),
     }
     workbench.engineClient = { async evaluateFit() { call('evaluate'); return { items: {}, stats: {}, issues: [] } } }
-  }, { mode, names: official.items[0]!.type.names, holdSearch })
+  }, { mode, names: official.items[0]!.type.names, holdSearch, hardpoints })
   // A previous client's idle tree must not satisfy the later completion check.
   await page.evaluate(() => (window as unknown as FittingHarness).searchStarted)
 }
+
+for (const selected of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
+  test(`${selected} ${theme}: fitting counters use locale grouping without replay or input rewriting`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'New keyed fitting surface')
+    await page.addInitScript(({ selected, theme }) => {
+      localStorage.setItem('fitlab-language', selected); localStorage.setItem('fitlab.theme', theme)
+    }, { selected, theme })
+    await page.goto('/#library'); await page.locator('.library-row').click()
+    // Presentation stress metadata, NOT a realistic hull or computed capacity.
+    // Only hardpoint totals are large: the layout still renders exactly nine slots.
+    await catalog(page, 'ready', false, { turret: 1234, launcher: 0 })
+    await expect(page.locator('#slots .slot')).toHaveCount(9)
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      await workbench.requestEquipmentEdit({ typeId: 42, gesture: 'keyboard', target: { rack: 'high', index: 0 } })
+      await workbench.requestEquipmentEdit({ typeId: 100, gesture: 'keyboard', target: { bay: 'cargo' } })
+      workbench.editInventory('cargo', { index: 0 }, 1234)
+    })
+    const headings = page.locator('#slots > .slot-heading'), high = headings.first()
+    const numericInput = page.locator('[data-bay="cargo"] input')
+    const counters = async (value: Language) => {
+      const number = (count: number) => new Intl.NumberFormat(value).format(count)
+      await expect(high.locator('.hardpoint').nth(0)).toHaveText('— / ' + number(1234))
+      await expect(high.locator('.hardpoint').nth(1)).toHaveText('— / ' + number(0))
+      await expect(high.locator('.slot-limits > span').last()).toHaveText(number(1) + ' / ' + number(3))
+      await expect(headings.nth(1).locator('.slot-limits > span').last()).toHaveText(number(0) + ' / ' + number(2))
+      await expect(numericInput).toHaveValue('1234')
+      expect(await numericInput.evaluate(input => (input as HTMLInputElement).valueAsNumber)).toBe(1234)
+    }
+    await counters(selected)
+    const before = await retained(page), alternate: Language = selected === 'de' ? 'ru' : 'de'
+    expect(await retained(page)).toBe(before) // No-locale control.
+    await locale(page, alternate); await counters(alternate)
+    expect(await retained(page)).toBe(before)
+    await locale(page, selected); await counters(selected)
+    expect(await retained(page)).toBe(before)
+    // Additional inventory review capture; existing matrix/overflow declarations stay intact.
+    await review(page, info, selected + '-' + theme + '-inventory')
+
+    await catalog(page, 'ready', false, { turret: null, launcher: null })
+    await expect(high.locator('.hardpoint')).toHaveText(['— / —', '— / —'])
+    await expect(numericInput).toHaveValue('1234')
+    const unavailable = await retained(page)
+    await locale(page, alternate)
+    await expect(high.locator('.hardpoint')).toHaveText(['— / —', '— / —'])
+    expect(await retained(page)).toBe(unavailable)
+    await locale(page, selected)
+    expect(await retained(page)).toBe(unavailable)
+  })
+}
+
+test('fitting counters delegate small used/total values to the existing number formatter', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'New keyed fitting surface')
+  await page.addInitScript(() => { localStorage.setItem('fitlab-language', 'de') })
+  await page.goto('/#library'); await page.locator('.library-row').click()
+  await catalog(page, 'ready')
+  await expect(page.locator('#slots .slot')).toHaveCount(9)
+  const before = await retained(page)
+  // Small realistic rack counts cannot exhibit grouping in these seven locales.
+  // A reversible formatter marker proves delegation without inventing thousands
+  // of modules/slots; screenshots above always use the real Intl formatter.
+  const marked = await page.evaluate(async () => {
+    const path = '/src/lib/settings/language.svelte.ts', svelte = '/node_modules/svelte/src/index-client.js'
+    const { language } = await import(/* @vite-ignore */ path), { tick } = await import(/* @vite-ignore */ svelte)
+    const original = language.number
+    language.number = (value: number, options?: Intl.NumberFormatOptions) => '⟦' + original.call(language, value, options) + '⟧'
+    try {
+      language.set('ru'); await tick()
+      return [...document.querySelectorAll('#slots > .slot-heading .slot-limits > span:last-child')].map(el => el.textContent?.trim())
+    } finally { language.number = original; language.set('de'); await tick() }
+  })
+  expect(marked).toEqual(['⟦0⟧ / ⟦3⟧', '⟦0⟧ / ⟦2⟧', '⟦0⟧ / ⟦2⟧', '⟦0⟧ / ⟦1⟧', '⟦0⟧ / ⟦1⟧'])
+  expect(await retained(page)).toBe(before)
+})
 
 test('retained fitting baseline waits for pending catalog search without locale replay', async ({ page }, info) => {
   test.skip(info.project.name !== 'new', 'New keyed fitting surface')

@@ -35,7 +35,10 @@
   let menuOrigin: HTMLElement | null = null
   let menuLeft = $state(0), menuTop = $state(0)
   const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
-  const hardpoint = (point: string) => layout?.hardpoints?.[point as 'turret' | 'launcher'] ?? '—'
+  const hardpoint = (point: string) => {
+    const value = layout?.hardpoints?.[point as 'turret' | 'launcher']
+    return value == null ? '—' : language.number(value)
+  }
   const hullTypeId = $derived(workbench.fitting.input.hullTypeId)
   const unplaced = $derived(workbench.fitting.input.modules.filter((module, position, modules) => !layout ||
     layout.racks[module.rack] === null || module.index < 0 || module.index >= layout.racks[module.rack]! ||
@@ -171,7 +174,7 @@
           {#if rack === 'rig'}<span title={t('slots.calibrationUnavailable')}>{t('slots.calibration')}</span>{/if}
           <span title={layout.source === 'display-fixture' ? t('slots.fixtureSlots') : t('slots.usedSlots')}><b
             class:limit-free={workbench.fitting.input.modules.filter(m => m.rack === rack).length < layout.racks[rack]!}
-            class:limit-full={workbench.fitting.input.modules.filter(m => m.rack === rack).length === layout.racks[rack]}>{workbench.fitting.input.modules.filter(m => m.rack === rack).length}</b> / {layout.racks[rack]}</span>
+            class:limit-full={workbench.fitting.input.modules.filter(m => m.rack === rack).length === layout.racks[rack]}>{language.number(workbench.fitting.input.modules.filter(m => m.rack === rack).length)}</b> / {language.number(layout.racks[rack]!)}</span>
         </span>
       </div>
       {#each Array.from({ length: layout.racks[rack]! }, (_, index) => index) as index}
