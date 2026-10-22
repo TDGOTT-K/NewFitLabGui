@@ -19,10 +19,10 @@ describe('independent GUI character storage', () => {
     const data = example(), opaque = 'Opaque {name} <b>$&'
     data.characters[0]!.name = opaque; data.folders[0]!.name = opaque
     data.characters[0]!.profile = { defaultLevel: 5, levels: { 3300: 0 } }
-    let saved = ''
+    let saved: string | null = null
     const storage = { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value } }
-    expect(writeCharacters(storage, data)).toBe(true)
-    expect(readCharacters(storage)).toEqual(data)
+    expect(writeCharacters(storage, data)).toEqual({ ok: true })
+    expect(readCharacters(storage)).toEqual({ status: 'ok', data })
   })
   it.each(['invalid-json', 'invalid-structure', 'unavailable'] as const)('refuses destructive writes after a failed read: %s', failure => {
     let raw = failure === 'invalid-json' ? '{broken original' : '{"characters":[],"folders":null}'
