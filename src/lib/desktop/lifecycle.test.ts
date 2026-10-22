@@ -29,7 +29,7 @@ const event = () => ({ defaultPrevented: false, preventDefault() { this.defaultP
 
 // Synthetic Electron ordering, not a native single-instance/beforeunload proof.
 // Run the real main entry, so the old entry fails assertions, not a missing helper import.
-function shell(options: { roots?: Set<string>; root?: string; accounts?: any; library?: any; market?: any; closeDelay?: Promise<void> } = {}) {
+function shell(options: { roots?: Set<string>; root?: string; accounts?: any; library?: any; market?: any; closeDelay?: Promise<void>; holdConsent?: boolean; rendererReady?: boolean } = {}) {
   const roots = options.roots ?? new Set<string>(), ready = deferred(), constructions: string[] = []
   const windows = new Set<TestWindow>(), handlers = new Map<string, (...args: any[]) => void>()
   const engine = { start: vi.fn(), dispose: vi.fn() }, market = options.market ?? { enabled: false }
@@ -68,14 +68,29 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
   const app = new TestApp()
   class TestWindow extends EventEmitter {
     static fromWebContents(sender: unknown) { return [...windows].find(win => win.webContents === sender) }
-    webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler: vi.fn(), isDestroyed: () => this.destroyed })
+    requests: { id: string; kind: string }[] = []
+    webContents = Object.assign(new EventEmitter(), {
+      mainFrame: {}, setWindowOpenHandler: vi.fn(), isDestroyed: () => this.destroyed,
+      send: vi.fn((channel: string, request: { id: string; kind: string }) => {
+        if (channel !== 'fitlab:draft-close-request') return
+        this.requests.push(request)
+        // Exercise the real consent guard with asynchronous renderer replies,
+        // not a stub that removes its close listener or grants native bypass.
+        if (!options.holdConsent) queueMicrotask(() => this.reply(true, request.id))
+      }),
+    })
     destroyed = false
     dirty = false
     minimized = false
     visible = true
     closePending = false
-    loadURL = vi.fn()
-    loadFile = vi.fn()
+    ipcEvent() { return { sender: this.webContents, senderFrame: this.webContents.mainFrame } }
+    rendererReady() { handlers.get('fitlab:draft-close-ready')!(this.ipcEvent()) }
+    reply(approved: boolean, id = this.requests.at(-1)?.id) {
+      handlers.get('fitlab:draft-close-reply')!(this.ipcEvent(), { id, approved })
+    }
+    loadURL = vi.fn(() => { if (options.rendererReady !== false) this.rendererReady() })
+    loadFile = vi.fn(() => { if (options.rendererReady !== false) this.rendererReady() })
     isDestroyed() { return this.destroyed }
     isMinimized() { return this.minimized }
     isVisible() { return this.visible }
@@ -188,8 +203,55 @@ describe('main ownership and orderly persistence shutdown', () => {
     expect(win.destroyed).toBe(false); expect(h.accounts.dispose).not.toHaveBeenCalled()
     expect(win.focus).toHaveBeenCalledOnce()
     win.removeListener('close', cancel)
-    h.handlers.get('window')!({ sender: win.webContents }, 'close'); await turn()
+    h.handlers.get('window')!(win.ipcEvent(), 'close'); await turn()
     expect(h.app.exited).toBe(true)
+  })
+
+  it('keeps services live through pending/Cancelled quit consent and a second launch, then drains only after approval', async () => {
+    const h = shell({ holdConsent: true }), win = await h.boot(), saving = deferred()
+    h.library.queue = saving.promise
+    h.app.quit(); h.app.quit(); await turn()
+    expect(win.destroyed).toBe(false); expect(h.app.exited).toBe(false)
+    expect(h.accounts.dispose).not.toHaveBeenCalled(); expect(h.engine.dispose).not.toHaveBeenCalled()
+    expect(win.requests).toHaveLength(1)
+    const first = win.requests[0]!
+    expect(first.kind).toBe('quit')
+    h.app.emit('second-instance'); await turn()
+    expect(win.focus).toHaveBeenCalledOnce()
+    win.reply(false, first.id); await turn()
+    await h.accounts.run('status')
+    expect(h.windows.size).toBe(1); expect(h.app.exited).toBe(false)
+    expect(h.accounts.dispose).not.toHaveBeenCalled()
+    h.app.quit(); await turn()
+    const next = win.requests.at(-1)!
+    expect(next.id).not.toBe(first.id); expect(next.kind).toBe('quit')
+    win.reply(true, first.id); await turn()
+    expect(win.destroyed).toBe(false)
+    win.reply(true, next.id); await turn()
+    expect(win.destroyed).toBe(true); expect(h.windows.size).toBe(0)
+    expect(h.app.exited).toBe(false); expect(h.accounts.dispose).not.toHaveBeenCalled()
+    saving.resolve(); await turn()
+    expect(h.app.exited).toBe(true); expect(h.accounts.dispose).toHaveBeenCalledOnce()
+    expect(h.engine.dispose).toHaveBeenCalledOnce()
+    // Focusing the retained window during consent must not become a phantom
+    // reopen after the later approved quit and writer drain.
+    expect(h.windows.size).toBe(0)
+  })
+
+  it('blocks unready and foreign-frame close requests without starting the drain', async () => {
+    const h = shell({ holdConsent: true, rendererReady: false }), win = await h.boot()
+    h.handlers.get('window')!({ sender: win.webContents, senderFrame: {} }, 'close')
+    expect(win.requests).toHaveLength(0)
+    h.app.quit(); await turn()
+    expect(win.requests).toHaveLength(0); expect(win.destroyed).toBe(false)
+    expect(h.accounts.dispose).not.toHaveBeenCalled(); expect(h.engine.dispose).not.toHaveBeenCalled()
+    win.rendererReady(); expect(win.requests).toHaveLength(1)
+    const request = win.requests[0]!
+    expect(request.kind).toBe('quit')
+    h.handlers.get('fitlab:draft-close-reply')!({ sender: win.webContents, senderFrame: {} }, { id: request.id, approved: true })
+    await turn(); expect(win.destroyed).toBe(false); expect(h.app.exited).toBe(false)
+    win.reply(true); await turn()
+    expect(h.app.exited).toBe(true); expect(h.accounts.dispose).toHaveBeenCalledOnce()
   })
 
   it('still lets a late dirty edit veto a delayed close instead of freezing writers behind stale consent', async () => {
@@ -248,7 +310,7 @@ describe('main ownership and orderly persistence shutdown', () => {
 
   it('retains a second launch while the old window is closing, before the drain even starts', async () => {
     const closing = deferred(), h = shell({ closeDelay: closing.promise }), old = await h.boot()
-    old.close(); h.app.emit('second-instance')
+    old.close(); await turn(); h.app.emit('second-instance')
     expect(old.destroyed).toBe(false)
     closing.resolve(); await turn()
     expect(old.destroyed).toBe(true); expect(h.app.exited).toBe(false)
@@ -260,7 +322,7 @@ describe('main ownership and orderly persistence shutdown', () => {
 
   it('consumes pending focus on a beforeunload veto without resurrecting a window on a later quit', async () => {
     const closing = deferred(), h = shell({ closeDelay: closing.promise }), win = await h.boot()
-    win.dirty = true; win.close(); h.app.emit('second-instance')
+    win.dirty = true; win.close(); await turn(); h.app.emit('second-instance')
     closing.resolve(); await turn()
     expect(win.destroyed).toBe(false); expect(h.app.exited).toBe(false)
     expect(h.windows.size).toBe(1); expect(win.focus).toHaveBeenCalledOnce()
