@@ -53,7 +53,7 @@ function fixture() {
   return { root, source, output, dir, original, manifest, archive, file, rewrite, tarChange }
 }
 describe('lossless screenshot review evidence transport', () => {
-  it.each(['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'])('requires every Characters state/theme/scroll for %s in the full matrix', missingLocale => {
+  describe('complete Characters locale/theme/state/scroll declarations', () => {
     const states = ['none', 'all-five', 'expanded', 'search', 'skill-info', 'avatar', 'empty', 'filter', 'roster-search', 'plans', 'import',
       'root-menu', 'new-dialog', 'builtin-menu', 'copy-dialog', 'custom-edit', 'preset', 'clear', 'saved', 'custom-menu', 'rename-dialog', 'renamed',
       'folder-new-dialog', 'folder-rename-dialog', 'folder-delete-dialog', 'discard-dialog', 'copied', 'paste-ready', 'delete-dialog', 'deleted',
@@ -70,17 +70,21 @@ describe('lossless screenshot review evidence transport', () => {
           path: `keyed-settings-characters-synthetic-new/settings-characters-${locale}-${theme}-${state}-${position}.png`,
         })))))
     const declarations = DECLARED_EVIDENCE.settings!.filter(declaration => typeof declaration === 'object' && declaration.pattern?.test(shots[0]!.path))
-    expect(declarations).toHaveLength(1)
     const registry: Registry = { settings: declarations }
+    it('accepts the full matrix and extra scrolls but rejects unknown states', () => {
+    expect(declarations).toHaveLength(1)
     expect(validateDeclaredEntries(shots, 'settings', registry)).toEqual(shots)
-    for (const missing of shots.filter(shot => shot.path.includes('-' + missingLocale + '-'))) {
-      expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'settings', registry)).toThrow(/Missing declared settings screenshot/)
-    }
     const extra = { path: 'keyed-settings-characters-synthetic-new/settings-characters-ru-light-expanded-9.png' }
     expect(validateDeclaredEntries([...shots, extra], 'settings', registry)).toHaveLength(shots.length + 1)
     for (const suffix of ['en-dark-success-0', 'es-dark-none-0', 'de-unknown-expanded-1']) {
       expect(() => validateDeclaredEntries([...shots, { path: `keyed-settings-characters-synthetic-new/settings-characters-${suffix}.png` }], 'settings', registry)).toThrow(/Undeclared settings screenshot/)
     }
+    })
+    // Each omission is an independent case under the unchanged test timeout.
+    // Every case still validates against the complete required matrix.
+    it.each(shots)('rejects missing $path', missing => {
+      expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'settings', registry)).toThrow(/Missing declared settings screenshot/)
+    })
   })
   it('requires all draft consent locale/theme/dialog states without changing transport or budgets', () => {
     const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
