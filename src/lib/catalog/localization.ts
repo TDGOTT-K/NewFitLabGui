@@ -10,9 +10,11 @@ export function officialName(names: HostNames | undefined, locale: Language, eng
   return locale === 'zh-TW' && value !== undefined ? toTraditional(value) : value
 }
 
-/** Match official entries and the declared English display fallback for local filters. */
+/** Match official entries, their displayed zh-TW form and the English fallback locally. */
 export function matchesOfficialName(names: HostNames | undefined, english: string, query: string, prefix = false): boolean {
   const q = query.toLowerCase()
-  return [english, ...Object.values(names ?? {})].some(value =>
+  const aliases = [english, ...Object.values(names ?? {})]
+  if (names?.zh !== undefined) aliases.push(toTraditional(names.zh))
+  return aliases.some(value =>
     prefix ? value.toLowerCase().startsWith(q) : value.toLowerCase().includes(q))
 }

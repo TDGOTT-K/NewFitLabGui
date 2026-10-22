@@ -187,6 +187,29 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await page.evaluate(() => { (window as unknown as { releaseLibrary: () => void }).releaseLibrary() })
     await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, locale)!)
     await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, alternate)!) })
+    // Search the actual displayed official name, without remote query expansion.
+    // Restore the complete baseline before continuing the existing capture matrix.
+    const beforeSearch = await retained(page)
+    const displayedTraditional = officialName(official.items[0]!.type.names, 'zh-TW')!
+    expect(displayedTraditional).not.toBe(official.items[0]!.type.names.zh)
+    await setLocale(page, 'zh-TW')
+    await expect(page.locator('.library-fit-identity')).toContainText(displayedTraditional)
+    await search.fill(displayedTraditional)
+    await expect(page.locator('.library-row')).toHaveCount(1)
+    const searched = await retained(page)
+    await setLocale(page, 'zh-TW') // no-locale control, same query/state/counters
+    expect(await retained(page)).toBe(searched)
+    for (const next of [alternate, locale, 'zh-TW'] as const) {
+      await setLocale(page, next)
+      await expect(search).toHaveValue(displayedTraditional)
+      await expect(page.locator('.library-row')).toHaveCount(1)
+      expect(await retained(page)).toBe(searched)
+      await noOverflow(root)
+    }
+    await setLocale(page, locale)
+    await search.fill('')
+    await expect(page.locator('.library-row')).toHaveCount(1)
+    expect(await retained(page)).toBe(beforeSearch)
     await page.evaluate(async () => {
       const path = '/src/lib/library/personal.svelte.ts'
       const { personalLibrary } = await import(/* @vite-ignore */ path)
