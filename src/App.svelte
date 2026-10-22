@@ -10,11 +10,15 @@
   import { onMount } from 'svelte'
   import { personalLibrary } from './lib/library/personal.svelte'
   import { workbench } from './lib/workbench/store.svelte'
+  import DraftTransitionDialog from './lib/ui/DraftTransitionDialog.svelte'
 
-  onMount(() => { void personalLibrary.load().then(loaded => {
-    const selected = personalLibrary.fits.find(fit => fit.id === personalLibrary.selectedId)
-    if (loaded && selected) { workbench.openPersonal(selected); location.hash = '#fitting' }
-  }) })
+  onMount(() => {
+    const revision = workbench.revision
+    void personalLibrary.load().then(async loaded => {
+      const selected = personalLibrary.fits.find(fit => fit.id === personalLibrary.selectedId)
+      if (loaded && selected && await workbench.restoreSelected(selected, revision)) location.hash = '#fitting'
+    })
+  })
 
   $effect(() => {
     document.documentElement.lang = language.current
@@ -32,3 +36,4 @@
 {:else if route.current === 'sandbox'}
   <Sandbox />
 {/if}
+<DraftTransitionDialog />
