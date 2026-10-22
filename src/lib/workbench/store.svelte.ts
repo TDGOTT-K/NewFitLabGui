@@ -174,11 +174,13 @@ export class WorkbenchStore {
   deletePersonal(id: string) { return this.requestTransition({ kind: 'delete', id }) }
   private editQueue: Promise<void> = Promise.resolve()
   private pendingEdits = new Set<{ cancel: () => void }>()
+  private pendingCargoRows = new Set<{ index: number }>()
   cancelPending(reason: CancellationReason = 'leave') {
     const cancelled = this.pendingEdits.size > 0
     for (const edit of this.pendingEdits) edit.cancel()
     this.pendingEdits.clear()
     this.pendingCount = 0
+    this.pendingCargoRows.clear()
     this.editQueue = Promise.resolve()
     this.equipmentDrag = null
     if (cancelled) this.message = { kind: 'cancelled', notice: cancellation[reason] }
@@ -300,22 +302,41 @@ export class WorkbenchStore {
     const client = this.catalogClient, selected = { ...module }
     await this.enqueueEdit(current => changeState(current, client, selected, state), { key: 'fitting.stateChanged', params: {} } satisfies Message, client)
   }
-  editInventory(bay: 'drone' | 'cargo', typeId: number, count: number, active?: number) {
+  editInventory(bay: 'drone', typeId: number, count: number, active?: number): void
+  editInventory(bay: 'cargo', row: { index: number }, count: number): void
+  editInventory(bay: 'drone' | 'cargo', identity: number | { index: number }, count: number, active?: number) {
     if (this.importedEquipment()) return
     if (!Number.isSafeInteger(count) || count < 0 || count > 100000 ||
       active !== undefined && (!Number.isSafeInteger(active) || active < 0 || active > count)) return
+    // Cargo rows may share a typeId. Copy the clicked position, not its item type.
+    const row = bay === 'cargo' && typeof identity !== 'number' ? { index: identity.index } : null
+    if (bay === 'cargo' && (!row || !Number.isSafeInteger(row.index) || row.index < 0 || !this.fitting.cargo[row.index])) return
+    if (row) this.pendingCargoRows.add(row)
     this.editFitting(next => {
-      if (bay === 'drone') {
-        const entry = next.drones.find(entry => entry.typeId === typeId)
-        if (!entry) return next
-        entry.count = count; entry.active = Math.min(active ?? entry.active, count)
-        next.drones = next.drones.filter(entry => entry.count > 0).map((entry, index) => ({ ...entry, index }))
-      } else {
-        const entry = next.cargo.find(entry => entry.typeId === typeId)
-        if (!entry) return next
-        entry.count = count; next.cargo = next.cargo.filter(entry => entry.count > 0)
+      try {
+        if (bay === 'drone') {
+          const entry = next.drones.find(entry => entry.typeId === identity)
+          if (!entry) return next
+          entry.count = count; entry.active = Math.min(active ?? entry.active, count)
+          next.drones = next.drones.filter(entry => entry.count > 0).map((entry, index) => ({ ...entry, index }))
+        } else if (row) {
+          const entry = next.cargo[row.index]
+          if (!entry) return next
+          if (count === 0) {
+            next.cargo.splice(row.index, 1)
+            // Earlier queued removals shift later positions. Invalidate requests
+            // for this removed row; never retarget them to its same-type neighbor.
+            for (const pending of this.pendingCargoRows) {
+              if (pending === row) continue
+              if (pending.index === row.index) pending.index = -1
+              else if (pending.index > row.index) pending.index--
+            }
+          } else entry.count = count
+        }
+        return next
+      } finally {
+        if (row) this.pendingCargoRows.delete(row)
       }
-      return next
     }, { key: 'fitting.inventoryChanged', params: {} } satisfies Message)
   }
 
