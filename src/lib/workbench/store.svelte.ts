@@ -3,9 +3,9 @@ import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } 
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
 import { changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
-import type { FitModule, FitResult, ModuleState, Rack } from '../engine/types'
+import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
-import { fittingFromShare } from '../share/codec'
+import { evaluationLimit, fittingFromShare } from '../share/codec'
 import type { PortableFit } from '../share/types'
 import { renderMessage, type Message } from '../i18n/keyed/messages'
 import type { Language } from '../i18n/languages'
@@ -13,6 +13,7 @@ import { translateFor } from '../i18n/translator'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
+import { WorkbenchComputation } from './computation.svelte'
 
 /** Only typed local diagnostics and the existing safe Host codes cross the UI edge. */
 export function fittingFailure(cause: unknown): Message {
@@ -80,7 +81,12 @@ export class WorkbenchStore {
     this.currentCatalogClient = client
   }
   engineClient = $state.raw<EngineClient>(defaultEngineClient)
-  evaluation = $state.raw<FitResult | null>(null)
+  readonly computation = new WorkbenchComputation()
+  get evaluation() { return this.computation.result }
+  startComputation() {
+    return this.computation.start(() => ({ input: this.input, client: this.engineClient,
+      unavailable: this.fitting.share ? evaluationLimit(this.fitting.share) : undefined }))
+  }
   saving = $state(false)
   personalStatus = $state<Message | null>(null)
   selectedTarget = $state<EditTarget | null>(null)
@@ -275,7 +281,7 @@ export class WorkbenchStore {
     this.revision++; this.quitApproved = false
     this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
     this.fitting = structuredClone($state.snapshot(next.fitting))
-    this.evaluation = null
+    this.computation.invalidate()
   }
   removeEquipment(target: EditTarget) {
     if (this.importedEquipment()) return
@@ -369,7 +375,7 @@ export class WorkbenchStore {
     this.fit = { ...displayIdentity({ ...source, shipId: input.hullTypeId }), ...metadata(source) }
     this.fitting = fittingFromInput(input)
     if (source.share) this.fitting.share = structuredClone($state.snapshot(source.share))
-    this.past = []; this.future = []; this.evaluation = null
+    this.past = []; this.future = []; this.computation.invalidate()
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     this.personalStatus = { key: 'personal.saved', params: {} } satisfies Message
     this.revision++; this.markSaved(this.snapshot())
@@ -385,7 +391,7 @@ export class WorkbenchStore {
     const cancelled = this.cancelPending('switch')
     this.fit = { id: 'personal-' + crypto.randomUUID(), shipId: hullTypeId, characterName: '', name, notes: '', tags: [] }
     this.fitting = emptyFitting(hullTypeId)
-    this.past = []; this.future = []; this.evaluation = null
+    this.past = []; this.future = []; this.computation.invalidate()
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     this.personalStatus = { key: 'personal.unsaved', params: {} } satisfies Message
     this.revision++

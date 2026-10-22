@@ -13,11 +13,13 @@
   import DraftTransitionDialog from './lib/ui/DraftTransitionDialog.svelte'
 
   onMount(() => {
+    const stopComputation = workbench.startComputation()
     const revision = workbench.revision
     void personalLibrary.load().then(async loaded => {
       const selected = personalLibrary.fits.find(fit => fit.id === personalLibrary.selectedId)
       if (loaded && selected && await workbench.restoreSelected(selected, revision)) location.hash = '#fitting'
     })
+    return stopComputation
   })
 
   $effect(() => {

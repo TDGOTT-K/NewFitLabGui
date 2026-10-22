@@ -87,7 +87,8 @@ Character management keeps all-five and no-skills profiles separate and read-onl
 characters can be created, copied, renamed, edited, deleted and organized in folders. Saved
 profiles (including explicit zero-level overrides) and folders use only
 `newfitlab.gui.characters.v1`; legacy character keys, saves, accounts and tokens are never read
-or written. Invalid or blocked storage falls back safely, and a failed save retains the draft.
+or written. Corrupt or inaccessible storage blocks mutations with a visible error,
+preserving its original content; a failed save retains the draft.
 Unsaved edits require confirmation before switching characters/tabs or using navigation links;
 reload/closing also prompts. Clipboard copy/paste is scoped to the roster and uses a validated
 GUI-only payload, without accounts, tokens or personal portraits.
@@ -153,6 +154,39 @@ Electron uses `HostEngineClient`, preserves results and versions, and surfaces s
 codes and path-bound warnings/errors on affected slots, without hiding partial results.
 Browser-only production is disconnected. Desktop ship actions open Host item information;
 scenario controls remain explicitly unavailable.
+
+### GUI ownership
+
+`WorkbenchStore` owns the editable draft, history and ordered equipment queue.
+Library/open/new/import/delete and native close requests enter its draft-transition
+guard; views cannot replace a dirty draft by navigating away. Save waits for queued
+equipment edits, Discard retires their targets, and Cancel preserves them. A route
+change only hides the view. Cargo targets remain ordered row positions, not type IDs.
+
+The workbench's `WorkbenchComputation` owns evaluation scheduling, input versions,
+pending/unavailable/received state and the single published result. App starts its
+reactive observer for the renderer lifetime, not the Inspector lifetime. Input,
+client or import-limit changes invalidate older responses; Inspector and slots read
+that same result. Metadata/locale/theme rendering does not own computation.
+`EngineClient` alone crosses the computation boundary; the renderer has no formulas,
+and missing results remain unavailable. Unsupported portable inputs stay blocked.
+
+Electron main owns the per-profile single-instance lock and accepted fits/accounts
+write queues. Renderer draft consent and the independent Characters unload veto
+precede shutdown; only after windows actually close does main drain accepted writes,
+then dispose services. This is not a guarantee that rejected writes succeeded or
+that Chromium localStorage was fsynced. Tests bound cleanup of their own captured
+Electron main identity without bypassing the real unsaved-data guard.
+
+Persistence owners distinguish missing from unreadable data: desktop personal fits
+re-read and validate before mutations; accounts validate their GUI-only files at
+initialization and latch a storage failure rather than enable account operations.
+Characters validates its GUI-only localStorage library and re-reads before every
+write, retaining a visible problem latch for that page lifetime. These failures
+are not treated as an empty library or silently reset through the UI.
+Failed saves retain drafts and report failure; no UI migrates legacy/private saves
+or tokens. Browser fixture metadata remains a separate, limited development draft,
+not a substitute for a complete personal-fit save.
 
 The equipment browser supports name (Chinese/English), category and ID search, category
 expansion/filtering, item selection, keyboard navigation, context menus and edit-request

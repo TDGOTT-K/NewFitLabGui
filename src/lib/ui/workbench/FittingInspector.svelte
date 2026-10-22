@@ -3,17 +3,17 @@
   import type { CatalogItem } from '../../catalog/types'
   import type { Message } from '../../i18n/keyed/messages'
   import { tick } from 'svelte'
-  import { defaultEngineClient, type EngineClient } from '../../engine/client'
+  import { defaultEngineClient } from '../../engine/client'
   import { desktopHost } from '../../engine/host-contract'
-  import type { FitInput } from '../../engine/types'
   import { hullIndex } from '../../library/model'
-  import { evaluateInspector, type InspectorEvaluation } from '../../workbench/inspector'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
   import { resources, defenses, channels, shipStats, stat } from '../../workbench/stats'
 
-  let { input, client = defaultEngineClient, unavailable }: { input: FitInput; client?: EngineClient; unavailable?: Message } = $props()
-  let evaluation = $state<InspectorEvaluation | null>(null)
+  const input = $derived(workbench.input)
+  const client = $derived(workbench.engineClient)
+  const evaluation = $derived(workbench.computation.evaluation)
+  const unavailable = $derived(workbench.computation.unavailable)
   let dialog: HTMLDialogElement
   let origin: HTMLElement | null = null
   let feature = $state<Message>({ key: 'inspector.scenarioDialog', params: {} } satisfies Message)
@@ -45,18 +45,7 @@
       value: language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) }), unit,
     })
   }
-  $effect(() => { workbench.evaluation = evaluation?.result ?? null })
-
-  $effect(() => {
-    const currentInput = structuredClone($state.snapshot(input))
-    const currentClient = client
-    let active = true
-    evaluation = null
-    imageFailed = false
-    if (unavailable) { evaluation = { status: 'unavailable', result: null }; return }
-    void evaluateInspector(currentClient, currentInput).then(value => { if (active) evaluation = value })
-    return () => { active = false }
-  })
+  $effect(() => { workbench.computation.inputVersion; imageFailed = false })
 
   function explain(message: Message) {
     origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
