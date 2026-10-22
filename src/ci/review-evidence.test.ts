@@ -290,7 +290,11 @@ describe('lossless screenshot review evidence transport', () => {
     expect(result.stderr).toContain('Undeclared settings screenshot')
     for (const entry of f.manifest.entries) expect(readFileSync(join(f.source, entry.path))).toEqual(f.original)
     const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
-    expect(workflow).not.toContain('continue-on-error:')
+    const steps = workflow.split(/^      - /m).slice(1)
+    for (const step of steps.filter(step => !step.startsWith('uses: actions/upload-artifact@v4'))) {
+      expect(step).not.toContain('continue-on-error:')
+    }
+    expect(steps.find(step => step.startsWith('name: Package and verify lossless'))).toContain('if: always()')
     expect(workflow).toContain('if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }')
     for (const fallback of ['test-results/keyed-settings-*/settings-*.png', 'test-results/keyed-share-*/share-*.png',
       'test-results/host-catalog-localization/*.png', 'test-results/personal-fitting-localization/*.png']) expect(workflow).toContain(fallback)
