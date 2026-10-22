@@ -32,11 +32,67 @@ describe('official additive Host localization', () => {
     expect(officialName({ en: 'dimensionless', zh: '' }, 'zh-CN')).toBe('')
     expect(officialName({}, 'ru', type.name)).toBe('Rifter')
   })
-  it('matches any supplied language without inventing aliases or changing prefix semantics', () => {
+  it('matches every raw alias and the displayed official Traditional Chinese name with unchanged prefix semantics', () => {
+    const before = JSON.stringify(type)
+    for (const alias of [type.name, ...Object.values(type.names)]) {
+      expect(matchesOfficialName(type.names, type.name, alias.toUpperCase(), true)).toBe(true)
+    }
+    const displayed = officialName(type.names, 'zh-TW')!
+    expect(displayed).not.toBe(type.names.zh)
+    expect(matchesOfficialName(type.names, type.name, displayed)).toBe(true)
+    expect(matchesOfficialName(type.names, type.name, displayed.slice(0, 2), true)).toBe(true)
+    expect(matchesOfficialName(type.names, type.name, displayed.slice(1))).toBe(true)
+    expect(matchesOfficialName(type.names, type.name, displayed.slice(1), true)).toBe(false)
     expect(matchesOfficialName(type.names, type.name, 'リフ', true)).toBe(true)
     expect(matchesOfficialName(type.names, type.name, '谷')).toBe(true)
     expect(matchesOfficialName(type.names, type.name, '谷', true)).toBe(false)
-    expect(matchesOfficialName(type.names, type.name, '裂谷級')).toBe(false) // Host zh, not a synthetic search alias
+    expect(JSON.stringify(type)).toBe(before)
+  })
+  it('derives an alias only from present official zh, never English, another locale or a missing-map fallback', () => {
+    const english = 'English 级', converted = 'English 級'
+    for (const names of [undefined, {}, { en: english }, { ja: english }, { zh: '', en: english }]) {
+      expect(matchesOfficialName(names, english, english)).toBe(true)
+      expect(matchesOfficialName(names, english, converted)).toBe(false)
+      expect(matchesOfficialName(names, english, '裂谷級')).toBe(false)
+      expect(matchesOfficialName(names, english, '')).toBe(true)
+    }
+    expect(matchesOfficialName({ zh: type.names.zh }, type.name, officialName(type.names, 'zh-TW')!, true)).toBe(true)
+  })
+  it('finds the displayed official zh-TW name at both local consumer seams without changing identities or opaque text', async () => {
+    // Synthetic filtering seam only: this bridge does not assert ship/ammo compatibility.
+    const before = JSON.stringify({ type, details, exampleFits })
+    const client = new HostCatalogAdapter(bridge)
+    const displayed = officialName(type.names, 'zh-TW')!
+    const result = await client.search({ query: displayed, filter: { moduleTypeId: 2889 } })
+    expect(result.items).toMatchObject([{ typeId: 587, englishName: type.name, names: type.names,
+      path: ['Category 6', 'Frigate'], pathNames: [type.categoryNames, type.groupNames] }])
+    const fit = { ...exampleFits[0]!, name: 'opaque 级', notes: 'opaque 级', tags: ['opaque 级'] }
+    expect(filterFits([fit], null, [], displayed, { 587: result.items[0]! })).toEqual([fit])
+    expect(filterFits([fit], null, [], 'opaque 級', { 587: result.items[0]! })).toEqual([])
+    expect(fit).toMatchObject({ name: 'opaque 级', notes: 'opaque 级', tags: ['opaque 级'] })
+    expect(JSON.stringify({ type, details, exampleFits })).toBe(before)
+  })
+  it('keeps local charge filtering page-bounded with raw offsets, no query fanout and in-flight cancellation', async () => {
+    const calls: unknown[] = []
+    const controller = new AbortController()
+    const client = new HostCatalogAdapter({ ...bridge,
+      searchCatalog: async () => { throw new Error('Local charge filtering must not search the remote catalog') },
+      catalogCharges: async request => {
+        calls.push(request)
+        if (request.offset === 2) controller.abort()
+        return ok({ total: 3, offset: request.offset, types: [type] })
+      },
+    })
+    const displayed = officialName(type.names, 'zh-TW')!
+    expect(await client.search({ query: displayed, mode: 'prefix', filter: { moduleTypeId: 2889 } }))
+      .toMatchObject({ items: [{ typeId: 587 }], nextOffset: 1 })
+    const empty = await client.search({ query: 'missing', offset: 1, filter: { moduleTypeId: 2889 } })
+    expect(empty).toEqual({ items: [], source: 'engine', nextOffset: 2 })
+    await expect(client.search({ query: displayed, offset: 2, filter: { moduleTypeId: 2889 }, signal: controller.signal }))
+      .rejects.toThrow(/abort/i)
+    await expect(client.search({ query: displayed, filter: { moduleTypeId: 2889 }, signal: controller.signal }))
+      .rejects.toThrow(/abort/i)
+    expect(calls).toEqual([0, 1, 2].map(offset => ({ moduleTypeId: 2889, offset, limit: 500 })))
   })
   it('finds the displayed English fallback in local charge and library filters when the map lacks en', async () => {
     const partial = { ...type, names: { zh: '裂谷级' } }
