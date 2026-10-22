@@ -35,7 +35,7 @@ async function edited() {
   const store = new WorkbenchStore()
   await store.openPersonal(saved('A'))
   store.edit({ ...metadata(store.fit), name: 'Unsaved <b>{name} $&</b>' }, 'rename')
-  store.editInventory('cargo', 34, 2) // No existing entry: no invented inventory.
+  store.editInventory('cargo', { index: 0 }, 2) // No existing row: no invented inventory.
   return store
 }
 const intents = ['same', 'switch', 'new', 'quit'] as const

@@ -144,6 +144,59 @@ describe('cargo row identity, not item type identity', () => {
     expect(store.past).toHaveLength(1)
   })
 
+  it('Cancel keeps queued duplicate-row edits alive and Save drains them before quit consent', async () => {
+    const { store, save } = personalCargo(), pending = delayedAdd(store)
+    await vi.waitFor(() => expect(pending.type).toHaveBeenCalledWith(99))
+    store.editInventory('cargo', { index: 0 }, 0)
+    store.editInventory('cargo', { index: 1 }, 9)
+    const before = store.snapshot(), closing = store.requestQuit()
+    expect(store.transition?.kind).toBe('quit')
+    await store.resolveTransition('cancel')
+    expect(await closing).toBe(false)
+    expect(store.snapshot()).toEqual(before)
+    expect(store.dirty).toBe(true)
+    expect(save).not.toHaveBeenCalled()
+
+    const quitting = store.requestQuit(), saving = store.resolveTransition('save')
+    expect(save).not.toHaveBeenCalled()
+    pending.release(); await pending.adding; await saving
+    expect(await quitting).toBe(true)
+    const expected = [{ typeId: 42, count: 9 }, { typeId: 99, count: 1 }]
+    expect(store.fitting.cargo).toEqual(expected)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0]![0].request.cargo).toEqual(requestCargo(expected))
+    expect(store.dirty).toBe(false)
+    expect(store.quitApproved).toBe(true)
+  })
+
+  it('Discard cancels queued duplicate-row edits before replacing the draft and never replays late targets', async () => {
+    const { store, save, source } = personalCargo(), pending = delayedAdd(store)
+    await vi.waitFor(() => expect(pending.type).toHaveBeenCalledWith(99))
+    store.editInventory('cargo', { index: 0 }, 0)
+    store.editInventory('cargo', { index: 1 }, 9)
+    const replacement = { ...source, id: 'personal-22345678-1234-1234-1234-123456789abc' }
+    const opening = store.openPersonal(replacement)
+    expect(store.transition?.kind).toBe('personal')
+    const discarding = store.resolveTransition('discard')
+    // Replacement is synchronous: stale pending-count bookkeeping must not mark
+    // the newly opened, unchanged draft dirty even before cancellation settles.
+    expect(store.fit.id).toBe(replacement.id)
+    expect(store.dirty).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+    await discarding; expect(await opening).toBe(true)
+
+    store.editInventory('cargo', { index: 1 }, 8)
+    pending.release(); await pending.adding
+    const expected = [{ typeId: 42, count: 2 }, { typeId: 42, count: 8 }]
+    expect(store.fitting.cargo).toEqual(expected)
+    expect(store.past).toHaveLength(1)
+    expect(store.dirty).toBe(true)
+    expect(await store.savePersonal()).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0]![0].request.cargo).toEqual(requestCargo(expected))
+    expect(store.dirty).toBe(false)
+  })
+
   it('keeps the drone typeId path and active-count clamping independent of cargo rows', () => {
     const { store } = personalCargo()
     store.fitting.drones = [{ typeId: 42, index: 0, count: 3, active: 2 }]
