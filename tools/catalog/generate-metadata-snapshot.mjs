@@ -8,6 +8,7 @@ const EXPECTED_UNION_SHA256 = '87404ce3e0310bab66a89918f994466dcbde2c286d578864e
 const EXPECTED_CONTENT_SHA256 = 'bd3b1556b08ff2db67d9ec1b16870a2b8e902e4263a5724738a355f05d87525e'
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
+const sourceSha256 = bytes => sha256(Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8'))
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
 const stable = value => JSON.stringify(value)
 const idDigest = ids => sha256(Buffer.from(`${stable([...ids].sort((a, b) => a - b))}\n`, 'utf8'))
@@ -145,7 +146,7 @@ function validateSnapshot(snapshot) {
   if (snapshot.provenance?.source?.sha256 !== EXPECTED_SOURCE_SHA256) throw new Error('snapshot source hash mismatch')
   if (contentDigest(snapshot) !== EXPECTED_CONTENT_SHA256) throw new Error('snapshot content integrity mismatch')
   const generatorPath = new URL('./generate-metadata-snapshot.mjs', import.meta.url)
-  const currentGeneratorSha256 = sha256(readFileSync(generatorPath))
+  const currentGeneratorSha256 = sourceSha256(readFileSync(generatorPath))
   if (snapshot.provenance?.generator?.sha256 !== currentGeneratorSha256) throw new Error('snapshot generator binding mismatch')
   if (snapshot.coverage?.unionRows !== 6002 || snapshot.coverage?.unionIdSetSha256 !== EXPECTED_UNION_SHA256) throw new Error('snapshot scope mismatch')
   if (snapshot.types?.length !== 6002 || snapshot.groups?.length !== 299 || snapshot.categories?.length !== 5 || snapshot.skillGroupJoins?.length !== 505) {
@@ -190,7 +191,7 @@ function main() {
   requireExtract(extract, sha256(inputBytes))
   const generatorPath = new URL('./generate-metadata-snapshot.mjs', import.meta.url)
   const generatorBytes = readFileSync(generatorPath)
-  const snapshot = buildSnapshot(extract, sha256(inputBytes), sha256(generatorBytes))
+  const snapshot = buildSnapshot(extract, sha256(inputBytes), sourceSha256(generatorBytes))
   validateSnapshot(snapshot)
   const encoded = `${JSON.stringify(snapshot, null, 2)}\n`
   writeFileSync(outputPath, encoded, 'utf8')
