@@ -6,6 +6,7 @@
   import Portrait from './Portrait.svelte'
   import { providerClient } from '../../providers/client'
   import { matchesName } from '../../i18n/translator'
+  import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
@@ -61,7 +62,7 @@
   }
   const query = $derived(skillSearch.trim().toLocaleLowerCase())
   const visibleSkills = $derived((catalog?.items ?? []).slice().sort((a,b) => a.name.localeCompare(b.name, 'zh-CN')).filter(s =>
-    (!query || matchesName(s.name, s.englishName, query) || String(s.typeId).includes(query)) &&
+    (!query || (s.names ? matchesOfficialName(s.names, s.englishName, query) : matchesName(s.name, s.englishName, query)) || String(s.typeId).includes(query)) &&
     (!learned || !!query || levelOf(current.profile, s.typeId) > 0)))
   const groups = $derived([...new Set(visibleSkills.map(s => s.group))])
   const folders = $derived([{ id: 'default', name: DEFAULT_FOLDER_NAME }, ...data.folders])
@@ -284,10 +285,10 @@
         <div id="character-skills">
           {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}
           {#each groups as group (group)}
-            <details class="character-skill-group" open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
+            <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
               <summary><span>{language.branch({ name: group })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
-                <div class="character-skill"><span><button class="character-skill-info" onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
+                <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
                   {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy} onmouseenter={() => preview = {typeId:skill.typeId,level:n}} onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
                 </div></div>
               {/each}

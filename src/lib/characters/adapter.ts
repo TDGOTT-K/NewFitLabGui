@@ -1,9 +1,11 @@
 import fixture from './display-skills.json'
+import companion from './skill-names.dev.json'
+import type { HostNames } from '../catalog/metadata'
 import type { Message } from '../i18n/keyed/messages'
 import type { SkillProfile } from '../engine/types'
 import { copyProfile } from './model'
 
-export interface SkillEntry { typeId: number; name: string; englishName: string; group: string }
+export interface SkillEntry { typeId: number; name: string; englishName: string; group: string; names?: HostNames }
 export interface SkillCatalog { items: SkillEntry[]; source: 'display-fixture' | 'engine' }
 /** GUI-only normalized seam, not shared catalog Availability or a Host DTO. */
 export type CharacterAvailability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: Message }
@@ -18,9 +20,15 @@ export interface CharacterSkillClient {
 export const SKILLS_UNAVAILABLE = { key: 'characters.skillsUnavailable', params: {} } satisfies Message
 export const MOCK_SKILLS_NOTICE = { key: 'characters.mockNotice', params: {} } satisfies Message
 const unavailable = <T>(): CharacterAvailability<T> => ({ status: 'unavailable', reason: SKILLS_UNAVAILABLE })
+// Vite eliminates this data edge in production, along with the unused display client.
+const displayNames: Readonly<Record<string, HostNames>> = import.meta.env.DEV ? companion.namesByTypeId : {}
 /** Identities/navigation only. No legacy prerequisites, ranks, SP calculations or formulas. */
 export class DisplayCharacterSkillClient implements CharacterSkillClient {
-  async catalog(): Promise<CharacterAvailability<SkillCatalog>> { return { status: 'available', value: { items: fixture, source: 'display-fixture' } } }
+  async catalog(): Promise<CharacterAvailability<SkillCatalog>> {
+    return { status: 'available', value: {
+      items: fixture.map(skill => ({ ...skill, names: displayNames[skill.typeId] })), source: 'display-fixture',
+    } }
+  }
   async select(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>> {
     if (!fixture.some(s => s.typeId === typeId) || !Number.isInteger(level) || level < 0 || level > 5) return unavailable()
     const next = copyProfile(profile)

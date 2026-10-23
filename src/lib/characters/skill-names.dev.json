@@ -1,0 +1,4046 @@
+{
+  "sourceContentSha256": "bd3b1556b08ff2db67d9ec1b16870a2b8e902e4263a5724738a355f05d87525e",
+  "skillIdSetSha256": "e05bd1e3b62124289488655eaa2f751e62ce10a9bd26cb39966e1f01615e1785",
+  "namesByTypeId": {
+    "2403": {
+      "en": "Advanced Planetology",
+      "zh": "高级行星学",
+      "ja": "高度惑星学",
+      "de": "Advanced Planetology",
+      "ru": "Спецкурс планетологии",
+      "fr": "Planétologie avancée"
+    },
+    "2406": {
+      "en": "Planetology",
+      "zh": "行星学",
+      "ja": "惑星学",
+      "de": "Planetology",
+      "ru": "Планетология",
+      "fr": "Planétologie"
+    },
+    "2495": {
+      "en": "Interplanetary Consolidation",
+      "zh": "行星统筹管理学",
+      "ja": "惑星間コンソリデーション",
+      "de": "Interplanetary Consolidation",
+      "ru": "Параллельное управление наземными базами",
+      "fr": "Consolidation interplanétaire"
+    },
+    "2505": {
+      "en": "Command Center Upgrades",
+      "zh": "指挥中心升级理论",
+      "ja": "司令基地強化",
+      "de": "Command Center Upgrades",
+      "ru": "Модификации наземной базы",
+      "fr": "Améliorations de centre de commandement"
+    },
+    "3184": {
+      "en": "ORE Hauler",
+      "zh": "联合矿业运载舰",
+      "ja": "OREハウラー",
+      "de": "ORE Hauler",
+      "ru": "ORE Hauler",
+      "fr": "Cargo de l'ORE"
+    },
+    "3300": {
+      "en": "Gunnery",
+      "zh": "射击学",
+      "ja": "ガンナリー",
+      "de": "Gunnery",
+      "ru": "Ведение орудийного огня",
+      "fr": "Armement"
+    },
+    "3301": {
+      "en": "Small Hybrid Turret",
+      "zh": "小型混合炮台研究",
+      "ja": "小型ハイブリッドタレット",
+      "de": "Small Hybrid Turret",
+      "ru": "Малые гибридные орудия",
+      "fr": "Petite tourelle hybride"
+    },
+    "3302": {
+      "en": "Small Projectile Turret",
+      "zh": "小型射弹炮台研究",
+      "ja": "小型プロジェクタイルタレット",
+      "de": "Small Projectile Turret",
+      "ru": "Малые баллистические орудия",
+      "fr": "Petite tourelle à projectiles"
+    },
+    "3303": {
+      "en": "Small Energy Turret",
+      "zh": "小型能量炮台研究",
+      "ja": "小型エネルギータレット",
+      "de": "Small Energy Turret",
+      "ru": "Малые лазерные орудия",
+      "fr": "Petite tourelle à énergie"
+    },
+    "3304": {
+      "en": "Medium Hybrid Turret",
+      "zh": "中型混合炮台研究",
+      "ja": "中型ハイブリッドタレット",
+      "de": "Medium Hybrid Turret",
+      "ru": "Средние гибридные орудия",
+      "fr": "Tourelle hybride intermédiaire"
+    },
+    "3305": {
+      "en": "Medium Projectile Turret",
+      "zh": "中型射弹炮台研究",
+      "ja": "中型プロジェクタイルタレット",
+      "de": "Medium Projectile Turret",
+      "ru": "Средние баллистические орудия",
+      "fr": "Tourelle à projectiles intermédiaires"
+    },
+    "3306": {
+      "en": "Medium Energy Turret",
+      "zh": "中型能量炮台研究",
+      "ja": "中型エネルギータレット",
+      "de": "Medium Energy Turret",
+      "ru": "Средние лазерные орудия",
+      "fr": "Tourelle à énergie intermédiaire"
+    },
+    "3307": {
+      "en": "Large Hybrid Turret",
+      "zh": "大型混合炮台研究",
+      "ja": "大型ハイブリッドタレット",
+      "de": "Large Hybrid Turret",
+      "ru": "Большие гибридные орудия",
+      "fr": "Tourelle hybride lourde"
+    },
+    "3308": {
+      "en": "Large Projectile Turret",
+      "zh": "大型射弹炮台研究",
+      "ja": "大型プロジェクタイルタレット",
+      "de": "Large Projectile Turret",
+      "ru": "Большие баллистические орудия",
+      "fr": "Grande tourelle à projectiles"
+    },
+    "3309": {
+      "en": "Large Energy Turret",
+      "zh": "大型能量炮台研究",
+      "ja": "大型エネルギータレット",
+      "de": "Large Energy Turret",
+      "ru": "Большие лазерные орудия",
+      "fr": "Grande tourelle à énergie"
+    },
+    "3310": {
+      "en": "Rapid Firing",
+      "zh": "高速射击理论",
+      "ja": "高速発射",
+      "de": "Rapid Firing",
+      "ru": "Повышение скорострельности орудий",
+      "fr": "Tir rapide"
+    },
+    "3311": {
+      "en": "Sharpshooter",
+      "zh": "精确射击理论",
+      "ja": "狙撃技術",
+      "de": "Sharpshooter",
+      "ru": "Повышение дальнобойности орудий",
+      "fr": "Tir de précision"
+    },
+    "3312": {
+      "en": "Motion Prediction",
+      "zh": "航迹预算学",
+      "ja": "運動予測",
+      "de": "Motion Prediction",
+      "ru": "Расчёт упреждения",
+      "fr": "Prédiction de mouvement"
+    },
+    "3315": {
+      "en": "Surgical Strike",
+      "zh": "外科手术打击理论",
+      "ja": "局所攻撃",
+      "de": "Surgical Strike",
+      "ru": "Поиск уязвимых зон",
+      "fr": "Frappe chirurgicale"
+    },
+    "3316": {
+      "en": "Controlled Bursts",
+      "zh": "受控点射理论",
+      "ja": "バースト制御",
+      "de": "Controlled Bursts",
+      "ru": "Экономия энергии при стрельбе",
+      "fr": "Contrôle des salves"
+    },
+    "3317": {
+      "en": "Trajectory Analysis",
+      "zh": "弹道分析学",
+      "ja": "軌道分析",
+      "de": "Trajectory Analysis",
+      "ru": "Анализ траекторий",
+      "fr": "Analyse de trajectoire"
+    },
+    "3318": {
+      "en": "Weapon Upgrades",
+      "zh": "武器升级研究",
+      "ja": "兵器強化",
+      "de": "Weapon Upgrades",
+      "ru": "Улучшения вооружения",
+      "fr": "Améliorations de l'armement"
+    },
+    "3319": {
+      "en": "Missile Launcher Operation",
+      "zh": "导弹发射器操作",
+      "ja": "ミサイルランチャーオペレーション",
+      "de": "Missile Launcher Operation",
+      "ru": "Пусковые установки",
+      "fr": "Gestion de lance-missiles"
+    },
+    "3320": {
+      "en": "Rockets",
+      "zh": "火箭概论",
+      "ja": "ロケット",
+      "de": "Rockets",
+      "ru": "Лёгкие штурмовые ракеты",
+      "fr": "Roquettes"
+    },
+    "3321": {
+      "en": "Light Missiles",
+      "zh": "轻型导弹概论",
+      "ja": "ライトミサイル",
+      "de": "Light Missiles",
+      "ru": "Лёгкие ракеты",
+      "fr": "Missiles légers"
+    },
+    "3322": {
+      "en": "Auto-Targeting Missiles",
+      "zh": "自动锁定导弹",
+      "ja": "自動捕捉型ミサイル",
+      "de": "Auto-Targeting Missiles",
+      "ru": "Ракеты с автономным наведением",
+      "fr": "Missiles à ciblage automatique"
+    },
+    "3323": {
+      "en": "Defender Missiles",
+      "zh": "反弹道导弹理论",
+      "ja": "防衛ミサイル",
+      "de": "Defender Missiles",
+      "ru": "Противоракеты",
+      "fr": "Missiles défenseurs"
+    },
+    "3324": {
+      "en": "Heavy Missiles",
+      "zh": "重型导弹概论",
+      "ja": "ヘビーミサイル",
+      "de": "Heavy Missiles",
+      "ru": "Тяжёлые ракеты",
+      "fr": "Missiles lourds"
+    },
+    "3325": {
+      "en": "Torpedoes",
+      "zh": "鱼雷概论",
+      "ja": "トルピード",
+      "de": "Torpedoes",
+      "ru": "Торпеды",
+      "fr": "Torpilles"
+    },
+    "3326": {
+      "en": "Cruise Missiles",
+      "zh": "巡航导弹概论",
+      "ja": "クルーズミサイル",
+      "de": "Cruise Missiles",
+      "ru": "Ракеты дальнего боя",
+      "fr": "Missiles de croisière"
+    },
+    "3327": {
+      "en": "Spaceship Command",
+      "zh": "飞船操控学",
+      "ja": "宇宙船操作",
+      "de": "Spaceship Command",
+      "ru": "Допуски к управлению кораблями",
+      "fr": "Pilotage de vaisseau"
+    },
+    "3328": {
+      "en": "Gallente Frigate",
+      "zh": "盖伦特护卫舰操作",
+      "ja": "ガレンテフリゲート",
+      "de": "Gallente Frigate",
+      "ru": "Галлентские фрегаты",
+      "fr": "Frégate gallente"
+    },
+    "3329": {
+      "en": "Minmatar Frigate",
+      "zh": "米玛塔尔护卫舰操作",
+      "ja": "ミンマターフリゲート",
+      "de": "Minmatar Frigate",
+      "ru": "Минматарские фрегаты",
+      "fr": "Frégate minmatar"
+    },
+    "3330": {
+      "en": "Caldari Frigate",
+      "zh": "加达里护卫舰操作",
+      "ja": "カルダリフリゲート",
+      "de": "Caldari Frigate",
+      "ru": "Калдарские фрегаты",
+      "fr": "Frégate caldari"
+    },
+    "3331": {
+      "en": "Amarr Frigate",
+      "zh": "艾玛护卫舰操作",
+      "ja": "アマーフリゲート",
+      "de": "Amarr Frigate",
+      "ru": "Амаррские фрегаты",
+      "fr": "Frégate amarr"
+    },
+    "3332": {
+      "en": "Gallente Cruiser",
+      "zh": "盖伦特巡洋舰操作",
+      "ja": "ガレンテ巡洋艦",
+      "de": "Gallente Cruiser",
+      "ru": "Галлентские крейсеры",
+      "fr": "Croiseur gallente"
+    },
+    "3333": {
+      "en": "Minmatar Cruiser",
+      "zh": "米玛塔尔巡洋舰操作",
+      "ja": "ミンマター巡洋艦",
+      "de": "Minmatar Cruiser",
+      "ru": "Минматарские крейсеры",
+      "fr": "Croiseur minmatar"
+    },
+    "3334": {
+      "en": "Caldari Cruiser",
+      "zh": "加达里巡洋舰操作",
+      "ja": "カルダリ巡洋艦",
+      "de": "Caldari Cruiser",
+      "ru": "Калдарские крейсеры",
+      "fr": "Croiseur caldari"
+    },
+    "3335": {
+      "en": "Amarr Cruiser",
+      "zh": "艾玛巡洋舰操作",
+      "ja": "アマー巡洋艦",
+      "de": "Amarr Cruiser",
+      "ru": "Амаррские крейсеры",
+      "fr": "Croiseur amarr"
+    },
+    "3336": {
+      "en": "Gallente Battleship",
+      "zh": "盖伦特战列舰操作",
+      "ja": "ガレンテ戦艦",
+      "de": "Gallente Battleship",
+      "ru": "Галлентские линкоры",
+      "fr": "Cuirassé gallente"
+    },
+    "3337": {
+      "en": "Minmatar Battleship",
+      "zh": "米玛塔尔战列舰操作",
+      "ja": "ミンマター戦艦",
+      "de": "Minmatar Battleship",
+      "ru": "Минматарские линкоры",
+      "fr": "Cuirassé minmatar"
+    },
+    "3338": {
+      "en": "Caldari Battleship",
+      "zh": "加达里战列舰操作",
+      "ja": "カルダリ戦艦",
+      "de": "Caldari Battleship",
+      "ru": "Калдарские линкоры",
+      "fr": "Cuirassé caldari"
+    },
+    "3339": {
+      "en": "Amarr Battleship",
+      "zh": "艾玛战列舰操作",
+      "ja": "アマー戦艦",
+      "de": "Amarr Battleship",
+      "ru": "Амаррские линкоры",
+      "fr": "Cuirassé amarr"
+    },
+    "3340": {
+      "en": "Gallente Hauler",
+      "zh": "盖伦特运载舰",
+      "ja": "ガレンテハウラー",
+      "de": "Gallente Hauler",
+      "ru": "Gallente Hauler",
+      "fr": "Cargo gallente"
+    },
+    "3341": {
+      "en": "Minmatar Hauler",
+      "zh": "米玛塔尔运载舰",
+      "ja": "ミンマターハウラー",
+      "de": "Minmatar Hauler",
+      "ru": "Minmatar Hauler",
+      "fr": "Cargo minmatar"
+    },
+    "3342": {
+      "en": "Caldari Hauler",
+      "zh": "加达里运载舰",
+      "ja": "カルダリハウラー",
+      "de": "Caldari Hauler",
+      "ru": "Caldari Hauler",
+      "fr": "Cargo caldari"
+    },
+    "3343": {
+      "en": "Amarr Hauler",
+      "zh": "艾玛运载舰",
+      "ja": "アマーハウラー",
+      "de": "Amarr Hauler",
+      "ru": "Amarr Hauler",
+      "fr": "Cargo amarr"
+    },
+    "3344": {
+      "en": "Gallente Titan",
+      "zh": "盖伦特泰坦操作",
+      "ja": "ガレンテタイタン",
+      "de": "Gallente Titan",
+      "ru": "Галлентские титаны",
+      "fr": "Titan gallente"
+    },
+    "3345": {
+      "en": "Minmatar Titan",
+      "zh": "米玛塔尔泰坦操作",
+      "ja": "ミンマタータイタン",
+      "de": "Minmatar Titan",
+      "ru": "Минматарские титаны",
+      "fr": "Titan minmatar"
+    },
+    "3346": {
+      "en": "Caldari Titan",
+      "zh": "加达里泰坦操作",
+      "ja": "カルダリタイタン",
+      "de": "Caldari Titan",
+      "ru": "Калдарские титаны",
+      "fr": "Titan caldari"
+    },
+    "3347": {
+      "en": "Amarr Titan",
+      "zh": "艾玛泰坦操作",
+      "ja": "アマータイタン",
+      "de": "Amarr Titan",
+      "ru": "Амаррские титаны",
+      "fr": "Titan amarr"
+    },
+    "3348": {
+      "en": "Leadership",
+      "zh": "领导理论",
+      "ja": "リーダーシップ",
+      "de": "Leadership",
+      "ru": "Командование эскадрильей",
+      "fr": "Leadership"
+    },
+    "3349": {
+      "en": "Skirmish Command",
+      "zh": "游击战指挥",
+      "ja": "機動戦コマンド",
+      "de": "Skirmish Command",
+      "ru": "Оптимизация маневрирования флотов",
+      "fr": "Commandement tactique"
+    },
+    "3350": {
+      "en": "Shield Command",
+      "zh": "护盾指挥",
+      "ja": "シールドコマンド",
+      "de": "Shield Command",
+      "ru": "Оптимизация силовой защиты флотов",
+      "fr": "Commandement de boucliers"
+    },
+    "3351": {
+      "en": "Shield Command Specialist",
+      "zh": "护盾指挥专业研究",
+      "ja": "シールドコマンドスペシャリスト",
+      "de": "Shield Command Specialist",
+      "ru": "Спецкурс оптимизации силовой защиты флотов",
+      "fr": "Spécialiste du commandement de boucliers"
+    },
+    "3352": {
+      "en": "Information Command Specialist",
+      "zh": "信息战指挥专业研究",
+      "ja": "情報戦コマンドスペシャリスト",
+      "de": "Information Command Specialist",
+      "ru": "Спецкурс оптимизации мер РЭБ в флотах",
+      "fr": "Spécialiste du commandement électronique"
+    },
+    "3354": {
+      "en": "Command Burst Specialist",
+      "zh": "指挥脉冲波专业研究",
+      "ja": "コマンドバーストスペシャリスト",
+      "de": "Command Burst Specialist",
+      "ru": "Спецкурс: импульсные оптимизаторы",
+      "fr": "Spécialiste en salves de commandement"
+    },
+    "3355": {
+      "en": "Social",
+      "zh": "社会学",
+      "ja": "ソーシャル",
+      "de": "Social",
+      "ru": "Развитие деловых отношений",
+      "fr": "Social"
+    },
+    "3356": {
+      "en": "Negotiation",
+      "zh": "谈判技巧",
+      "ja": "交渉",
+      "de": "Negotiation",
+      "ru": "Переговоры с агентами",
+      "fr": "Négociation"
+    },
+    "3357": {
+      "en": "Diplomacy",
+      "zh": "外交学",
+      "ja": "折衝",
+      "de": "Diplomacy",
+      "ru": "Дипломатические отношения",
+      "fr": "Diplomatie"
+    },
+    "3358": {
+      "en": "Fast Talk",
+      "zh": "高级沟通技巧",
+      "ja": "高速会話",
+      "de": "Fast Talk",
+      "ru": "Отношения с представителями закона",
+      "fr": "Persuasion"
+    },
+    "3359": {
+      "en": "Connections",
+      "zh": "关系学",
+      "ja": "コネクション",
+      "de": "Connections",
+      "ru": "Отношения с организациями",
+      "fr": "Relations"
+    },
+    "3361": {
+      "en": "Criminal Connections",
+      "zh": "犯罪关系研究",
+      "ja": "犯罪コネクション",
+      "de": "Criminal Connections",
+      "ru": "Отношения с криминалитетом",
+      "fr": "Relations criminelles"
+    },
+    "3363": {
+      "en": "Corporation Management",
+      "zh": "军团管理培训",
+      "ja": "コーポレーションマネージメント",
+      "de": "Corporation Management",
+      "ru": "Управление корпорацией",
+      "fr": "Gestion de corporation"
+    },
+    "3368": {
+      "en": "Diplomatic Relations",
+      "zh": "外交关系学",
+      "ja": "外交関係",
+      "de": "Diplomatic Relations",
+      "ru": "Ведение переговоров",
+      "fr": "Relations diplomatiques"
+    },
+    "3373": {
+      "en": "Starbase Defense Management",
+      "zh": "母星防御控制管理",
+      "ja": "スターベース防衛マネージメント",
+      "de": "Starbase Defense Management",
+      "ru": "Управление обороной сооружений",
+      "fr": "Gestion de la défense de base stellaire"
+    },
+    "3380": {
+      "en": "Industry",
+      "zh": "工业理论",
+      "ja": "インダストリー",
+      "de": "Industry",
+      "ru": "Организация производства",
+      "fr": "Industrie"
+    },
+    "3385": {
+      "en": "Reprocessing",
+      "zh": "提炼学概论",
+      "ja": "再処理",
+      "de": "Reprocessing",
+      "ru": "Переработка сырья",
+      "fr": "Retraitement"
+    },
+    "3386": {
+      "en": "Mining",
+      "zh": "采矿技术",
+      "ja": "採掘",
+      "de": "Mining",
+      "ru": "Добыча руды",
+      "fr": "Extraction minière"
+    },
+    "3387": {
+      "en": "Mass Production",
+      "zh": "批量生产学",
+      "ja": "大量生産",
+      "de": "Mass Production",
+      "ru": "Массовое производство",
+      "fr": "Production de masse"
+    },
+    "3388": {
+      "en": "Advanced Industry",
+      "zh": "高级工业理论",
+      "ja": "アドバンスインダストリー",
+      "de": "Advanced Industry",
+      "ru": "Углубленный курс организации производства",
+      "fr": "Industrie avancée"
+    },
+    "3389": {
+      "en": "Reprocessing Efficiency",
+      "zh": "提炼效率理论",
+      "ja": "再処理効率",
+      "de": "Reprocessing Efficiency",
+      "ru": "Повышение КПД переработки сырья",
+      "fr": "Efficacité du retraitement"
+    },
+    "3392": {
+      "en": "Mechanics",
+      "zh": "机械学",
+      "ja": "機械",
+      "de": "Mechanics",
+      "ru": "Механическая прочность корпуса",
+      "fr": "Mécanique"
+    },
+    "3393": {
+      "en": "Repair Systems",
+      "zh": "维修系统理论",
+      "ja": "リペアシステム",
+      "de": "Repair Systems",
+      "ru": "Установки ремонта брони",
+      "fr": "Systèmes de réparation"
+    },
+    "3394": {
+      "en": "Hull Upgrades",
+      "zh": "船体加固理论",
+      "ja": "船体強化",
+      "de": "Hull Upgrades",
+      "ru": "Улучшения корпуса",
+      "fr": "Améliorations de coque"
+    },
+    "3395": {
+      "en": "Advanced Small Ship Construction",
+      "zh": "高级小型舰船建造研究",
+      "ja": "高性能小型艦の建造",
+      "de": "Advanced Small Ship Construction",
+      "ru": "Производство малотоннажных кораблей спецпроектов",
+      "fr": "Construction de petits vaisseaux avancés"
+    },
+    "3396": {
+      "en": "Advanced Industrial Ship Construction",
+      "zh": "高级工业舰船建造研究",
+      "ja": "高性能輸送艦の建造",
+      "de": "Advanced Industrial Ship Construction",
+      "ru": "Производство грузовых кораблей спецпроектов",
+      "fr": "Construction de vaisseaux industriels avancés"
+    },
+    "3397": {
+      "en": "Advanced Medium Ship Construction",
+      "zh": "高级中型舰船建造研究",
+      "ja": "高性能中型艦の建造",
+      "de": "Advanced Medium Ship Construction",
+      "ru": "Производство кораблей крейсерского тоннажа спецпроектов",
+      "fr": "Construction de vaisseaux intermédiaires avancés"
+    },
+    "3398": {
+      "en": "Advanced Large Ship Construction",
+      "zh": "高级大型舰船建造研究",
+      "ja": "高性能大型艦の建造",
+      "de": "Advanced Large Ship Construction",
+      "ru": "Производство линкоров спецпроектов",
+      "fr": "Construction de vaisseaux larges avancés"
+    },
+    "3400": {
+      "en": "Outpost Construction",
+      "zh": "哨站建造研究",
+      "ja": "アウトポスト建造",
+      "de": "Outpost Construction",
+      "ru": "Производство форпостов",
+      "fr": "Construction d’avant-postes"
+    },
+    "3402": {
+      "en": "Science",
+      "zh": "科学原理",
+      "ja": "科学",
+      "de": "Science",
+      "ru": "Научные дисциплины",
+      "fr": "Science"
+    },
+    "3403": {
+      "en": "Research",
+      "zh": "研究概论",
+      "ja": "研究",
+      "de": "Research",
+      "ru": "Инженерно-конструкторские исследования",
+      "fr": "Recherche"
+    },
+    "3405": {
+      "en": "Biology",
+      "zh": "生物学",
+      "ja": "生物学",
+      "de": "Biology",
+      "ru": "Биология",
+      "fr": "Biologie"
+    },
+    "3406": {
+      "en": "Laboratory Operation",
+      "zh": "实验室运作理论",
+      "ja": "研究所オペレーション",
+      "de": "Laboratory Operation",
+      "ru": "Лабораторные исследования",
+      "fr": "Gestion de laboratoire"
+    },
+    "3408": {
+      "en": "Sleeper Encryption Methods",
+      "zh": "冬眠者加密技术原理",
+      "ja": "アマー暗号方式",
+      "de": "Sleeper Encryption Methods",
+      "ru": "Алгоритмы шифрования Спящих",
+      "fr": "Méthodes de cryptage sleeper"
+    },
+    "3409": {
+      "en": "Metallurgy",
+      "zh": "冶金学",
+      "ja": "金属工学",
+      "de": "Metallurgy",
+      "ru": "Металлургия",
+      "fr": "Métallurgie"
+    },
+    "3410": {
+      "en": "Astrogeology",
+      "zh": "太空地质学",
+      "ja": "宇宙地質学",
+      "de": "Astrogeology",
+      "ru": "Астрогеология",
+      "fr": "Astrogéologie"
+    },
+    "3411": {
+      "en": "Cybernetics",
+      "zh": "控制论",
+      "ja": "サイバネティクス",
+      "de": "Cybernetics",
+      "ru": "Кибернетика",
+      "fr": "Cybernétique"
+    },
+    "3412": {
+      "en": "Astrometrics",
+      "zh": "太空测量学",
+      "ja": "天文位置測量",
+      "de": "Astrometrics",
+      "ru": "Астрометрический поиск",
+      "fr": "Astrométrie"
+    },
+    "3413": {
+      "en": "Power Grid Management",
+      "zh": "能量栅格管理学",
+      "ja": "パワーグリッド管理",
+      "de": "Power Grid Management",
+      "ru": "Управление реактором",
+      "fr": "Gestion de réseau d'alimentation"
+    },
+    "3416": {
+      "en": "Shield Operation",
+      "zh": "护盾操作",
+      "ja": "シールドオペレーション",
+      "de": "Shield Operation",
+      "ru": "Регенерация щитов",
+      "fr": "Gestion de bouclier"
+    },
+    "3417": {
+      "en": "Capacitor Systems Operation",
+      "zh": "电容系统操作",
+      "ja": "キャパシタシステムオペレーション",
+      "de": "Capacitor Systems Operation",
+      "ru": "Системы пополнения накопителя",
+      "fr": "Utilisation de systèmes de capaciteurs"
+    },
+    "3418": {
+      "en": "Capacitor Management",
+      "zh": "电容管理学",
+      "ja": "キャパシタ管理",
+      "de": "Capacitor Management",
+      "ru": "Управление накопителем",
+      "fr": "Gestion de capaciteur"
+    },
+    "3419": {
+      "en": "Shield Management",
+      "zh": "护盾管理",
+      "ja": "シールドマネージメント",
+      "de": "Shield Management",
+      "ru": "Управление щитами",
+      "fr": "Utilisation de bouclier"
+    },
+    "3420": {
+      "en": "Tactical Shield Manipulation",
+      "zh": "战术护盾操控",
+      "ja": "戦術シールド操作",
+      "de": "Tactical Shield Manipulation",
+      "ru": "Пороговые состояния щитов",
+      "fr": "Manipulation tactique du bouclier"
+    },
+    "3421": {
+      "en": "Energy Pulse Weapons",
+      "zh": "能量脉冲武器",
+      "ja": "エネルギーパルス兵器",
+      "de": "Energy Pulse Weapons",
+      "ru": "Импульсные излучатели",
+      "fr": "Armes à impulsions"
+    },
+    "3422": {
+      "en": "Shield Emission Systems",
+      "zh": "护盾频散系统",
+      "ja": "シールドエミッションシステム",
+      "de": "Shield Emission Systems",
+      "ru": "Дистанционная накачка щитов",
+      "fr": "Systèmes d'émission de bouclier"
+    },
+    "3423": {
+      "en": "Capacitor Emission Systems",
+      "zh": "电容散发系统研究",
+      "ja": "キャパシタエミッションシステム",
+      "de": "Capacitor Emission Systems",
+      "ru": "Дистанционный перенос заряда накопителя",
+      "fr": "Système d'émission du capaciteur"
+    },
+    "3424": {
+      "en": "Energy Grid Upgrades",
+      "zh": "能量栅格提升",
+      "ja": "エネルギー回路強化",
+      "de": "Energy Grid Upgrades",
+      "ru": "Улучшения реактора",
+      "fr": "Améliorations du réseau d'alimentation"
+    },
+    "3425": {
+      "en": "Shield Upgrades",
+      "zh": "护盾提升",
+      "ja": "シールド強化",
+      "de": "Shield Upgrades",
+      "ru": "Улучшения щитов",
+      "fr": "Améliorations de bouclier"
+    },
+    "3426": {
+      "en": "CPU Management",
+      "zh": "CPU管理学",
+      "ja": "CPU管理",
+      "de": "CPU Management",
+      "ru": "Управление ЦПУ",
+      "fr": "Gestion du CPU"
+    },
+    "3427": {
+      "en": "Electronic Warfare",
+      "zh": "电子战理论",
+      "ja": "電子戦",
+      "de": "Electronic Warfare",
+      "ru": "Системы РЭБ",
+      "fr": "Guerre électronique"
+    },
+    "3428": {
+      "en": "Long Range Targeting",
+      "zh": "远距锁定研究",
+      "ja": "長距離捕捉技術",
+      "de": "Long Range Targeting",
+      "ru": "Захват целей на больших дистанциях",
+      "fr": "Ciblage longue portée"
+    },
+    "3429": {
+      "en": "Target Management",
+      "zh": "目标锁定训练",
+      "ja": "ターゲット管理",
+      "de": "Target Management",
+      "ru": "Одновременное ведение целей",
+      "fr": "Gestion des cibles"
+    },
+    "3430": {
+      "en": "Advanced Target Management",
+      "zh": "高级目标锁定训练",
+      "ja": "高度ターゲット管理",
+      "de": "Advanced Target Management",
+      "ru": "Спецкурс одновременного ведения целей",
+      "fr": "Gestion des cibles avancée"
+    },
+    "3431": {
+      "en": "Signature Analysis",
+      "zh": "信号分析学",
+      "ja": "シグネチャ分析",
+      "de": "Signature Analysis",
+      "ru": "Анализ сигнатур",
+      "fr": "Analyse de signature"
+    },
+    "3432": {
+      "en": "Electronics Upgrades",
+      "zh": "电子升级研究",
+      "ja": "エレクトロニクス強化",
+      "de": "Electronics Upgrades",
+      "ru": "Улучшения бортовой электроники",
+      "fr": "Améliorations électroniques"
+    },
+    "3433": {
+      "en": "Sensor Linking",
+      "zh": "感应器链研究",
+      "ja": "センサーリンク",
+      "de": "Sensor Linking",
+      "ru": "Передача данных сенсоров",
+      "fr": "Optimisation de détecteurs"
+    },
+    "3434": {
+      "en": "Weapon Disruption",
+      "zh": "武器干扰研究",
+      "ja": "兵器妨害",
+      "de": "Weapon Disruption",
+      "ru": "Создание помех наводке орудий и ракет",
+      "fr": "Perturbation de l’armement"
+    },
+    "3435": {
+      "en": "Propulsion Jamming",
+      "zh": "推进阻扰理论",
+      "ja": "推進力ジャミング",
+      "de": "Propulsion Jamming",
+      "ru": "Глушение двигательных систем",
+      "fr": "Brouillage de propulsion"
+    },
+    "3436": {
+      "en": "Drones",
+      "zh": "无人机概论",
+      "ja": "ドローン",
+      "de": "Drones",
+      "ru": "Дроны",
+      "fr": "Drones"
+    },
+    "3437": {
+      "en": "Drone Avionics",
+      "zh": "无人机电子理论",
+      "ja": "ドローンアビオニクス",
+      "de": "Drone Avionics",
+      "ru": "Телеуправление дронами",
+      "fr": "Avionique des drones"
+    },
+    "3438": {
+      "en": "Mining Drone Operation",
+      "zh": "采矿无人机操控理论",
+      "ja": "採掘専門ドローンオペレーション",
+      "de": "Mining Drone Operation",
+      "ru": "Буровые дроны",
+      "fr": "Gestion des drones d'extraction"
+    },
+    "3439": {
+      "en": "Repair Drone Operation",
+      "zh": "维修无人机操控理论",
+      "ja": "リペアドローンオペレーション",
+      "de": "Repair Drone Operation",
+      "ru": "Ремонтные дроны",
+      "fr": "Gestion de drones de réparation"
+    },
+    "3440": {
+      "en": "Salvage Drone Operation",
+      "zh": "打捞无人机操控理论",
+      "ja": "サルベージドローンオペレーション",
+      "de": "Salvage Drone Operation",
+      "ru": "Дроны-демонтажники",
+      "fr": "Gestion de drones de récupération"
+    },
+    "3441": {
+      "en": "Heavy Drone Operation",
+      "zh": "重型无人机操控理论",
+      "ja": "大型ドローンオペレーション",
+      "de": "Heavy Drone Operation",
+      "ru": "Тяжёлые боевые дроны",
+      "fr": "Gestion de drones lourds"
+    },
+    "3442": {
+      "en": "Drone Interfacing",
+      "zh": "无人机控制理论",
+      "ja": "ドローンインターフェイス",
+      "de": "Drone Interfacing",
+      "ru": "Улучшения орудий дронов",
+      "fr": "Interfaçage de drones"
+    },
+    "3443": {
+      "en": "Trade",
+      "zh": "贸易学",
+      "ja": "トレード",
+      "de": "Trade",
+      "ru": "Торговля",
+      "fr": "Commerce"
+    },
+    "3444": {
+      "en": "Retail",
+      "zh": "零售技巧",
+      "ja": "小売",
+      "de": "Retail",
+      "ru": "Розничная торговля",
+      "fr": "Vente au détail"
+    },
+    "3446": {
+      "en": "Broker Relations",
+      "zh": "经纪人关系学",
+      "ja": "ブローカー関係",
+      "de": "Broker Relations",
+      "ru": "Брокерское дело",
+      "fr": "Relations courtières"
+    },
+    "3447": {
+      "en": "Visibility",
+      "zh": "市场观测学",
+      "ja": "取引範囲",
+      "de": "Visibility",
+      "ru": "Дистанционные поставки",
+      "fr": "Visibilité"
+    },
+    "3449": {
+      "en": "Navigation",
+      "zh": "导航学",
+      "ja": "航行技術",
+      "de": "Navigation",
+      "ru": "Основы пилотажа",
+      "fr": "Navigation"
+    },
+    "3450": {
+      "en": "Afterburner",
+      "zh": "加力燃烧器原理",
+      "ja": "アフターバーナー",
+      "de": "Afterburner",
+      "ru": "Форсажные ускорители",
+      "fr": "Post-combustion"
+    },
+    "3451": {
+      "en": "Fuel Conservation",
+      "zh": "燃料节约技术",
+      "ja": "燃料管理技術",
+      "de": "Fuel Conservation",
+      "ru": "Энергоснабжение форсажных ускорителей",
+      "fr": "Économie de carburant"
+    },
+    "3452": {
+      "en": "Acceleration Control",
+      "zh": "加速控制理论",
+      "ja": "アクセラレーションコントロール",
+      "de": "Acceleration Control",
+      "ru": "Управление ускорителями",
+      "fr": "Contrôle de l'accélération"
+    },
+    "3453": {
+      "en": "Evasive Maneuvering",
+      "zh": "规避机动理论",
+      "ja": "回避操作",
+      "de": "Evasive Maneuvering",
+      "ru": "Повышение маневренности кораблей",
+      "fr": "Manœuvres évasives"
+    },
+    "3454": {
+      "en": "High Speed Maneuvering",
+      "zh": "高速机动理论",
+      "ja": "高速操作",
+      "de": "High Speed Maneuvering",
+      "ru": "Энергоснабжение микроварп-ускорителей",
+      "fr": "Manœuvres à grande vitesse"
+    },
+    "3455": {
+      "en": "Warp Drive Operation",
+      "zh": "跃迁引擎操控基础",
+      "ja": "ワープドライブオペレーション",
+      "de": "Warp Drive Operation",
+      "ru": "Варп-двигатели",
+      "fr": "Gestion du propulseur de warp"
+    },
+    "3456": {
+      "en": "Jump Drive Operation",
+      "zh": "跳跃引擎操作理论",
+      "ja": "ジャンプドライブオペレーション",
+      "de": "Jump Drive Operation",
+      "ru": "Гипердвигатели",
+      "fr": "Gestion de propulseur hyperspatial"
+    },
+    "3551": {
+      "en": "Survey",
+      "zh": "测量学",
+      "ja": "調査",
+      "de": "Survey",
+      "ru": "Анализ данных",
+      "fr": "Inspection"
+    },
+    "3731": {
+      "en": "Megacorp Management",
+      "zh": "大型军团管理培训",
+      "ja": "巨大企業マネージメント",
+      "de": "Megacorp Management",
+      "ru": "Управление мегакорпорацией",
+      "fr": "Gestion de mégacorporation"
+    },
+    "3732": {
+      "en": "Empire Control",
+      "zh": "高级军团管理培训",
+      "ja": "帝国支配",
+      "de": "Empire Control",
+      "ru": "Управление корпоративной империей",
+      "fr": "Contrôle d'empire"
+    },
+    "3893": {
+      "en": "Mining Connections",
+      "zh": "采矿关系学",
+      "ja": "採掘コネクション",
+      "de": "Mining Connections",
+      "ru": "Деловые связи с отделами добычи",
+      "fr": "Relations minières"
+    },
+    "3894": {
+      "en": "Distribution Connections",
+      "zh": "物流关系学",
+      "ja": "ディストリビューションコネクション",
+      "de": "Distribution Connections",
+      "ru": "Деловые связи с отделами сбыта",
+      "fr": "Relations de distribution"
+    },
+    "3895": {
+      "en": "Security Connections",
+      "zh": "安全关系学",
+      "ja": "セキュリティコネクション",
+      "de": "Security Connections",
+      "ru": "Деловые связи со службами безопасности",
+      "fr": "Relations de sécurité"
+    },
+    "4385": {
+      "en": "Micro Jump Drive Operation",
+      "zh": "微型跳跃引擎操作",
+      "ja": "マイクロジャンプドライブオペレーション",
+      "de": "Micro Jump Drive Operation",
+      "ru": "Маневровые гипердвигатели",
+      "fr": "Gestion du propulseur de microsauts"
+    },
+    "4411": {
+      "en": "Signature Masking",
+      "zh": "信号抑制",
+      "ja": "シグネチャマスキング",
+      "de": "Signature Masking",
+      "ru": "Signature Masking",
+      "fr": "Masquage de signature"
+    },
+    "11082": {
+      "en": "Small Railgun Specialization",
+      "zh": "小型磁轨炮专业研究",
+      "ja": "小型レールガンスペシャリゼーション",
+      "de": "Small Railgun Specialization",
+      "ru": "Спецкурс: малые рельсотроны",
+      "fr": "Spécialisation en petits canons à rail"
+    },
+    "11083": {
+      "en": "Small Beam Laser Specialization",
+      "zh": "小型集束激光专业研究",
+      "ja": "小型ビームレーザースペシャリゼーション",
+      "de": "Small Beam Laser Specialization",
+      "ru": "Спецкурс: малые лучевые лазеры",
+      "fr": "Spécialisation en petits lasers à rayons"
+    },
+    "11084": {
+      "en": "Small Autocannon Specialization",
+      "zh": "小型自动加农炮专业研究",
+      "ja": "小型オートキャノンスペシャリゼーション",
+      "de": "Small Autocannon Specialization",
+      "ru": "Спецкурс: малые автопушки",
+      "fr": "Spécialisation en canons automatiques"
+    },
+    "11207": {
+      "en": "Advanced Weapon Upgrades",
+      "zh": "高级武器升级研究",
+      "ja": "高度兵器強化",
+      "de": "Advanced Weapon Upgrades",
+      "ru": "Спецкурс оптимизации вооружения",
+      "fr": "Améliorations avancées de l'armement"
+    },
+    "11395": {
+      "en": "Deep Core Mining",
+      "zh": "深核开采法研究",
+      "ja": "ディープコア採掘",
+      "de": "Deep Core Mining",
+      "ru": "Валовая добыча руды",
+      "fr": "Extraction minière profonde"
+    },
+    "11433": {
+      "en": "High Energy Physics",
+      "zh": "高能物理学",
+      "ja": "高エネルギー物理学",
+      "de": "High Energy Physics",
+      "ru": "Физика высоких энергий",
+      "fr": "Physique des hautes énergies"
+    },
+    "11441": {
+      "en": "Plasma Physics",
+      "zh": "等离子物理学",
+      "ja": "プラズマ物理学",
+      "de": "Plasma Physics",
+      "ru": "Физика плазмы",
+      "fr": "Physique du plasma"
+    },
+    "11442": {
+      "en": "Nanite Engineering",
+      "zh": "纳米工程学",
+      "ja": "ナノマシンエンジニアリング",
+      "de": "Nanite Engineering",
+      "ru": "Наноинженерия",
+      "fr": "Ingénierie des nanites"
+    },
+    "11443": {
+      "en": "Hydromagnetic Physics",
+      "zh": "磁流体物理学",
+      "ja": "磁気流体力学",
+      "de": "Hydromagnetic Physics",
+      "ru": "Физика гидромагнитных сред",
+      "fr": "Physique hydromagnétique"
+    },
+    "11444": {
+      "en": "Amarr Starship Engineering",
+      "zh": "艾玛星舰工程学",
+      "ja": "アマー宇宙船工学",
+      "de": "Amarr Starship Engineering",
+      "ru": "Технологические основы амаррского кораблестроения",
+      "fr": "Ingénierie d'astronefs amarr"
+    },
+    "11445": {
+      "en": "Minmatar Starship Engineering",
+      "zh": "米玛塔尔星舰工程学",
+      "ja": "ミンマター造船技術",
+      "de": "Minmatar Starship Engineering",
+      "ru": "Технологические основы минматарского кораблестроения",
+      "fr": "Ingénierie des vaisseaux spatiaux minmatar"
+    },
+    "11446": {
+      "en": "Graviton Physics",
+      "zh": "引力子物理学",
+      "ja": "重力子物理学",
+      "de": "Graviton Physics",
+      "ru": "Гравитационная физика",
+      "fr": "Physique gravitationnelle"
+    },
+    "11447": {
+      "en": "Laser Physics",
+      "zh": "激光物理学",
+      "ja": "レーザー物理学",
+      "de": "Laser Physics",
+      "ru": "Лазерная физика",
+      "fr": "Physique du laser"
+    },
+    "11448": {
+      "en": "Electromagnetic Physics",
+      "zh": "电磁物理学",
+      "ja": "電磁物理学",
+      "de": "Electromagnetic Physics",
+      "ru": "Физика электромагнитных полей",
+      "fr": "Physique électromagnétique"
+    },
+    "11449": {
+      "en": "Rocket Science",
+      "zh": "火箭科学",
+      "ja": "ロケット科学",
+      "de": "Rocket Science",
+      "ru": "Ракетостроение",
+      "fr": "Fuséologie"
+    },
+    "11450": {
+      "en": "Gallente Starship Engineering",
+      "zh": "盖伦特星舰工程学",
+      "ja": "ガレンテ宇宙船工学",
+      "de": "Gallente Starship Engineering",
+      "ru": "Технологические основы галлентского кораблестроения",
+      "fr": "Ingénierie d'astronefs gallente"
+    },
+    "11451": {
+      "en": "Nuclear Physics",
+      "zh": "核芯物理学",
+      "ja": "原子物理学",
+      "de": "Nuclear Physics",
+      "ru": "Ядерная физика",
+      "fr": "Physique nucléaire"
+    },
+    "11452": {
+      "en": "Mechanical Engineering",
+      "zh": "机械工程学",
+      "ja": "機械工学",
+      "de": "Mechanical Engineering",
+      "ru": "Инженерная механика",
+      "fr": "Génie mécanique"
+    },
+    "11453": {
+      "en": "Electronic Engineering",
+      "zh": "电子工程学",
+      "ja": "電子工学",
+      "de": "Electronic Engineering",
+      "ru": "Электронная инженерия",
+      "fr": "Ingénierie électronique"
+    },
+    "11454": {
+      "en": "Caldari Starship Engineering",
+      "zh": "加达里星舰工程学",
+      "ja": "カルダリ造船技術",
+      "de": "Caldari Starship Engineering",
+      "ru": "Технологические основы калдарского кораблестроения",
+      "fr": "Ingénierie des vaisseaux spatiaux caldari"
+    },
+    "11455": {
+      "en": "Quantum Physics",
+      "zh": "量子物理学",
+      "ja": "量子物理学",
+      "de": "Quantum Physics",
+      "ru": "Квантовая физика",
+      "fr": "Physique quantique"
+    },
+    "11487": {
+      "en": "Astronautic Engineering",
+      "zh": "空间航行工程学",
+      "ja": "宇宙航行学",
+      "de": "Astronautic Engineering",
+      "ru": "Астроинженерное дело",
+      "fr": "Ingénierie astronautique"
+    },
+    "11529": {
+      "en": "Molecular Engineering",
+      "zh": "分子工程学",
+      "ja": "分子工学",
+      "de": "Molecular Engineering",
+      "ru": "Молекулярная инженерия",
+      "fr": "Ingénierie moléculaire"
+    },
+    "11566": {
+      "en": "Thermal Shield Compensation",
+      "zh": "热能护盾补偿研究",
+      "ja": "サーマルシールドコンペンセーション",
+      "de": "Thermal Shield Compensation",
+      "ru": "Антитермическое укрепление щитов",
+      "fr": "Compensation thermique de bouclier"
+    },
+    "11569": {
+      "en": "Armored Command Specialist",
+      "zh": "装甲指挥专业研究",
+      "ja": "アーマードコマンドスペシャリスト",
+      "de": "Armored Command Specialist",
+      "ru": "Спецкурс оптимизации броневой защиты флотов",
+      "fr": "Spécialiste du commandement blindé"
+    },
+    "11572": {
+      "en": "Skirmish Command Specialist",
+      "zh": "游击战指挥专业研究",
+      "ja": "機動戦コマンドスペシャリスト",
+      "de": "Skirmish Command Specialist",
+      "ru": "Спецкурс оптимизации маневрирования флотов",
+      "fr": "Spécialiste du commandement tactique"
+    },
+    "11574": {
+      "en": "Wing Command",
+      "zh": "联队指挥学",
+      "ja": "ウィングコマンド",
+      "de": "Wing Command",
+      "ru": "Командование эскадрой",
+      "fr": "Commandement d'unité"
+    },
+    "11579": {
+      "en": "Cloaking",
+      "zh": "隐形理论",
+      "ja": "遮蔽",
+      "de": "Cloaking",
+      "ru": "Системы маскировки",
+      "fr": "Camouflage"
+    },
+    "11584": {
+      "en": "Anchoring",
+      "zh": "空间定锚",
+      "ja": "係留",
+      "de": "Anchoring",
+      "ru": "Анкеровка",
+      "fr": "Ancrage"
+    },
+    "12092": {
+      "en": "Interceptors",
+      "zh": "截击舰操作",
+      "ja": "要撃型フリゲート",
+      "de": "Interceptors",
+      "ru": "Перехватчики",
+      "fr": "Intercepteurs"
+    },
+    "12093": {
+      "en": "Covert Ops",
+      "zh": "隐形特勤舰操作",
+      "ja": "隠密行動艦",
+      "de": "Covert Ops",
+      "ru": "Диверсионные фрегаты",
+      "fr": "Opérations secrètes"
+    },
+    "12095": {
+      "en": "Assault Frigates",
+      "zh": "突击护卫舰操作",
+      "ja": "強襲型フリゲート",
+      "de": "Assault Frigates",
+      "ru": "Ударные фрегаты",
+      "fr": "Frégates d’assaut"
+    },
+    "12096": {
+      "en": "Logistics Cruisers",
+      "zh": "后勤巡洋舰",
+      "ja": "支援型巡洋艦",
+      "de": "Logistics Cruisers",
+      "ru": "Корабли обеспечения",
+      "fr": "Croiseurs logistiques"
+    },
+    "12098": {
+      "en": "Interdictors",
+      "zh": "拦截舰操作",
+      "ja": "ワープ妨害型駆逐艦",
+      "de": "Interdictors",
+      "ru": "Заградительные эсминцы",
+      "fr": "Interdicteurs"
+    },
+    "12179": {
+      "en": "Research Project Management",
+      "zh": "研究工程管理学",
+      "ja": "研究プロジェクトマネージメント",
+      "de": "Research Project Management",
+      "ru": "Управление исследовательскими проектами",
+      "fr": "Gestion de projets de recherche"
+    },
+    "12189": {
+      "en": "Mercoxit Ore Processing",
+      "zh": "基腹断岩处理技术",
+      "ja": "メロコキサイト鉱石処理",
+      "de": "Mercoxit Ore Processing",
+      "ru": "Mercoxit Ore Processing",
+      "fr": "Traitement du minerai mercoxit"
+    },
+    "12196": {
+      "en": "Scrapmetal Processing",
+      "zh": "碎铁处理技术",
+      "ja": "スクラップメタル処理",
+      "de": "Scrapmetal Processing",
+      "ru": "Переработка металлолома",
+      "fr": "Traitement de la ferraille"
+    },
+    "12201": {
+      "en": "Small Artillery Specialization",
+      "zh": "小型火炮专业研究",
+      "ja": "小型アーティレリスペシャリゼーション",
+      "de": "Small Artillery Specialization",
+      "ru": "Спецкурс: малые артиллерийские орудия",
+      "fr": "Spécialisation en petite artillerie"
+    },
+    "12202": {
+      "en": "Medium Artillery Specialization",
+      "zh": "中型火炮专业研究",
+      "ja": "中型アーティレリスペシャリゼーション",
+      "de": "Medium Artillery Specialization",
+      "ru": "Спецкурс: средние артиллерийские орудия",
+      "fr": "Spécialisation en artillerie intermédiaire"
+    },
+    "12203": {
+      "en": "Large Artillery Specialization",
+      "zh": "大型火炮专业研究",
+      "ja": "大型アーティレリスペシャリゼーション",
+      "de": "Large Artillery Specialization",
+      "ru": "Спецкурс: большие артиллерийские орудия",
+      "fr": "Spécialisation en artillerie lourde"
+    },
+    "12204": {
+      "en": "Medium Beam Laser Specialization",
+      "zh": "中型集束激光专业研究",
+      "ja": "中型ビームレーザースペシャリゼーション",
+      "de": "Medium Beam Laser Specialization",
+      "ru": "Спецкурс: средние лучевые лазеры",
+      "fr": "Spécialisation en lasers à rayons intermédiaires"
+    },
+    "12205": {
+      "en": "Large Beam Laser Specialization",
+      "zh": "大型集束激光专业研究",
+      "ja": "大型ビームレーザースペシャリゼーション",
+      "de": "Large Beam Laser Specialization",
+      "ru": "Спецкурс: большие лучевые лазеры",
+      "fr": "Spécialisation en grands lasers à rayons"
+    },
+    "12206": {
+      "en": "Medium Railgun Specialization",
+      "zh": "中型磁轨炮专业研究",
+      "ja": "中型レールガンスペシャリゼーション",
+      "de": "Medium Railgun Specialization",
+      "ru": "Спецкурс: средние рельсотроны",
+      "fr": "Spécialisation en canons à rail intermédiaires"
+    },
+    "12207": {
+      "en": "Large Railgun Specialization",
+      "zh": "大型磁轨炮专业研究",
+      "ja": "大型レールガンスペシャリゼーション",
+      "de": "Large Railgun Specialization",
+      "ru": "Спецкурс: большие рельсотроны",
+      "fr": "Spécialisation en grands canons à rail"
+    },
+    "12208": {
+      "en": "Medium Autocannon Specialization",
+      "zh": "中型自动加农炮专业研究",
+      "ja": "中型オートキャノンスペシャリゼーション",
+      "de": "Medium Autocannon Specialization",
+      "ru": "Спецкурс: средние автопушки",
+      "fr": "Spécialisation en canons automatiques intermédiaires"
+    },
+    "12209": {
+      "en": "Large Autocannon Specialization",
+      "zh": "大型自动加农炮专业研究",
+      "ja": "大型オートキャノンスペシャリゼーション",
+      "de": "Large Autocannon Specialization",
+      "ru": "Спецкурс: большие автопушки",
+      "fr": "Spécialisation en grands canons automatiques"
+    },
+    "12210": {
+      "en": "Small Blaster Specialization",
+      "zh": "小型疾速炮专业研究",
+      "ja": "小型ブラスタースペシャリゼーション",
+      "de": "Small Blaster Specialization",
+      "ru": "Спецкурс: малые бластеры",
+      "fr": "Spécialisation en petits blasters"
+    },
+    "12211": {
+      "en": "Medium Blaster Specialization",
+      "zh": "中型疾速炮专业研究",
+      "ja": "中型ブラスタースペシャリゼーション",
+      "de": "Medium Blaster Specialization",
+      "ru": "Спецкурс: средние бластеры",
+      "fr": "Spécialisation en blasters intermédiaires"
+    },
+    "12212": {
+      "en": "Large Blaster Specialization",
+      "zh": "大型疾速炮专业研究",
+      "ja": "大型ブラスタースペシャリゼーション",
+      "de": "Large Blaster Specialization",
+      "ru": "Спецкурс: большие бластеры",
+      "fr": "Spécialisation en grands blasters"
+    },
+    "12213": {
+      "en": "Small Pulse Laser Specialization",
+      "zh": "小型脉冲激光专业研究",
+      "ja": "小型パルスレーザースペシャリゼーション",
+      "de": "Small Pulse Laser Specialization",
+      "ru": "Спецкурс: малые импульсные лазеры",
+      "fr": "Spécialisation en petits lasers à impulsions"
+    },
+    "12214": {
+      "en": "Medium Pulse Laser Specialization",
+      "zh": "中型脉冲激光专业研究",
+      "ja": "中型パルスレーザースペシャリゼーション",
+      "de": "Medium Pulse Laser Specialization",
+      "ru": "Спецкурс: средние импульсные лазеры",
+      "fr": "Spécialisation en lasers à impulsions intermédiaires"
+    },
+    "12215": {
+      "en": "Large Pulse Laser Specialization",
+      "zh": "大型脉冲激光专业研究",
+      "ja": "大型パルスレーザースペシャリゼーション",
+      "de": "Large Pulse Laser Specialization",
+      "ru": "Спецкурс: большие импульсные лазеры",
+      "fr": "Spécialisation en grands lasers à impulsions"
+    },
+    "12241": {
+      "en": "Sovereignty",
+      "zh": "超大型军团管理培训",
+      "ja": "領有権",
+      "de": "Sovereignty",
+      "ru": "Управление суверенным государством",
+      "fr": "Souveraineté"
+    },
+    "12305": {
+      "en": "Drone Navigation",
+      "zh": "无人机导航学",
+      "ja": "ドローンナビゲーション",
+      "de": "Drone Navigation",
+      "ru": "Улучшения двигателей дронов",
+      "fr": "Navigation de drones"
+    },
+    "12365": {
+      "en": "EM Shield Compensation",
+      "zh": "电磁护盾补偿研究",
+      "ja": "EMシールドコンペンセイション",
+      "de": "EM Shield Compensation",
+      "ru": "Анти-ЭМ укрепление щитов",
+      "fr": "Compensation de bouclier EM"
+    },
+    "12366": {
+      "en": "Kinetic Shield Compensation",
+      "zh": "动能护盾补偿研究",
+      "ja": "キネティックシールドコンペンセイション",
+      "de": "Kinetic Shield Compensation",
+      "ru": "Антикинетическое укрепление щитов",
+      "fr": "Compensation de bouclier cinétique"
+    },
+    "12367": {
+      "en": "Explosive Shield Compensation",
+      "zh": "爆炸护盾补偿研究",
+      "ja": "エクスプローシブシールドコンペンセイション",
+      "de": "Explosive Shield Compensation",
+      "ru": "Антифугасное укрепление щитов",
+      "fr": "Compensation de bouclier - Explosion"
+    },
+    "12441": {
+      "en": "Missile Bombardment",
+      "zh": "导弹打击概论",
+      "ja": "ミサイル砲撃技術",
+      "de": "Missile Bombardment",
+      "ru": "Экономия ракетного топлива",
+      "fr": "Tir de missiles"
+    },
+    "12442": {
+      "en": "Missile Projection",
+      "zh": "导弹动力学",
+      "ja": "ミサイルプロジェクション",
+      "de": "Missile Projection",
+      "ru": "Улучшения двигателей ракет",
+      "fr": "Projection de missile"
+    },
+    "12484": {
+      "en": "Amarr Drone Specialization",
+      "zh": "艾玛无人机专业研究",
+      "ja": "アマードローンスペシャリゼーション",
+      "de": "Amarr Drone Specialization",
+      "ru": "Спецкурс: амаррские дроны",
+      "fr": "Spécialisation en drones amarr"
+    },
+    "12485": {
+      "en": "Minmatar Drone Specialization",
+      "zh": "米玛塔尔无人机专业研究",
+      "ja": "ミンマタードローンスペシャリゼーション",
+      "de": "Minmatar Drone Specialization",
+      "ru": "Спецкурс: минматарские дроны",
+      "fr": "Spécialisation en drones minmatar"
+    },
+    "12486": {
+      "en": "Gallente Drone Specialization",
+      "zh": "盖伦特无人机专业研究",
+      "ja": "ガレンテドローンスペシャリゼーション",
+      "de": "Gallente Drone Specialization",
+      "ru": "Спецкурс: галлентские дроны",
+      "fr": "Spécialisation en drones gallente"
+    },
+    "12487": {
+      "en": "Caldari Drone Specialization",
+      "zh": "加达里无人机专业研究",
+      "ja": "カルダリドローンスペシャリゼーション",
+      "de": "Caldari Drone Specialization",
+      "ru": "Спецкурс: калдарские дроны",
+      "fr": "Spécialisation en drones caldari"
+    },
+    "13278": {
+      "en": "Archaeology",
+      "zh": "考古学",
+      "ja": "考古学",
+      "de": "Archaeology",
+      "ru": "Археология",
+      "fr": "Archéologie"
+    },
+    "13279": {
+      "en": "Remote Sensing",
+      "zh": "遥测感应技术",
+      "ja": "リモートセンシング",
+      "de": "Remote Sensing",
+      "ru": "Дистанционное сканирование планет",
+      "fr": "Détection à distance"
+    },
+    "16069": {
+      "en": "Remote Armor Repair Systems",
+      "zh": "远程装甲维修系统研究",
+      "ja": "リモートアーマーリペアラシステム",
+      "de": "Remote Armor Repair Systems",
+      "ru": "Дистанционный ремонт брони",
+      "fr": "Systèmes de réparation de blindage à distance"
+    },
+    "16281": {
+      "en": "Ice Harvesting",
+      "zh": "冰矿采集理论",
+      "ja": "アイス採掘",
+      "de": "Ice Harvesting",
+      "ru": "Добыча льда",
+      "fr": "Collecte de glace"
+    },
+    "16591": {
+      "en": "Heavy Assault Cruisers",
+      "zh": "重型突击巡洋舰操作",
+      "ja": "強襲型巡洋艦",
+      "de": "Heavy Assault Cruisers",
+      "ru": "Ударные крейсеры",
+      "fr": "Croiseurs d'assaut lourds"
+    },
+    "16594": {
+      "en": "Procurement",
+      "zh": "供给学",
+      "ja": "調達",
+      "de": "Procurement",
+      "ru": "Дистанционное размещение ордеров",
+      "fr": "Acquisitions"
+    },
+    "16595": {
+      "en": "Daytrading",
+      "zh": "投机技巧",
+      "ja": "デイトレード",
+      "de": "Daytrading",
+      "ru": "Дистанционное изменение ордеров",
+      "fr": "Daytrading"
+    },
+    "16596": {
+      "en": "Wholesale",
+      "zh": "批发技巧",
+      "ja": "大量販売",
+      "de": "Wholesale",
+      "ru": "Оптовая торговля",
+      "fr": "Vente en gros"
+    },
+    "16597": {
+      "en": "Advanced Broker Relations",
+      "zh": "高级经纪人关系学",
+      "ja": "高度なブローカー関係",
+      "de": "Advanced Broker Relations",
+      "ru": "Advanced Broker Relations",
+      "fr": "Relations courtières avancées"
+    },
+    "16598": {
+      "en": "Marketing",
+      "zh": "市场学",
+      "ja": "マーケティング",
+      "de": "Marketing",
+      "ru": "Маркетинг",
+      "fr": "Marketing"
+    },
+    "16622": {
+      "en": "Accounting",
+      "zh": "会计学",
+      "ja": "会計",
+      "de": "Accounting",
+      "ru": "Бухгалтерский учёт",
+      "fr": "Comptabilité"
+    },
+    "17940": {
+      "en": "Mining Barge",
+      "zh": "采矿驳船操作",
+      "ja": "採掘艦",
+      "de": "Mining Barge",
+      "ru": "Буровые корабли",
+      "fr": "Barge d'extraction minière"
+    },
+    "18025": {
+      "en": "Ice Processing",
+      "zh": "冰矿处理技术",
+      "ja": "アイス処理",
+      "de": "Ice Processing",
+      "ru": "Переработка льда",
+      "fr": "Traitement de la glace"
+    },
+    "18580": {
+      "en": "Tycoon",
+      "zh": "商业巨头",
+      "ja": "タイクーン",
+      "de": "Tycoon",
+      "ru": "Транснациональная торговля",
+      "fr": "Magnat"
+    },
+    "19719": {
+      "en": "Transport Ships",
+      "zh": "运输舰操作",
+      "ja": "特化型輸送艦",
+      "de": "Transport Ships",
+      "ru": "Транспортные корабли",
+      "fr": "Vaisseaux de transport"
+    },
+    "19759": {
+      "en": "Long Distance Jamming",
+      "zh": "远距干扰学",
+      "ja": "長距離ジャミング",
+      "de": "Long Distance Jamming",
+      "ru": "Повышение дальности действия средств РЭБ",
+      "fr": "Brouillage longue distance"
+    },
+    "19760": {
+      "en": "Frequency Modulation",
+      "zh": "频率调制理论",
+      "ja": "周波数モジュレーション",
+      "de": "Frequency Modulation",
+      "ru": "Частотная модуляция",
+      "fr": "Modulation de fréquence"
+    },
+    "19761": {
+      "en": "Signal Dispersion",
+      "zh": "信号频散学",
+      "ja": "シグナル拡散",
+      "de": "Signal Dispersion",
+      "ru": "Рассеяние сигналов",
+      "fr": "Dispersion de signal"
+    },
+    "19766": {
+      "en": "Signal Suppression",
+      "zh": "信号压制原理",
+      "ja": "シグナル抑制",
+      "de": "Signal Suppression",
+      "ru": "Подавление захвата целей",
+      "fr": "Suppression du signal"
+    },
+    "19767": {
+      "en": "Weapon Destabilization",
+      "zh": "武器干扰",
+      "ja": "兵器不安定化",
+      "de": "Weapon Destabilization",
+      "ru": "Дестабилизация систем наводки орудий и ракет",
+      "fr": "Déstabilisation de l'armement"
+    },
+    "19921": {
+      "en": "Target Painting",
+      "zh": "目标标记研究",
+      "ja": "ターゲットペインティング",
+      "de": "Target Painting",
+      "ru": "Подсветка целей",
+      "fr": "Marquage de cible"
+    },
+    "19922": {
+      "en": "Signature Focusing",
+      "zh": "信号聚焦研究",
+      "ja": "シグネチャフォーカシング",
+      "de": "Signature Focusing",
+      "ru": "Фокусировка сигнатуры",
+      "fr": "Focalisation de signature"
+    },
+    "20209": {
+      "en": "Rocket Specialization",
+      "zh": "火箭专业研究",
+      "ja": "ロケットスペシャリゼーション",
+      "de": "Rocket Specialization",
+      "ru": "Спецкурс: лёгкие штурмовые ракеты",
+      "fr": "Spécialisation en roquettes"
+    },
+    "20210": {
+      "en": "Light Missile Specialization",
+      "zh": "轻型导弹专业研究",
+      "ja": "ライトミサイルスペシャリゼーション",
+      "de": "Light Missile Specialization",
+      "ru": "Спецкурс: лёгкие ракеты",
+      "fr": "Spécialisation en missiles légers"
+    },
+    "20211": {
+      "en": "Heavy Missile Specialization",
+      "zh": "重型导弹专业研究",
+      "ja": "ヘビーミサイルスペシャリゼーション",
+      "de": "Heavy Missile Specialization",
+      "ru": "Спецкурс: тяжёлые ракеты",
+      "fr": "Spécialisation en missiles lourds"
+    },
+    "20212": {
+      "en": "Cruise Missile Specialization",
+      "zh": "巡航导弹专业研究",
+      "ja": "クルーズミサイルスペシャリゼーション",
+      "de": "Cruise Missile Specialization",
+      "ru": "Спецкурс: дальнобойные ракеты",
+      "fr": "Spécialisation en missiles de croisière"
+    },
+    "20213": {
+      "en": "Torpedo Specialization",
+      "zh": "鱼雷专业研究",
+      "ja": "トルピードスペシャリゼーション",
+      "de": "Torpedo Specialization",
+      "ru": "Спецкурс: торпеды",
+      "fr": "Spécialisation en torpilles"
+    },
+    "20312": {
+      "en": "Guided Missile Precision",
+      "zh": "制导导弹精确打击理论",
+      "ja": "誘導ミサイル精度",
+      "de": "Guided Missile Precision",
+      "ru": "Точное наведение ракет",
+      "fr": "Précision des missiles guidés"
+    },
+    "20314": {
+      "en": "Target Navigation Prediction",
+      "zh": "目标导航预测学",
+      "ja": "ターゲット航行予測",
+      "de": "Target Navigation Prediction",
+      "ru": "Прогнозирование движения цели",
+      "fr": "Prédiction de déplacement de la cible"
+    },
+    "20315": {
+      "en": "Warhead Upgrades",
+      "zh": "战斗部升级研究",
+      "ja": "弾頭強化",
+      "de": "Warhead Upgrades",
+      "ru": "Повышение урона ракет",
+      "fr": "Améliorations des ogives"
+    },
+    "20327": {
+      "en": "Capital Energy Turret",
+      "zh": "旗舰级能量炮台研究",
+      "ja": "キャピタルエネルギータレット",
+      "de": "Capital Energy Turret",
+      "ru": "Сверхбольшие лазерные орудия",
+      "fr": "Tourelle à énergie capitale"
+    },
+    "20342": {
+      "en": "Advanced Spaceship Command",
+      "zh": "高级飞船操控学",
+      "ja": "高性能宇宙船操作",
+      "de": "Advanced Spaceship Command",
+      "ru": "Спецдопуски к управлению кораблями",
+      "fr": "Pilotage de vaisseau avancé"
+    },
+    "20433": {
+      "en": "Talocan Technology",
+      "zh": "塔洛迦技术研究",
+      "ja": "タロカン技術",
+      "de": "Talocan Technology",
+      "ru": "Система техдокументации талокан",
+      "fr": "Technologie talocan"
+    },
+    "20494": {
+      "en": "Armored Command",
+      "zh": "装甲指挥",
+      "ja": "アーマードコマンド",
+      "de": "Armored Command",
+      "ru": "Оптимизация броневой защиты флотов",
+      "fr": "Commandement blindé"
+    },
+    "20495": {
+      "en": "Information Command",
+      "zh": "信息战指挥",
+      "ja": "情報戦コマンド",
+      "de": "Information Command",
+      "ru": "Оптимизация мер РЭБ в флотах",
+      "fr": "Commandement électronique"
+    },
+    "20524": {
+      "en": "Amarr Freighter",
+      "zh": "艾玛货舰操作",
+      "ja": "アマー超大型輸送艦",
+      "de": "Amarr Freighter",
+      "ru": "Амаррские фрейтеры",
+      "fr": "Transport de fret amarr"
+    },
+    "20525": {
+      "en": "Amarr Dreadnought",
+      "zh": "艾玛无畏舰操作",
+      "ja": "アマー攻城艦",
+      "de": "Amarr Dreadnought",
+      "ru": "Амаррские дредноуты",
+      "fr": "Dreadnought amarr"
+    },
+    "20526": {
+      "en": "Caldari Freighter",
+      "zh": "加达里货舰操作",
+      "ja": "カルダリ超大型輸送艦",
+      "de": "Caldari Freighter",
+      "ru": "Калдарские фрейтеры",
+      "fr": "Transport de fret caldari"
+    },
+    "20527": {
+      "en": "Gallente Freighter",
+      "zh": "盖伦特货舰操作",
+      "ja": "ガレンテ超大型輸送艦",
+      "de": "Gallente Freighter",
+      "ru": "Галлентские фрейтеры",
+      "fr": "Transport de fret gallente"
+    },
+    "20528": {
+      "en": "Minmatar Freighter",
+      "zh": "米玛塔尔货舰操作",
+      "ja": "ミンマター超大型輸送艦",
+      "de": "Minmatar Freighter",
+      "ru": "Минматарские фрейтеры",
+      "fr": "Transport de fret minmatar"
+    },
+    "20530": {
+      "en": "Caldari Dreadnought",
+      "zh": "加达里无畏舰操作",
+      "ja": "カルダリ攻城艦",
+      "de": "Caldari Dreadnought",
+      "ru": "Калдарские дредноуты",
+      "fr": "Dreadnought caldari"
+    },
+    "20531": {
+      "en": "Gallente Dreadnought",
+      "zh": "盖伦特无畏舰操作",
+      "ja": "ガレンテ攻城艦",
+      "de": "Gallente Dreadnought",
+      "ru": "Галлентские дредноуты",
+      "fr": "Dreadnought gallente"
+    },
+    "20532": {
+      "en": "Minmatar Dreadnought",
+      "zh": "米玛塔尔无畏舰操作",
+      "ja": "ミンマター攻城艦",
+      "de": "Minmatar Dreadnought",
+      "ru": "Минматарские дредноуты",
+      "fr": "Dreadnought minmatar"
+    },
+    "20533": {
+      "en": "Capital Ships",
+      "zh": "旗舰级舰船操作",
+      "ja": "主力艦",
+      "de": "Capital Ships",
+      "ru": "Корабли большого тоннажа",
+      "fr": "Vaisseaux capitaux"
+    },
+    "21059": {
+      "en": "Shield Compensation",
+      "zh": "护盾补偿",
+      "ja": "シールドコンペンセイション",
+      "de": "Shield Compensation",
+      "ru": "Энергоснабжение установок накачки щитов",
+      "fr": "Compensation de bouclier"
+    },
+    "21071": {
+      "en": "Rapid Launch",
+      "zh": "导弹发射效率",
+      "ja": "高速射出",
+      "de": "Rapid Launch",
+      "ru": "Повышение скорострельности пусковых установок",
+      "fr": "Lancement rapide"
+    },
+    "21603": {
+      "en": "Cynosural Field Theory",
+      "zh": "诱导力场理论",
+      "ja": "サイノシュラルフィールド理論",
+      "de": "Cynosural Field Theory",
+      "ru": "Теория приводного поля",
+      "fr": "Théorie des champs cynosuraux"
+    },
+    "21610": {
+      "en": "Jump Fuel Conservation",
+      "zh": "跳跃引擎燃料节约技术",
+      "ja": "ジャンプ燃料管理技術",
+      "de": "Jump Fuel Conservation",
+      "ru": "Топливоснабжение гипердвигателей",
+      "fr": "Économie de carburant de saut hyperspatial"
+    },
+    "21611": {
+      "en": "Jump Drive Calibration",
+      "zh": "跳跃引擎校对理论",
+      "ja": "ジャンプドライブキャリブレーション",
+      "de": "Jump Drive Calibration",
+      "ru": "Калибровка гипердвигателей",
+      "fr": "Étalonnage du propulseur hyperspatial"
+    },
+    "21666": {
+      "en": "Capital Hybrid Turret",
+      "zh": "旗舰级混合炮台研究",
+      "ja": "キャピタルハイブリッドタレット",
+      "de": "Capital Hybrid Turret",
+      "ru": "Сверхбольшие гибридные орудия",
+      "fr": "Tourelle hybride capitale"
+    },
+    "21667": {
+      "en": "Capital Projectile Turret",
+      "zh": "旗舰级射弹炮台研究",
+      "ja": "キャピタルプロジェクタイルタレット",
+      "de": "Capital Projectile Turret",
+      "ru": "Сверхбольшие баллистические орудия",
+      "fr": "Tourelle à projectiles capitale"
+    },
+    "21668": {
+      "en": "XL Torpedoes",
+      "zh": "超大型鱼雷",
+      "ja": "XLトルピード",
+      "de": "XL Torpedoes",
+      "ru": "Сверхбольшие торпеды",
+      "fr": "Torpilles XL"
+    },
+    "21718": {
+      "en": "Hacking",
+      "zh": "电脑破译原理",
+      "ja": "ハッキング",
+      "de": "Hacking",
+      "ru": "Взлом электронных систем",
+      "fr": "Piratage"
+    },
+    "21789": {
+      "en": "Sleeper Technology",
+      "zh": "冬眠者技术研究",
+      "ja": "スリーパー技術",
+      "de": "Sleeper Technology",
+      "ru": "Система техдокументации Спящих",
+      "fr": "Technologie sleeper"
+    },
+    "21790": {
+      "en": "Caldari Encryption Methods",
+      "zh": "加达里加密技术原理",
+      "ja": "カルダリ暗号方式",
+      "de": "Caldari Encryption Methods",
+      "ru": "Калдарские алгоритмы шифрования",
+      "fr": "Méthodes de cryptage caldari"
+    },
+    "21791": {
+      "en": "Minmatar Encryption Methods",
+      "zh": "米玛塔尔加密技术原理",
+      "ja": "ミンマター暗号方式",
+      "de": "Minmatar Encryption Methods",
+      "ru": "Минматарские алгоритмы шифрования",
+      "fr": "Méthodes de cryptage minmatar"
+    },
+    "21802": {
+      "en": "Capital Shield Operation",
+      "zh": "旗舰级护盾操作",
+      "ja": "キャピタルシールドオペレーション",
+      "de": "Capital Shield Operation",
+      "ru": "Пилотам КБТ: установки накачки щитов",
+      "fr": "Gestion de bouclier capital"
+    },
+    "21803": {
+      "en": "Capital Repair Systems",
+      "zh": "旗舰维修系统研究",
+      "ja": "キャピタルリペアシステム",
+      "de": "Capital Repair Systems",
+      "ru": "Пилотам КБТ: установки ремонта брони",
+      "fr": "Systèmes de réparation capitaux"
+    },
+    "22043": {
+      "en": "Tactical Weapon Reconfiguration",
+      "zh": "战术武器配置理论",
+      "ja": "戦術兵器レコンフィグレーション",
+      "de": "Tactical Weapon Reconfiguration",
+      "ru": "Реконфигураторы осадного профиля",
+      "fr": "Reconfiguration tactique de l'armement"
+    },
+    "22242": {
+      "en": "Capital Ship Construction",
+      "zh": "旗舰级船只建造研究",
+      "ja": "主力艦建造",
+      "de": "Capital Ship Construction",
+      "ru": "Производство КБТ",
+      "fr": "Construction de vaisseaux capitaux"
+    },
+    "22536": {
+      "en": "Mining Foreman",
+      "zh": "开采先锋技术",
+      "ja": "採掘支援",
+      "de": "Mining Foreman",
+      "ru": "Координация буровых флотилий",
+      "fr": "Contremaître d'extraction"
+    },
+    "22541": {
+      "en": "Mining Drone Specialization",
+      "zh": "采矿无人机专业研究",
+      "ja": "採掘専門ドローンスペシャリゼーション",
+      "de": "Mining Drone Specialization",
+      "ru": "Спецкурс: буровые дроны",
+      "fr": "Spécialisation en drones d'extraction"
+    },
+    "22551": {
+      "en": "Exhumers",
+      "zh": "采掘者操作",
+      "ja": "特化型採掘艦",
+      "de": "Exhumers",
+      "ru": "Тяжёлые буровые корабли",
+      "fr": "Exhumers"
+    },
+    "22552": {
+      "en": "Mining Director",
+      "zh": "采矿管理技术",
+      "ja": "採掘ディレクター",
+      "de": "Mining Director",
+      "ru": "Координация буровых флотов",
+      "fr": "Directeur minier"
+    },
+    "22578": {
+      "en": "Mining Upgrades",
+      "zh": "矿冶提升理论",
+      "ja": "採掘強化",
+      "de": "Mining Upgrades",
+      "ru": "Улучшения бурового оборудования",
+      "fr": "Améliorations de l'extraction minière"
+    },
+    "22761": {
+      "en": "Recon Ships",
+      "zh": "侦察舰操作",
+      "ja": "電子戦型巡洋艦",
+      "de": "Recon Ships",
+      "ru": "Дозорные крейсеры",
+      "fr": "Vaisseaux de reconnaissance"
+    },
+    "22806": {
+      "en": "EM Armor Compensation",
+      "zh": "电磁装甲补偿理论",
+      "ja": "EMアーマーコンペンセイション",
+      "de": "EM Armor Compensation",
+      "ru": "Анти-ЭМ укрепление брони",
+      "fr": "Compensation de blindage EM"
+    },
+    "22807": {
+      "en": "Explosive Armor Compensation",
+      "zh": "爆炸装甲补偿理论",
+      "ja": "エクスプローシブアーマーコンペンセイション",
+      "de": "Explosive Armor Compensation",
+      "ru": "Антифугасное укрепление брони",
+      "fr": "Compensation de blindage - Explosion"
+    },
+    "22808": {
+      "en": "Kinetic Armor Compensation",
+      "zh": "动能装甲补偿理论",
+      "ja": "キネティックアーマーコンペンセイション",
+      "de": "Kinetic Armor Compensation",
+      "ru": "Антикинетическое укрепление брони",
+      "fr": "Compensation de blindage cinétique"
+    },
+    "22809": {
+      "en": "Thermal Armor Compensation",
+      "zh": "热能装甲补偿理论",
+      "ja": "サーマルアーマーコンペンセーション",
+      "de": "Thermal Armor Compensation",
+      "ru": "Антитермическое укрепление брони",
+      "fr": "Compensation thermique de blindage"
+    },
+    "23069": {
+      "en": "Fighters",
+      "zh": "铁骑舰载机操控理论",
+      "ja": "艦載戦闘機",
+      "de": "Fighters",
+      "ru": "Истребители",
+      "fr": "Chasseurs"
+    },
+    "23087": {
+      "en": "Amarr Encryption Methods",
+      "zh": "艾玛加密技术原理",
+      "ja": "アマー暗号方式",
+      "de": "Amarr Encryption Methods",
+      "ru": "Амаррские алгоритмы шифрования",
+      "fr": "Méthodes de cryptage amarr"
+    },
+    "23121": {
+      "en": "Gallente Encryption Methods",
+      "zh": "盖伦特加密技术原理",
+      "ja": "ガレンテ暗号方式",
+      "de": "Gallente Encryption Methods",
+      "ru": "Галлентские алгоритмы шифрования",
+      "fr": "Méthodes de cryptage gallente"
+    },
+    "23123": {
+      "en": "Takmahl Technology",
+      "zh": "塔克玛技术研究",
+      "ja": "タカマヒル技術",
+      "de": "Takmahl Technology",
+      "ru": "Система техдокументации такмалов",
+      "fr": "Technologie takmahl"
+    },
+    "23124": {
+      "en": "Yan Jung Technology",
+      "zh": "殷郡技术研究",
+      "ja": "ヤンユング技術",
+      "de": "Yan Jung Technology",
+      "ru": "Система техдокументации Ян Джун",
+      "fr": "Technologie yan jung"
+    },
+    "23566": {
+      "en": "Advanced Drone Avionics",
+      "zh": "高级无人机电子理论",
+      "ja": "ドローンアビオニクス上級",
+      "de": "Advanced Drone Avionics",
+      "ru": "Спецкурс телеуправления дронами",
+      "fr": "Avionique avancée des drones"
+    },
+    "23594": {
+      "en": "Sentry Drone Interfacing",
+      "zh": "岗哨无人机操控理论",
+      "ja": "セントリードローンインターフェイス",
+      "de": "Sentry Drone Interfacing",
+      "ru": "Стационарные дроны",
+      "fr": "Interfaçage de drones sentinelles"
+    },
+    "23606": {
+      "en": "Drone Sharpshooting",
+      "zh": "无人机精准射击",
+      "ja": "ドローン狙撃技術",
+      "de": "Drone Sharpshooting",
+      "ru": "Повышение дальности боя дронами",
+      "fr": "Précision de tir des drones"
+    },
+    "23618": {
+      "en": "Drone Durability",
+      "zh": "无人机效能研究",
+      "ja": "ドローン耐久度",
+      "de": "Drone Durability",
+      "ru": "Повышение прочности дронов",
+      "fr": "Durabilité des drones"
+    },
+    "23950": {
+      "en": "Command Ships",
+      "zh": "指挥舰操作",
+      "ja": "指揮型巡洋戦艦",
+      "de": "Command Ships",
+      "ru": "Корабли управления",
+      "fr": "Vaisseaux de commandement"
+    },
+    "24241": {
+      "en": "Light Drone Operation",
+      "zh": "轻型无人机操控理论",
+      "ja": "ライトドローンオペレーション",
+      "de": "Light Drone Operation",
+      "ru": "Лёгкие боевые дроны",
+      "fr": "Gestion de drones légers"
+    },
+    "24242": {
+      "en": "Infomorph Psychology",
+      "zh": "坚韧心理学",
+      "ja": "インフォモーフ心理学",
+      "de": "Infomorph Psychology",
+      "ru": "Психология инфоморфов",
+      "fr": "Psychologie infomorphe"
+    },
+    "24268": {
+      "en": "Supply Chain Management",
+      "zh": "供给链管理",
+      "ja": "供給プロセスマネージメント",
+      "de": "Supply Chain Management",
+      "ru": "Дистанционное управление производством",
+      "fr": "Gestion de la chaîne d'approvisionnement"
+    },
+    "24270": {
+      "en": "Scientific Networking",
+      "zh": "科学网络学",
+      "ja": "科学ネットワーキング",
+      "de": "Scientific Networking",
+      "ru": "Дистанционное ведение научных работ",
+      "fr": "Réseau scientifique"
+    },
+    "24311": {
+      "en": "Amarr Carrier",
+      "zh": "艾玛航空母舰操作",
+      "ja": "アマー艦載機母艦",
+      "de": "Amarr Carrier",
+      "ru": "Амаррские КАРы",
+      "fr": "Porte-vaisseaux amarr"
+    },
+    "24312": {
+      "en": "Caldari Carrier",
+      "zh": "加达里航空母舰操作",
+      "ja": "カルダリ艦載機母艦",
+      "de": "Caldari Carrier",
+      "ru": "Калдарские КАРы",
+      "fr": "Porte-vaisseaux caldari"
+    },
+    "24313": {
+      "en": "Gallente Carrier",
+      "zh": "盖伦特航空母舰操作",
+      "ja": "ガレンテ艦載機母艦",
+      "de": "Gallente Carrier",
+      "ru": "Галлентские КАРы",
+      "fr": "Porte-vaisseaux gallente"
+    },
+    "24314": {
+      "en": "Minmatar Carrier",
+      "zh": "米玛塔尔航空母舰操作",
+      "ja": "ミンマター艦載機母艦",
+      "de": "Minmatar Carrier",
+      "ru": "Минматарские КАРы",
+      "fr": "Porte-vaisseaux minmatar"
+    },
+    "24562": {
+      "en": "Jump Portal Generation",
+      "zh": "跳跃通道发生学",
+      "ja": "ジャンプポータル生成",
+      "de": "Jump Portal Generation",
+      "ru": "Создание гиперпорталов",
+      "fr": "Génération de portail hyperspatial"
+    },
+    "24563": {
+      "en": "Doomsday Operation",
+      "zh": "末日武器操作技术",
+      "ja": "ドゥームズデイオペレーション",
+      "de": "Doomsday Operation",
+      "ru": "Орудия Судного дня",
+      "fr": "Gestion d'arme d'annihilation"
+    },
+    "24568": {
+      "en": "Capital Remote Armor Repair Systems",
+      "zh": "旗舰级远程装甲修理技术",
+      "ja": "キャピタルリモートアーマーリペアラシステム",
+      "de": "Capital Remote Armor Repair Systems",
+      "ru": "Пилотам КБТ: дистанционный ремонт брони",
+      "fr": "Systèmes de réparation de blindage à distance capitaux"
+    },
+    "24571": {
+      "en": "Capital Shield Emission Systems",
+      "zh": "旗舰级护盾频散系统",
+      "ja": "キャピタルシールドエミッションシステム",
+      "de": "Capital Shield Emission Systems",
+      "ru": "Пилотам КБТ: дистанционная накачка щитов",
+      "fr": "Systèmes d'émission de bouclier capitaux"
+    },
+    "24572": {
+      "en": "Capital Capacitor Emission Systems",
+      "zh": "旗舰级电容散发系统研究",
+      "ja": "キャピタルキャパシタエミッションシステム",
+      "de": "Capital Capacitor Emission Systems",
+      "ru": "Пилотам КБТ: дистанционный перенос заряда накопителя",
+      "fr": "Systèmes d'émission du capaciteur capitaux"
+    },
+    "24606": {
+      "en": "Cloning Facility Operation",
+      "zh": "克隆设施运作技术",
+      "ja": "クローン施設オペレーション",
+      "de": "Cloning Facility Operation",
+      "ru": "Бортовые клон-станции",
+      "fr": "Gestion des installations de clonage"
+    },
+    "24613": {
+      "en": "Fighter Hangar Management",
+      "zh": "铁骑舰载机机库管理",
+      "ja": "戦闘機ハンガーの管理",
+      "de": "Fighter Hangar Management",
+      "ru": "Управление ангаром для истребителей",
+      "fr": "Gestion du hangar des chasseurs"
+    },
+    "24624": {
+      "en": "Advanced Laboratory Operation",
+      "zh": "高级实验室运作理论",
+      "ja": "高度研究所オペレーション",
+      "de": "Advanced Laboratory Operation",
+      "ru": "Спецкурс лабораторных исследований",
+      "fr": "Gestion de laboratoire avancée"
+    },
+    "24625": {
+      "en": "Advanced Mass Production",
+      "zh": "高级量产技术",
+      "ja": "高度な大量生産",
+      "de": "Advanced Mass Production",
+      "ru": "Спецкурс массового производства",
+      "fr": "Production de masse avancée"
+    },
+    "24764": {
+      "en": "Fleet Command",
+      "zh": "舰队指挥学",
+      "ja": "フリートコマンド",
+      "de": "Fleet Command",
+      "ru": "Командование флотом",
+      "fr": "Commandement de flotte"
+    },
+    "25233": {
+      "en": "Corporation Contracting",
+      "zh": "军团合同规则",
+      "ja": "コーポレーション契約",
+      "de": "Corporation Contracting",
+      "ru": "Ведение корпоративных контрактов",
+      "fr": "Contrats corporatifs"
+    },
+    "25235": {
+      "en": "Contracting",
+      "zh": "合同规则",
+      "ja": "契約",
+      "de": "Contracting",
+      "ru": "Ведение контрактов",
+      "fr": "Contrats"
+    },
+    "25530": {
+      "en": "Neurotoxin Recovery",
+      "zh": "神经毒化抵抗理论",
+      "ja": "神経毒回復",
+      "de": "Neurotoxin Recovery",
+      "ru": "Выведение нейротоксинов",
+      "fr": "Traitement anti-neurotoxine"
+    },
+    "25538": {
+      "en": "Neurotoxin Control",
+      "zh": "神经毒化控制理论",
+      "ja": "神経毒制御",
+      "de": "Neurotoxin Control",
+      "ru": "Контроль нейротоксинов",
+      "fr": "Contrôle de neurotoxine"
+    },
+    "25544": {
+      "en": "Gas Cloud Harvesting",
+      "zh": "气云采集理论",
+      "ja": "ガス雲採掘",
+      "de": "Gas Cloud Harvesting",
+      "ru": "Добыча газа",
+      "fr": "Collecte de nuages de gaz"
+    },
+    "25718": {
+      "en": "Heavy Assault Missile Specialization",
+      "zh": "重型攻击导弹专业研究",
+      "ja": "ヘビーアサルトミサイルスペシャリゼーション",
+      "de": "Heavy Assault Missile Specialization",
+      "ru": "Спецкурс: тяжёлые штурмовые ракеты",
+      "fr": "Spécialisation en missiles d'assaut lourds"
+    },
+    "25719": {
+      "en": "Heavy Assault Missiles",
+      "zh": "重型攻击导弹概论",
+      "ja": "ヘビーアサルトミサイル",
+      "de": "Heavy Assault Missiles",
+      "ru": "Тяжёлые штурмовые ракеты",
+      "fr": "Missiles d'assaut lourds"
+    },
+    "25739": {
+      "en": "Astrometric Rangefinding",
+      "zh": "天文测距学",
+      "ja": "天文距離測定",
+      "de": "Astrometric Rangefinding",
+      "ru": "Повышение чувствительности разведзондов",
+      "fr": "Télémétrie astrométrique"
+    },
+    "25810": {
+      "en": "Astrometric Pinpointing",
+      "zh": "定点测量学",
+      "ja": "天文位置測定",
+      "de": "Astrometric Pinpointing",
+      "ru": "Повышение точности разведзондов",
+      "fr": "Triangulation astrométrique"
+    },
+    "25811": {
+      "en": "Astrometric Acquisition",
+      "zh": "天文探测学",
+      "ja": "天文位置捕捉",
+      "de": "Astrometric Acquisition",
+      "ru": "Ускорение вычислений разведзондов",
+      "fr": "Acquisition astrométrique"
+    },
+    "25863": {
+      "en": "Salvaging",
+      "zh": "打捞回收技术",
+      "ja": "サルベージ",
+      "de": "Salvaging",
+      "ru": "Демонтаж",
+      "fr": "Récupération"
+    },
+    "26224": {
+      "en": "Drug Manufacturing",
+      "zh": "药品制备",
+      "ja": "薬物製造",
+      "de": "Drug Manufacturing",
+      "ru": "Синтез боевых стимуляторов",
+      "fr": "Fabrication de drogues"
+    },
+    "26252": {
+      "en": "Jury Rigging",
+      "zh": "构件改装技术",
+      "ja": "ジュリーリグ",
+      "de": "Jury Rigging",
+      "ru": "Установка модификаторов",
+      "fr": "Optimisations internes"
+    },
+    "26253": {
+      "en": "Armor Rigging",
+      "zh": "装甲改装技术",
+      "ja": "アーマーリグ",
+      "de": "Armor Rigging",
+      "ru": "Модификаторы брони и корпуса",
+      "fr": "Optimisation de blindage"
+    },
+    "26254": {
+      "en": "Astronautics Rigging",
+      "zh": "空间航行改装技术",
+      "ja": "宇宙航行学リグ",
+      "de": "Astronautics Rigging",
+      "ru": "Модификаторы двигателей",
+      "fr": "Optimisation astronautique"
+    },
+    "26255": {
+      "en": "Drones Rigging",
+      "zh": "无人机改装技术",
+      "ja": "ドローンリグ",
+      "de": "Drones Rigging",
+      "ru": "Модификаторы дронов",
+      "fr": "Optimisation de drones"
+    },
+    "26256": {
+      "en": "Electronic Superiority Rigging",
+      "zh": "电子优势改装技术",
+      "ja": "電子高性能リグ",
+      "de": "Electronic Superiority Rigging",
+      "ru": "Модификаторы бортовой электроники и РЭБ",
+      "fr": "Optimisation de supériorité électronique"
+    },
+    "26257": {
+      "en": "Projectile Weapon Rigging",
+      "zh": "射弹武器改装技术",
+      "ja": "プロジェクタイル兵器リグ",
+      "de": "Projectile Weapon Rigging",
+      "ru": "Модификаторы баллистического вооружения",
+      "fr": "Optimisation des armes à projectiles"
+    },
+    "26258": {
+      "en": "Energy Weapon Rigging",
+      "zh": "能量武器改装技术",
+      "ja": "エネルギー兵器リグ",
+      "de": "Energy Weapon Rigging",
+      "ru": "Модификаторы лазерного вооружения",
+      "fr": "Optimisation des armes à énergie"
+    },
+    "26259": {
+      "en": "Hybrid Weapon Rigging",
+      "zh": "混合武器改装技术",
+      "ja": "ハイブリッド兵器リグ",
+      "de": "Hybrid Weapon Rigging",
+      "ru": "Модификаторы гибридного вооружения",
+      "fr": "Optimisation des armes hybrides"
+    },
+    "26260": {
+      "en": "Launcher Rigging",
+      "zh": "发射器改装技术",
+      "ja": "ランチャーリグ",
+      "de": "Launcher Rigging",
+      "ru": "Модификаторы ракетного вооружения",
+      "fr": "Optimisation des lanceurs"
+    },
+    "26261": {
+      "en": "Shield Rigging",
+      "zh": "护盾改装技术",
+      "ja": "シールドリグ",
+      "de": "Shield Rigging",
+      "ru": "Модификаторы силовых полей",
+      "fr": "Optimisation de bouclier"
+    },
+    "27902": {
+      "en": "Remote Hull Repair Systems",
+      "zh": "远程船体维修系统研究",
+      "ja": "リモート船体リペアシステム",
+      "de": "Remote Hull Repair Systems",
+      "ru": "Дистанционный ремонт корпуса",
+      "fr": "Systèmes de réparation de coque à distance"
+    },
+    "27906": {
+      "en": "Tactical Logistics Reconfiguration",
+      "zh": "战术后勤控制理论",
+      "ja": "戦略的ロジスティックレコンフィグレーション",
+      "de": "Tactical Logistics Reconfiguration",
+      "ru": "Реконфигураторы ремонтного профиля",
+      "fr": "Reconfiguration tactique de la logistique"
+    },
+    "27911": {
+      "en": "Burst Projector Operation",
+      "zh": "脉冲波投射器操作",
+      "ja": "バーストプロジェクター操作",
+      "de": "Burst Projector Operation",
+      "ru": "Проекторы объёмных помех",
+      "fr": "Opération de projecteur à salves"
+    },
+    "27936": {
+      "en": "Capital Remote Hull Repair Systems",
+      "zh": "旗舰级远程船体修理技术",
+      "ja": "キャピタルリモート船体リペアシステム",
+      "de": "Capital Remote Hull Repair Systems",
+      "ru": "Пилотам КБТ: дистанционный ремонт корпуса",
+      "fr": "Systèmes de réparation de coque à distance capitaux"
+    },
+    "28073": {
+      "en": "Bomb Deployment",
+      "zh": "炸弹部署理论",
+      "ja": "ボムディプロイメント",
+      "de": "Bomb Deployment",
+      "ru": "Бомбомёты",
+      "fr": "Déploiement de bombes"
+    },
+    "28164": {
+      "en": "Thermodynamics",
+      "zh": "热力学",
+      "ja": "熱力学",
+      "de": "Thermodynamics",
+      "ru": "Термодинамика",
+      "fr": "Thermodynamique"
+    },
+    "28374": {
+      "en": "Capital Industrial Ships",
+      "zh": "旗舰级工业舰操作",
+      "ja": "採掘支援母艦",
+      "de": "Capital Industrial Ships",
+      "ru": "Промышленные корабли",
+      "fr": "Vaisseaux industriels capitaux"
+    },
+    "28585": {
+      "en": "Capital Industrial Reconfiguration",
+      "zh": "旗舰工业配置操控技术",
+      "ja": "キャピタル工業レコンフィグレーション",
+      "de": "Capital Industrial Reconfiguration",
+      "ru": "Capital Industrial Reconfiguration",
+      "fr": "Reconfiguration industrielle capitale"
+    },
+    "28609": {
+      "en": "Heavy Interdiction Cruisers",
+      "zh": "重型拦截巡洋舰操作",
+      "ja": "ワープ妨害型巡洋艦",
+      "de": "Heavy Interdiction Cruisers",
+      "ru": "Заградительные крейсеры",
+      "fr": "Croiseurs d'interdiction lourds"
+    },
+    "28615": {
+      "en": "Electronic Attack Ships",
+      "zh": "电子攻击舰操作",
+      "ja": "電子攻撃船",
+      "de": "Electronic Attack Ships",
+      "ru": "Дозорные фрегаты",
+      "fr": "Vaisseaux d'attaque électronique"
+    },
+    "28656": {
+      "en": "Black Ops",
+      "zh": "黑隐特勤舰操作",
+      "ja": "秘密工作艦",
+      "de": "Black Ops",
+      "ru": "Тяжёлые диверсионные корабли",
+      "fr": "Forces spéciales"
+    },
+    "28667": {
+      "en": "Marauders",
+      "zh": "掠夺舰操作",
+      "ja": "襲撃型戦艦",
+      "de": "Marauders",
+      "ru": "Рейдеры",
+      "fr": "Maraudeurs"
+    },
+    "28879": {
+      "en": "Nanite Operation",
+      "zh": "纳米体操作技术",
+      "ja": "ナノマシンオペレーション",
+      "de": "Nanite Operation",
+      "ru": "Ремонтные наниты",
+      "fr": "Utilisation des nanites"
+    },
+    "28880": {
+      "en": "Nanite Interfacing",
+      "zh": "纳米体控制技术",
+      "ja": "ナノマシンインターフェイス",
+      "de": "Nanite Interfacing",
+      "ru": "Повышение эффективности ремонтных нанитов",
+      "fr": "Interfaçage des nanites"
+    },
+    "29029": {
+      "en": "Jump Freighters",
+      "zh": "战略货舰操作",
+      "ja": "ジャンプドライブ搭載型輸送艦",
+      "de": "Jump Freighters",
+      "ru": "Джамп-фрейтеры",
+      "fr": "Transports de fret hyperspatiaux"
+    },
+    "29637": {
+      "en": "Industrial Command Ships",
+      "zh": "工业指挥舰操作",
+      "ja": "指揮型輸送艦",
+      "de": "Industrial Command Ships",
+      "ru": "Флагманы буровых флотилий",
+      "fr": "Vaisseaux de commandement industriels"
+    },
+    "30324": {
+      "en": "Defensive Subsystem Technology",
+      "zh": "防御子系统技术",
+      "ja": "防御サブシステム技術",
+      "de": "Defensive Subsystem Technology",
+      "ru": "Принципы создания оборонных подсистем",
+      "fr": "Technologie de sous-systèmes de défense"
+    },
+    "30325": {
+      "en": "Core Subsystem Technology",
+      "zh": "核心子系统技术",
+      "ja": "コアサブシステム技術",
+      "de": "Core Subsystem Technology",
+      "ru": "Принципы создания центральных подсистем",
+      "fr": "Technologie de sous-systèmes du nucléus"
+    },
+    "30327": {
+      "en": "Offensive Subsystem Technology",
+      "zh": "攻击子系统技术",
+      "ja": "攻撃サブシステム技術",
+      "de": "Offensive Subsystem Technology",
+      "ru": "Принципы создания наступательных подсистем",
+      "fr": "Technologie de sous-systèmes offensifs"
+    },
+    "30532": {
+      "en": "Amarr Defensive Systems",
+      "zh": "艾玛防御子系统",
+      "ja": "アマー防御システム",
+      "de": "Amarr Defensive Systems",
+      "ru": "Амаррские оборонительные подсистемы",
+      "fr": "Systèmes de défense amarr"
+    },
+    "30537": {
+      "en": "Amarr Offensive Systems",
+      "zh": "艾玛攻击子系统",
+      "ja": "アマー攻撃システム",
+      "de": "Amarr Offensive Systems",
+      "ru": "Амаррские наступательные подсистемы",
+      "fr": "Systèmes offensifs amarr"
+    },
+    "30538": {
+      "en": "Amarr Propulsion Systems",
+      "zh": "艾玛推进子系统",
+      "ja": "アマー推進力システム",
+      "de": "Amarr Propulsion Systems",
+      "ru": "Амаррские двигательные подсистемы",
+      "fr": "Systèmes de propulsion amarr"
+    },
+    "30539": {
+      "en": "Amarr Core Systems",
+      "zh": "艾玛核心系统",
+      "ja": "アマー・コアシステム",
+      "de": "Amarr Core Systems",
+      "ru": "Амаррские центральные подсистемы",
+      "fr": "Systèmes nucléus amarr"
+    },
+    "30540": {
+      "en": "Gallente Defensive Systems",
+      "zh": "盖伦特防御子系统",
+      "ja": "ガレンテ防御システム",
+      "de": "Gallente Defensive Systems",
+      "ru": "Галлентские оборонительные подсистемы",
+      "fr": "Systèmes de défense gallente"
+    },
+    "30544": {
+      "en": "Caldari Defensive Systems",
+      "zh": "加达里防御子系统",
+      "ja": "カルダリ防御システム",
+      "de": "Caldari Defensive Systems",
+      "ru": "Калдарские оборонительные подсистемы",
+      "fr": "Systèmes de défense caldari"
+    },
+    "30545": {
+      "en": "Minmatar Defensive Systems",
+      "zh": "米玛塔尔防御子系统",
+      "ja": "ミンマター防御システム",
+      "de": "Minmatar Defensive Systems",
+      "ru": "Минматарские оборонительные подсистемы",
+      "fr": "Systèmes de défense minmatar"
+    },
+    "30546": {
+      "en": "Gallente Core Systems",
+      "zh": "盖伦特核心系统",
+      "ja": "ガレンテ・コアシステム",
+      "de": "Gallente Core Systems",
+      "ru": "Галлентские центральные подсистемы",
+      "fr": "Systèmes nucléus gallente"
+    },
+    "30547": {
+      "en": "Minmatar Core Systems",
+      "zh": "米玛塔尔核心系统",
+      "ja": "ミンマター・コアシステム",
+      "de": "Minmatar Core Systems",
+      "ru": "Минматарские центральные подсистемы",
+      "fr": "Systèmes nucléus minmatar"
+    },
+    "30548": {
+      "en": "Caldari Core Systems",
+      "zh": "加达里核心系统",
+      "ja": "カルダリ・コアシステム",
+      "de": "Caldari Core Systems",
+      "ru": "Калдарские центральные подсистемы",
+      "fr": "Systèmes nucléus caldari"
+    },
+    "30549": {
+      "en": "Caldari Offensive Systems",
+      "zh": "加达里攻击子系统",
+      "ja": "カルダリ攻撃システム",
+      "de": "Caldari Offensive Systems",
+      "ru": "Калдарские наступательные подсистемы",
+      "fr": "Systèmes offensifs caldari"
+    },
+    "30550": {
+      "en": "Gallente Offensive Systems",
+      "zh": "盖伦特攻击子系统",
+      "ja": "ガレンテ攻撃システム",
+      "de": "Gallente Offensive Systems",
+      "ru": "Галлентские наступательные подсистемы",
+      "fr": "Systèmes offensifs gallente"
+    },
+    "30551": {
+      "en": "Minmatar Offensive Systems",
+      "zh": "米玛塔尔攻击子系统",
+      "ja": "ミンマター攻撃システム",
+      "de": "Minmatar Offensive Systems",
+      "ru": "Минматарские наступательные подсистемы",
+      "fr": "Systèmes offensifs minmatar"
+    },
+    "30552": {
+      "en": "Caldari Propulsion Systems",
+      "zh": "加达里推进子系统",
+      "ja": "カルダリ推進力システム",
+      "de": "Caldari Propulsion Systems",
+      "ru": "Калдарские двигательные подсистемы",
+      "fr": "Systèmes de propulsion caldari"
+    },
+    "30553": {
+      "en": "Gallente Propulsion Systems",
+      "zh": "盖伦特推进子系统",
+      "ja": "ガレンテ推進力システム",
+      "de": "Gallente Propulsion Systems",
+      "ru": "Галлентские двигательные подсистемы",
+      "fr": "Systèmes de propulsion gallente"
+    },
+    "30554": {
+      "en": "Minmatar Propulsion Systems",
+      "zh": "米玛塔尔推进子系统",
+      "ja": "ミンマター推進力システム",
+      "de": "Minmatar Propulsion Systems",
+      "ru": "Минматарские двигательные подсистемы",
+      "fr": "Systèmes de propulsion minmatar"
+    },
+    "30650": {
+      "en": "Amarr Strategic Cruiser",
+      "zh": "艾玛战略巡洋舰操作",
+      "ja": "アマー戦略的巡洋艦",
+      "de": "Amarr Strategic Cruiser",
+      "ru": "Амаррские стратегические крейсеры",
+      "fr": "Croiseur stratégique amarr"
+    },
+    "30651": {
+      "en": "Caldari Strategic Cruiser",
+      "zh": "加达里战略巡洋舰操作",
+      "ja": "カルダリ戦略的巡洋艦",
+      "de": "Caldari Strategic Cruiser",
+      "ru": "Калдарские стратегические крейсеры",
+      "fr": "Croiseur stratégique caldari"
+    },
+    "30652": {
+      "en": "Gallente Strategic Cruiser",
+      "zh": "盖伦特战略巡洋舰操作",
+      "ja": "ガレンテ戦略的巡洋艦",
+      "de": "Gallente Strategic Cruiser",
+      "ru": "Галлентские стратегические крейсеры",
+      "fr": "Croiseur stratégique gallente"
+    },
+    "30653": {
+      "en": "Minmatar Strategic Cruiser",
+      "zh": "米玛塔尔战略巡洋舰操作",
+      "ja": "ミンマター戦略的巡洋艦",
+      "de": "Minmatar Strategic Cruiser",
+      "ru": "Минматарские стратегические крейсеры",
+      "fr": "Croiseur stratégique minmatar"
+    },
+    "30788": {
+      "en": "Propulsion Subsystem Technology",
+      "zh": "推进子系统技术",
+      "ja": "推進力サブシステム技術",
+      "de": "Propulsion Subsystem Technology",
+      "ru": "Принципы создания двигательных подсистем",
+      "fr": "Technologie de sous-systèmes de propulsion"
+    },
+    "32339": {
+      "en": "Heavy Fighters",
+      "zh": "重型铁骑舰载机操控理论",
+      "ja": "重量級戦闘機",
+      "de": "Heavy Fighters",
+      "ru": "Тяжёлые истребители",
+      "fr": "Chasseurs lourds"
+    },
+    "32435": {
+      "en": "XL Cruise Missiles",
+      "zh": "超大型巡航导弹",
+      "ja": "XLクルーズミサイル",
+      "de": "XL Cruise Missiles",
+      "ru": "Сверхбольшие дальнобойные ракеты",
+      "fr": "Missiles de croisière XL"
+    },
+    "32797": {
+      "en": "Resistance Phasing",
+      "zh": "抗性定相",
+      "ja": "レジスタンスフェージング",
+      "de": "Resistance Phasing",
+      "ru": "Адаптирование сопротивлений",
+      "fr": "Phasage de résistance"
+    },
+    "32918": {
+      "en": "Mining Frigate",
+      "zh": "采矿护卫舰操作",
+      "ja": "採掘用フリゲート",
+      "de": "Mining Frigate",
+      "ru": "Буровые фрегаты",
+      "fr": "Frégate d’extraction minière"
+    },
+    "32999": {
+      "en": "Magnetometric Sensor Compensation",
+      "zh": "磁力感应器补偿",
+      "ja": "磁力センサー補正",
+      "de": "Magnetometric Sensor Compensation",
+      "ru": "Повышение эффективности магнитометрических систем",
+      "fr": "Compensation de détecteurs magnétométriques"
+    },
+    "33000": {
+      "en": "Gravimetric Sensor Compensation",
+      "zh": "引力感应器补偿",
+      "ja": "重力センサー補正",
+      "de": "Gravimetric Sensor Compensation",
+      "ru": "Повышение эффективности гравиметрических систем",
+      "fr": "Compensation de détecteurs gravimétriques"
+    },
+    "33001": {
+      "en": "Ladar Sensor Compensation",
+      "zh": "光雷达感应器补偿",
+      "ja": "光学センサー補正",
+      "de": "Ladar Sensor Compensation",
+      "ru": "Повышение эффективности ладарных систем",
+      "fr": "Compensation de détecteurs ladar"
+    },
+    "33002": {
+      "en": "Radar Sensor Compensation",
+      "zh": "雷达感应器补偿",
+      "ja": "電波センサー補正",
+      "de": "Radar Sensor Compensation",
+      "ru": "Повышение эффективности радарных систем",
+      "fr": "Compensation de détection radar"
+    },
+    "33078": {
+      "en": "Armor Layering",
+      "zh": "装甲覆层理论",
+      "ja": "アーマーレイヤー",
+      "de": "Armor Layering",
+      "ru": "Монтаж бронеплит",
+      "fr": "Couches de blindage"
+    },
+    "33091": {
+      "en": "Amarr Destroyer",
+      "zh": "艾玛驱逐舰操作",
+      "ja": "アマー駆逐艦",
+      "de": "Amarr Destroyer",
+      "ru": "Амаррские эсминцы",
+      "fr": "Destroyer amarr"
+    },
+    "33092": {
+      "en": "Caldari Destroyer",
+      "zh": "加达里驱逐舰操作",
+      "ja": "カルダリ駆逐艦",
+      "de": "Caldari Destroyer",
+      "ru": "Калдарские эсминцы",
+      "fr": "Destroyer caldari"
+    },
+    "33093": {
+      "en": "Gallente Destroyer",
+      "zh": "盖伦特驱逐舰操作",
+      "ja": "ガレンテ駆逐艦",
+      "de": "Gallente Destroyer",
+      "ru": "Галлентские эсминцы",
+      "fr": "Destroyer gallente"
+    },
+    "33094": {
+      "en": "Minmatar Destroyer",
+      "zh": "米玛塔尔驱逐舰操作",
+      "ja": "ミンマター駆逐艦",
+      "de": "Minmatar Destroyer",
+      "ru": "Минматарские эсминцы",
+      "fr": "Destroyer minmatar"
+    },
+    "33095": {
+      "en": "Amarr Battlecruiser",
+      "zh": "艾玛战列巡洋舰操作",
+      "ja": "アマー巡洋戦艦",
+      "de": "Amarr Battlecruiser",
+      "ru": "Амаррские линейные крейсеры",
+      "fr": "Croiseur de bataille amarr"
+    },
+    "33096": {
+      "en": "Caldari Battlecruiser",
+      "zh": "加达里战列巡洋舰操作",
+      "ja": "カルダリ巡洋戦艦",
+      "de": "Caldari Battlecruiser",
+      "ru": "Калдарские линейные крейсеры",
+      "fr": "Croiseur de bataille caldari"
+    },
+    "33097": {
+      "en": "Gallente Battlecruiser",
+      "zh": "盖伦特战列巡洋舰操作",
+      "ja": "ガレンテ巡洋戦艦",
+      "de": "Gallente Battlecruiser",
+      "ru": "Галлентские линейные крейсеры",
+      "fr": "Croiseur de bataille gallente"
+    },
+    "33098": {
+      "en": "Minmatar Battlecruiser",
+      "zh": "米玛塔尔战列巡洋舰操作",
+      "ja": "ミンマター巡洋戦艦",
+      "de": "Minmatar Battlecruiser",
+      "ru": "Минматарские линейные крейсеры",
+      "fr": "Croiseur de bataille minmatar"
+    },
+    "33399": {
+      "en": "Infomorph Synchronizing",
+      "zh": "神经同步学",
+      "ja": "インフォモーフ同期",
+      "de": "Infomorph Synchronizing",
+      "ru": "Синхронизация инфоморфов",
+      "fr": "Synchronisation infomorphe"
+    },
+    "33407": {
+      "en": "Advanced Infomorph Psychology",
+      "zh": "高级坚韧心理学",
+      "ja": "高度インフォモーフ心理学",
+      "de": "Advanced Infomorph Psychology",
+      "ru": "Спецкурс психологии инфоморфов",
+      "fr": "Psychologie infomorphe avancée"
+    },
+    "33467": {
+      "en": "Customs Code Expertise",
+      "zh": "海关操作专业理论",
+      "ja": "関税知識",
+      "de": "Customs Code Expertise",
+      "ru": "Сокращение таможенных издержек",
+      "fr": "Expertise du code des douanes"
+    },
+    "33699": {
+      "en": "Medium Drone Operation",
+      "zh": "中型无人机操控理论",
+      "ja": "ミディアムドローンオペレーション",
+      "de": "Medium Drone Operation",
+      "ru": "Средние боевые дроны",
+      "fr": "Gestion de drones intermédiaires"
+    },
+    "33856": {
+      "en": "Expedition Frigates",
+      "zh": "勘探护卫舰操作",
+      "ja": "長距離フリゲート",
+      "de": "Expedition Frigates",
+      "ru": "Разведочно-буровые фрегаты",
+      "fr": "Frégates d'expédition"
+    },
+    "34327": {
+      "en": "ORE Freighter",
+      "zh": "外空联合矿业货舰操作",
+      "ja": "ORE超大型輸送艦",
+      "de": "ORE Freighter",
+      "ru": "Фрейтеры ОРЭ",
+      "fr": "Transport de fret ORE"
+    },
+    "34390": {
+      "en": "Amarr Tactical Destroyer",
+      "zh": "艾玛战术驱逐舰操作",
+      "ja": "アマー戦術駆逐艦",
+      "de": "Amarr Tactical Destroyer",
+      "ru": "Амаррские многорежимные эсминцы",
+      "fr": "Destroyer tactique amarr"
+    },
+    "34533": {
+      "en": "Minmatar Tactical Destroyer",
+      "zh": "米玛塔尔战术驱逐舰操作",
+      "ja": "ミンマター戦術駆逐艦",
+      "de": "Minmatar Tactical Destroyer",
+      "ru": "Минматарские многорежимные эсминцы",
+      "fr": "Destroyer tactique minmatar"
+    },
+    "35680": {
+      "en": "Caldari Tactical Destroyer",
+      "zh": "加达里战术驱逐舰操作",
+      "ja": "カルダリ戦術駆逐艦",
+      "de": "Caldari Tactical Destroyer",
+      "ru": "Калдарские многорежимные эсминцы",
+      "fr": "Destroyer tactique caldari"
+    },
+    "35685": {
+      "en": "Gallente Tactical Destroyer",
+      "zh": "盖伦特战术驱逐舰操作",
+      "ja": "ガレンテ戦術駆逐艦",
+      "de": "Gallente Tactical Destroyer",
+      "ru": "Галлентские многорежимные эсминцы",
+      "fr": "Destroyer tactique gallente"
+    },
+    "37615": {
+      "en": "Command Destroyers",
+      "zh": "指挥驱逐舰操作",
+      "ja": "指揮型駆逐艦",
+      "de": "Command Destroyers",
+      "ru": "Лидеры",
+      "fr": "Destroyers de commandement"
+    },
+    "37796": {
+      "en": "Structure Missile Systems",
+      "zh": "建筑导弹系统研究",
+      "ja": "ストラクチャ ― ミサイルシステム",
+      "de": "Structure Missile Systems",
+      "ru": "Пусковые установки сооружений",
+      "fr": "Systèmes de missile (Structure)"
+    },
+    "37797": {
+      "en": "Structure Doomsday Operation",
+      "zh": "建筑末日武器操作技术",
+      "ja": "ストラクチャ ― ドゥームズデイ作戦",
+      "de": "Structure Doomsday Operation",
+      "ru": "Орудия Судного дня сооружений",
+      "fr": "Opération d'annihilation (Structure)"
+    },
+    "37798": {
+      "en": "Structure Electronic Systems",
+      "zh": "建筑电子系统研究",
+      "ja": "ストラクチャ 電子システム",
+      "de": "Structure Electronic Systems",
+      "ru": "Электронные системы сооружений",
+      "fr": "Systèmes électroniques de structure"
+    },
+    "37799": {
+      "en": "Structure Engineering Systems",
+      "zh": "建筑工程系统研究",
+      "ja": "ストラクチャ エンジニアリングシステム",
+      "de": "Structure Engineering Systems",
+      "ru": "Инженерные системы сооружений",
+      "fr": "Systèmes d'ingénierie de structure"
+    },
+    "40328": {
+      "en": "Logistics Frigates",
+      "zh": "后勤护卫舰",
+      "ja": "支援型フリゲート",
+      "de": "Logistics Frigates",
+      "ru": "Фрегаты обеспечения",
+      "fr": "Frégates logistiques"
+    },
+    "40572": {
+      "en": "Light Fighters",
+      "zh": "轻型铁骑舰载机操控理论",
+      "ja": "軽量級戦闘機",
+      "de": "Light Fighters",
+      "ru": "Лёгкие истребители",
+      "fr": "Chasseurs léger"
+    },
+    "40573": {
+      "en": "Support Fighters",
+      "zh": "后勤铁骑舰载机操控理论",
+      "ja": "支援戦闘機",
+      "de": "Support Fighters",
+      "ru": "Истребители поддержки",
+      "fr": "Chasseurs de support"
+    },
+    "41403": {
+      "en": "Capital Autocannon Specialization",
+      "zh": "旗舰级自动加农炮专业研究",
+      "ja": "キャピタルオートキャノンスペシャリゼーション",
+      "de": "Capital Autocannon Specialization",
+      "ru": "Спецкурс: сверхбольшие автопушки",
+      "fr": "Spécialisation en canons automatiques capitaux"
+    },
+    "41404": {
+      "en": "Capital Artillery Specialization",
+      "zh": "旗舰级火炮专业研究",
+      "ja": "大型アーティレリスペシャリゼーション",
+      "de": "Capital Artillery Specialization",
+      "ru": "Спецкурс: сверхбольшие артиллерийские орудия",
+      "fr": "Spécialisation en artillerie capitale"
+    },
+    "41405": {
+      "en": "Capital Blaster Specialization",
+      "zh": "旗舰级疾速炮专业研究",
+      "ja": "キャピタルブラスタースペシャリゼーション",
+      "de": "Capital Blaster Specialization",
+      "ru": "Спецкурс: сверхбольшие бластеры",
+      "fr": "Spécialisation en blasters capitaux"
+    },
+    "41406": {
+      "en": "Capital Railgun Specialization",
+      "zh": "旗舰级磁轨炮专业研究",
+      "ja": "キャピタルレールガンスペシャリゼーション",
+      "de": "Capital Railgun Specialization",
+      "ru": "Спецкурс: сверхбольшие рельсотроны",
+      "fr": "Spécialisation en canons à rail capitaux"
+    },
+    "41407": {
+      "en": "Capital Pulse Laser Specialization",
+      "zh": "旗舰级脉冲激光专业研究",
+      "ja": "キャピタルパルスレーザースペシャリゼーション",
+      "de": "Capital Pulse Laser Specialization",
+      "ru": "Спецкурс: сверхбольшие импульсные лазеры",
+      "fr": "Spécialisation en lasers à impulsions capitaux"
+    },
+    "41408": {
+      "en": "Capital Beam Laser Specialization",
+      "zh": "旗舰级集束激光专业研究",
+      "ja": "キャピタルビームレーザースペシャリゼーション",
+      "de": "Capital Beam Laser Specialization",
+      "ru": "Спецкурс: сверхбольшие лучевые лазеры",
+      "fr": "Spécialisation en lasers à rayons capitaux"
+    },
+    "41409": {
+      "en": "XL Torpedo Specialization",
+      "zh": "超大型鱼雷专业研究",
+      "ja": "XLトルピードスペシャリゼーション",
+      "de": "XL Torpedo Specialization",
+      "ru": "Спецкурс: сверхбольшие торпеды",
+      "fr": "Spécialisation en torpilles XL"
+    },
+    "41410": {
+      "en": "XL Cruise Missile Specialization",
+      "zh": "超大型巡航导弹专业研究",
+      "ja": "XLクルーズミサイルスペシャリゼーション",
+      "de": "XL Cruise Missile Specialization",
+      "ru": "Спецкурс: дальнобойные ракеты сверхбольшой мощности",
+      "fr": "Spécialisation en missiles de croisière XL"
+    },
+    "41537": {
+      "en": "Doomsday Rapid Firing",
+      "zh": "末日武器快速发射",
+      "ja": "ドゥームズデイ速射",
+      "de": "Doomsday Rapid Firing",
+      "ru": "Повышение скорострельности орудий Судного дня",
+      "fr": "Tirs d'annihilation rapides"
+    },
+    "43702": {
+      "en": "Ice Harvesting Drone Operation",
+      "zh": "冰矿采集无人机操控理论",
+      "ja": "氷採掘ドローン作戦",
+      "de": "Ice Harvesting Drone Operation",
+      "ru": "Дроны для добычи льда",
+      "fr": "Opération des drones collecteurs de glace"
+    },
+    "43703": {
+      "en": "Ice Harvesting Drone Specialization",
+      "zh": "冰矿采集无人机专业研究",
+      "ja": "氷採掘ドローンスペシャリゼーション",
+      "de": "Ice Harvesting Drone Specialization",
+      "ru": "Спецкурс: дроны для добычи льда",
+      "fr": "Spécialisation en drones collecteurs de glace"
+    },
+    "43728": {
+      "en": "Spatial Phenomena Generation",
+      "zh": "空间现象发生器",
+      "ja": "空間フェノメナの生成",
+      "de": "Spatial Phenomena Generation",
+      "ru": "Создание пространственных феноменов",
+      "fr": "Générateur de phénomènes spatiaux"
+    },
+    "44067": {
+      "en": "Invulnerability Core Operation",
+      "zh": "全能核心操作理论",
+      "ja": "非脆弱化コア作戦",
+      "de": "Invulnerability Core Operation",
+      "ru": "Модули пульс-активируемой неуязвимости",
+      "fr": "Opération de nexus d'invulnérabilité"
+    },
+    "45746": {
+      "en": "Reactions",
+      "zh": "反应理论",
+      "ja": "化学反応",
+      "de": "Reactions",
+      "ru": "Ведение реакций",
+      "fr": "Réactions"
+    },
+    "45748": {
+      "en": "Mass Reactions",
+      "zh": "大规模反应理论",
+      "ja": "質量化学反応",
+      "de": "Mass Reactions",
+      "ru": "Массовое ведение реакций",
+      "fr": "Réactions de masse"
+    },
+    "45749": {
+      "en": "Advanced Mass Reactions",
+      "zh": "高级大规模反应理论",
+      "ja": "高度な大量化学反応",
+      "de": "Advanced Mass Reactions",
+      "ru": "Спецкурс массового ведения реакций",
+      "fr": "Réactions de masse avancées"
+    },
+    "45750": {
+      "en": "Remote Reactions",
+      "zh": "远程反应理论",
+      "ja": "リモート化学反応",
+      "de": "Remote Reactions",
+      "ru": "Дистанционное ведение реакций",
+      "fr": "Réactions isolées"
+    },
+    "46152": {
+      "en": "Ubiquitous Moon Ore Processing",
+      "zh": "常见卫星矿石处理技术",
+      "ja": "普遍衛星鉱石処理",
+      "de": "Ubiquitous Moon Ore Processing",
+      "ru": "Лунопереработка: повсеместные руды",
+      "fr": "Ubiquitous Moon Ore Processing"
+    },
+    "46153": {
+      "en": "Common Moon Ore Processing",
+      "zh": "普通卫星矿石处理技术",
+      "ja": "コモン衛星鉱石処理",
+      "de": "Common Moon Ore Processing",
+      "ru": "Лунопереработка: обычные руды",
+      "fr": "Common Moon Ore Processing"
+    },
+    "46154": {
+      "en": "Uncommon Moon Ore Processing",
+      "zh": "罕见卫星矿石处理技术",
+      "ja": "アンコモン衛星鉱石処理",
+      "de": "Uncommon Moon Ore Processing",
+      "ru": "Лунопереработка: необычные руды",
+      "fr": "Uncommon Moon Ore Processing"
+    },
+    "46155": {
+      "en": "Rare Moon Ore Processing",
+      "zh": "稀有卫星矿石处理技术",
+      "ja": "レア衛星鉱石処理",
+      "de": "Rare Moon Ore Processing",
+      "ru": "Лунопереработка: редкие руды",
+      "fr": "Rare Moon Ore Processing"
+    },
+    "46156": {
+      "en": "Exceptional Moon Ore Processing",
+      "zh": "非凡卫星矿石处理技术",
+      "ja": "エクセプショナル衛星鉱石処理",
+      "de": "Exceptional Moon Ore Processing",
+      "ru": "Лунопереработка: исключительные руды",
+      "fr": "Exceptional Moon Ore Processing"
+    },
+    "47445": {
+      "en": "Flag Cruisers",
+      "zh": "战地巡洋舰操作",
+      "ja": "指揮巡洋艦",
+      "de": "Flag Cruisers",
+      "ru": "Flag Cruisers",
+      "fr": "Croiseurs amiraux"
+    },
+    "47867": {
+      "en": "Precursor Frigate",
+      "zh": "先驱者护卫舰操作",
+      "ja": "プリカーサーフリゲート",
+      "de": "Precursor Frigate",
+      "ru": "Precursor Frigate",
+      "fr": "Frégate de précursion"
+    },
+    "47868": {
+      "en": "Precursor Cruiser",
+      "zh": "先驱者巡洋舰操作",
+      "ja": "プリカーサー巡洋艦",
+      "de": "Precursor Cruiser",
+      "ru": "Precursor Cruiser",
+      "fr": "Croiseur de précursion"
+    },
+    "47869": {
+      "en": "Precursor Battleship",
+      "zh": "先驱者战列舰操作",
+      "ja": "プリカーサー戦艦",
+      "de": "Precursor Battleship",
+      "ru": "Precursor Battleship",
+      "fr": "Cuirassé de précursion"
+    },
+    "47870": {
+      "en": "Small Precursor Weapon",
+      "zh": "小型先驱者武器研究",
+      "ja": "小型プリカーサー兵器",
+      "de": "Small Precursor Weapon",
+      "ru": "Small Precursor Weapon",
+      "fr": "Petite arme de précursion"
+    },
+    "47871": {
+      "en": "Medium Precursor Weapon",
+      "zh": "中型先驱者武器研究",
+      "ja": "中型プリカーサー兵器",
+      "de": "Medium Precursor Weapon",
+      "ru": "Medium Precursor Weapon",
+      "fr": "Arme de précursion intermédiaire"
+    },
+    "47872": {
+      "en": "Large Precursor Weapon",
+      "zh": "大型先驱者武器研究",
+      "ja": "大型プリカーサー兵器",
+      "de": "Large Precursor Weapon",
+      "ru": "Large Precursor Weapon",
+      "fr": "Grande arme de précursion"
+    },
+    "47873": {
+      "en": "Small Disintegrator Specialization",
+      "zh": "小型分解者专业研究",
+      "ja": "小型ディスインテグレータースペシャリゼーション",
+      "de": "Small Disintegrator Specialization",
+      "ru": "Small Disintegrator Specialization",
+      "fr": "Spécialisation en petits désintégrateurs"
+    },
+    "47874": {
+      "en": "Medium Disintegrator Specialization",
+      "zh": "中型分解者专业研究",
+      "ja": "中型ディスインテグレーター特化",
+      "de": "Medium Disintegrator Specialization",
+      "ru": "Medium Disintegrator Specialization",
+      "fr": "Spécialisation en désintégrateurs intermédiaires"
+    },
+    "47875": {
+      "en": "Large Disintegrator Specialization",
+      "zh": "大型分解者专业研究",
+      "ja": "大型ディスインテグレータースペシャリゼーション",
+      "de": "Large Disintegrator Specialization",
+      "ru": "Large Disintegrator Specialization",
+      "fr": "Spécialisation en grands désintégrateurs"
+    },
+    "49742": {
+      "en": "Precursor Destroyer",
+      "zh": "先驱者驱逐舰操作",
+      "ja": "プリカーサー駆逐艦",
+      "de": "Precursor Destroyer",
+      "ru": "Precursor Destroyer",
+      "fr": "Destroyer de précursion"
+    },
+    "49743": {
+      "en": "Precursor Battlecruiser",
+      "zh": "先驱者战列巡洋舰操作",
+      "ja": "プリカーサー巡洋戦艦",
+      "de": "Precursor Battlecruiser",
+      "ru": "Precursor Battlecruiser",
+      "fr": "Croiseur cuirassé de précursion"
+    },
+    "52307": {
+      "en": "Triglavian Quantum Engineering",
+      "zh": "三神裔量子工程学",
+      "ja": "トリグラビアン量子工学",
+      "de": "Triglavian Quantum Engineering",
+      "ru": "Triglavian Quantum Engineering",
+      "fr": "Ingénierie quantique triglavian"
+    },
+    "52308": {
+      "en": "Triglavian Encryption Methods",
+      "zh": "三神裔加密技术原理",
+      "ja": "トリグラビアン暗号方式",
+      "de": "Triglavian Encryption Methods",
+      "ru": "Triglavian Encryption Methods",
+      "fr": "Méthodes de cryptage triglavian"
+    },
+    "52997": {
+      "en": "Precursor Dreadnought",
+      "zh": "先驱者无畏舰",
+      "ja": "プリカーサー攻城艦",
+      "de": "Precursor Dreadnought",
+      "ru": "Precursor Dreadnought",
+      "fr": "Supercuirassé de précursion"
+    },
+    "52998": {
+      "en": "Capital Precursor Weapon",
+      "zh": "旗舰级先驱者武器",
+      "ja": "主力艦用プリカーサー兵器",
+      "de": "Capital Precursor Weapon",
+      "ru": "Capital Precursor Weapon",
+      "fr": "Arme de précursion capitale"
+    },
+    "54794": {
+      "en": "EDENCOM Battleship",
+      "zh": "伊甸联合防御阵线战列舰操作",
+      "ja": "EDENCOM戦艦",
+      "de": "EDENCOM Battleship",
+      "ru": "EDENCOM Battleship",
+      "fr": "Cuirassé EDENCOM"
+    },
+    "54826": {
+      "en": "Large Vorton Projector",
+      "zh": "大型电弧弦投射器研究",
+      "ja": "大型ヴォートンプロジェクター",
+      "de": "Large Vorton Projector",
+      "ru": "Large Vorton Projector",
+      "fr": "Grand projecteur de vortons"
+    },
+    "54827": {
+      "en": "Small Vorton Specialization",
+      "zh": "小型电弧弦专业研究",
+      "ja": "小型ヴォートン・スペシャリゼーション",
+      "de": "Small Vorton Specialization",
+      "ru": "Small Vorton Specialization",
+      "fr": "Spécialisation en petits vortons"
+    },
+    "54828": {
+      "en": "Medium Vorton Specialization",
+      "zh": "中型电弧弦专业研究",
+      "ja": "中型ヴォートン・スペシャリゼーション",
+      "de": "Medium Vorton Specialization",
+      "ru": "Medium Vorton Specialization",
+      "fr": "Spécialisation en vortons intermédiaire"
+    },
+    "54829": {
+      "en": "Large Vorton Specialization",
+      "zh": "大型电弧弦专业研究",
+      "ja": "大型ヴォートン・スペシャリゼーション",
+      "de": "Large Vorton Specialization",
+      "ru": "Large Vorton Specialization",
+      "fr": "Spécialisation en grands vortons"
+    },
+    "54840": {
+      "en": "Vorton Power Amplification",
+      "zh": "电弧弦能量放大训练",
+      "ja": "ヴォートン出力増幅器",
+      "de": "Vorton Power Amplification",
+      "ru": "Vorton Power Amplification",
+      "fr": "Amplification de la puissance des vortons"
+    },
+    "54841": {
+      "en": "Vorton Arc Guidance",
+      "zh": "电弧弦制导研究",
+      "ja": "ヴォートンアーク誘導",
+      "de": "Vorton Arc Guidance",
+      "ru": "Vorton Arc Guidance",
+      "fr": "Guidage de boucles cosmiques de vortons"
+    },
+    "55025": {
+      "en": "Upwell Encryption Methods",
+      "zh": "昇威加密技术原理",
+      "ja": "アップウェル暗号方式",
+      "de": "Upwell Encryption Methods",
+      "ru": "Upwell Encryption Methods",
+      "fr": "Méthodes de cryptage Upwell"
+    },
+    "55031": {
+      "en": "EDENCOM Frigate",
+      "zh": "伊甸联合防御阵线护卫舰操作",
+      "ja": "EDENCOMフリゲート",
+      "de": "EDENCOM Frigate",
+      "ru": "EDENCOM Frigate",
+      "fr": "Frégate EDENCOM"
+    },
+    "55032": {
+      "en": "EDENCOM Cruiser",
+      "zh": "伊甸联合防御阵线巡洋舰操作",
+      "ja": "EDENCOM巡洋艦",
+      "de": "EDENCOM Cruiser",
+      "ru": "EDENCOM Cruiser",
+      "fr": "Croiseur EDENCOM"
+    },
+    "55033": {
+      "en": "Vorton Projector Operation",
+      "zh": "电弧弦投射器操作",
+      "ja": "ヴォートンプロジェクター操作",
+      "de": "Vorton Projector Operation",
+      "ru": "Vorton Projector Operation",
+      "fr": "Utilisation des projecteurs de vortons"
+    },
+    "55034": {
+      "en": "Small Vorton Projector",
+      "zh": "小型电弧弦投射器研究",
+      "ja": "小型ヴォートンプロジェクター",
+      "de": "Small Vorton Projector",
+      "ru": "Small Vorton Projector",
+      "fr": "Petit projecteur de vortons"
+    },
+    "55035": {
+      "en": "Medium Vorton Projector",
+      "zh": "中型电弧弦投射器研究",
+      "ja": "中型ヴォートンプロジェクター",
+      "de": "Medium Vorton Projector",
+      "ru": "Medium Vorton Projector",
+      "fr": "Projecteur de vortons intermédiaire"
+    },
+    "55511": {
+      "en": "Vorton Arc Extension",
+      "zh": "电弧弦范围放大研究",
+      "ja": "ヴォートンアークの拡張",
+      "de": "Vorton Arc Extension",
+      "ru": "Vorton Arc Extension",
+      "fr": "Extension d'arc de vortons"
+    },
+    "57164": {
+      "en": "Salvage Drone Specialization",
+      "zh": "打捞无人机专业研究",
+      "ja": "サルベージドローン特性",
+      "de": "Salvage Drone Specialization",
+      "ru": "Salvage Drone Specialization",
+      "fr": "Spécialisation en drones de récupération"
+    },
+    "57317": {
+      "en": "Fleet Formations",
+      "zh": "舰队布阵理论",
+      "ja": "フリート編隊",
+      "de": "Fleet Formations",
+      "ru": "Fleet Formations",
+      "fr": "Formations de flotte"
+    },
+    "57318": {
+      "en": "Fleet Coordination",
+      "zh": "舰队协调理论",
+      "ja": "フリート指揮",
+      "de": "Fleet Coordination",
+      "ru": "Fleet Coordination",
+      "fr": "Coordination de flotte"
+    },
+    "58956": {
+      "en": "Industrial Reconfiguration",
+      "zh": "工业配置操控技术",
+      "ja": "工業レコンフィグレーション",
+      "de": "Industrial Reconfiguration",
+      "ru": "Industrial Reconfiguration",
+      "fr": "Reconfiguration industrielle"
+    },
+    "60377": {
+      "en": "Simple Ore Processing",
+      "zh": "普通矿石处理技术",
+      "ja": "シンプル鉱石処理",
+      "de": "Simple Ore Processing",
+      "ru": "Simple Ore Processing",
+      "fr": "Traitement de minerai simple"
+    },
+    "60378": {
+      "en": "Coherent Ore Processing",
+      "zh": "聚合矿石处理技术",
+      "ja": "コヒーレント鉱石処理",
+      "de": "Coherent Ore Processing",
+      "ru": "Coherent Ore Processing",
+      "fr": "Traitement du minerai cohérent"
+    },
+    "60379": {
+      "en": "Variegated Ore Processing",
+      "zh": "斑驳矿石处理技术",
+      "ja": "ベアリアゲイト鉱石処理",
+      "de": "Variegated Ore Processing",
+      "ru": "Variegated Ore Processing",
+      "fr": "Traitement des minerais panachés"
+    },
+    "60380": {
+      "en": "Complex Ore Processing",
+      "zh": "死亡空间矿石处理技术",
+      "ja": "複合鉱石処理",
+      "de": "Complex Ore Processing",
+      "ru": "Complex Ore Processing",
+      "fr": "Traitement du minerai complexe"
+    },
+    "60381": {
+      "en": "Abyssal Ore Processing",
+      "zh": "深渊矿石处理技术",
+      "ja": "アビサル鉱石処理",
+      "de": "Abyssal Ore Processing",
+      "ru": "Abyssal Ore Processing",
+      "fr": "Traitement des minerais abyssaux"
+    },
+    "60515": {
+      "en": "Mutated Drone Specialization",
+      "zh": "突变无人机专业研究",
+      "ja": "変異ドローンスペシャリゼーション",
+      "de": "Mutated Drone Specialization",
+      "ru": "Mutated Drone Specialization",
+      "fr": "Spécialisation en drone mutant"
+    },
+    "62450": {
+      "en": "Shipboard Compression Technology",
+      "zh": "船用压缩技术",
+      "ja": "船上圧縮技術",
+      "de": "Shipboard Compression Technology",
+      "ru": "Shipboard Compression Technology",
+      "fr": "Technologie de compression embarquée"
+    },
+    "62451": {
+      "en": "Capital Shipboard Compression Technology",
+      "zh": "旗舰级船用压缩技术",
+      "ja": "キャピタル船上圧縮技術",
+      "de": "Capital Shipboard Compression Technology",
+      "ru": "Capital Shipboard Compression Technology",
+      "fr": "Technologie de compression embarquée capitale"
+    },
+    "62452": {
+      "en": "Gas Decompression Efficiency",
+      "zh": "气云解压效率",
+      "ja": "ガス減圧効率",
+      "de": "Gas Decompression Efficiency",
+      "ru": "Gas Decompression Efficiency",
+      "fr": "Efficience de la décompression de gaz"
+    },
+    "62453": {
+      "en": "Fleet Compression Logistics",
+      "zh": "舰队压缩支持理论",
+      "ja": "フリート圧縮ロジスティック",
+      "de": "Fleet Compression Logistics",
+      "ru": "Fleet Compression Logistics",
+      "fr": "Logistique de compression de flotte"
+    },
+    "73910": {
+      "en": "Elite Infomorph Psychology",
+      "zh": "精英级坚韧心理学",
+      "ja": "エリート・インフォモーフ心理学",
+      "de": "Elite Infomorph Psychology",
+      "ru": "Elite Infomorph Psychology",
+      "fr": "Psychologie infomorphe d'élite"
+    },
+    "73912": {
+      "en": "Advanced Contracting",
+      "zh": "高级合同规则",
+      "ja": "高度契約",
+      "de": "Advanced Contracting",
+      "ru": "Advanced Contracting",
+      "fr": "Contractualisation avancée"
+    },
+    "77725": {
+      "en": "Advanced Capital Ship Construction",
+      "zh": "高级旗舰建造",
+      "ja": "高性能主力艦建造所",
+      "de": "Advanced Capital Ship Construction",
+      "ru": "Advanced Capital Ship Construction",
+      "fr": "Construction de vaisseaux capitaux avancés"
+    },
+    "77738": {
+      "en": "Lancer Dreadnoughts",
+      "zh": "枪骑兵级无畏舰",
+      "ja": "ランサー攻城艦",
+      "de": "Lancer Dreadnoughts",
+      "ru": "Lancer Dreadnoughts",
+      "fr": "Supercuirassés lanciers"
+    },
+    "77739": {
+      "en": "Disruptive Lance Operation",
+      "zh": "干扰长枪操控",
+      "ja": "妨害ランス作戦",
+      "de": "Disruptive Lance Operation",
+      "ru": "Disruptive Lance Operation",
+      "fr": "Utilisation de lance disruptive"
+    },
+    "81032": {
+      "en": "Upwell Hauler",
+      "zh": "昇威运载舰",
+      "ja": "アップウェルのハウラー",
+      "de": "Upwell Hauler",
+      "ru": "Upwell Hauler",
+      "fr": "Transport Upwell"
+    },
+    "81044": {
+      "en": "Upwell Freighter",
+      "zh": "昇威货舰",
+      "ja": "アップウェルの超大型輸送艦",
+      "de": "Upwell Freighter",
+      "ru": "Upwell Freighter",
+      "fr": "Cargo Upwell"
+    },
+    "81050": {
+      "en": "Upwell Starship Engineering",
+      "zh": "昇威星舰工程学",
+      "ja": "アップウェル宇宙船工学",
+      "de": "Upwell Starship Engineering",
+      "ru": "Upwell Starship Engineering",
+      "fr": "Ingénierie des vaisseaux Upwell"
+    },
+    "81364": {
+      "en": "Mass Sequencing",
+      "zh": "规模排序",
+      "ja": "マス・シーケンシング",
+      "de": "Mass Sequencing",
+      "ru": "Массовая генерация",
+      "fr": "Séquençage de masse"
+    },
+    "81365": {
+      "en": "Industrial Sequencing",
+      "zh": "工业排序",
+      "ja": "インダストリアル・シーケンシング",
+      "de": "Industrial Sequencing",
+      "ru": "Промышленная генерация",
+      "fr": "Séquençage industriel"
+    },
+    "81366": {
+      "en": "Parallel Sequencing",
+      "zh": "并行排序",
+      "ja": "パラレル・シーケンシング",
+      "de": "Parallel Sequencing",
+      "ru": "Параллельная генерация",
+      "fr": "Séquençage parallèle"
+    },
+    "81367": {
+      "en": "Multi-thread Sequencing",
+      "zh": "多线程排序",
+      "ja": "マルチスレッド・シーケンシング",
+      "de": "Multi-thread Sequencing",
+      "ru": "Многопоточная генерация",
+      "fr": "Séquençage multicœur"
+    },
+    "81368": {
+      "en": "Hub Promotion",
+      "zh": "促销中心",
+      "ja": "ハブのプロモーション",
+      "de": "Hub Promotion",
+      "ru": "Hub Promotion",
+      "fr": "Promotion dans le centre"
+    },
+    "81369": {
+      "en": "Hub Algorithm Optimization",
+      "zh": "中心算法优化",
+      "ja": "ハブ・アルゴリズムの最適化",
+      "de": "Hub Algorithm Optimization",
+      "ru": "Hub Algorithm Optimization",
+      "fr": "Optimisation de l'algorithme du centre"
+    },
+    "81370": {
+      "en": "Studio Management",
+      "zh": "工作室管理",
+      "ja": "スタジオ管理",
+      "de": "Studio Management",
+      "ru": "Studio Management",
+      "fr": "Gestion du studio"
+    },
+    "81371": {
+      "en": "Advanced Studio Management",
+      "zh": "高级工作室管理",
+      "ja": "上級スタジオ管理",
+      "de": "Advanced Studio Management",
+      "ru": "Advanced Studio Management",
+      "fr": "Gestion du studio avancée"
+    },
+    "81372": {
+      "en": "Induction Efficiency",
+      "zh": "感应效率",
+      "ja": "誘導効率",
+      "de": "Induction Efficiency",
+      "ru": "Induction Efficiency",
+      "fr": "Efficacité de l'induction"
+    },
+    "81373": {
+      "en": "Advanced Induction Efficiency",
+      "zh": "高级感应效率",
+      "ja": "高性能誘導効率",
+      "de": "Advanced Induction Efficiency",
+      "ru": "Advanced Induction Efficiency",
+      "fr": "Efficacité de l'induction avancée"
+    },
+    "81374": {
+      "en": "Peak Induction Acceleration",
+      "zh": "极致感应加速",
+      "ja": "ピーク誘導アクセラレーション",
+      "de": "Peak Induction Acceleration",
+      "ru": "Peak Induction Acceleration",
+      "fr": "Accélération d'induction de pointe"
+    },
+    "81375": {
+      "en": "Batch Sequencing",
+      "zh": "批量排序",
+      "ja": "バッチ・シーケンシング",
+      "de": "Batch Sequencing",
+      "ru": "Серийная генерация",
+      "fr": "Séquençage en série"
+    },
+    "81377": {
+      "en": "Basic Induction",
+      "zh": "初级感应",
+      "ja": "基本誘導",
+      "de": "Basic Induction",
+      "ru": "Basic Induction",
+      "fr": "Induction de base"
+    },
+    "81896": {
+      "en": "Mutagenic Stabilization",
+      "zh": "突变稳定",
+      "ja": "変異安定化",
+      "de": "Mutagenic Stabilization",
+      "ru": "Mutagenic Stabilization",
+      "fr": "Stabilisation mutagène"
+    },
+    "83094": {
+      "en": "Capital Jump Portal Generation",
+      "zh": "旗舰跳跃通道发生学",
+      "ja": "キャピタル・ジャンプポータルジェネレーター",
+      "de": "Capital Jump Portal Generation",
+      "ru": "Capital Jump Portal Generation",
+      "fr": "Génération de portail interstellaire capital"
+    },
+    "83464": {
+      "en": "Capital Micro Jump Drive Operation",
+      "zh": "旗舰级微型跳跃引擎操作",
+      "ja": "キャピタルマイクロジャンプドライブ・オペレーション",
+      "de": "Capital Micro Jump Drive Operation",
+      "ru": "Capital Micro Jump Drive Operation",
+      "fr": "Manipulation de propulseur de microsaut capital"
+    },
+    "84217": {
+      "en": "Paragon Relations",
+      "zh": "派瑞根关系",
+      "ja": "パラゴン関係",
+      "de": "Paragon Relations",
+      "ru": "Paragon Relations",
+      "fr": "Relations avec Paragon"
+    },
+    "84218": {
+      "en": "Paragon Partnership",
+      "zh": "派瑞根伙伴关系",
+      "ja": "パラゴンパートナーシップ",
+      "de": "Paragon Partnership",
+      "ru": "Paragon Partnership",
+      "fr": "Partenariat Paragon"
+    },
+    "84220": {
+      "en": "Executive Paragon Partnership",
+      "zh": "执行派瑞根伙伴关系",
+      "ja": "上級パラゴンパートナーシップ",
+      "de": "Executive Paragon Partnership",
+      "ru": "Executive Paragon Partnership",
+      "fr": "Partenariat Exécutif Paragon"
+    },
+    "85233": {
+      "en": "Mercenary Den Management",
+      "zh": "雇佣兵巢穴管理",
+      "ja": "傭兵の隠れ家の管理",
+      "de": "Mercenary Den Management",
+      "ru": "Mercenary Den Management",
+      "fr": "Gestion des repaires de mercenaires"
+    },
+    "86260": {
+      "en": "Breacher Pod Launcher Operation",
+      "zh": "突破者座舱发射器操作",
+      "ja": "突入ポッドランチャーオペレーション",
+      "de": "Breacher Pod Launcher Operation",
+      "ru": "Breacher Pod Launcher Operation",
+      "fr": "Opération de lanceur de capsules de brèche"
+    },
+    "86261": {
+      "en": "Breacher Pod Clone Efficacity",
+      "zh": "突破者座舱克隆体效能",
+      "ja": "突入ポッドのクローン性能",
+      "de": "Breacher Pod Clone Efficacity",
+      "ru": "Breacher Pod Clone Efficacity",
+      "fr": "Efficacité des clones de capsule de brèche"
+    },
+    "86262": {
+      "en": "Breacher Pod Clone Longevity",
+      "zh": "突破者座舱克隆体持续时间",
+      "ja": "突入ポッドのクローン稼働時間延長",
+      "de": "Breacher Pod Clone Longevity",
+      "ru": "Breacher Pod Clone Longevity",
+      "fr": "Longévité des clones de capsule de brèche"
+    },
+    "86263": {
+      "en": "Breacher Pod Projection",
+      "zh": "突破者座舱投射",
+      "ja": "突入ポッドプロジェクション",
+      "de": "Breacher Pod Projection",
+      "ru": "Breacher Pod Projection",
+      "fr": "Projection de capsule de brèche"
+    },
+    "86264": {
+      "en": "Breacher Pod Rapid Firing",
+      "zh": "突破者座舱高速射击",
+      "ja": "突入ポッド高速発射",
+      "de": "Breacher Pod Rapid Firing",
+      "ru": "Breacher Pod Rapid Firing",
+      "fr": "Tir rapide de capsule de brèche"
+    },
+    "88377": {
+      "en": "Advanced Doomsday Operation",
+      "zh": "高级末日武器操作技术",
+      "ja": "上級ドゥームズデイオペレーション",
+      "de": "Advanced Doomsday Operation",
+      "ru": "Advanced Doomsday Operation",
+      "fr": "Opération d'arme d'anihilation avancée"
+    },
+    "89241": {
+      "en": "Mining Destroyer",
+      "zh": "采矿驱逐舰",
+      "ja": "採掘用駆逐艦",
+      "de": "Bergbauzerstörer",
+      "ru": "Mining Destroyer",
+      "fr": "Destroyer d'extraction"
+    },
+    "89609": {
+      "en": "Expedition Command Ships",
+      "zh": "远征指挥舰",
+      "ja": "指揮型探査船",
+      "de": "Expedition Command Ships",
+      "ru": "Expedition Command Ships",
+      "fr": "Vaisseaux de commandement d'expédition"
+    },
+    "89610": {
+      "en": "Expedition Command Specialist",
+      "zh": "远征指挥专业研究",
+      "ja": "探査コマンドスペシャリスト",
+      "de": "Expedition Command Specialist",
+      "ru": "Expedition Command Specialist",
+      "fr": "Spécialiste du commandement d'expédition"
+    },
+    "89611": {
+      "en": "Expedition Command",
+      "zh": "远征指挥",
+      "ja": "探査コマンド",
+      "de": "Expedition Command",
+      "ru": "Expedition Command",
+      "fr": "Commandement d'expédition"
+    },
+    "89689": {
+      "en": "Advanced Armor Layering",
+      "zh": "高级装甲覆层",
+      "ja": "高性能積層アーマー",
+      "de": "Advanced Armor Layering",
+      "ru": "Advanced Armor Layering",
+      "fr": "Couches de blindage avancées"
+    },
+    "90040": {
+      "en": "Erratic Ore Processing",
+      "zh": "不稳定矿石处理",
+      "ja": "不安定鉱石処理",
+      "de": "Erratic Ore Processing",
+      "ru": "Erratic Ore Processing",
+      "fr": "Traitement de minerai erratique"
+    },
+    "90398": {
+      "en": "Unrefined Minerals Processing",
+      "zh": "粗糙矿物处理",
+      "ja": "処理中の未精錬無機物",
+      "de": "Unrefined Minerals Processing",
+      "ru": "Unrefined Minerals Processing",
+      "fr": "Traitement des minéraux non raffinés"
+    },
+    "90727": {
+      "en": "Mining Precision",
+      "zh": "采矿精度",
+      "ja": "採掘精度",
+      "de": "Mining Precision",
+      "ru": "Mining Precision",
+      "fr": "Précision de l'extraction minière"
+    },
+    "90728": {
+      "en": "Mining Exploitation",
+      "zh": "矿石开采",
+      "ja": "採掘開発",
+      "de": "Mining Exploitation",
+      "ru": "Mining Exploitation",
+      "fr": "Exploitation minière"
+    },
+    "91017": {
+      "en": "Freelancing",
+      "zh": "自由合约",
+      "ja": "フリーランス",
+      "de": "Freelancing",
+      "ru": "Freelancing",
+      "fr": "Freelance"
+    }
+  }
+}

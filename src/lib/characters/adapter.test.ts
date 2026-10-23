@@ -3,15 +3,34 @@ import { DisplayCharacterSkillClient, UnavailableCharacterSkillClient, MOCK_SKIL
 import { ALL_FIVE, NO_SKILLS } from '../engine/types'
 import { languages, type Language } from '../i18n/languages'
 import { renderMessage } from '../i18n/keyed/messages'
+import canonical from './display-skills.json'
+import companion from './skill-names.dev.json'
+import { matchesOfficialName, officialName } from '../catalog/localization'
 
 describe('character skill engine boundary', () => {
+  it('retains official source names on the exact skill identity', async () => {
+    const result = await new DisplayCharacterSkillClient().catalog()
+    expect(result.status).toBe('available')
+    if (result.status !== 'available') return
+    expect(result.value.items.find(item => item.typeId === 2403)).toHaveProperty('names', {
+      en: 'Advanced Planetology', zh: '高级行星学', ja: '高度惑星学',
+      de: 'Advanced Planetology', ru: 'Спецкурс планетологии', fr: 'Planétologie avancée',
+    })
+  })
   it('exposes only public identities/navigation, not ranks or requirements', async () => {
     const result = await new DisplayCharacterSkillClient().catalog()
     expect(result.status).toBe('available')
     if (result.status !== 'available') return
     expect(result.value.source).toBe('display-fixture')
     expect(result.value.items).toHaveLength(505)
-    for (const item of result.value.items) expect(Object.keys(item).sort()).toEqual(['englishName','group','name','typeId'])
+    for (const item of result.value.items) expect(Object.keys(item).sort()).toEqual(['englishName','group','name','names','typeId'])
+    expect(result.value.items.map(({ names: _names, ...item }) => item)).toEqual(canonical)
+    for (const item of result.value.items) {
+      expect(item.names).toEqual(companion.namesByTypeId[String(item.typeId) as keyof typeof companion.namesByTypeId])
+      expect(officialName(item.names, 'zh-CN', item.englishName)).toBe(item.name)
+      for (const alias of Object.values(item.names ?? {})) expect(matchesOfficialName(item.names, item.englishName, alias)).toBe(true)
+      expect(matchesOfficialName(item.names, item.englishName, officialName(item.names, 'zh-TW')!)).toBe(true)
+    }
   })
   it('labels mock level requests and never computes prerequisites or skill points', async () => {
     const client = new DisplayCharacterSkillClient()
