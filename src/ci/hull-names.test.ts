@@ -92,15 +92,19 @@ describe('exact bounded DEV Library hull projection', () => {
     expect(JSON.parse(run('--check'))).toMatchObject({ checked:true,rows:409,excluded:3,bytes:74940 })
   })
 
-  it('leaves all canonical rows, hullIndex and the inspector fallback mapless and the tree unchanged', () => {
+  it('leaves canonical rows/hullIndex mapless and the tree unchanged; isolates the ancillary Inspector DEV consumer', () => {
     expect(hash(lf(readFileSync(canonicalPath,'utf8')))).toBe('71d242097a93ce6e1a02ea2e24f68c55eb78b984bddd8946f9de93160e8be031')
     expect(exampleCatalog).toEqual(canonical)
     expect([...hullIndex.values()]).toEqual(canonical)
     expect(libraryTree).toEqual(buildTree(canonical))
     for (const hull of exampleCatalog) expect(Object.keys(hull)).toEqual(['id','name','en','path'])
     const inspector = readFileSync(path('../lib/ui/workbench/FittingInspector.svelte'),'utf8')
-    expect(inspector).toContain('language.item({ name: hull.name, englishName: hull.en })')
-    expect(inspector).not.toMatch(/libraryHullNames|hull-names|library\/names/)
+    expect(inspector).toContain("import companion from '../../library/hull-names.dev.json'")
+    expect(inspector).toContain('import.meta.env.DEV ? companion.namesByTypeId : {}')
+    expect(inspector).toContain('language.item({ name: hull.name, englishName: hull.en, ...(names ? { names } : {}) })')
+    expect(inspector).toContain("officialHull ? language.item(officialHull) : workbench.catalogClient.source === 'engine'")
+    expect(inspector).toContain("{officialHull?.englishName ?? (workbench.catalogClient.source === 'engine' ? '' : hull?.en ?? t('inspector.shipLabel'))}")
+    expect(inspector).not.toMatch(/libraryHullNames|library\/names|hull\.(?:name|en|names)\s*=/)
   })
 
   it('exhaustively preserves all seven displays and exact contains-alias sets for the409 subset', () => {

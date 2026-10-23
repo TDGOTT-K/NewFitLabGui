@@ -5,6 +5,21 @@ import { officialName } from '../../src/lib/catalog/localization'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
 import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
 import type { CatalogItem } from '../../src/lib/catalog/types'
+import type { HostNames } from '../../src/lib/catalog/metadata'
+import companion from '../../src/lib/library/hull-names.dev.json' with { type: 'json' }
+import canonical from '../../src/lib/library/catalog.json' with { type: 'json' }
+
+const devNames: Readonly<Record<string, HostNames>> = companion.namesByTypeId
+declare global {
+  interface Window {
+    inspectorNameProbe: {
+      seen: Array<{ englishName: string; mapped: boolean; names?: HostNames }>
+      calls: Record<string, number>
+      marker: boolean
+      restore: () => void
+    }
+  }
+}
 
 const hull: CatalogItem = { ...official.items[0]!.type, englishName: official.items[0]!.type.name, path: [],
   attributes: official.items[0]!.attributes as CatalogItem['attributes'],
@@ -78,6 +93,115 @@ async function review(page: Page, root: Locator, info: TestInfo, name: string) {
   await root.evaluate(element => { element.scrollTop = 0 })
 }
 
+async function shipNames(page: Page, locale: Language, name: string, english: string) {
+  // Inspect the caption text node separately: the hint must not hide an empty name.
+  await expect.poll(() => page.locator('.ship-caption').evaluate(element => element.firstChild?.textContent ?? '')).toBe(name)
+  await expect(page.locator('#ship')).toHaveAccessibleName(t(locale, 'catalog.shipAction', { name }))
+  await expect(page.locator('.ship-label')).toHaveText(english)
+  if (await page.locator('#ship img').count()) await expect(page.locator('#ship img')).toHaveAttribute('alt', name)
+  if (await page.locator('.ship-menu').count()) await expect(page.locator('.ship-menu .menu-title')).toHaveText(name)
+}
+
+async function realDevInspectorNames(page: Page, locale: Language) {
+  const before = await state(page)
+  await page.evaluate(async () => {
+    const languagePath = '/src/lib/settings/language.svelte.ts', storePath = '/src/lib/workbench/store.svelte.ts'
+    const providerPath = '/src/lib/providers/client.ts'
+    const { language } = await import(/* @vite-ignore */ languagePath)
+    const { workbench } = await import(/* @vite-ignore */ storePath)
+    const { providerClient } = await import(/* @vite-ignore */ providerPath)
+    const item = language.item.bind(language), restores: Array<() => void> = []
+    const probe = window.inspectorNameProbe = { seen: [], calls: {}, marker: false, restore: () => {} } as Window['inspectorNameProbe']
+    language.item = (value: { name: string; englishName: string; names?: HostNames }) => {
+      // Library stays mounted while hidden and uses the same Rifter map. Attribute
+      // observations to the actual DEV component caller, not another consumer.
+      const inspector = new Error().stack?.includes('/ui/workbench/FittingInspector.svelte')
+      if (inspector) probe.seen.push({ englishName: value.englishName, mapped: Object.hasOwn(value, 'names'), names: value.names })
+      const result = item(value) // Always retain the real reactive locale read.
+      // Test-only causal control: display surfaces follow item(), not the independent English label.
+      return inspector && probe.marker && value.names ? 'Inspector consumer {name} <b>$&' : result
+    }
+    const observe = (target: Record<string, (...args: unknown[]) => unknown>, method: string) => {
+      const original = target[method]
+      if (typeof original !== 'function') return
+      target[method] = (...args: unknown[]) => {
+        probe.calls[method] = (probe.calls[method] ?? 0) + 1
+        return original.apply(target, args)
+      }
+      restores.push(() => { target[method] = original })
+    }
+    for (const method of ['search', 'type', 'layout', 'rack', 'charges', 'requirements', 'states', 'acceptedStates', 'inventory']) observe(workbench.catalogClient, method)
+    observe(workbench.engineClient, 'evaluateFit'); observe(providerClient, 'quote')
+    probe.restore = () => { language.item = item; restores.forEach(restore => restore()) }
+  })
+  const alternate: Language = locale === 'en' ? 'ru' : 'en'
+  await setLocale(page, alternate); await setLocale(page, locale)
+  // Honest original-source red: equivalent visible strings cannot demonstrate the dependency swap.
+  // This observes the actual component payload; no names are injected into it.
+  const seen = await page.evaluate(() => window.inspectorNameProbe.seen)
+  expect(seen.filter(value => value.englishName === 'Rifter'), 'Inspector passes the real exact-ID Rifter map to item()')
+    .toContainEqual({ englishName: 'Rifter', mapped: true, names: devNames[587] })
+  await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
+  await page.evaluate(() => { window.inspectorNameProbe.marker = true })
+  await setLocale(page, alternate)
+  await shipNames(page, alternate, 'Inspector consumer {name} <b>$&', 'Rifter')
+  await expect(page.locator('.ship-caption b, .ship-menu .menu-title b')).toHaveCount(0)
+  await page.evaluate(() => { window.inspectorNameProbe.marker = false })
+  await setLocale(page, locale)
+  await shipNames(page, locale, officialName(devNames[587], locale)!, 'Rifter')
+  await page.keyboard.press('Escape'); await expect(page.locator('#ship')).toBeFocused()
+
+  const longest = Number(Object.entries(devNames).sort((a, b) =>
+    officialName(b[1], locale)!.length - officialName(a[1], locale)!.length)[0]![0])
+  for (const id of new Set([587, 582, 670, 22448, 91174, longest, 999999])) {
+    await page.evaluate(async id => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      workbench.fitting.input.hullTypeId = id
+    }, id)
+    await expect(page.locator('#engine-status')).toHaveText(catalogs[locale]['inspector.unavailable'])
+    const row = canonical.find(row => row.id === id)
+    const expected = async (value: Language) => !row ? catalogs[value]['inspector.ship'] : devNames[id]
+      ? officialName(devNames[id], value)!
+      : page.evaluate(async ({ row, value }) => {
+        const path = '/src/lib/i18n/translator.ts'
+        const { gameName } = await import(/* @vite-ignore */ path)
+        return gameName(row.name, row.en, value)
+      }, { row, value })
+    await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
+    await shipNames(page, locale, await expected(locale), row?.en ?? catalogs[locale]['inspector.shipLabel'])
+    await noOverflow(page.locator('.inspector')); await noOverflow(page.locator('.ship-menu'))
+    const retained = await state(page), calls = await page.evaluate(() => window.inspectorNameProbe.calls)
+    await setLocale(page, alternate)
+    await shipNames(page, alternate, await expected(alternate), row?.en ?? catalogs[alternate]['inspector.shipLabel'])
+    expect(await state(page)).toBe(retained)
+    expect(await page.evaluate(() => window.inspectorNameProbe.calls)).toEqual(calls)
+    await setLocale(page, locale)
+    await shipNames(page, locale, await expected(locale), row?.en ?? catalogs[locale]['inspector.shipLabel'])
+    expect(await state(page)).toBe(retained)
+    expect(await page.evaluate(() => window.inspectorNameProbe.calls)).toEqual(calls)
+    await page.keyboard.press('Escape'); await expect(page.locator('#ship')).toBeFocused()
+  }
+  const payloads = await page.evaluate(() => window.inspectorNameProbe.seen)
+  for (const id of new Set([587, 582, longest])) {
+    expect(payloads).toContainEqual({ englishName: canonical.find(row => row.id === id)!.en, mapped: true, names: devNames[id] })
+  }
+  for (const id of [670, 22448, 91174]) {
+    const english = canonical.find(row => row.id === id)!.en
+    expect(payloads.some(value => value.englishName === english && !value.mapped)).toBe(true)
+    expect(payloads.some(value => value.englishName === english && value.mapped)).toBe(false)
+  }
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.hullTypeId = 587
+    window.inspectorNameProbe.restore()
+  })
+  await shipNames(page, locale, officialName(devNames[587], locale)!, 'Rifter')
+  await expect(page.locator('#engine-status')).toHaveText(catalogs[locale]['inspector.unavailable'])
+  expect(await state(page)).toBe(before)
+}
+
 type Mode = 'partial' | 'received' | 'zero-speed' | 'unsupported-speed' | 'safe-error' | 'unknown-error' | 'pending'
 async function engine(page: Page, mode: Mode) {
   await page.evaluate(async mode => {
@@ -110,6 +234,8 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
     }, { locale, theme })
     await page.goto('/#fitting')
+    await expect(page.locator('#engine-status')).toHaveText(catalogs[locale]['inspector.unavailable'])
+    await realDevInspectorNames(page, locale)
     const inspector = page.locator('.inspector'), catalog = catalogs[locale]
     const alternate: Language = locale === 'en' ? 'ru' : 'en'
     await expect(page.locator('#engine-status')).toHaveText(catalog['inspector.unavailable'])
@@ -293,6 +419,15 @@ async function speedMetadata(page: Page, item: CatalogItem) {
     client.type = async () => ({ status: 'available', value: item })
     workbench.catalogClient = client
   }, item)
+  const identity = await page.evaluate(async item => {
+    const storePath = '/src/lib/workbench/store.svelte.ts', languagePath = '/src/lib/settings/language.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ storePath)
+    const { language, t } = await import(/* @vite-ignore */ languagePath)
+    return { locale: language.current, name: item.typeId === workbench.input.hullTypeId ? language.item(item)
+      : t('catalog.itemUnavailable', { typeId: workbench.input.hullTypeId }),
+    english: item.typeId === workbench.input.hullTypeId ? item.englishName : '' }
+  }, item)
+  await shipNames(page, identity.locale, identity.name, identity.english)
 }
 
 test('CPU and powergrid: official Russian units label computed used and total', async ({ page }, info) => {
@@ -400,14 +535,18 @@ test('official units: late hull and client metadata never label a different draf
   await page.goto('/#fitting')
   await engine(page, 'received')
   const speed = page.locator('[data-stat="speed.max"]'), unavailable = catalogs.ru['fit.unavailable']
-  const expectResources = async (available: boolean) => {
+  let draftId = 587
+  const expectResources = async (available: boolean, name = available ? officialName(hull.names, 'ru', hull.englishName)!
+    : t('ru', 'catalog.itemUnavailable', { typeId: draftId }), english = available ? hull.englishName : '') => {
     for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`))
       .toHaveText(available ? resourceText('ru', sample) : unavailable)
+    await shipNames(page, 'ru', name, english)
   }
   await speedMetadata(page, hull)
   const expected = t('ru', 'fit.value', { value: '512,5', unit: officialName(speedNames, 'ru')! })
   await expect(speed).toHaveText(expected)
   await expectResources(true)
+  await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
   // Explicit release/settlement controls, no sleeps or retries. Keep each request independently addressable.
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -432,6 +571,7 @@ test('official units: late hull and client metadata never label a different draf
     const { workbench } = await import(/* @vite-ignore */ path)
     workbench.fitting.input.hullTypeId = 588
   })
+  draftId = 588
   await expect.poll(() => page.evaluate(() => (window as unknown as { speedRequests: { id: number }[] }).speedRequests.map(request => request.id))).toEqual([587, 588])
   await expect(speed).toHaveAttribute('data-value', '512.5')
   await expectResources(false)
@@ -462,15 +602,74 @@ test('official units: late hull and client metadata never label a different draf
   })
   await expect(speed).toHaveText(unavailable)
   await expectResources(false)
-  await speedMetadata(page, { ...currentHull, attributeInfo: undefined }); await expect(speed).toHaveText(unavailable)
-  await expectResources(false)
+  const replacementHull = { ...currentHull, attributeInfo: undefined, englishName: 'Current client English', names: { ru: 'Текущий клиент' } }
+  await speedMetadata(page, replacementHull); await expect(speed).toHaveText(unavailable)
+  await expectResources(false, 'Текущий клиент', 'Current client English')
   await page.evaluate(async item => {
     (window as unknown as { releaseOldClient: (item: unknown) => void }).releaseOldClient(item)
     const path = '/node_modules/svelte/src/index-client.js'
     const { tick } = await import(/* @vite-ignore */ path); await tick()
   }, currentHull)
   await expect(speed).toHaveText(unavailable)
-  await expectResources(false)
+  await expectResources(false, 'Текущий клиент', 'Current client English')
   await speedMetadata(page, currentHull); await expect(speed).toHaveText(expected)
   await expectResources(true)
+  await page.keyboard.press('Escape'); await expect(page.locator('#ship')).toBeFocused()
+})
+
+test('Inspector Host maps and availability never borrow DEV names; locale switches retain current metadata', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic presentation/ownership controls only')
+  await page.goto('/#fitting')
+  await expect(page.locator('#engine-status')).toHaveText(catalogs['zh-CN']['inspector.unavailable'])
+  await setLocale(page, 'ja')
+  const original = await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const harness = window as unknown as { restoreInspectorCatalog: () => void; nameRequests: number }
+    const catalog = workbench.catalogClient
+    harness.restoreInspectorCatalog = () => { workbench.catalogClient = catalog }
+    harness.nameRequests = 0
+    return workbench.input.hullTypeId
+  })
+  for (const id of [587, 670, 22448, 91174]) {
+    for (const mode of ['absent', 'empty', 'partial', 'explicit-empty', 'pending', 'unavailable', 'rejected'] as const) {
+      await page.evaluate(async ({ id, mode }) => {
+        const path = '/src/lib/workbench/store.svelte.ts'
+        const { workbench } = await import(/* @vite-ignore */ path)
+        const harness = window as unknown as { nameRequests: number }
+        workbench.fitting.input.hullTypeId = id
+        const client = Object.create(workbench.catalogClient)
+        client.source = 'engine'
+        client.type = async () => {
+          harness.nameRequests++
+          if (mode === 'pending') return new Promise(() => {})
+          if (mode === 'unavailable') return { status: 'unavailable', reason: 'Synthetic unavailable' }
+          if (mode === 'rejected') throw new Error('Synthetic private rejection')
+          return { status: 'available', value: { typeId: id, name: `Host identity ${id}`, englishName: `Host English ${id}`,
+            groupId: 25, path: [], ...(mode === 'absent' ? {} : { names: mode === 'empty' ? {}
+              : mode === 'explicit-empty' ? { en: `Host map ${id}`, ja: '', ru: '' } : { en: `Host map ${id}` } }) } }
+        }
+        workbench.catalogClient = client
+      }, { id, mode })
+      const available = !['pending', 'unavailable', 'rejected'].includes(mode)
+      const expected = (locale: Language) => available ? mode === 'explicit-empty' ? '' : mode === 'partial'
+        ? `Host map ${id}` : `Host English ${id}` : t(locale, 'catalog.itemUnavailable', { typeId: id })
+      await shipNames(page, 'ja', expected('ja'), available ? `Host English ${id}` : '')
+      await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
+      await shipNames(page, 'ja', expected('ja'), available ? `Host English ${id}` : '')
+      const before = await state(page), calls = await page.evaluate(() => (window as unknown as { nameRequests: number }).nameRequests)
+      await setLocale(page, 'ru'); await shipNames(page, 'ru', expected('ru'), available ? `Host English ${id}` : '')
+      expect(await state(page)).toBe(before)
+      expect(await page.evaluate(() => (window as unknown as { nameRequests: number }).nameRequests)).toBe(calls)
+      await setLocale(page, 'ja'); await page.keyboard.press('Escape')
+    }
+  }
+  expect(await page.evaluate(() => (window as unknown as { nameRequests: number }).nameRequests)).toBe(28)
+  await page.evaluate(async original => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.hullTypeId = original
+    ;(window as unknown as { restoreInspectorCatalog: () => void }).restoreInspectorCatalog()
+  }, original)
+  await shipNames(page, 'ja', officialName(devNames[587], 'ja')!, 'Rifter')
 })
