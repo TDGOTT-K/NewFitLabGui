@@ -35,51 +35,55 @@ describe('DEV skill type-name projection', () => {
       expect(names.zh).toBe(canonicalById.get(row.typeId)?.name)
       expect(names.en).toBe(canonicalById.get(row.typeId)?.englishName)
     }
+  })
+
+  it('validates the exact 505-ID projection through the positive CLI check', () => {
     expect(JSON.parse(run('--check'))).toMatchObject({ checked: true, rows: 505 })
   })
 
-  it('regenerates byte-identically with LF and CRLF canonical/snapshot checkouts', () => {
+  it.each([{ name: 'LF', newline: '\n' }, { name: 'CRLF', newline: '\r\n' }])('regenerates byte-identically from $name canonical/snapshot inputs', ({ newline }) => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-skill-names-'))
     try {
       const skills = join(directory, 'skills.json'), snapshot = join(directory, 'snapshot.json'), output = join(directory, 'names.json')
       const canonicalBytes = lf(readFileSync(canonicalPath, 'utf8')), source = lf(readFileSync(snapshotPath, 'utf8'))
-      for (const newline of ['\n', '\r\n']) {
-        writeFileSync(skills, canonicalBytes.replace(/\n/g, newline))
-        writeFileSync(snapshot, source.replace(/\n/g, newline))
-        run('--skills', skills, '--snapshot', snapshot, '--output', output)
-        expect(readFileSync(output, 'utf8')).toBe(lf(readFileSync(companionPath, 'utf8')))
-      }
+      writeFileSync(skills, canonicalBytes.replace(/\n/g, newline))
+      writeFileSync(snapshot, source.replace(/\n/g, newline))
+      run('--skills', skills, '--snapshot', snapshot, '--output', output)
+      expect(readFileSync(output, 'utf8')).toBe(lf(readFileSync(companionPath, 'utf8')))
     } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 
-  it('rejects changed snapshot names, missing source locale and duplicate source IDs', () => {
+  it.each(['English name', 'Japanese locale presence', 'duplicate type ID'] as const)('rejects snapshot %s tampering', change => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-skill-integrity-'))
     try {
       const snapshot = JSON.parse(readFileSync(snapshotPath, 'utf8'))
-      const target = snapshot.types.find((row: { inputKind: string }) => row.inputKind === 'skills')
-      for (const alter of [
-        (row: typeof target) => { row.names.en += ' tampered' },
-        (row: typeof target) => { delete row.names.ja; row.namePresence.ja = false },
-        (row: typeof target) => { row.typeId = snapshot.types[0].typeId },
-      ]) {
-        const altered = structuredClone(snapshot)
-        alter(altered.types.find((row: { inputKind: string }) => row.inputKind === 'skills'))
-        const input = join(directory, 'snapshot.json')
-        writeFileSync(input, JSON.stringify(altered))
-        expect(() => run('--snapshot', input, '--check')).toThrow(/snapshot integrity mismatch/)
-      }
+      const altered = structuredClone(snapshot)
+      const target = altered.types.find((row: { inputKind: string }) => row.inputKind === 'skills')
+      if (change === 'English name') target.names.en += ' tampered'
+      if (change === 'Japanese locale presence') { delete target.names.ja; target.namePresence.ja = false }
+      if (change === 'duplicate type ID') target.typeId = snapshot.types[0].typeId
+      const input = join(directory, 'snapshot.json')
+      writeFileSync(input, JSON.stringify(altered))
+      expect(() => run('--snapshot', input, '--check')).toThrow(/snapshot integrity mismatch/)
     } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 
-  it('rejects missing/extra/duplicate canonical IDs, canonical text changes and companion tampering', () => {
+  it.each(['missing ID', 'extra ID', 'duplicate ID', 'name'] as const)('rejects canonical %s tampering', change => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-skill-membership-'))
     try {
-      const skills = join(directory, 'skills.json'), output = join(directory, 'names.json')
-      for (const altered of [canonical.slice(1), [...canonical, canonical[0]], [...canonical.slice(1), canonical[1]],
-        canonical.map((row, index) => index ? row : { ...row, name: row.name + ' changed' })]) {
-        writeFileSync(skills, JSON.stringify(altered))
-        expect(() => run('--skills', skills, '--check')).toThrow(/canonical skill input integrity mismatch/)
-      }
+      const skills = join(directory, 'skills.json')
+      const altered = change === 'missing ID' ? canonical.slice(1) : change === 'extra ID' ? [...canonical, canonical[0]]
+        : change === 'duplicate ID' ? [...canonical.slice(1), canonical[1]]
+        : canonical.map((row, index) => index ? row : { ...row, name: row.name + ' changed' })
+      writeFileSync(skills, JSON.stringify(altered))
+      expect(() => run('--skills', skills, '--check')).toThrow(/canonical skill input integrity mismatch/)
+    } finally { rmSync(directory, { recursive: true, force: true }) }
+  })
+
+  it('rejects companion French name tampering', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-skill-companion-'))
+    try {
+      const output = join(directory, 'names.json')
       const altered = structuredClone(companion)
       altered.namesByTypeId['2403'].fr += ' changed'
       writeFileSync(output, JSON.stringify(altered))
