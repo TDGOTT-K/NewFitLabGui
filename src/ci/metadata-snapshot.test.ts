@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -27,6 +29,23 @@ describe('passive metadata snapshot', () => {
       path: 'tools/catalog/metadata-snapshot.json',
       note: 'Passive preparation artifact. Consumer migration and packaging are separately scoped.',
     })
+  })
+
+  it('rejects a content change even when structural coverage remains valid', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-metadata-'))
+    const tamperedPath = join(directory, 'metadata-snapshot.json')
+    try {
+      const tampered = structuredClone(snapshot)
+      const firstType = tampered.types.at(0)
+      if (!firstType) throw new Error('snapshot has no types')
+      firstType.names.en = `${firstType.names.en} (tampered)`
+      writeFileSync(tamperedPath, `${JSON.stringify(tampered, null, 2)}\n`, 'utf8')
+      expect(() => execFileSync(process.execPath, [generatorPath, '--check', tamperedPath], { encoding: 'utf8' })).toThrow(
+        /snapshot content integrity mismatch/
+      )
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 
   it('preserves the complete union, stable joins, and source locale states', () => {
