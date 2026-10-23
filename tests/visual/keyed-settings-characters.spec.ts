@@ -4,8 +4,11 @@ import { resolve, sep } from 'node:path'
 import { catalogs, t, type Message } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY } from '../../src/lib/characters/model'
+import skillNames from '../../src/lib/characters/skill-names.dev.json' with { type: 'json' }
+import { officialName } from '../../src/lib/catalog/localization'
+import canonicalSkills from '../../src/lib/characters/display-skills.json' with { type: 'json' }
 
-type Mode = 'normal' | 'unavailable' | 'invalid' | 'malformed' | 'throw' | 'bare' | 'hold' | 'provided'
+type Mode = 'normal' | 'unavailable' | 'invalid' | 'malformed' | 'throw' | 'bare' | 'hold' | 'provided' | 'name-controls'
 type LabelKey = Extract<Message, { params: Record<string, never> }>['key']
 interface Controls {
   calls: Record<string, unknown[][]>
@@ -49,6 +52,8 @@ async function retained(page: Page) {
       learned: (document.querySelector('#skills-learned') as HTMLInputElement)?.checked,
       open: [...document.querySelectorAll('.character-skill-group')].map(el => (el as HTMLDetailsElement).open),
       levels: [...document.querySelectorAll('.skill-level-box')].map(el => el.getAttribute('aria-pressed')),
+      skills: [...document.querySelectorAll('[data-skill-type-id]')].map(el => el.getAttribute('data-skill-type-id')),
+      groups: [...document.querySelectorAll('[data-skill-group]')].map(el => el.getAttribute('data-skill-group')),
       dialogValue: (document.querySelector('dialog[open] input') as HTMLInputElement)?.value,
       draft: !!document.querySelector('.character-edit-footer'),
       tab: document.querySelector('.character-tabs [aria-selected="true"]')?.id })
@@ -141,6 +146,14 @@ for (const method of ['catalog','select','preset','points']) {
     if (mode === 'unavailable') return {status:'unavailable',reason:SKILLS_UNAVAILABLE};
     if (mode === 'invalid') return {status:'available',value:{profile:{defaultLevel:6,levels:{}}}};
     const result = await original(...args);
+    // Synthetic edge cases only; the ordinary shell tests consume the real DEV projection.
+    if (method === 'catalog' && mode === 'name-controls' && result.status === 'available') {
+      result.value.items = result.value.items.map(item => {
+        if (item.typeId === 2406) return {...item, names:{en:item.englishName, ja:''}};
+        if (item.typeId === 2495) { const {names, ...mapless} = item; return mapless; }
+        return item;
+      });
+    }
     if (mode === 'bare' && result.status === 'available') delete result.value.notice;
     return result;
   };
@@ -176,6 +189,44 @@ async function clipboard(page: Page, type: 'copy' | 'paste', text = '') {
 }
 
 for (const value of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
+  test('Characters official type-name controls ' + value + ' ' + theme, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'Characters localization')
+    await setup(page, value, theme, 'name-controls')
+    await page.locator('[data-id=all5]').click()
+    await expect(page.locator('#character-skill-count')).toHaveText(t(value, 'characters.learnedCount', { count: 505 }))
+    const sorted = canonicalSkills.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    const groups = [...new Set(sorted.map(skill => skill.group))]
+    expect(await page.locator('[data-skill-group]').evaluateAll(elements => elements.map(el => el.getAttribute('data-skill-group')))).toEqual(groups)
+    expect(await page.locator('[data-skill-type-id]').evaluateAll(elements => elements.map(el => Number(el.getAttribute('data-skill-type-id')))))
+      .toEqual(groups.flatMap(group => sorted.filter(skill => skill.group === group).map(skill => skill.typeId)))
+    const first = skillNames.namesByTypeId['2403']
+    for (const alias of [...Object.values(first), officialName(first, 'zh-TW')!]) {
+      await page.locator('#skill-search').fill(alias)
+      await expect(page.locator('.character-skill-info')).toHaveText(officialName(first, value)!)
+    }
+    await page.locator('#skill-search').fill('2403')
+    await noOverflow(page.locator('#characters-page'))
+    await stable(page, value, async () => {
+      await expect(page.locator('.character-skill-info')).toHaveText(officialName(first, value === 'de' ? 'ru' : 'de')!)
+    })
+    await page.locator('#skill-search').fill('2406')
+    await expect(page.locator('.character-skill-info')).toHaveText(value === 'ja' ? '' : 'Planetology')
+    // Missing source ja must not leak back in through the legacy raw-name term table.
+    await page.locator('#skill-search').fill(skillNames.namesByTypeId['2406'].ja)
+    await expect(page.locator('[data-skill-type-id="2406"]')).toHaveCount(0)
+    await page.locator('#skill-search').fill('2495')
+    const legacy = await page.evaluate(async () => {
+      const path = '/src/lib/settings/language.svelte.ts'
+      const { language } = await import(/* @vite-ignore */ path)
+      return language.name('行星统筹管理学', 'Interplanetary Consolidation')
+    })
+    await expect(page.locator('.character-skill-info')).toHaveText(legacy)
+    await page.locator('#skill-search').fill('no-such-skill')
+    await expect(page.locator('.character-skill-info')).toHaveCount(0)
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBeNull()
+    await expect(page.locator('#character-skill-points strong')).toHaveText('—')
+  })
+
   test('Characters shell ' + value + ' ' + theme, async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Characters localization')
     await setup(page, value, theme)
@@ -193,6 +244,7 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await stable(page, value, async () => { await expect(page.locator('.character-heading h1')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['shell.characters']) })
     await page.locator('#skill-search').fill('Gunnery')
     await expect(page.locator('.character-skill-info')).toHaveCount(1)
+    await expect(page.locator('.character-skill-info')).toHaveText(officialName(skillNames.namesByTypeId['3300'], value)!)
     await expect(page.locator('.skill-level-box')).toHaveCount(5)
     await shot('search')
     await page.locator('.character-skill-info').click(); await expect(page.locator('#character-status')).toHaveText(copy['characters.infoUnavailable'])
@@ -360,6 +412,15 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     const root = resolve('dist'), requests: string[] = []
     for (const file of readdirSync(resolve(root, 'assets')).filter(file => file.endsWith('.js'))) {
       expect(readFileSync(resolve(root, 'assets', file), 'utf8')).not.toContain('Advanced Planetology')
+    }
+    for (const file of readdirSync(root, { recursive: true }).map(String)) {
+      expect(file).not.toMatch(/skill-names|metadata-snapshot/)
+      if (/\.(?:js|json|map)$/.test(file)) {
+        const content = readFileSync(resolve(root, file), 'utf8')
+        expect(content).not.toContain(skillNames.sourceContentSha256)
+        expect(content).not.toContain(skillNames.skillIdSetSha256)
+        expect(content).not.toContain('Спецкурс планетологии')
+      }
     }
     page.on('request', request => { if (new URL(request.url()).origin !== 'http://built-characters.test') requests.push(request.url()) })
     await page.route('http://built-characters.test/**', async route => {
