@@ -1,0 +1,3284 @@
+{
+  "sourceContentSha256": "bd3b1556b08ff2db67d9ec1b16870a2b8e902e4263a5724738a355f05d87525e",
+  "hullIdSetSha256": "d112bd0c0e5704707c001777028bcd489ce369443f1561f9fc06a321505cd8c0",
+  "projectedIdSetSha256": "f42b3fb599aa51cf19cfbbcc9767e52ee8d057f27ee0b6ce86da8344d9ee2246",
+  "excludedTypeIds": [
+    670,
+    22448,
+    91174
+  ],
+  "namesByTypeId": {
+    "582": {
+      "en": "Bantam",
+      "zh": "矮脚鸡级",
+      "ja": "バンタム",
+      "de": "Bantam",
+      "ru": "Bantam",
+      "fr": "Bantam"
+    },
+    "583": {
+      "en": "Condor",
+      "zh": "秃鹫级",
+      "ja": "コンドール",
+      "de": "Condor",
+      "ru": "Condor",
+      "fr": "Condor"
+    },
+    "584": {
+      "en": "Griffin",
+      "zh": "狮鹫级",
+      "ja": "グリフィン",
+      "de": "Griffin",
+      "ru": "Griffin",
+      "fr": "Griffin"
+    },
+    "585": {
+      "en": "Slasher",
+      "zh": "伐木者级",
+      "ja": "スラッシャー",
+      "de": "Slasher",
+      "ru": "Slasher",
+      "fr": "Slasher"
+    },
+    "586": {
+      "en": "Probe",
+      "zh": "探索级",
+      "ja": "プローブ",
+      "de": "Probe",
+      "ru": "Probe",
+      "fr": "Probe"
+    },
+    "587": {
+      "en": "Rifter",
+      "zh": "裂谷级",
+      "ja": "リフター",
+      "de": "Rifter",
+      "ru": "Rifter",
+      "fr": "Rifter"
+    },
+    "588": {
+      "en": "Reaper",
+      "zh": "死神号",
+      "ja": "リーパー",
+      "de": "Reaper",
+      "ru": "Reaper",
+      "fr": "Reaper"
+    },
+    "589": {
+      "en": "Executioner",
+      "zh": "刽子手级",
+      "ja": "エクスキューショナー",
+      "de": "Executioner",
+      "ru": "Executioner",
+      "fr": "Executioner"
+    },
+    "590": {
+      "en": "Inquisitor",
+      "zh": "检察官级",
+      "ja": "インクイジター",
+      "de": "Inquisitor",
+      "ru": "Inquisitor",
+      "fr": "Inquisitor"
+    },
+    "591": {
+      "en": "Tormentor",
+      "zh": "巨神兵级",
+      "ja": "トーメンター",
+      "de": "Tormentor",
+      "ru": "Tormentor",
+      "fr": "Tormentor"
+    },
+    "592": {
+      "en": "Navitas",
+      "zh": "纳维达斯级",
+      "ja": "ナビタス",
+      "de": "Navitas",
+      "ru": "Navitas",
+      "fr": "Navitas"
+    },
+    "593": {
+      "en": "Tristan",
+      "zh": "特里斯坦级",
+      "ja": "トリスタン",
+      "de": "Tristan",
+      "ru": "Tristan",
+      "fr": "Tristan"
+    },
+    "594": {
+      "en": "Incursus",
+      "zh": "因卡萨斯级",
+      "ja": "インカーサス",
+      "de": "Incursus",
+      "ru": "Incursus",
+      "fr": "Incursus"
+    },
+    "596": {
+      "en": "Impairor",
+      "zh": "帝国号",
+      "ja": "インパロール",
+      "de": "Impairor",
+      "ru": "Impairor",
+      "fr": "Impairor"
+    },
+    "597": {
+      "en": "Punisher",
+      "zh": "惩罚者级",
+      "ja": "パニッシャー",
+      "de": "Punisher",
+      "ru": "Punisher",
+      "fr": "Punisher"
+    },
+    "598": {
+      "en": "Breacher",
+      "zh": "分裂者级",
+      "ja": "ブリーチャー",
+      "de": "Breacher",
+      "ru": "Breacher",
+      "fr": "Breacher"
+    },
+    "599": {
+      "en": "Burst",
+      "zh": "爆发级",
+      "ja": "バースト",
+      "de": "Burst",
+      "ru": "Burst",
+      "fr": "Burst"
+    },
+    "601": {
+      "en": "Ibis",
+      "zh": "伊毕斯号",
+      "ja": "イビス",
+      "de": "Ibis",
+      "ru": "Ibis",
+      "fr": "Ibis"
+    },
+    "602": {
+      "en": "Kestrel",
+      "zh": "茶隼级",
+      "ja": "ケストレル",
+      "de": "Kestrel",
+      "ru": "Kestrel",
+      "fr": "Kestrel"
+    },
+    "603": {
+      "en": "Merlin",
+      "zh": "小鹰级",
+      "ja": "マーリン",
+      "de": "Merlin",
+      "ru": "Merlin",
+      "fr": "Merlin"
+    },
+    "605": {
+      "en": "Heron",
+      "zh": "苍鹭级",
+      "ja": "ヘロン",
+      "de": "Heron",
+      "ru": "Heron",
+      "fr": "Heron"
+    },
+    "606": {
+      "en": "Velator",
+      "zh": "维拉托尔号",
+      "ja": "ベラター",
+      "de": "Velator",
+      "ru": "Velator",
+      "fr": "Velator"
+    },
+    "607": {
+      "en": "Imicus",
+      "zh": "伊米卡斯级",
+      "ja": "イミュカス",
+      "de": "Imicus",
+      "ru": "Imicus",
+      "fr": "Imicus"
+    },
+    "608": {
+      "en": "Atron",
+      "zh": "阿特龙级",
+      "ja": "アトロン",
+      "de": "Atron",
+      "ru": "Atron",
+      "fr": "Atron"
+    },
+    "609": {
+      "en": "Maulus",
+      "zh": "毛鲁斯级",
+      "ja": "マウルス",
+      "de": "Maulus",
+      "ru": "Maulus",
+      "fr": "Maulus"
+    },
+    "615": {
+      "en": "Immolator",
+      "zh": "献祭者级",
+      "ja": "イモレイター",
+      "de": "Immolator",
+      "ru": "Immolator",
+      "fr": "Immolator"
+    },
+    "617": {
+      "en": "Echo",
+      "zh": "回声级",
+      "ja": "エコー",
+      "de": "Echo",
+      "ru": "Echo",
+      "fr": "Echo"
+    },
+    "620": {
+      "en": "Osprey",
+      "zh": "鱼鹰级",
+      "ja": "オスプレイ",
+      "de": "Osprey",
+      "ru": "Osprey",
+      "fr": "Osprey"
+    },
+    "621": {
+      "en": "Caracal",
+      "zh": "狞獾级",
+      "ja": "カラカル",
+      "de": "Caracal",
+      "ru": "Caracal",
+      "fr": "Caracal"
+    },
+    "622": {
+      "en": "Stabber",
+      "zh": "刺客级",
+      "ja": "スタッバー",
+      "de": "Stabber",
+      "ru": "Stabber",
+      "fr": "Stabber"
+    },
+    "623": {
+      "en": "Moa",
+      "zh": "巨鸟级",
+      "ja": "モア",
+      "de": "Moa",
+      "ru": "Moa",
+      "fr": "Moa"
+    },
+    "624": {
+      "en": "Maller",
+      "zh": "暴君级",
+      "ja": "モーラー",
+      "de": "Maller",
+      "ru": "Maller",
+      "fr": "Maller"
+    },
+    "625": {
+      "en": "Augoror",
+      "zh": "奥格诺级",
+      "ja": "オーゴロー",
+      "de": "Augoror",
+      "ru": "Augoror",
+      "fr": "Augoror"
+    },
+    "626": {
+      "en": "Vexor",
+      "zh": "狂怒者级",
+      "ja": "ベクサー",
+      "de": "Vexor",
+      "ru": "Vexor",
+      "fr": "Vexor"
+    },
+    "627": {
+      "en": "Thorax",
+      "zh": "托勒克斯级",
+      "ja": "ソーラックス",
+      "de": "Thorax",
+      "ru": "Thorax",
+      "fr": "Thorax"
+    },
+    "628": {
+      "en": "Arbitrator",
+      "zh": "主宰级",
+      "ja": "アービトレイター",
+      "de": "Arbitrator",
+      "ru": "Arbitrator",
+      "fr": "Arbitrator"
+    },
+    "629": {
+      "en": "Rupture",
+      "zh": "断崖级",
+      "ja": "ラプチャー",
+      "de": "Rupture",
+      "ru": "Rupture",
+      "fr": "Rupture"
+    },
+    "630": {
+      "en": "Bellicose",
+      "zh": "挑战级",
+      "ja": "ベリコース",
+      "de": "Bellicose",
+      "ru": "Bellicose",
+      "fr": "Bellicose"
+    },
+    "631": {
+      "en": "Scythe",
+      "zh": "镰刀级",
+      "ja": "サイス",
+      "de": "Scythe",
+      "ru": "Scythe",
+      "fr": "Scythe"
+    },
+    "632": {
+      "en": "Blackbird",
+      "zh": "黑鸟级",
+      "ja": "ブラックバード",
+      "de": "Blackbird",
+      "ru": "Blackbird",
+      "fr": "Blackbird"
+    },
+    "633": {
+      "en": "Celestis",
+      "zh": "星空级",
+      "ja": "セレスティス",
+      "de": "Celestis",
+      "ru": "Celestis",
+      "fr": "Celestis"
+    },
+    "634": {
+      "en": "Exequror",
+      "zh": "送葬者级",
+      "ja": "イクセキュラー",
+      "de": "Exequror",
+      "ru": "Exequror",
+      "fr": "Exequror"
+    },
+    "635": {
+      "en": "Opux Luxury Yacht",
+      "zh": "奥普克斯级豪华游轮",
+      "ja": "オプックスラグジュアリーヨット",
+      "de": "Opux Luxury Yacht",
+      "ru": "Opux Luxury Yacht",
+      "fr": "Yacht Opux Luxury"
+    },
+    "638": {
+      "en": "Raven",
+      "zh": "乌鸦级",
+      "ja": "レイブン",
+      "de": "Raven",
+      "ru": "Raven",
+      "fr": "Raven"
+    },
+    "639": {
+      "en": "Tempest",
+      "zh": "狂暴级",
+      "ja": "テンペスト",
+      "de": "Tempest",
+      "ru": "Tempest",
+      "fr": "Tempest"
+    },
+    "640": {
+      "en": "Scorpion",
+      "zh": "毒蝎级",
+      "ja": "スコーピオン",
+      "de": "Scorpion",
+      "ru": "Scorpion",
+      "fr": "Scorpion"
+    },
+    "641": {
+      "en": "Megathron",
+      "zh": "万王宝座级",
+      "ja": "メガソロン",
+      "de": "Megathron",
+      "ru": "Megathron",
+      "fr": "Megathron"
+    },
+    "642": {
+      "en": "Apocalypse",
+      "zh": "灾难级",
+      "ja": "アポカリプス",
+      "de": "Apocalypse",
+      "ru": "Apocalypse",
+      "fr": "Apocalypse"
+    },
+    "643": {
+      "en": "Armageddon",
+      "zh": "末日沙场级",
+      "ja": "アルマゲドン",
+      "de": "Armageddon",
+      "ru": "Armageddon",
+      "fr": "Armageddon"
+    },
+    "644": {
+      "en": "Typhoon",
+      "zh": "台风级",
+      "ja": "タイフーン",
+      "de": "Typhoon",
+      "ru": "Typhoon",
+      "fr": "Typhoon"
+    },
+    "645": {
+      "en": "Dominix",
+      "zh": "多米尼克斯级",
+      "ja": "ドミニックス",
+      "de": "Dominix",
+      "ru": "Dominix",
+      "fr": "Dominix"
+    },
+    "648": {
+      "en": "Badger",
+      "zh": "獾级",
+      "ja": "バッジャー",
+      "de": "Badger",
+      "ru": "Badger",
+      "fr": "Badger"
+    },
+    "649": {
+      "en": "Tayra",
+      "zh": "狐鼬级",
+      "ja": "タイラ",
+      "de": "Tayra",
+      "ru": "Tayra",
+      "fr": "Tayra"
+    },
+    "650": {
+      "en": "Nereus",
+      "zh": "涅鲁斯级",
+      "ja": "ネレウス",
+      "de": "Nereus",
+      "ru": "Nereus",
+      "fr": "Nereus"
+    },
+    "651": {
+      "en": "Hoarder",
+      "zh": "囤积者级",
+      "ja": "ホーダー",
+      "de": "Hoarder",
+      "ru": "Hoarder",
+      "fr": "Hoarder"
+    },
+    "652": {
+      "en": "Mammoth",
+      "zh": "猛犸级",
+      "ja": "マンモス",
+      "de": "Mammoth",
+      "ru": "Mammoth",
+      "fr": "Mammoth"
+    },
+    "653": {
+      "en": "Wreathe",
+      "zh": "环绕级",
+      "ja": "ウレス",
+      "de": "Wreathe",
+      "ru": "Wreathe",
+      "fr": "Wreathe"
+    },
+    "654": {
+      "en": "Kryos",
+      "zh": "克琉斯级",
+      "ja": "クリオス",
+      "de": "Kryos",
+      "ru": "Kryos",
+      "fr": "Kryos"
+    },
+    "655": {
+      "en": "Epithal",
+      "zh": "埃比斯级",
+      "ja": "エピタル",
+      "de": "Epithal",
+      "ru": "Epithal",
+      "fr": "Epithal"
+    },
+    "656": {
+      "en": "Miasmos",
+      "zh": "米亚莫斯级",
+      "ja": "ミアスモス",
+      "de": "Miasmos",
+      "ru": "Miasmos",
+      "fr": "Miasmos"
+    },
+    "657": {
+      "en": "Iteron Mark V",
+      "zh": "伊特龙级MKV",
+      "ja": "イタロンマークV",
+      "de": "Iteron Mark V",
+      "ru": "Iteron Mark V",
+      "fr": "Iteron Mark V"
+    },
+    "671": {
+      "en": "Erebus",
+      "zh": "俄洛巴斯级",
+      "ja": "エレバス",
+      "de": "Erebus",
+      "ru": "Erebus",
+      "fr": "Erebus"
+    },
+    "672": {
+      "en": "Caldari Shuttle",
+      "zh": "加达里穿梭机",
+      "ja": "カルダリシャトル",
+      "de": "Caldari Shuttle",
+      "ru": "Caldari Shuttle",
+      "fr": "Navette caldari"
+    },
+    "1944": {
+      "en": "Bestower",
+      "zh": "恩赐者级",
+      "ja": "ビストワー",
+      "de": "Bestower",
+      "ru": "Bestower",
+      "fr": "Bestower"
+    },
+    "2006": {
+      "en": "Omen",
+      "zh": "启示级",
+      "ja": "オーメン",
+      "de": "Omen",
+      "ru": "Omen",
+      "fr": "Omen"
+    },
+    "2078": {
+      "en": "Zephyr",
+      "zh": "微风级",
+      "ja": "ゼファー",
+      "de": "Zephyr",
+      "ru": "Zephyr",
+      "fr": "Zephyr"
+    },
+    "2161": {
+      "en": "Crucifier",
+      "zh": "磨难级",
+      "ja": "クルセファー",
+      "de": "Crucifier",
+      "ru": "Crucifier",
+      "fr": "Crucifier"
+    },
+    "2834": {
+      "en": "Utu",
+      "zh": "乌图级",
+      "ja": "ウツ",
+      "de": "Utu",
+      "ru": "Utu",
+      "fr": "Utu"
+    },
+    "2836": {
+      "en": "Adrestia",
+      "zh": "复仇女神级",
+      "ja": "アドラステア",
+      "de": "Adrestia",
+      "ru": "Adrestia",
+      "fr": "Adrestia"
+    },
+    "2863": {
+      "en": "Primae",
+      "zh": "元始级",
+      "ja": "プライム",
+      "de": "Primae",
+      "ru": "Primae",
+      "fr": "Primae"
+    },
+    "2998": {
+      "en": "Noctis",
+      "zh": "黑夜级",
+      "ja": "ノクティス",
+      "de": "Noctis",
+      "ru": "Noctis",
+      "fr": "Noctis"
+    },
+    "3514": {
+      "en": "Revenant",
+      "zh": "归魂者级",
+      "ja": "レベナント",
+      "de": "Revenant",
+      "ru": "Revenant",
+      "fr": "Revenant"
+    },
+    "3516": {
+      "en": "Malice",
+      "zh": "恶意级",
+      "ja": "マライス",
+      "de": "Malice",
+      "ru": "Malice",
+      "fr": "Malice"
+    },
+    "3518": {
+      "en": "Vangel",
+      "zh": "传道者级",
+      "ja": "ヴァンジェル",
+      "de": "Vangel",
+      "ru": "Vangel",
+      "fr": "Vangel"
+    },
+    "3532": {
+      "en": "Echelon",
+      "zh": "梯队级",
+      "ja": "エシュロン",
+      "de": "Echelon",
+      "ru": "Echelon",
+      "fr": "Echelon"
+    },
+    "3756": {
+      "en": "Gnosis",
+      "zh": "灵感级",
+      "ja": "グノーシス",
+      "de": "Gnosis",
+      "ru": "Gnosis",
+      "fr": "Gnosis"
+    },
+    "3764": {
+      "en": "Leviathan",
+      "zh": "勒维亚坦级",
+      "ja": "リバイアサン",
+      "de": "Leviathan",
+      "ru": "Leviathan",
+      "fr": "Leviathan"
+    },
+    "3766": {
+      "en": "Vigil",
+      "zh": "守夜者级",
+      "ja": "ヴィジリ",
+      "de": "Vigil",
+      "ru": "Vigil",
+      "fr": "Vigil"
+    },
+    "4302": {
+      "en": "Oracle",
+      "zh": "预言级",
+      "ja": "オラクル",
+      "de": "Oracle",
+      "ru": "Oracle",
+      "fr": "Oracle"
+    },
+    "4306": {
+      "en": "Naga",
+      "zh": "娜迦级",
+      "ja": "ナーガ",
+      "de": "Naga",
+      "ru": "Naga",
+      "fr": "Naga"
+    },
+    "4308": {
+      "en": "Talos",
+      "zh": "塔洛斯级",
+      "ja": "タロス",
+      "de": "Talos",
+      "ru": "Talos",
+      "fr": "Talos"
+    },
+    "4310": {
+      "en": "Tornado",
+      "zh": "龙卷风级",
+      "ja": "トルネード",
+      "de": "Tornado",
+      "ru": "Tornado",
+      "fr": "Tornado"
+    },
+    "4363": {
+      "en": "Miasmos Quafe Ultra Edition",
+      "zh": "米亚莫斯级酷菲特强版",
+      "ja": "ミアスモスクァフェウルトラ仕様",
+      "de": "Miasmos Quafe Ultra Edition",
+      "ru": "Miasmos Quafe Ultra Edition",
+      "fr": "Miasmos édition Quafe Ultra"
+    },
+    "4388": {
+      "en": "Miasmos Quafe Ultramarine Edition",
+      "zh": "米亚莫斯级酷菲深蓝版",
+      "ja": "ミアスモスクァフェウルトラマリン仕様",
+      "de": "Miasmos Quafe Ultramarine Edition",
+      "ru": "Miasmos Quafe Ultramarine Edition",
+      "fr": "Miasmos édition Quafe Ultramarine"
+    },
+    "11011": {
+      "en": "Guardian-Vexor",
+      "zh": "狂怒守卫者级",
+      "ja": "ガーディアンベクサー",
+      "de": "Guardian-Vexor",
+      "ru": "Guardian-Vexor",
+      "fr": "Guardian-Vexor"
+    },
+    "11129": {
+      "en": "Gallente Shuttle",
+      "zh": "盖伦特穿梭机",
+      "ja": "ガレンテシャトル",
+      "de": "Gallente Shuttle",
+      "ru": "Gallente Shuttle",
+      "fr": "Navette gallente"
+    },
+    "11132": {
+      "en": "Minmatar Shuttle",
+      "zh": "米玛塔尔穿梭机",
+      "ja": "ミンマターシャトル",
+      "de": "Minmatar Shuttle",
+      "ru": "Minmatar Shuttle",
+      "fr": "Navette minmatar"
+    },
+    "11134": {
+      "en": "Amarr Shuttle",
+      "zh": "艾玛穿梭机",
+      "ja": "アマーシャトル",
+      "de": "Amarr Shuttle",
+      "ru": "Amarr Shuttle",
+      "fr": "Navette amarr"
+    },
+    "11172": {
+      "en": "Helios",
+      "zh": "太阳神级",
+      "ja": "ヘリオス",
+      "de": "Helios",
+      "ru": "Helios",
+      "fr": "Helios"
+    },
+    "11174": {
+      "en": "Keres",
+      "zh": "克勒斯级",
+      "ja": "ケレス",
+      "de": "Keres",
+      "ru": "Keres",
+      "fr": "Keres"
+    },
+    "11176": {
+      "en": "Crow",
+      "zh": "黑鸦级",
+      "ja": "クロウ",
+      "de": "Crow",
+      "ru": "Crow",
+      "fr": "Crow"
+    },
+    "11178": {
+      "en": "Raptor",
+      "zh": "猛禽级",
+      "ja": "ラプター",
+      "de": "Raptor",
+      "ru": "Raptor",
+      "fr": "Raptor"
+    },
+    "11182": {
+      "en": "Cheetah",
+      "zh": "猎豹级",
+      "ja": "チーター",
+      "de": "Cheetah",
+      "ru": "Cheetah",
+      "fr": "Cheetah"
+    },
+    "11184": {
+      "en": "Crusader",
+      "zh": "十字军级",
+      "ja": "クルセイダー",
+      "de": "Crusader",
+      "ru": "Crusader",
+      "fr": "Crusader"
+    },
+    "11186": {
+      "en": "Malediction",
+      "zh": "咒灭级",
+      "ja": "メルディクション",
+      "de": "Malediction",
+      "ru": "Malediction",
+      "fr": "Malediction"
+    },
+    "11188": {
+      "en": "Anathema",
+      "zh": "咒逐级",
+      "ja": "アナシマ",
+      "de": "Anathema",
+      "ru": "Anathema",
+      "fr": "Anathema"
+    },
+    "11190": {
+      "en": "Sentinel",
+      "zh": "哨兵级",
+      "ja": "センチネル",
+      "de": "Sentinel",
+      "ru": "Sentinel",
+      "fr": "Sentinel"
+    },
+    "11192": {
+      "en": "Buzzard",
+      "zh": "秃鹰级",
+      "ja": "バザード",
+      "de": "Buzzard",
+      "ru": "Buzzard",
+      "fr": "Buzzard"
+    },
+    "11194": {
+      "en": "Kitsune",
+      "zh": "狐妖级",
+      "ja": "キツネ",
+      "de": "Kitsune",
+      "ru": "Kitsune",
+      "fr": "Kitsune"
+    },
+    "11196": {
+      "en": "Claw",
+      "zh": "利爪级",
+      "ja": "クロー",
+      "de": "Claw",
+      "ru": "Claw",
+      "fr": "Claw"
+    },
+    "11198": {
+      "en": "Stiletto",
+      "zh": "短剑级",
+      "ja": "スティレット",
+      "de": "Stiletto",
+      "ru": "Stiletto",
+      "fr": "Stiletto"
+    },
+    "11200": {
+      "en": "Taranis",
+      "zh": "塔纳尼斯级",
+      "ja": "タラニス",
+      "de": "Taranis",
+      "ru": "Taranis",
+      "fr": "Taranis"
+    },
+    "11202": {
+      "en": "Ares",
+      "zh": "阿瑞斯级",
+      "ja": "エリーズ",
+      "de": "Ares",
+      "ru": "Ares",
+      "fr": "Ares"
+    },
+    "11365": {
+      "en": "Vengeance",
+      "zh": "复仇级",
+      "ja": "ベンジェンス",
+      "de": "Vengeance",
+      "ru": "Vengeance",
+      "fr": "Vengeance"
+    },
+    "11371": {
+      "en": "Wolf",
+      "zh": "猎狼级",
+      "ja": "ウルフ",
+      "de": "Wolf",
+      "ru": "Wolf",
+      "fr": "Wolf"
+    },
+    "11377": {
+      "en": "Nemesis",
+      "zh": "纳美西斯级",
+      "ja": "ネメシス",
+      "de": "Nemesis",
+      "ru": "Nemesis",
+      "fr": "Nemesis"
+    },
+    "11379": {
+      "en": "Hawk",
+      "zh": "战鹰级",
+      "ja": "ホーク",
+      "de": "Hawk",
+      "ru": "Hawk",
+      "fr": "Hawk"
+    },
+    "11381": {
+      "en": "Harpy",
+      "zh": "女妖级",
+      "ja": "ハーピー",
+      "de": "Harpy",
+      "ru": "Harpy",
+      "fr": "Harpy"
+    },
+    "11387": {
+      "en": "Hyena",
+      "zh": "土狼级",
+      "ja": "ハイエナ",
+      "de": "Hyena",
+      "ru": "Hyena",
+      "fr": "Hyena"
+    },
+    "11393": {
+      "en": "Retribution",
+      "zh": "审判者级",
+      "ja": "レトリビューション",
+      "de": "Retribution",
+      "ru": "Retribution",
+      "fr": "Retribution"
+    },
+    "11400": {
+      "en": "Jaguar",
+      "zh": "美洲虎级",
+      "ja": "ジャガー",
+      "de": "Jaguar",
+      "ru": "Jaguar",
+      "fr": "Jaguar"
+    },
+    "11567": {
+      "en": "Avatar",
+      "zh": "神使级",
+      "ja": "アバター",
+      "de": "Avatar",
+      "ru": "Avatar",
+      "fr": "Avatar"
+    },
+    "11936": {
+      "en": "Apocalypse Imperial Issue",
+      "zh": "灾难级帝国型",
+      "ja": "アポカリプス帝国仕様",
+      "de": "Apocalypse Imperial Issue",
+      "ru": "Apocalypse Imperial Issue",
+      "fr": "Apocalypse modèle impérial"
+    },
+    "11938": {
+      "en": "Armageddon Imperial Issue",
+      "zh": "末日沙场级帝国型",
+      "ja": "アルマゲドン帝国仕様",
+      "de": "Armageddon Imperial Issue",
+      "ru": "Armageddon Imperial Issue",
+      "fr": "Armageddon modèle impérial"
+    },
+    "11940": {
+      "en": "Gold Magnate",
+      "zh": "黄金富豪级",
+      "ja": "ゴールドマグニート",
+      "de": "Gold Magnate",
+      "ru": "Gold Magnate",
+      "fr": "Gold Magnate"
+    },
+    "11942": {
+      "en": "Silver Magnate",
+      "zh": "白银富豪级",
+      "ja": "シルバーマグニート",
+      "de": "Silver Magnate",
+      "ru": "Silver Magnate",
+      "fr": "Silver Magnate"
+    },
+    "11957": {
+      "en": "Falcon",
+      "zh": "战隼级",
+      "ja": "ファルコン",
+      "de": "Falcon",
+      "ru": "Falcon",
+      "fr": "Falcon"
+    },
+    "11959": {
+      "en": "Rook",
+      "zh": "白嘴鸦级",
+      "ja": "ルーク",
+      "de": "Rook",
+      "ru": "Rook",
+      "fr": "Rook"
+    },
+    "11961": {
+      "en": "Huginn",
+      "zh": "休津级",
+      "ja": "フギン",
+      "de": "Huginn",
+      "ru": "Huginn",
+      "fr": "Huginn"
+    },
+    "11963": {
+      "en": "Rapier",
+      "zh": "长剑级",
+      "ja": "レイピア",
+      "de": "Rapier",
+      "ru": "Rapier",
+      "fr": "Rapier"
+    },
+    "11965": {
+      "en": "Pilgrim",
+      "zh": "朝圣级",
+      "ja": "ピルグリム",
+      "de": "Pilgrim",
+      "ru": "Pilgrim",
+      "fr": "Pilgrim"
+    },
+    "11969": {
+      "en": "Arazu",
+      "zh": "埃拉兹级",
+      "ja": "アラズ",
+      "de": "Arazu",
+      "ru": "Arazu",
+      "fr": "Arazu"
+    },
+    "11971": {
+      "en": "Lachesis",
+      "zh": "拉克希斯级",
+      "ja": "ラケシス",
+      "de": "Lachesis",
+      "ru": "Lachesis",
+      "fr": "Lachesis"
+    },
+    "11978": {
+      "en": "Scimitar",
+      "zh": "曲剑级",
+      "ja": "シミター",
+      "de": "Scimitar",
+      "ru": "Scimitar",
+      "fr": "Scimitar"
+    },
+    "11985": {
+      "en": "Basilisk",
+      "zh": "皇冠蜥级",
+      "ja": "バシリスク",
+      "de": "Basilisk",
+      "ru": "Basilisk",
+      "fr": "Basilisk"
+    },
+    "11987": {
+      "en": "Guardian",
+      "zh": "守卫级",
+      "ja": "ガーディアン",
+      "de": "Guardian",
+      "ru": "Guardian",
+      "fr": "Guardian"
+    },
+    "11989": {
+      "en": "Oneiros",
+      "zh": "奥内罗斯级",
+      "ja": "オネイロス",
+      "de": "Oneiros",
+      "ru": "Oneiros",
+      "fr": "Oneiros"
+    },
+    "11993": {
+      "en": "Cerberus",
+      "zh": "希尔博拉斯级",
+      "ja": "ケルベロス",
+      "de": "Cerberus",
+      "ru": "Cerberus",
+      "fr": "Cerberus"
+    },
+    "11995": {
+      "en": "Onyx",
+      "zh": "奥尼克斯级",
+      "ja": "オニキス",
+      "de": "Onyx",
+      "ru": "Onyx",
+      "fr": "Onyx"
+    },
+    "11999": {
+      "en": "Vagabond",
+      "zh": "流浪级",
+      "ja": "バガボンド",
+      "de": "Vagabond",
+      "ru": "Vagabond",
+      "fr": "Vagabond"
+    },
+    "12003": {
+      "en": "Zealot",
+      "zh": "狂热级",
+      "ja": "ゼレット",
+      "de": "Zealot",
+      "ru": "Zealot",
+      "fr": "Zealot"
+    },
+    "12005": {
+      "en": "Ishtar",
+      "zh": "伊什塔级",
+      "ja": "イシュタル",
+      "de": "Ishtar",
+      "ru": "Ishtar",
+      "fr": "Ishtar"
+    },
+    "12011": {
+      "en": "Eagle",
+      "zh": "银鹰级",
+      "ja": "イーグル",
+      "de": "Eagle",
+      "ru": "Eagle",
+      "fr": "Eagle"
+    },
+    "12013": {
+      "en": "Broadsword",
+      "zh": "阔刀级",
+      "ja": "ブロードソード",
+      "de": "Broadsword",
+      "ru": "Broadsword",
+      "fr": "Broadsword"
+    },
+    "12015": {
+      "en": "Muninn",
+      "zh": "缪宁级",
+      "ja": "ムニン",
+      "de": "Muninn",
+      "ru": "Muninn",
+      "fr": "Muninn"
+    },
+    "12017": {
+      "en": "Devoter",
+      "zh": "奉献级",
+      "ja": "ディボーター",
+      "de": "Devoter",
+      "ru": "Devoter",
+      "fr": "Devoter"
+    },
+    "12019": {
+      "en": "Sacrilege",
+      "zh": "渎圣级",
+      "ja": "サクリッジ",
+      "de": "Sacrilege",
+      "ru": "Sacrilege",
+      "fr": "Sacrilege"
+    },
+    "12021": {
+      "en": "Phobos",
+      "zh": "伏波斯级",
+      "ja": "フォボス",
+      "de": "Phobos",
+      "ru": "Phobos",
+      "fr": "Phobos"
+    },
+    "12023": {
+      "en": "Deimos",
+      "zh": "戴默斯级",
+      "ja": "デイモス",
+      "de": "Deimos",
+      "ru": "Deimos",
+      "fr": "Deimos"
+    },
+    "12032": {
+      "en": "Manticore",
+      "zh": "蝎尾怪级",
+      "ja": "マンティコア",
+      "de": "Manticore",
+      "ru": "Manticore",
+      "fr": "Manticore"
+    },
+    "12034": {
+      "en": "Hound",
+      "zh": "猎犬级",
+      "ja": "ハウンド",
+      "de": "Hound",
+      "ru": "Hound",
+      "fr": "Hound"
+    },
+    "12038": {
+      "en": "Purifier",
+      "zh": "净化级",
+      "ja": "ピュリファイヤー",
+      "de": "Purifier",
+      "ru": "Purifier",
+      "fr": "Purifier"
+    },
+    "12042": {
+      "en": "Ishkur",
+      "zh": "伊什库尔级",
+      "ja": "イシュカー",
+      "de": "Ishkur",
+      "ru": "Ishkur",
+      "fr": "Ishkur"
+    },
+    "12044": {
+      "en": "Enyo",
+      "zh": "恩尤级",
+      "ja": "エンヨ",
+      "de": "Enyo",
+      "ru": "Enyo",
+      "fr": "Enyo"
+    },
+    "12729": {
+      "en": "Crane",
+      "zh": "天鹤级",
+      "ja": "クレーン",
+      "de": "Crane",
+      "ru": "Crane",
+      "fr": "Crane"
+    },
+    "12731": {
+      "en": "Bustard",
+      "zh": "大鸨级",
+      "ja": "バスタード",
+      "de": "Bustard",
+      "ru": "Bustard",
+      "fr": "Bustard"
+    },
+    "12733": {
+      "en": "Prorator",
+      "zh": "分裂级",
+      "ja": "プロレーター",
+      "de": "Prorator",
+      "ru": "Prorator",
+      "fr": "Prorator"
+    },
+    "12735": {
+      "en": "Prowler",
+      "zh": "徘徊者级",
+      "ja": "プラウラー",
+      "de": "Prowler",
+      "ru": "Prowler",
+      "fr": "Prowler"
+    },
+    "12743": {
+      "en": "Viator",
+      "zh": "旅行者级",
+      "ja": "ビアトール",
+      "de": "Viator",
+      "ru": "Viator",
+      "fr": "Viator"
+    },
+    "12745": {
+      "en": "Occator",
+      "zh": "奥卡托级",
+      "ja": "オカター",
+      "de": "Occator",
+      "ru": "Occator",
+      "fr": "Occator"
+    },
+    "12747": {
+      "en": "Mastodon",
+      "zh": "巨象级",
+      "ja": "マストドン",
+      "de": "Mastodon",
+      "ru": "Mastodon",
+      "fr": "Mastodon"
+    },
+    "12753": {
+      "en": "Impel",
+      "zh": "激进级",
+      "ja": "インペル",
+      "de": "Impel",
+      "ru": "Impel",
+      "fr": "Impel"
+    },
+    "13202": {
+      "en": "Megathron Federate Issue",
+      "zh": "万王宝座级联邦型",
+      "ja": "メガソロン連合軍仕様",
+      "de": "Megathron Federate Issue",
+      "ru": "Megathron Federate Issue",
+      "fr": "Megathron modèle Fédération"
+    },
+    "16227": {
+      "en": "Ferox",
+      "zh": "猛鲑级",
+      "ja": "フェロックス",
+      "de": "Ferox",
+      "ru": "Ferox",
+      "fr": "Ferox"
+    },
+    "16229": {
+      "en": "Brutix",
+      "zh": "布鲁提克斯级",
+      "ja": "ブルティクス",
+      "de": "Brutix",
+      "ru": "Brutix",
+      "fr": "Brutix"
+    },
+    "16231": {
+      "en": "Cyclone",
+      "zh": "飓风级",
+      "ja": "サイクロン",
+      "de": "Cyclone",
+      "ru": "Cyclone",
+      "fr": "Cyclone"
+    },
+    "16233": {
+      "en": "Prophecy",
+      "zh": "先知级",
+      "ja": "プロフェシー",
+      "de": "Prophecy",
+      "ru": "Prophecy",
+      "fr": "Prophecy"
+    },
+    "16236": {
+      "en": "Coercer",
+      "zh": "强制者级",
+      "ja": "コウアーサー",
+      "de": "Coercer",
+      "ru": "Coercer",
+      "fr": "Coercer"
+    },
+    "16238": {
+      "en": "Cormorant",
+      "zh": "海燕级",
+      "ja": "コーモラント",
+      "de": "Cormorant",
+      "ru": "Cormorant",
+      "fr": "Cormorant"
+    },
+    "16240": {
+      "en": "Catalyst",
+      "zh": "促进级",
+      "ja": "カタリスト",
+      "de": "Catalyst",
+      "ru": "Catalyst",
+      "fr": "Catalyst"
+    },
+    "16242": {
+      "en": "Thrasher",
+      "zh": "长尾鲛级",
+      "ja": "シュラッシャー",
+      "de": "Thrasher",
+      "ru": "Thrasher",
+      "fr": "Thrasher"
+    },
+    "17476": {
+      "en": "Covetor",
+      "zh": "妄想级",
+      "ja": "コベトアー",
+      "de": "Covetor",
+      "ru": "Covetor",
+      "fr": "Covetor"
+    },
+    "17478": {
+      "en": "Retriever",
+      "zh": "回旋者级",
+      "ja": "レトリーバー",
+      "de": "Retriever",
+      "ru": "Retriever",
+      "fr": "Retriever"
+    },
+    "17480": {
+      "en": "Procurer",
+      "zh": "猎获级",
+      "ja": "プロキュアラー",
+      "de": "Procurer",
+      "ru": "Procurer",
+      "fr": "Procurer"
+    },
+    "17619": {
+      "en": "Caldari Navy Hookbill",
+      "zh": "加达里海军霍克比尔级",
+      "ja": "カルダリ海軍仕様フックビル",
+      "de": "Caldari Navy Hookbill",
+      "ru": "Caldari Navy Hookbill",
+      "fr": "Hookbill de la Caldari Navy"
+    },
+    "17634": {
+      "en": "Caracal Navy Issue",
+      "zh": "狞獾级海军型",
+      "ja": "カラカル海軍仕様",
+      "de": "Caracal Navy Issue",
+      "ru": "Caracal Navy Issue",
+      "fr": "Caracal modèle Navy"
+    },
+    "17636": {
+      "en": "Raven Navy Issue",
+      "zh": "乌鸦级海军型",
+      "ja": "レイブン海軍仕様",
+      "de": "Raven Navy Issue",
+      "ru": "Raven Navy Issue",
+      "fr": "Raven modèle Navy"
+    },
+    "17703": {
+      "en": "Imperial Navy Slicer",
+      "zh": "帝国海军切割机级",
+      "ja": "帝国海軍仕様スライサー",
+      "de": "Imperial Navy Slicer",
+      "ru": "Imperial Navy Slicer",
+      "fr": "Slicer de la Navy impériale"
+    },
+    "17709": {
+      "en": "Omen Navy Issue",
+      "zh": "启示级海军型",
+      "ja": "オーメン海軍仕様",
+      "de": "Omen Navy Issue",
+      "ru": "Omen Navy Issue",
+      "fr": "Omen modèle Navy"
+    },
+    "17713": {
+      "en": "Stabber Fleet Issue",
+      "zh": "刺客级舰队型",
+      "ja": "スタッバー海軍仕様",
+      "de": "Stabber Fleet Issue",
+      "ru": "Stabber Fleet Issue",
+      "fr": "Stabber modèle Flotte"
+    },
+    "17715": {
+      "en": "Gila",
+      "zh": "毒蜥级",
+      "ja": "ギラ",
+      "de": "Gila",
+      "ru": "Gila",
+      "fr": "Gila"
+    },
+    "17718": {
+      "en": "Phantasm",
+      "zh": "幽灵级",
+      "ja": "ファンタズム",
+      "de": "Phantasm",
+      "ru": "Phantasm",
+      "fr": "Phantasm"
+    },
+    "17720": {
+      "en": "Cynabal",
+      "zh": "塞纳波级",
+      "ja": "サイノバル",
+      "de": "Cynabal",
+      "ru": "Cynabal",
+      "fr": "Cynabal"
+    },
+    "17722": {
+      "en": "Vigilant",
+      "zh": "警惕级",
+      "ja": "ヴィジラント",
+      "de": "Vigilant",
+      "ru": "Vigilant",
+      "fr": "Vigilant"
+    },
+    "17726": {
+      "en": "Apocalypse Navy Issue",
+      "zh": "灾难级海军型",
+      "ja": "アポカリプス海軍仕様",
+      "de": "Apocalypse Navy Issue",
+      "ru": "Apocalypse Navy Issue",
+      "fr": "Apocalypse modèle Navy"
+    },
+    "17728": {
+      "en": "Megathron Navy Issue",
+      "zh": "万王宝座级海军型",
+      "ja": "メガソロン海軍仕様",
+      "de": "Megathron Navy Issue",
+      "ru": "Megathron Navy Issue",
+      "fr": "Megathron modèle Navy"
+    },
+    "17732": {
+      "en": "Tempest Fleet Issue",
+      "zh": "狂暴级舰队型",
+      "ja": "テンペスト海軍仕様",
+      "de": "Tempest Fleet Issue",
+      "ru": "Tempest Fleet Issue",
+      "fr": "Tempest modèle Flotte"
+    },
+    "17736": {
+      "en": "Nightmare",
+      "zh": "噩梦级",
+      "ja": "ナイトメア",
+      "de": "Nightmare",
+      "ru": "Nightmare",
+      "fr": "Nightmare"
+    },
+    "17738": {
+      "en": "Machariel",
+      "zh": "马克瑞级",
+      "ja": "マカリエル",
+      "de": "Machariel",
+      "ru": "Machariel",
+      "fr": "Machariel"
+    },
+    "17740": {
+      "en": "Vindicator",
+      "zh": "复仇者级",
+      "ja": "ビンディケイター",
+      "de": "Vindicator",
+      "ru": "Vindicator",
+      "fr": "Vindicator"
+    },
+    "17812": {
+      "en": "Republic Fleet Firetail",
+      "zh": "共和舰队火尾鸡级",
+      "ja": "共和国海軍仕様ファイアテイル",
+      "de": "Republic Fleet Firetail",
+      "ru": "Republic Fleet Firetail",
+      "fr": "Firetail de la Republic Fleet"
+    },
+    "17841": {
+      "en": "Federation Navy Comet",
+      "zh": "联邦海军彗星级",
+      "ja": "連邦海軍仕様コメット",
+      "de": "Federation Navy Comet",
+      "ru": "Federation Navy Comet",
+      "fr": "Comet de la Federation Navy"
+    },
+    "17843": {
+      "en": "Vexor Navy Issue",
+      "zh": "狂怒者级海军型",
+      "ja": "ベクサー海軍仕様",
+      "de": "Vexor Navy Issue",
+      "ru": "Vexor Navy Issue",
+      "fr": "Vexor modèle Navy"
+    },
+    "17918": {
+      "en": "Rattlesnake",
+      "zh": "响尾蛇级",
+      "ja": "ラトルスネーク",
+      "de": "Rattlesnake",
+      "ru": "Rattlesnake",
+      "fr": "Rattlesnake"
+    },
+    "17920": {
+      "en": "Bhaalgorn",
+      "zh": "巴戈龙级",
+      "ja": "バールゴーン",
+      "de": "Bhaalgorn",
+      "ru": "Bhaalgorn",
+      "fr": "Bhaalgorn"
+    },
+    "17922": {
+      "en": "Ashimmu",
+      "zh": "阿什姆级",
+      "ja": "アシッムー",
+      "de": "Ashimmu",
+      "ru": "Ashimmu",
+      "fr": "Ashimmu"
+    },
+    "17924": {
+      "en": "Succubus",
+      "zh": "魔女级",
+      "ja": "サキュバス",
+      "de": "Succubus",
+      "ru": "Succubus",
+      "fr": "Succubus"
+    },
+    "17926": {
+      "en": "Cruor",
+      "zh": "凝血级",
+      "ja": "クルール",
+      "de": "Cruor",
+      "ru": "Cruor",
+      "fr": "Cruor"
+    },
+    "17928": {
+      "en": "Daredevil",
+      "zh": "夜魔侠级",
+      "ja": "デアデビル",
+      "de": "Daredevil",
+      "ru": "Daredevil",
+      "fr": "Daredevil"
+    },
+    "17930": {
+      "en": "Worm",
+      "zh": "潜龙级",
+      "ja": "ワーム",
+      "de": "Worm",
+      "ru": "Worm",
+      "fr": "Worm"
+    },
+    "17932": {
+      "en": "Dramiel",
+      "zh": "德拉米尔级",
+      "ja": "ドラミエル",
+      "de": "Dramiel",
+      "ru": "Dramiel",
+      "fr": "Dramiel"
+    },
+    "19720": {
+      "en": "Revelation",
+      "zh": "神示级",
+      "ja": "レベレーション",
+      "de": "Revelation",
+      "ru": "Revelation",
+      "fr": "Revelation"
+    },
+    "19722": {
+      "en": "Naglfar",
+      "zh": "纳迦法级",
+      "ja": "ナグルファー",
+      "de": "Naglfar",
+      "ru": "Naglfar",
+      "fr": "Naglfar"
+    },
+    "19724": {
+      "en": "Moros",
+      "zh": "莫洛级",
+      "ja": "モロス",
+      "de": "Moros",
+      "ru": "Moros",
+      "fr": "Moros"
+    },
+    "19726": {
+      "en": "Phoenix",
+      "zh": "凤凰级",
+      "ja": "フェニックス",
+      "de": "Phoenix",
+      "ru": "Phoenix",
+      "fr": "Phoenix"
+    },
+    "19744": {
+      "en": "Sigil",
+      "zh": "魔符级",
+      "ja": "サイジル",
+      "de": "Sigil",
+      "ru": "Sigil",
+      "fr": "Sigil"
+    },
+    "20125": {
+      "en": "Curse",
+      "zh": "诅咒级",
+      "ja": "カース",
+      "de": "Curse",
+      "ru": "Curse",
+      "fr": "Curse"
+    },
+    "20183": {
+      "en": "Providence",
+      "zh": "普罗维登斯级",
+      "ja": "プロビデンス",
+      "de": "Providence",
+      "ru": "Providence",
+      "fr": "Providence"
+    },
+    "20185": {
+      "en": "Charon",
+      "zh": "渡神级",
+      "ja": "カロン",
+      "de": "Charon",
+      "ru": "Charon",
+      "fr": "Charon"
+    },
+    "20187": {
+      "en": "Obelisk",
+      "zh": "方尖塔级",
+      "ja": "オベリスク",
+      "de": "Obelisk",
+      "ru": "Obelisk",
+      "fr": "Obelisk"
+    },
+    "20189": {
+      "en": "Fenrir",
+      "zh": "芬利厄级",
+      "ja": "フェンリル",
+      "de": "Fenrir",
+      "ru": "Fenrir",
+      "fr": "Fenrir"
+    },
+    "21097": {
+      "en": "Goru's Shuttle",
+      "zh": "高鲁的穿梭机",
+      "ja": "ゴルシャトル",
+      "de": "Goru's Shuttle",
+      "ru": "Goru's Shuttle",
+      "fr": "Navette de Goru"
+    },
+    "21628": {
+      "en": "Guristas Shuttle",
+      "zh": "古斯塔斯穿梭机",
+      "ja": "ガリスタスシャトル",
+      "de": "Guristas Shuttle",
+      "ru": "Guristas Shuttle",
+      "fr": "Navette guristas"
+    },
+    "22428": {
+      "en": "Redeemer",
+      "zh": "救世级",
+      "ja": "リディーマー",
+      "de": "Redeemer",
+      "ru": "Redeemer",
+      "fr": "Redeemer"
+    },
+    "22430": {
+      "en": "Sin",
+      "zh": "罪恶级",
+      "ja": "シン",
+      "de": "Sin",
+      "ru": "Sin",
+      "fr": "Sin"
+    },
+    "22436": {
+      "en": "Widow",
+      "zh": "寡妇级",
+      "ja": "ウィドウ",
+      "de": "Widow",
+      "ru": "Widow",
+      "fr": "Widow"
+    },
+    "22440": {
+      "en": "Panther",
+      "zh": "黑豹级",
+      "ja": "パンサー",
+      "de": "Panther",
+      "ru": "Panther",
+      "fr": "Panther"
+    },
+    "22442": {
+      "en": "Eos",
+      "zh": "曙光女神级",
+      "ja": "エオス",
+      "de": "Eos",
+      "ru": "Eos",
+      "fr": "Eos"
+    },
+    "22444": {
+      "en": "Sleipnir",
+      "zh": "斯雷普尼级",
+      "ja": "スレイプニル",
+      "de": "Sleipnir",
+      "ru": "Sleipnir",
+      "fr": "Sleipnir"
+    },
+    "22446": {
+      "en": "Vulture",
+      "zh": "兀鹫级",
+      "ja": "ボーチャー",
+      "de": "Vulture",
+      "ru": "Vulture",
+      "fr": "Vulture"
+    },
+    "22452": {
+      "en": "Heretic",
+      "zh": "异端级",
+      "ja": "ヘレティック",
+      "de": "Heretic",
+      "ru": "Heretic",
+      "fr": "Heretic"
+    },
+    "22456": {
+      "en": "Sabre",
+      "zh": "剑齿虎级",
+      "ja": "セイバー",
+      "de": "Sabre",
+      "ru": "Sabre",
+      "fr": "Sabre"
+    },
+    "22460": {
+      "en": "Eris",
+      "zh": "厄里斯级",
+      "ja": "エリス",
+      "de": "Eris",
+      "ru": "Eris",
+      "fr": "Eris"
+    },
+    "22464": {
+      "en": "Flycatcher",
+      "zh": "飞燕级",
+      "ja": "フライキャッチャー",
+      "de": "Flycatcher",
+      "ru": "Flycatcher",
+      "fr": "Flycatcher"
+    },
+    "22466": {
+      "en": "Astarte",
+      "zh": "阿施塔特级",
+      "ja": "アスタルト",
+      "de": "Astarte",
+      "ru": "Astarte",
+      "fr": "Astarte"
+    },
+    "22468": {
+      "en": "Claymore",
+      "zh": "月刃级",
+      "ja": "クレイモア",
+      "de": "Claymore",
+      "ru": "Claymore",
+      "fr": "Claymore"
+    },
+    "22470": {
+      "en": "Nighthawk",
+      "zh": "夜鹰级",
+      "ja": "ナイトホーク",
+      "de": "Nighthawk",
+      "ru": "Nighthawk",
+      "fr": "Nighthawk"
+    },
+    "22474": {
+      "en": "Damnation",
+      "zh": "永灭级",
+      "ja": "ダムネーション",
+      "de": "Damnation",
+      "ru": "Damnation",
+      "fr": "Damnation"
+    },
+    "22544": {
+      "en": "Hulk",
+      "zh": "霍克级",
+      "ja": "ハルク",
+      "de": "Hulk",
+      "ru": "Hulk",
+      "fr": "Hulk"
+    },
+    "22546": {
+      "en": "Skiff",
+      "zh": "轻舟级",
+      "ja": "スキフ",
+      "de": "Skiff",
+      "ru": "Skiff",
+      "fr": "Skiff"
+    },
+    "22548": {
+      "en": "Mackinaw",
+      "zh": "麦基诺级",
+      "ja": "マッキノー",
+      "de": "Mackinaw",
+      "ru": "Mackinaw",
+      "fr": "Mackinaw"
+    },
+    "22852": {
+      "en": "Hel",
+      "zh": "冥府级",
+      "ja": "ヘル",
+      "de": "Hel",
+      "ru": "Hel",
+      "fr": "Hel"
+    },
+    "23757": {
+      "en": "Archon",
+      "zh": "执政官级",
+      "ja": "アーコン",
+      "de": "Archon",
+      "ru": "Archon",
+      "fr": "Archon"
+    },
+    "23773": {
+      "en": "Ragnarok",
+      "zh": "拉格纳洛克级",
+      "ja": "ラグナロク",
+      "de": "Ragnarok",
+      "ru": "Ragnarok",
+      "fr": "Ragnarok"
+    },
+    "23911": {
+      "en": "Thanatos",
+      "zh": "绝念级",
+      "ja": "タナトス",
+      "de": "Thanatos",
+      "ru": "Thanatos",
+      "fr": "Thanatos"
+    },
+    "23913": {
+      "en": "Nyx",
+      "zh": "夜神级",
+      "ja": "ニクス",
+      "de": "Nyx",
+      "ru": "Nyx",
+      "fr": "Nyx"
+    },
+    "23915": {
+      "en": "Chimera",
+      "zh": "奇美拉级",
+      "ja": "キメラ",
+      "de": "Chimera",
+      "ru": "Chimera",
+      "fr": "Chimera"
+    },
+    "23917": {
+      "en": "Wyvern",
+      "zh": "飞龙级",
+      "ja": "ワイバーン",
+      "de": "Wyvern",
+      "ru": "Wyvern",
+      "fr": "Wyvern"
+    },
+    "23919": {
+      "en": "Aeon",
+      "zh": "万古级",
+      "ja": "イーオン",
+      "de": "Aeon",
+      "ru": "Aeon",
+      "fr": "Aeon"
+    },
+    "24483": {
+      "en": "Nidhoggur",
+      "zh": "尼铎格尔级",
+      "ja": "ニドフッグラー",
+      "de": "Nidhoggur",
+      "ru": "Nidhoggur",
+      "fr": "Nidhoggur"
+    },
+    "24688": {
+      "en": "Rokh",
+      "zh": "鹏鲲级",
+      "ja": "ローク",
+      "de": "Rokh",
+      "ru": "Rokh",
+      "fr": "Rokh"
+    },
+    "24690": {
+      "en": "Hyperion",
+      "zh": "亥伯龙神级",
+      "ja": "ハイペリオン",
+      "de": "Hyperion",
+      "ru": "Hyperion",
+      "fr": "Hyperion"
+    },
+    "24692": {
+      "en": "Abaddon",
+      "zh": "地狱天使级",
+      "ja": "アバドン",
+      "de": "Abaddon",
+      "ru": "Abaddon",
+      "fr": "Abaddon"
+    },
+    "24694": {
+      "en": "Maelstrom",
+      "zh": "死亡漩涡级",
+      "ja": "メイルストローム",
+      "de": "Maelstrom",
+      "ru": "Maelstrom",
+      "fr": "Maelstrom"
+    },
+    "24696": {
+      "en": "Harbinger",
+      "zh": "先驱者级",
+      "ja": "ハービンジャー",
+      "de": "Harbinger",
+      "ru": "Harbinger",
+      "fr": "Harbinger"
+    },
+    "24698": {
+      "en": "Drake",
+      "zh": "幼龙级",
+      "ja": "ドレイク",
+      "de": "Drake",
+      "ru": "Drake",
+      "fr": "Drake"
+    },
+    "24700": {
+      "en": "Myrmidon",
+      "zh": "弥洱米顿级",
+      "ja": "ミュルミドン",
+      "de": "Myrmidon",
+      "ru": "Myrmidon",
+      "fr": "Myrmidon"
+    },
+    "24702": {
+      "en": "Hurricane",
+      "zh": "暴风级",
+      "ja": "ハリケーン",
+      "de": "Hurricane",
+      "ru": "Hurricane",
+      "fr": "Hurricane"
+    },
+    "26840": {
+      "en": "Raven State Issue",
+      "zh": "乌鸦级政府型",
+      "ja": "レイブン連合仕様",
+      "de": "Raven State Issue",
+      "ru": "Raven State Issue",
+      "fr": "Raven modèle étatique"
+    },
+    "26842": {
+      "en": "Tempest Tribal Issue",
+      "zh": "狂暴级部族型",
+      "ja": "テンペスト連盟仕様",
+      "de": "Tempest Tribal Issue",
+      "ru": "Tempest Tribal Issue",
+      "fr": "Tempest modèle tribal"
+    },
+    "28352": {
+      "en": "Rorqual",
+      "zh": "长须鲸级",
+      "ja": "ロークアル",
+      "de": "Rorqual",
+      "ru": "Rorqual",
+      "fr": "Rorqual"
+    },
+    "28606": {
+      "en": "Orca",
+      "zh": "逆戟鲸级",
+      "ja": "オルカ",
+      "de": "Orca",
+      "ru": "Orca",
+      "fr": "Orca"
+    },
+    "28659": {
+      "en": "Paladin",
+      "zh": "帕拉丁级",
+      "ja": "パラディン",
+      "de": "Paladin",
+      "ru": "Paladin",
+      "fr": "Paladin"
+    },
+    "28661": {
+      "en": "Kronos",
+      "zh": "克洛诺斯级",
+      "ja": "クロノス",
+      "de": "Kronos",
+      "ru": "Kronos",
+      "fr": "Kronos"
+    },
+    "28665": {
+      "en": "Vargur",
+      "zh": "恶狼级",
+      "ja": "ヴァーガー",
+      "de": "Vargur",
+      "ru": "Vargur",
+      "fr": "Vargur"
+    },
+    "28710": {
+      "en": "Golem",
+      "zh": "魔像级",
+      "ja": "ゴーレム",
+      "de": "Golem",
+      "ru": "Golem",
+      "fr": "Golem"
+    },
+    "28844": {
+      "en": "Rhea",
+      "zh": "奥鸟级",
+      "ja": "レハ",
+      "de": "Rhea",
+      "ru": "Rhea",
+      "fr": "Rhea"
+    },
+    "28846": {
+      "en": "Nomad",
+      "zh": "游牧者级",
+      "ja": "ノマッド",
+      "de": "Nomad",
+      "ru": "Nomad",
+      "fr": "Nomad"
+    },
+    "28848": {
+      "en": "Anshar",
+      "zh": "安莎尔级",
+      "ja": "アンシャー",
+      "de": "Anshar",
+      "ru": "Anshar",
+      "fr": "Anshar"
+    },
+    "28850": {
+      "en": "Ark",
+      "zh": "方舟级",
+      "ja": "アーク",
+      "de": "Ark",
+      "ru": "Ark",
+      "fr": "Ark"
+    },
+    "29248": {
+      "en": "Magnate",
+      "zh": "富豪级",
+      "ja": "マグニート",
+      "de": "Magnate",
+      "ru": "Magnate",
+      "fr": "Magnate"
+    },
+    "29266": {
+      "en": "Apotheosis",
+      "zh": "神圣穿梭机",
+      "ja": "アポシオシス",
+      "de": "Apotheosis",
+      "ru": "Apotheosis",
+      "fr": "Apotheosis"
+    },
+    "29336": {
+      "en": "Scythe Fleet Issue",
+      "zh": "镰刀级舰队型",
+      "ja": "サイス海軍仕様",
+      "de": "Scythe Fleet Issue",
+      "ru": "Scythe Fleet Issue",
+      "fr": "Scythe modèle Flotte"
+    },
+    "29337": {
+      "en": "Augoror Navy Issue",
+      "zh": "奥格诺级海军型",
+      "ja": "オーゴロー海軍仕様",
+      "de": "Augoror Navy Issue",
+      "ru": "Augoror Navy Issue",
+      "fr": "Augoror modèle Navy"
+    },
+    "29340": {
+      "en": "Osprey Navy Issue",
+      "zh": "鱼鹰级海军型",
+      "ja": "オスプレイ海軍仕様",
+      "de": "Osprey Navy Issue",
+      "ru": "Osprey Navy Issue",
+      "fr": "Osprey modèle Navy"
+    },
+    "29344": {
+      "en": "Exequror Navy Issue",
+      "zh": "送葬者级海军型",
+      "ja": "イクセキュラー海軍仕様",
+      "de": "Exequror Navy Issue",
+      "ru": "Exequror Navy Issue",
+      "fr": "Exequror modèle Navy"
+    },
+    "29984": {
+      "en": "Tengu",
+      "zh": "金鹏级",
+      "ja": "テング",
+      "de": "Tengu",
+      "ru": "Tengu",
+      "fr": "Tengu"
+    },
+    "29986": {
+      "en": "Legion",
+      "zh": "圣卒级",
+      "ja": "レギオン",
+      "de": "Legion",
+      "ru": "Legion",
+      "fr": "Legion"
+    },
+    "29988": {
+      "en": "Proteus",
+      "zh": "海神级",
+      "ja": "プロテウス",
+      "de": "Proteus",
+      "ru": "Proteus",
+      "fr": "Proteus"
+    },
+    "29990": {
+      "en": "Loki",
+      "zh": "洛基级",
+      "ja": "ロキ",
+      "de": "Loki",
+      "ru": "Loki",
+      "fr": "Loki"
+    },
+    "30842": {
+      "en": "InterBus Shuttle",
+      "zh": "星际捷运穿梭机",
+      "ja": "インターバスのシャトル",
+      "de": "InterBus Shuttle",
+      "ru": "Interbus Shuttle",
+      "fr": "Navette InterBus"
+    },
+    "32207": {
+      "en": "Freki",
+      "zh": "暴狼级",
+      "ja": "フレキ",
+      "de": "Freki",
+      "ru": "Freki",
+      "fr": "Freki"
+    },
+    "32209": {
+      "en": "Mimir",
+      "zh": "弥米尔级",
+      "ja": "ミミール",
+      "de": "Mimir",
+      "ru": "Mimir",
+      "fr": "Mimir"
+    },
+    "32305": {
+      "en": "Armageddon Navy Issue",
+      "zh": "末日沙场级海军型",
+      "ja": "アルマゲドン海軍仕様",
+      "de": "Armageddon Navy Issue",
+      "ru": "Armageddon Navy Issue",
+      "fr": "Armageddon modèle Navy"
+    },
+    "32307": {
+      "en": "Dominix Navy Issue",
+      "zh": "多米尼克斯级海军型",
+      "ja": "ドミニックス海軍仕様",
+      "de": "Dominix Navy Issue",
+      "ru": "Dominix Navy Issue",
+      "fr": "Dominix modèle Navy"
+    },
+    "32309": {
+      "en": "Scorpion Navy Issue",
+      "zh": "毒蝎级海军型",
+      "ja": "スコーピオン海軍仕様",
+      "de": "Scorpion Navy Issue",
+      "ru": "Scorpion Navy Issue",
+      "fr": "Scorpion modèle Navy"
+    },
+    "32311": {
+      "en": "Typhoon Fleet Issue",
+      "zh": "台风级舰队型",
+      "ja": "タイフーン海軍仕様",
+      "de": "Typhoon Fleet Issue",
+      "ru": "Typhoon Fleet Issue",
+      "fr": "Typhoon modèle Flotte"
+    },
+    "32788": {
+      "en": "Cambion",
+      "zh": "魔裔级",
+      "ja": "カンビオン",
+      "de": "Cambion",
+      "ru": "Cambion",
+      "fr": "Cambion"
+    },
+    "32790": {
+      "en": "Etana",
+      "zh": "伊塔那级",
+      "ja": "エターナ",
+      "de": "Etana",
+      "ru": "Etana",
+      "fr": "Etana"
+    },
+    "32811": {
+      "en": "Miasmos Amastris Edition",
+      "zh": "米亚莫斯级阿玛斯翠丝版",
+      "ja": "ミアスモスアマストリス仕様",
+      "de": "Miasmos Amastris Edition",
+      "ru": "Miasmos Amastris Edition",
+      "fr": "Miasmos édition Amastris"
+    },
+    "32872": {
+      "en": "Algos",
+      "zh": "阿尔格斯级",
+      "ja": "アルゴス",
+      "de": "Algos",
+      "ru": "Algos",
+      "fr": "Algos"
+    },
+    "32874": {
+      "en": "Dragoon",
+      "zh": "龙骑兵级",
+      "ja": "ドラグーン",
+      "de": "Dragoon",
+      "ru": "Dragoon",
+      "fr": "Dragoon"
+    },
+    "32876": {
+      "en": "Corax",
+      "zh": "渡鸦级",
+      "ja": "コラックス",
+      "de": "Corax",
+      "ru": "Corax",
+      "fr": "Corax"
+    },
+    "32878": {
+      "en": "Talwar",
+      "zh": "弯刀级",
+      "ja": "タルワー",
+      "de": "Talwar",
+      "ru": "Talwar",
+      "fr": "Talwar"
+    },
+    "32880": {
+      "en": "Venture",
+      "zh": "冲锋者级",
+      "ja": "ベンチャー",
+      "de": "Venture",
+      "ru": "Venture",
+      "fr": "Venture"
+    },
+    "33079": {
+      "en": "Hematos",
+      "zh": "未来人类级",
+      "ja": "ヘマトス",
+      "de": "Hematos",
+      "ru": "Hematos",
+      "fr": "Hematos"
+    },
+    "33081": {
+      "en": "Taipan",
+      "zh": "毒蛇级",
+      "ja": "タイパン",
+      "de": "Taipan",
+      "ru": "Taipan",
+      "fr": "Taipan"
+    },
+    "33083": {
+      "en": "Violator",
+      "zh": "违逆者级",
+      "ja": "バイオレイター",
+      "de": "Violator",
+      "ru": "Violator",
+      "fr": "Violator"
+    },
+    "33151": {
+      "en": "Brutix Navy Issue",
+      "zh": "布鲁提克斯级海军型",
+      "ja": "ブルティクス海軍仕様",
+      "de": "Brutix Navy Issue",
+      "ru": "Brutix Navy Issue",
+      "fr": "Brutix modèle Navy"
+    },
+    "33153": {
+      "en": "Drake Navy Issue",
+      "zh": "幼龙级海军型",
+      "ja": "ドレイク海軍仕様",
+      "de": "Drake Navy Issue",
+      "ru": "Drake Navy Issue",
+      "fr": "Drake modèle Navy"
+    },
+    "33155": {
+      "en": "Harbinger Navy Issue",
+      "zh": "先驱者级海军型",
+      "ja": "ハービンジャー海軍仕様",
+      "de": "Harbinger Navy Issue",
+      "ru": "Harbinger Navy Issue",
+      "fr": "Harbinger modèle Navy"
+    },
+    "33157": {
+      "en": "Hurricane Fleet Issue",
+      "zh": "暴风级舰队型",
+      "ja": "ハリケーン海軍仕様",
+      "de": "Hurricane Fleet Issue",
+      "ru": "Hurricane Fleet Issue",
+      "fr": "Hurricane modèle Flotte"
+    },
+    "33328": {
+      "en": "Capsule - Genolution 'Auroral' 197-variant",
+      "zh": "太空舱 - 格鲁汀 曙光 197-衍生型",
+      "ja": "カプセル‐ジェノリューション｢オーロラ｣197-派生型",
+      "de": "Capsule - Genolution 'Auroral' 197-variant",
+      "ru": "Capsule - Genolution 'Auroral' 197-variant",
+      "fr": "Capsule – Genolution 'Auroral' version 197"
+    },
+    "33395": {
+      "en": "Moracha",
+      "zh": "莫拉查级",
+      "ja": "モラチャ",
+      "de": "Moracha",
+      "ru": "Moracha",
+      "fr": "Moracha"
+    },
+    "33397": {
+      "en": "Chremoas",
+      "zh": "克雷默斯级",
+      "ja": "クレモアス",
+      "de": "Chremoas",
+      "ru": "Chremoas",
+      "fr": "Chremoas"
+    },
+    "33468": {
+      "en": "Astero",
+      "zh": "阿斯特罗级",
+      "ja": "アステロ",
+      "de": "Astero",
+      "ru": "Astero",
+      "fr": "Astero"
+    },
+    "33470": {
+      "en": "Stratios",
+      "zh": "斯特修斯级",
+      "ja": "ストラティオス",
+      "de": "Stratios",
+      "ru": "Stratios",
+      "fr": "Stratios"
+    },
+    "33472": {
+      "en": "Nestor",
+      "zh": "涅斯托级",
+      "ja": "ネストル",
+      "de": "Nestor",
+      "ru": "Nestor",
+      "fr": "Nestor"
+    },
+    "33513": {
+      "en": "Leopard",
+      "zh": "美洲豹级",
+      "ja": "レパード",
+      "de": "Leopard",
+      "ru": "Leopard",
+      "fr": "Leopard"
+    },
+    "33553": {
+      "en": "Stratios Emergency Responder",
+      "zh": "斯特修斯级应急反应型",
+      "ja": "急派型ストラティオス",
+      "de": "Stratios Emergency Responder",
+      "ru": "Stratios Emergency Responder",
+      "fr": "Dispositif de réponse d'urgence Stratios"
+    },
+    "33673": {
+      "en": "Whiptail",
+      "zh": "长尾蜥级",
+      "ja": "ウィップテイル",
+      "de": "Whiptail",
+      "ru": "Whiptail",
+      "fr": "Whiptail"
+    },
+    "33675": {
+      "en": "Chameleon",
+      "zh": "变色龙级",
+      "ja": "カメレオン",
+      "de": "Chameleon",
+      "ru": "Chameleon",
+      "fr": "Chameleon"
+    },
+    "33697": {
+      "en": "Prospect",
+      "zh": "掘金者级",
+      "ja": "プロスペクト",
+      "de": "Prospect",
+      "ru": "Prospect",
+      "fr": "Prospect"
+    },
+    "33816": {
+      "en": "Garmur",
+      "zh": "加姆级",
+      "ja": "ガルム",
+      "de": "Garmur",
+      "ru": "Garmur",
+      "fr": "Garmur"
+    },
+    "33818": {
+      "en": "Orthrus",
+      "zh": "奥苏斯级",
+      "ja": "オーソラス",
+      "de": "Orthrus",
+      "ru": "Orthrus",
+      "fr": "Orthrus"
+    },
+    "33820": {
+      "en": "Barghest",
+      "zh": "巴盖斯级",
+      "ja": "バーゲスト",
+      "de": "Barghest",
+      "ru": "Barghest",
+      "fr": "Barghest"
+    },
+    "34317": {
+      "en": "Confessor",
+      "zh": "忏悔者级",
+      "ja": "コンフェッサー",
+      "de": "Confessor",
+      "ru": "Confessor",
+      "fr": "Confessor"
+    },
+    "34328": {
+      "en": "Bowhead",
+      "zh": "弓头鲸级",
+      "ja": "バウヘッド",
+      "de": "Bowhead",
+      "ru": "Bowhead",
+      "fr": "Bowhead"
+    },
+    "34496": {
+      "en": "Council Diplomatic Shuttle",
+      "zh": "议会外交穿梭机",
+      "ja": "議会所有の外交用シャトル",
+      "de": "Council Diplomatic Shuttle",
+      "ru": "Council Diplomatic Shuttle",
+      "fr": "Navette diplomatique du Conseil"
+    },
+    "34562": {
+      "en": "Svipul",
+      "zh": "斯威普级",
+      "ja": "スヴィプル",
+      "de": "Svipul",
+      "ru": "Svipul",
+      "fr": "Svipul"
+    },
+    "34590": {
+      "en": "Victorieux Luxury Yacht",
+      "zh": "凯旋奢华游艇",
+      "ja": "ヴィクトリュース級高級ヨット",
+      "de": "Victorieux Luxury Yacht",
+      "ru": "Victorieux Luxury Yacht",
+      "fr": "Yacht de luxe le « Victorieux »"
+    },
+    "34828": {
+      "en": "Jackdaw",
+      "zh": "寒鸦级",
+      "ja": "ジャックドー",
+      "de": "Jackdaw",
+      "ru": "Jackdaw",
+      "fr": "Jackdaw"
+    },
+    "35683": {
+      "en": "Hecate",
+      "zh": "赫卡特级",
+      "ja": "ヘカテ",
+      "de": "Hecate",
+      "ru": "Hecate",
+      "fr": "Hécate"
+    },
+    "35779": {
+      "en": "Imp",
+      "zh": "小鬼级",
+      "ja": "インプ",
+      "de": "Imp",
+      "ru": "Imp",
+      "fr": "Imp"
+    },
+    "35781": {
+      "en": "Fiend",
+      "zh": "恶魔级",
+      "ja": "フィーンド",
+      "de": "Fiend",
+      "ru": "Fiend",
+      "fr": "Fiend"
+    },
+    "37135": {
+      "en": "Endurance",
+      "zh": "永恒者级",
+      "ja": "エンデュランス",
+      "de": "Endurance",
+      "ru": "Endurance",
+      "fr": "Endurance"
+    },
+    "37453": {
+      "en": "Crucifier Navy Issue",
+      "zh": "磨难级海军型",
+      "ja": "クルセファー海軍版",
+      "de": "Crucifier Navy Issue",
+      "ru": "Crucifier Navy Issue",
+      "fr": "Crucifier modèle Navy"
+    },
+    "37454": {
+      "en": "Vigil Fleet Issue",
+      "zh": "守夜者级舰队型",
+      "ja": "ヴィジリ フリート版",
+      "de": "Vigil Fleet Issue",
+      "ru": "Vigil Fleet Issue",
+      "fr": "Vigil modèle Flotte"
+    },
+    "37455": {
+      "en": "Griffin Navy Issue",
+      "zh": "狮鹫级海军型",
+      "ja": "グリフィン海軍版",
+      "de": "Griffin Navy Issue",
+      "ru": "Griffin Navy Issue",
+      "fr": "Griffin modèle Navy"
+    },
+    "37456": {
+      "en": "Maulus Navy Issue",
+      "zh": "毛鲁斯级海军型",
+      "ja": "マウルス海軍版",
+      "de": "Maulus Navy Issue",
+      "ru": "Maulus Navy Issue",
+      "fr": "Maulus modèle Navy"
+    },
+    "37457": {
+      "en": "Deacon",
+      "zh": "执事级",
+      "ja": "ディーコン",
+      "de": "Deacon",
+      "ru": "Deacon",
+      "fr": "Deacon"
+    },
+    "37458": {
+      "en": "Kirin",
+      "zh": "麒麟级",
+      "ja": "キリン",
+      "de": "Kirin",
+      "ru": "Kirin",
+      "fr": "Kirin"
+    },
+    "37459": {
+      "en": "Thalia",
+      "zh": "塔利亚级",
+      "ja": "タリア",
+      "de": "Thalia",
+      "ru": "Thalia",
+      "fr": "Thalia"
+    },
+    "37460": {
+      "en": "Scalpel",
+      "zh": "手术刀级",
+      "ja": "スカルペル",
+      "de": "Scalpel",
+      "ru": "Scalpel",
+      "fr": "Scalpel"
+    },
+    "37480": {
+      "en": "Bifrost",
+      "zh": "天梯级",
+      "ja": "ビフレスト",
+      "de": "Bifrost",
+      "ru": "Bifrost",
+      "fr": "Bifrost"
+    },
+    "37481": {
+      "en": "Pontifex",
+      "zh": "教皇级",
+      "ja": "ポンティフェックス",
+      "de": "Pontifex",
+      "ru": "Pontifex",
+      "fr": "Pontifex"
+    },
+    "37482": {
+      "en": "Stork",
+      "zh": "鹳鸟级",
+      "ja": "ストーク",
+      "de": "Stork",
+      "ru": "Stork",
+      "fr": "Stork"
+    },
+    "37483": {
+      "en": "Magus",
+      "zh": "占星级",
+      "ja": "メイガス",
+      "de": "Magus",
+      "ru": "Magus",
+      "fr": "Magus"
+    },
+    "37604": {
+      "en": "Apostle",
+      "zh": "使徒级",
+      "ja": "アポスル",
+      "de": "Apostle",
+      "ru": "Apostle",
+      "fr": "Apostle"
+    },
+    "37605": {
+      "en": "Minokawa",
+      "zh": "龙鸟级",
+      "ja": "ミノカワ",
+      "de": "Minokawa",
+      "ru": "Minokawa",
+      "fr": "Minokawa"
+    },
+    "37606": {
+      "en": "Lif",
+      "zh": "利夫级",
+      "ja": "Lif",
+      "de": "Lif",
+      "ru": "Lif",
+      "fr": "Lif"
+    },
+    "37607": {
+      "en": "Ninazu",
+      "zh": "尼纳苏级",
+      "ja": "ニナズ",
+      "de": "Ninazu",
+      "ru": "Ninazu",
+      "fr": "Ninazu"
+    },
+    "42124": {
+      "en": "Vehement",
+      "zh": "猛烈级",
+      "ja": "ヴィエメント",
+      "de": "Vehement",
+      "ru": "Vehement",
+      "fr": "Vehement"
+    },
+    "42125": {
+      "en": "Vendetta",
+      "zh": "仇恨级",
+      "ja": "ヴェンデッタ",
+      "de": "Vendetta",
+      "ru": "Vendetta",
+      "fr": "Vendetta"
+    },
+    "42126": {
+      "en": "Vanquisher",
+      "zh": "征服者级",
+      "ja": "ヴァンキッシャー",
+      "de": "Vanquisher",
+      "ru": "Vanquisher",
+      "fr": "Vanquisher"
+    },
+    "42241": {
+      "en": "Molok",
+      "zh": "摩洛克级",
+      "ja": "モロク",
+      "de": "Molok",
+      "ru": "Molok",
+      "fr": "Molok"
+    },
+    "42242": {
+      "en": "Dagon",
+      "zh": "大衮级",
+      "ja": "ダゴン",
+      "de": "Dagon",
+      "ru": "Dagon",
+      "fr": "Dagon"
+    },
+    "42243": {
+      "en": "Chemosh",
+      "zh": "基抹级",
+      "ja": "ケモシュ",
+      "de": "Chemosh",
+      "ru": "Chemosh",
+      "fr": "Chemosh"
+    },
+    "42244": {
+      "en": "Porpoise",
+      "zh": "海豚级",
+      "ja": "ポーパス",
+      "de": "Porpoise",
+      "ru": "Porpoise",
+      "fr": "Porpoise"
+    },
+    "42245": {
+      "en": "Rabisu",
+      "zh": "拉比苏级",
+      "ja": "ラビス",
+      "de": "Rabisu",
+      "ru": "Rabisu",
+      "fr": "Rabisu"
+    },
+    "42246": {
+      "en": "Caedes",
+      "zh": "凯帝斯级",
+      "ja": "カエデス",
+      "de": "Caedes",
+      "ru": "Caedes",
+      "fr": "Caedes"
+    },
+    "42685": {
+      "en": "Sunesis",
+      "zh": "旭日级",
+      "ja": "スネシス",
+      "de": "Sunesis",
+      "ru": "Sunesis",
+      "fr": "Sunesis"
+    },
+    "44993": {
+      "en": "Pacifier",
+      "zh": "安抚者",
+      "ja": "パシファイアー",
+      "de": "Pacifier",
+      "ru": "Pacifier",
+      "fr": "Pacifier"
+    },
+    "44995": {
+      "en": "Enforcer",
+      "zh": "执法者级",
+      "ja": "エンフォーサー",
+      "de": "Enforcer",
+      "ru": "Enforcer",
+      "fr": "Enforcer"
+    },
+    "44996": {
+      "en": "Marshal",
+      "zh": "元帅级",
+      "ja": "マーシャル",
+      "de": "Marshal",
+      "ru": "Marshal",
+      "fr": "Marshal"
+    },
+    "45530": {
+      "en": "Virtuoso",
+      "zh": "收藏家级",
+      "ja": "バーチュオソ",
+      "de": "Virtuoso",
+      "ru": "Virtuoso",
+      "fr": "Virtuoso"
+    },
+    "45531": {
+      "en": "Victor",
+      "zh": "胜利者级",
+      "ja": "ビクター",
+      "de": "Victor",
+      "ru": "Victor",
+      "fr": "Victor"
+    },
+    "45534": {
+      "en": "Monitor",
+      "zh": "监视者级",
+      "ja": "モニター",
+      "de": "Monitor",
+      "ru": "Monitor",
+      "fr": "Moniteur"
+    },
+    "45645": {
+      "en": "Loggerhead",
+      "zh": "赤龟级",
+      "ja": "ロガーヘッド",
+      "de": "Loggerhead",
+      "ru": "Loggerhead",
+      "fr": "Loggerhead"
+    },
+    "45647": {
+      "en": "Caiman",
+      "zh": "凯门鳄级",
+      "ja": "ケイマン",
+      "de": "Caiman",
+      "ru": "Caiman",
+      "fr": "Caiman"
+    },
+    "45649": {
+      "en": "Komodo",
+      "zh": "科莫多级",
+      "ja": "コモド",
+      "de": "Komodo",
+      "ru": "Komodo",
+      "fr": "Komodo"
+    },
+    "47269": {
+      "en": "Damavik",
+      "zh": "达玛维克级",
+      "ja": "ダマヴィク",
+      "de": "Damavik",
+      "ru": "Damavik",
+      "fr": "Damavik"
+    },
+    "47270": {
+      "en": "Vedmak",
+      "zh": "维德马克级",
+      "ja": "ヴェドマック",
+      "de": "Vedmak",
+      "ru": "Vedmak",
+      "fr": "Vedmak"
+    },
+    "47271": {
+      "en": "Leshak",
+      "zh": "勒沙克级",
+      "ja": "レシャク",
+      "de": "Leshak",
+      "ru": "Leshak",
+      "fr": "Leshak"
+    },
+    "47466": {
+      "en": "Praxis",
+      "zh": "实践级",
+      "ja": "プラクシス",
+      "de": "Praxis",
+      "ru": "Praxis",
+      "fr": "Praxis"
+    },
+    "48635": {
+      "en": "Tiamat",
+      "zh": "提亚玛特级",
+      "ja": "ティアマット",
+      "de": "Tiamat",
+      "ru": "Tiamat",
+      "fr": "Tiamat"
+    },
+    "48636": {
+      "en": "Hydra",
+      "zh": "九头蛇级",
+      "ja": "ハイドラ",
+      "de": "Hydra",
+      "ru": "Hydra",
+      "fr": "Hydra"
+    },
+    "49710": {
+      "en": "Kikimora",
+      "zh": "奇奇莫拉级",
+      "ja": "キキモラ",
+      "de": "Kikimora",
+      "ru": "Kikimora",
+      "fr": "Kikimora"
+    },
+    "49711": {
+      "en": "Drekavac",
+      "zh": "德雷卡瓦级",
+      "ja": "ドレカヴァク",
+      "de": "Drekavac",
+      "ru": "Drekavac",
+      "fr": "Drekavac"
+    },
+    "49712": {
+      "en": "Rodiva",
+      "zh": "洛迪瓦级",
+      "ja": "ロディバ",
+      "de": "Rodiva",
+      "ru": "Rodiva",
+      "fr": "Rodiva"
+    },
+    "49713": {
+      "en": "Zarmazd",
+      "zh": "扎玛德级",
+      "ja": "ザルマズド",
+      "de": "Zarmazd",
+      "ru": "Zarmazd",
+      "fr": "Zarmazd"
+    },
+    "52250": {
+      "en": "Nergal",
+      "zh": "涅伽尔级",
+      "ja": "ネルガル",
+      "de": "Nergal",
+      "ru": "Nergal",
+      "fr": "Nergal"
+    },
+    "52252": {
+      "en": "Ikitursa",
+      "zh": "伊基图萨级",
+      "ja": "イキトゥルサ",
+      "de": "Ikitursa",
+      "ru": "Ikitursa",
+      "fr": "Ikitursa"
+    },
+    "52254": {
+      "en": "Draugur",
+      "zh": "德拉古级",
+      "ja": "ドラウグル",
+      "de": "Draugur",
+      "ru": "Draugur",
+      "fr": "Draugur"
+    },
+    "52907": {
+      "en": "Zirnitra",
+      "zh": "泽尼塔级",
+      "ja": "ジルニトラ",
+      "de": "Zirnitra",
+      "ru": "Zirnitra",
+      "fr": "Zirnitra"
+    },
+    "54731": {
+      "en": "Skybreaker",
+      "zh": "破天级",
+      "ja": "スカイブレイカー",
+      "de": "Skybreaker",
+      "ru": "Skybreaker",
+      "fr": "Skybreaker"
+    },
+    "54732": {
+      "en": "Stormbringer",
+      "zh": "唤风级",
+      "ja": "ストームブリンガー",
+      "de": "Stormbringer",
+      "ru": "Stormbringer",
+      "fr": "Stormbringer"
+    },
+    "54733": {
+      "en": "Thunderchild",
+      "zh": "雷裔级",
+      "ja": "サンダーチャイルド",
+      "de": "Thunderchild",
+      "ru": "Thunderchild",
+      "fr": "Thunderchild"
+    },
+    "60764": {
+      "en": "Laelaps",
+      "zh": "猎獒级",
+      "ja": "ライラプス",
+      "de": "Laelaps",
+      "ru": "Laelaps",
+      "fr": "Laelaps"
+    },
+    "60765": {
+      "en": "Raiju",
+      "zh": "雷兽级",
+      "ja": "ライジュウ",
+      "de": "Raiju",
+      "ru": "Raiju",
+      "fr": "Raiju"
+    },
+    "64034": {
+      "en": "Boobook",
+      "zh": "鹰鸮级",
+      "ja": "ブーブック",
+      "de": "Boobook",
+      "ru": "Boobook",
+      "fr": "Boobook"
+    },
+    "72811": {
+      "en": "Cyclone Fleet Issue",
+      "zh": "飓风级舰队型",
+      "ja": "サイクロン海軍仕様",
+      "de": "Cyclone Fleet Issue",
+      "ru": "Cyclone Fleet Issue",
+      "fr": "Cyclone (Fleet Issue)"
+    },
+    "72812": {
+      "en": "Ferox Navy Issue",
+      "zh": "猛鲑级海军型",
+      "ja": "フェロックス海軍仕様",
+      "de": "Ferox Navy Issue",
+      "ru": "Ferox Navy Issue",
+      "fr": "Ferox (Navy Issue)"
+    },
+    "72869": {
+      "en": "Myrmidon Navy Issue",
+      "zh": "弥洱米顿级海军型",
+      "ja": "ミュルミドン海軍仕様",
+      "de": "Myrmidon Navy Issue",
+      "ru": "Myrmidon Navy Issue",
+      "fr": "Myrmidon (Navy Issue)"
+    },
+    "72872": {
+      "en": "Prophecy Navy Issue",
+      "zh": "先知级海军型",
+      "ja": "プロフェシー海軍仕様",
+      "de": "Prophecy Navy Issue",
+      "ru": "Prophecy Navy Issue",
+      "fr": "Prophecy (Navy Issue)"
+    },
+    "72903": {
+      "en": "Probe Fleet Issue",
+      "zh": "探索级舰队型",
+      "ja": "プローブ海軍仕様",
+      "de": "Probe Fleet Issue",
+      "ru": "Probe Fleet Issue",
+      "fr": "Probe (Fleet Issue)"
+    },
+    "72904": {
+      "en": "Heron Navy Issue",
+      "zh": "苍鹭级海军型",
+      "ja": "ヘロン海軍仕様",
+      "de": "Heron Navy Issue",
+      "ru": "Heron Navy Issue",
+      "fr": "Heron (Navy Issue)"
+    },
+    "72907": {
+      "en": "Magnate Navy Issue",
+      "zh": "富豪级海军型",
+      "ja": "マグニート海軍仕様",
+      "de": "Magnate Navy Issue",
+      "ru": "Magnate Navy Issue",
+      "fr": "Magnate (Navy Issue)"
+    },
+    "72913": {
+      "en": "Imicus Navy Issue",
+      "zh": "伊米卡斯级海军型",
+      "ja": "イミュカス海軍仕様",
+      "de": "Imicus Navy Issue",
+      "ru": "Imicus Navy Issue",
+      "fr": "Imicus (Navy Issue)"
+    },
+    "73787": {
+      "en": "Naglfar Fleet Issue",
+      "zh": "纳迦法级舰队型",
+      "ja": "ナグルファー海軍仕様",
+      "de": "Naglfar Fleet Issue",
+      "ru": "Naglfar Fleet Issue",
+      "fr": "Naglfar Fleet Issue"
+    },
+    "73789": {
+      "en": "Coercer Navy Issue",
+      "zh": "强制者级海军型",
+      "ja": "コウアーサー海軍仕様",
+      "de": "Coercer Navy Issue",
+      "ru": "Coercer Navy Issue",
+      "fr": "Coercer Navy Issue"
+    },
+    "73790": {
+      "en": "Revelation Navy Issue",
+      "zh": "神示级海军型",
+      "ja": "レベレーション海軍仕様",
+      "de": "Revelation Navy Issue",
+      "ru": "Revelation Navy Issue",
+      "fr": "Revelation Navy Issue"
+    },
+    "73792": {
+      "en": "Moros Navy Issue",
+      "zh": "莫洛级海军型",
+      "ja": "モロス海軍仕様",
+      "de": "Moros Navy Issue",
+      "ru": "Moros Navy Issue",
+      "fr": "Moros Navy Issue"
+    },
+    "73793": {
+      "en": "Phoenix Navy Issue",
+      "zh": "凤凰级海军型",
+      "ja": "フェニックス海軍仕様",
+      "de": "Phoenix Navy Issue",
+      "ru": "Phoenix Navy Issue",
+      "fr": "Phoenix Navy Issue"
+    },
+    "73794": {
+      "en": "Thrasher Fleet Issue",
+      "zh": "长尾鲛级舰队型",
+      "ja": "シュラッシャー海軍仕様",
+      "de": "Thrasher Fleet Issue",
+      "ru": "Thrasher Fleet Issue",
+      "fr": "Thrasher Fleet Issue"
+    },
+    "73795": {
+      "en": "Cormorant Navy Issue",
+      "zh": "海燕级海军型",
+      "ja": "コーモラント海軍仕様",
+      "de": "Cormorant Navy Issue",
+      "ru": "Cormorant Navy Issue",
+      "fr": "Cormorant Navy Issue"
+    },
+    "73796": {
+      "en": "Catalyst Navy Issue",
+      "zh": "促进级海军型",
+      "ja": "カタリスト海軍仕様",
+      "de": "Catalyst Navy Issue",
+      "ru": "Catalyst Navy Issue",
+      "fr": "Catalyst Navy Issue"
+    },
+    "74141": {
+      "en": "Geri",
+      "zh": "格里级",
+      "ja": "ゲリ",
+      "de": "Geri",
+      "ru": "Geri",
+      "fr": "Geri"
+    },
+    "74316": {
+      "en": "Bestla",
+      "zh": "贝斯特拉",
+      "ja": "ベストラ",
+      "de": "Bestla",
+      "ru": "Bestla",
+      "fr": "Bestla"
+    },
+    "77114": {
+      "en": "Metamorphosis",
+      "zh": "变形级",
+      "ja": "メタモルフォーシス",
+      "de": "Metamorphosis",
+      "ru": "Metamorphosis",
+      "fr": "Metamorphosis"
+    },
+    "77281": {
+      "en": "Hubris",
+      "zh": "狂徒",
+      "ja": "ヒューブリス",
+      "de": "Hubris",
+      "ru": "Hubris",
+      "fr": "Hubris"
+    },
+    "77283": {
+      "en": "Bane",
+      "zh": "破坏者",
+      "ja": "ベイン",
+      "de": "Bane",
+      "ru": "Bane",
+      "fr": "Bane"
+    },
+    "77284": {
+      "en": "Karura",
+      "zh": "迦楼罗",
+      "ja": "カルラ",
+      "de": "Karura",
+      "ru": "Karura",
+      "fr": "Karura"
+    },
+    "77288": {
+      "en": "Valravn",
+      "zh": "血鸦",
+      "ja": "ヴァルラウン",
+      "de": "Valravn",
+      "ru": "Valravn",
+      "fr": "Valravn"
+    },
+    "77726": {
+      "en": "Cybele",
+      "zh": "西布勒级",
+      "ja": "キュベレー",
+      "de": "Cybele",
+      "ru": "Cybele",
+      "fr": "Cybele"
+    },
+    "78333": {
+      "en": "Mekubal",
+      "zh": "梅库巴尔级",
+      "ja": "メクバル",
+      "de": "Mekubal",
+      "ru": "Mekubal",
+      "fr": "Mekubal"
+    },
+    "78366": {
+      "en": "Alligator",
+      "zh": "短吻鳄级",
+      "ja": "アリゲーター",
+      "de": "Alligator",
+      "ru": "Alligator",
+      "fr": "Alligator"
+    },
+    "78367": {
+      "en": "Mamba",
+      "zh": "曼巴级",
+      "ja": "マンバ",
+      "de": "Mamba",
+      "ru": "Mamba",
+      "fr": "Mamba"
+    },
+    "78369": {
+      "en": "Khizriel",
+      "zh": "希兹里尔级",
+      "ja": "キズリエル",
+      "de": "Khizriel",
+      "ru": "Khizriel",
+      "fr": "Khizriel"
+    },
+    "78414": {
+      "en": "Shapash",
+      "zh": "沙帕什级",
+      "ja": "シャパシュ",
+      "de": "Shapash",
+      "ru": "Shapash",
+      "fr": "Shapash"
+    },
+    "78576": {
+      "en": "Azariel",
+      "zh": "阿扎里尔级",
+      "ja": "アザリエル",
+      "de": "Azariel",
+      "ru": "Azariel",
+      "fr": "Azariel"
+    },
+    "81008": {
+      "en": "Squall",
+      "zh": "狂风级",
+      "ja": "スコール",
+      "de": "Squall",
+      "ru": "Squall",
+      "fr": "Squall"
+    },
+    "81040": {
+      "en": "Avalanche",
+      "zh": "雪崩级",
+      "ja": "アヴァランチ",
+      "de": "Avalanche",
+      "ru": "Avalanche",
+      "fr": "Avalanche"
+    },
+    "81046": {
+      "en": "Deluge",
+      "zh": "洪水级",
+      "ja": "デリュージ",
+      "de": "Deluge",
+      "ru": "Deluge",
+      "fr": "Deluge"
+    },
+    "81047": {
+      "en": "Torrent",
+      "zh": "湍流级",
+      "ja": "トーレント",
+      "de": "Torrent",
+      "ru": "Torrent",
+      "fr": "Torrent"
+    },
+    "85062": {
+      "en": "Sidewinder",
+      "zh": "侧进蛇级",
+      "ja": "サイドワインダー",
+      "de": "Sidewinder",
+      "ru": "Sidewinder",
+      "fr": "Sidewinder"
+    },
+    "85086": {
+      "en": "Cenotaph",
+      "zh": "纪念碑级",
+      "ja": "セノターフ",
+      "de": "Cenotaph",
+      "ru": "Cenotaph",
+      "fr": "Cenotaph"
+    },
+    "85087": {
+      "en": "Tholos",
+      "zh": "穹顶级",
+      "ja": "トロス",
+      "de": "Tholos",
+      "ru": "Tholos",
+      "fr": "Tholos"
+    },
+    "85229": {
+      "en": "Cobra",
+      "zh": "眼镜蛇级",
+      "ja": "コブラ",
+      "de": "Cobra",
+      "ru": "Cobra",
+      "fr": "Cobra"
+    },
+    "85236": {
+      "en": "Python",
+      "zh": "巨蟒级",
+      "ja": "パイソン",
+      "de": "Python",
+      "ru": "Python",
+      "fr": "Python"
+    },
+    "87381": {
+      "en": "Sarathiel",
+      "zh": "萨拉希尔",
+      "ja": "サラティエル",
+      "de": "Sarathiel",
+      "ru": "Sarathiel",
+      "fr": "Sarathiel"
+    },
+    "88001": {
+      "en": "Babaroga",
+      "zh": "巴巴罗加号",
+      "ja": "ババロガ",
+      "de": "Babaroga",
+      "ru": "Babaroga",
+      "fr": "Babaroga"
+    },
+    "89240": {
+      "en": "Pioneer",
+      "zh": "开拓者级",
+      "ja": "パイオニア",
+      "de": "Pioneer",
+      "ru": "Pioneer",
+      "fr": "Pioneer"
+    },
+    "89607": {
+      "en": "Odysseus",
+      "zh": "奥德修斯级",
+      "ja": "オデュッセウス",
+      "de": "Odysseus",
+      "ru": "Odysseus",
+      "fr": "Odysseus"
+    },
+    "89647": {
+      "en": "Pioneer Consortium Issue",
+      "zh": "开拓者级财团型",
+      "ja": "パイオニア・コンソーシアム仕様",
+      "de": "Pioneer Consortium Issue",
+      "ru": "Pioneer Consortium Issue",
+      "fr": "Pioneer Consortium Issue"
+    },
+    "89648": {
+      "en": "Venture Consortium Issue",
+      "zh": "冲锋者级财团型",
+      "ja": "ベンチャー・コンソーシアム仕様",
+      "de": "Venture Consortium Issue",
+      "ru": "Venture Consortium Issue",
+      "fr": "Venture Consortium Issue"
+    },
+    "89649": {
+      "en": "Outrider",
+      "zh": "先驱级",
+      "ja": "アウトライダー",
+      "de": "Outrider",
+      "ru": "Outrider",
+      "fr": "Outrider"
+    },
+    "89807": {
+      "en": "Anhinga",
+      "zh": "蛇鹈号",
+      "ja": "アンヒンガ",
+      "de": "Anhinga",
+      "ru": "Anhinga",
+      "fr": "Anhinga"
+    },
+    "89808": {
+      "en": "Skua",
+      "zh": "贼鸥号",
+      "ja": "スクア",
+      "de": "Skua",
+      "ru": "Skua",
+      "fr": "Skua"
+    }
+  }
+}

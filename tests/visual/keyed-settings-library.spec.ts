@@ -4,6 +4,16 @@ import { languages, type Language } from '../../src/lib/i18n/languages'
 import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
 import { officialName } from '../../src/lib/catalog/localization'
 import type { CatalogQuery } from '../../src/lib/catalog/types'
+import hullCompanion from '../../src/lib/library/hull-names.dev.json' with { type: 'json' }
+import hullCatalog from '../../src/lib/library/catalog.json' with { type: 'json' }
+import type { HostNames } from '../../src/lib/catalog/metadata'
+
+const hullNames: Readonly<Record<string, HostNames>> = hullCompanion.namesByTypeId
+declare global {
+  interface Window {
+    libraryNameProbe: { seen: Array<{ englishName:string; mapped:boolean }>; calls:Record<string,number>; restore:() => void }
+  }
+}
 
 async function setLocale(page: Page, locale: Language) {
   await page.evaluate(async value => {
@@ -72,6 +82,97 @@ async function review(page: Page, info: TestInfo, state: string) {
   await page.screenshot({ path }); await info.attach(state, { path, contentType: 'image/png' })
 }
 
+async function realDevHullNames(page: Page, locale: Language) {
+  const before = await retained(page)
+  const longest = Number(Object.entries(hullNames).sort((a,b) =>
+    officialName(b[1],locale)!.length - officialName(a[1],locale)!.length)[0]![0])
+  const samples = [...new Set([582,670,22448,91174,longest])].map(id => hullCatalog.find(hull => hull.id === id)!)
+  await page.evaluate(async ids => {
+    const personalPath = '/src/lib/library/personal.svelte.ts', languagePath = '/src/lib/settings/language.svelte.ts'
+    const adapterPath = '/src/lib/catalog/adapter.ts', storePath = '/src/lib/workbench/store.svelte.ts', providerPath = '/src/lib/providers/client.ts'
+    const { personalLibrary } = await import(/* @vite-ignore */ personalPath)
+    const { language } = await import(/* @vite-ignore */ languagePath)
+    const { defaultCatalogClient: client } = await import(/* @vite-ignore */ adapterPath)
+    const { workbench } = await import(/* @vite-ignore */ storePath)
+    const { providerClient } = await import(/* @vite-ignore */ providerPath)
+    const originalFits = personalLibrary.fits, item = language.item.bind(language)
+    const expanded = localStorage.getItem('fitlab.examples.library-expanded')
+    const restores: Array<() => void> = []
+    const probe = window.libraryNameProbe = { seen:[],calls:{},restore:() => {} } as Window['libraryNameProbe']
+    language.item = (value: { name:string; englishName:string; names?:HostNames }) => {
+      probe.seen.push({ englishName:value.englishName,mapped:Object.hasOwn(value,'names') })
+      return item(value)
+    }
+    // Observe real clients without injecting name maps or changing any result.
+    const observe = (target: Record<string, (...args: unknown[]) => unknown>, method: string) => {
+      const original = target[method]!
+      target[method] = (...args: unknown[]) => {
+        probe.calls[method] = (probe.calls[method] ?? 0)+1
+        return original.apply(target,args)
+      }
+      restores.push(() => { target[method] = original })
+    }
+    for (const method of ['search','type','layout','rack','charges','requirements']) observe(client,method)
+    observe(providerClient,'quote'); observe(workbench.engineClient,'evaluateFit')
+    probe.restore = () => {
+      language.item = item; restores.forEach(restore => restore()); personalLibrary.fits = originalFits
+      if (expanded === null) localStorage.removeItem('fitlab.examples.library-expanded')
+      else localStorage.setItem('fitlab.examples.library-expanded',expanded)
+    }
+    // Synthetic public rows only; the committed non-personal fixture and all saves stay untouched.
+    personalLibrary.fits = ids.map(id => ({ id:`hull-projection-${id}`,name:'Opaque {name} <b>$&',characterName:'Pilot {name}',
+      notes:'Opaque notes',tags:[],request:{ hullTypeId:id,modules:[],drones:[],cargo:[] },revision:1,updatedAt:'2026-10-01T00:00:00Z' }))
+  },samples.map(hull => hull.id))
+  const opened: string[] = []
+  for (const hull of samples) for (let depth = 1; depth <= hull.path.length; depth++) {
+    const key = JSON.stringify(hull.path.slice(0,depth))
+    const branch = page.locator(`[data-library-filter=${JSON.stringify('g:'+key)}]`)
+    if (await branch.getAttribute('aria-expanded') === 'false') { await branch.click(); opened.push(key) }
+  }
+  await page.locator('[data-library-filter=""]').click()
+  const expected = async (hull: typeof samples[number], value: Language) => hullNames[hull.id]
+    ? officialName(hullNames[hull.id],value)!
+    : page.evaluate(async ({ hull,value }) => {
+      const path = '/src/lib/i18n/translator.ts'
+      const { gameName } = await import(/* @vite-ignore */ path)
+      return gameName(hull.name,hull.en,value)
+    },{ hull,value })
+  const assertNames = async (value: Language) => {
+    for (const hull of samples) {
+      const text = await expected(hull,value)
+      await expect(page.locator(`[data-library-filter="h:${hull.id}"] > span`)).toHaveText(text)
+      await expect(page.locator(`[data-fit-id="hull-projection-${hull.id}"] .library-fit-identity > small`)).toContainText(text)
+    }
+    await noOverflow(page.locator('#library-page'))
+  }
+  await assertNames(locale)
+  const seen = await page.evaluate(() => window.libraryNameProbe.seen)
+  for (const hull of samples) expect(seen.some(item => item.englishName === hull.en && item.mapped === !!hullNames[hull.id])).toBe(true)
+  for (const id of [670,22448,91174]) expect(seen.some(item => item.englishName === hullCatalog.find(hull => hull.id === id)!.en && item.mapped)).toBe(false)
+  const calls = await page.evaluate(() => window.libraryNameProbe.calls)
+  const search = page.locator('#library-search')
+  for (const alias of [...Object.values(hullNames[582]!),officialName(hullNames[582],'zh-TW')!]) {
+    await search.fill(alias)
+    await expect(page.locator('.library-row')).toHaveCount(1)
+    await expect(page.locator('[data-fit-id="hull-projection-582"]')).toBeVisible()
+  }
+  // Locale switching cannot change query/results, canonical state, expansion or any client calls.
+  const searched = await retained(page), alternate: Language = locale === 'de' ? 'ru' : 'de'
+  await setLocale(page,alternate)
+  await expect(page.locator('.library-row')).toHaveCount(1)
+  expect(await retained(page)).toBe(searched)
+  await setLocale(page,locale); expect(await retained(page)).toBe(searched)
+  await search.fill('')
+  await assertNames(locale)
+  expect(await page.evaluate(() => window.libraryNameProbe.calls)).toEqual(calls)
+  // Restore the exact original fixture state before the unchanged evidence matrix.
+  for (const key of opened.reverse()) await page.locator(`[data-library-filter=${JSON.stringify('g:'+key)}]`).click()
+  await page.locator('[data-library-filter=""]').click()
+  await page.evaluate(() => { window.libraryNameProbe.restore(); document.querySelector('.library-tree-scroll')!.scrollTop = 0 })
+  await expect(page.locator('.library-row')).toHaveCount(1)
+  expect(await retained(page)).toBe(before)
+}
+
 async function syntheticHost(page: Page) {
   await page.addInitScript(fixture => {
     // Public synthetic presentation only, never a live calculation/save claim.
@@ -118,6 +219,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     }, { locale, theme })
     await page.route('https://images.evetech.net/**', route => route.abort())
     await page.goto('/#library')
+    await realDevHullNames(page,locale)
     const copy = catalogs[locale], alternate: Language = locale === 'de' ? 'ru' : 'de'
     const root = page.locator('#library-page'), search = page.locator('#library-search')
     const picker = page.locator('.library-tag-picker'), add = page.locator('.add-filter-tag')
