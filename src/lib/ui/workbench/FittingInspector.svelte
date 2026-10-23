@@ -8,7 +8,7 @@
   import { hullIndex } from '../../library/model'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit } from '../../workbench/stats'
+  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit } from '../../workbench/stats'
 
   const input = $derived(workbench.input)
   const client = $derived(workbench.engineClient)
@@ -127,9 +127,11 @@
     {#each resources as resource}
       {@const used = stat(result, resource.key + '.used')}
       {@const total = stat(result, resource.key + '.total')}
+      {@const unit = resource.key === 'calibration' ? resource.unit
+        : language.official(resourceUnit(officialHull, input.hullTypeId, resource.key))}
       <div class="resource"><span>{renderMessage(resource.label)}</span>
-        <output data-stat={resource.key + '.used'} data-value={used}>{used === undefined || total === undefined ? t('fit.unavailable')
-          : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: resource.unit })}</output>
+        <output data-stat={resource.key + '.used'} data-value={used}>{used === undefined || total === undefined || unit === undefined ? t('fit.unavailable')
+          : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit })}</output>
         {#if used !== undefined && total !== undefined && total > 0}
           <meter min="0" max={total} value={used} aria-label={renderMessage(resource.label)}></meter>
         {/if}

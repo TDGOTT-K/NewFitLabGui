@@ -10,6 +10,12 @@ const hull: CatalogItem = { ...official.items[0]!.type, englishName: official.it
   attributes: official.items[0]!.attributes as CatalogItem['attributes'],
   attributeInfo: official.items[0]!.attributeInfo as CatalogItem['attributeInfo'] }
 const speedNames = hull.attributeInfo![37]!.unit!.displayName
+const resourceSamples = [{ key: 'cpu', id: 48, used: 12.5, total: 130 }, { key: 'pg', id: 11, used: 0, total: 41 }] as const
+const resourceText = (locale: Language, sample: typeof resourceSamples[number], english = false) => t(locale, 'fit.meter', {
+  used: new Intl.NumberFormat(locale).format(sample.used), total: new Intl.NumberFormat(locale).format(sample.total),
+  unit: english ? hull.attributeInfo![sample.id]!.unit!.displayName.en!
+    : officialName(hull.attributeInfo![sample.id]!.unit!.displayName, locale)!,
+})
 
 async function setLocale(page: Page, locale: Language) {
   await page.evaluate(async locale => {
@@ -199,7 +205,11 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         await expect(page.locator('[data-stat="hp.shield"]')).toHaveText(catalog['fit.unavailable'])
         await expect(page.locator('#ship-stats .notice')).toContainText('設定 {name} <b>$&')
         await expect(page.locator('#ship-stats .notice b')).toHaveCount(0)
-      } else await expect(page.locator('[data-stat="cpu.used"]')).toHaveText(t(locale, 'fit.meter', { used: new Intl.NumberFormat(locale).format(12.5), total: new Intl.NumberFormat(locale).format(130), unit: 'tf' }))
+      }
+      // A computed value alone cannot supply official unit metadata.
+      for (const sample of resourceSamples) {
+        await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(catalog['fit.unavailable'])
+      }
       const before = await state(page)
       await setLocale(page, alternate); await expect(page.locator('#engine-status')).toHaveText(catalogs[alternate]['fit.available'])
       expect(await state(page)).toBe(before); await setLocale(page, locale)
@@ -227,12 +237,18 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     expect(512.5).not.toBe(official.items[0]!.attributes['37'])
     await expect(speed).toHaveAttribute('data-value', '512.5')
     await expect(speed).toHaveText(speedText(locale))
+    for (const sample of resourceSamples) {
+      await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(locale, sample))
+      await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveAttribute('data-value', String(sample.used))
+    }
     const officialState = await state(page)
     await setLocale(page, alternate)
     await expect(page.locator('.ship-caption')).toContainText(officialName(official.items[0]!.type.names, alternate)!)
     await expect(speed).toHaveText(speedText(alternate))
+    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(alternate, sample))
     expect(await state(page)).toBe(officialState); await setLocale(page, locale)
     await expect(speed).toHaveText(speedText(locale))
+    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(locale, sample))
     await review(page, inspector, info, locale + '-' + theme + '-official')
     // A missing selected entry must fall back only to the declared English name.
     await page.evaluate(async () => {
@@ -242,10 +258,11 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       client.type = async (id: number) => {
         const result = await original.type(id)
         if (result.status !== 'available') return result
-        const speed = result.value.attributeInfo![37]!
+        const attributes = (result.value as CatalogItem).attributeInfo!
         return { ...result, value: { ...result.value, names: { en: result.value.englishName },
-          attributeInfo: { ...result.value.attributeInfo, 37: { ...speed,
-            unit: { displayName: { en: speed.unit!.displayName.en! } } } } } }
+          attributeInfo: Object.fromEntries(Object.entries(attributes).map(([id, attribute]) =>
+            [id, [11, 37, 48].includes(Number(id)) ? { ...attribute,
+              unit: { displayName: { en: attribute.unit!.displayName.en! } } } : attribute])) } }
       }
       workbench.catalogClient = client
     })
@@ -253,11 +270,14 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     const englishSpeed = (locale: Language) => t(locale, 'fit.value', { value: new Intl.NumberFormat(locale).format(512.5),
       unit: speedNames.en! })
     await expect(speed).toHaveText(englishSpeed(locale))
+    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(locale, sample, true))
     const fallback = await state(page)
     await setLocale(page, alternate); await expect(page.locator('.ship-caption')).toContainText('Rifter')
     await expect(speed).toHaveText(englishSpeed(alternate))
+    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(alternate, sample, true))
     expect(await state(page)).toBe(fallback); await setLocale(page, locale)
     await expect(speed).toHaveText(englishSpeed(locale))
+    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(locale, sample, true))
     await page.locator('#ship img').dispatchEvent('error')
     await expect(page.locator('.image-unavailable')).toHaveText(catalog['inspector.imageUnavailable'])
     await review(page, inspector, info, locale + '-' + theme + '-image-fallback')
@@ -274,6 +294,71 @@ async function speedMetadata(page: Page, item: CatalogItem) {
     workbench.catalogClient = client
   }, item)
 }
+
+test('CPU and powergrid: official Russian units label computed used and total', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic presentation controls only')
+  await page.addInitScript(() => localStorage.setItem('fitlab-language', 'ru'))
+  await page.goto('/#fitting')
+  await engine(page, 'received')
+  await speedMetadata(page, { ...hull, attributes: { 48: 999999, 11: 999999 } })
+  for (const [key, attributeId, used, total] of [['cpu', 48, '12,5', '130'], ['pg', 11, '0', '41']] as const) {
+    await expect.soft(page.locator(`[data-stat="${key}.used"]`)).toHaveText(t('ru', 'fit.meter', {
+      used, total, unit: officialName(hull.attributeInfo![attributeId]!.unit!.displayName, 'ru')!,
+    }))
+  }
+})
+
+test('CPU and powergrid: missing units, strict identities, empty labels and computed boundaries', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic presentation controls only')
+  await page.addInitScript(() => localStorage.setItem('fitlab-language', 'ru'))
+  await page.goto('/#fitting')
+  await engine(page, 'received')
+  const unavailable = catalogs.ru['fit.unavailable']
+  for (const sample of resourceSamples) {
+    const output = page.locator(`[data-stat="${sample.key}.used"]`), metadata = hull.attributeInfo![sample.id]!
+    await speedMetadata(page, hull); await expect(output).toHaveText(resourceText('ru', sample))
+    for (const invalid of [{ ...hull, typeId: 588 }, { ...hull, attributeInfo: undefined }, { ...hull, attributeInfo: {} },
+      { ...hull, attributeInfo: { [sample.id + 1]: metadata } },
+      ...[{ ...metadata, name: 'not' + metadata.name }, { ...metadata, unitId: metadata.unitId! + 1 },
+        { ...metadata, unitId: null, unit: null }, { ...metadata, unit: null },
+        { ...metadata, unit: { displayName: {} } }, { ...metadata, unit: { displayName: { ja: 'official-only-without-English' } } }]
+        .map(attribute => ({ ...hull, attributeInfo: { ...hull.attributeInfo, [sample.id]: attribute } }))]) {
+      await speedMetadata(page, invalid); await expect(output).toHaveText(unavailable)
+      await expect(output).toHaveAttribute('data-value', String(sample.used))
+      // Restore a valid value between controls, so unavailable cannot mask the next case.
+      await speedMetadata(page, hull); await expect(output).toHaveText(resourceText('ru', sample))
+    }
+    await speedMetadata(page, { ...hull, attributeInfo: { ...hull.attributeInfo,
+      [sample.id]: { ...metadata, unit: { displayName: { en: '' } } } } })
+    await expect(output).toHaveText(t('ru', 'fit.meter', {
+      used: new Intl.NumberFormat('ru').format(sample.used), total: new Intl.NumberFormat('ru').format(sample.total), unit: '',
+    }))
+    await speedMetadata(page, hull)
+    const used = sample.key + '.used', total = sample.key + '.total'
+    for (const control of [
+      { stats: { [used]: 0, [total]: 0 }, unsupported: [], zero: true },
+      { stats: { [used]: 0 }, unsupported: [] }, { stats: { [total]: 10 }, unsupported: [] },
+      ...[sample.key, used, total].map(key => ({ stats: { [used]: 0, [total]: 10 }, unsupported: [key] })),
+      ...[NaN, Infinity, -Infinity].flatMap(value => [
+        { stats: { [used]: value, [total]: 10 }, unsupported: [] },
+        { stats: { [used]: 0, [total]: value }, unsupported: [] },
+      ]),
+    ]) {
+      await page.evaluate(async ({ stats, unsupported }) => {
+        const path = '/src/lib/workbench/store.svelte.ts'
+        const { workbench } = await import(/* @vite-ignore */ path)
+        workbench.engineClient = { async evaluateFit() { return { items: {}, stats, unsupported, issues: [] } } }
+      }, control)
+      await expect(output).toHaveText('zero' in control ? t('ru', 'fit.meter', { used: '0', total: '0',
+        unit: officialName(metadata.unit!.displayName, 'ru')! }) : unavailable)
+      // Recover between cases, including used/total nonfinite and unsupported controls.
+      await engine(page, 'received'); await expect(output).toHaveText(resourceText('ru', sample))
+    }
+  }
+  // Calibration is dimensionless and unchanged by absent resource metadata.
+  await speedMetadata(page, { ...hull, attributeInfo: undefined })
+  await expect(page.locator('[data-stat="calibration.used"]')).toHaveText(t('ru', 'fit.meter', { used: '0', total: '400', unit: '' }))
+})
 
 test('maximum speed: computed zero, unavailable metadata, strict identity and empty official unit', async ({ page }, info) => {
   test.skip(info.project.name !== 'new', 'Synthetic presentation controls only')
@@ -309,15 +394,20 @@ test('maximum speed: computed zero, unavailable metadata, strict identity and em
   await expect(speed).toHaveAttribute('data-value', '512.5')
 })
 
-test('maximum speed: late hull and client metadata never label a different draft', async ({ page }, info) => {
+test('official units: late hull and client metadata never label a different draft', async ({ page }, info) => {
   test.skip(info.project.name !== 'new', 'Synthetic deferred metadata only')
   await page.addInitScript(() => localStorage.setItem('fitlab-language', 'ru'))
   await page.goto('/#fitting')
   await engine(page, 'received')
   const speed = page.locator('[data-stat="speed.max"]'), unavailable = catalogs.ru['fit.unavailable']
+  const expectResources = async (available: boolean) => {
+    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`))
+      .toHaveText(available ? resourceText('ru', sample) : unavailable)
+  }
   await speedMetadata(page, hull)
   const expected = t('ru', 'fit.value', { value: '512,5', unit: officialName(speedNames, 'ru')! })
   await expect(speed).toHaveText(expected)
+  await expectResources(true)
   // Explicit release/settlement controls, no sleeps or retries. Keep each request independently addressable.
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -335,6 +425,7 @@ test('maximum speed: late hull and client metadata never label a different draft
     workbench.catalogClient = client
   })
   await expect(speed).toHaveText(unavailable)
+  await expectResources(false)
   await expect.poll(() => page.evaluate(() => (window as unknown as { speedRequests: { id: number }[] }).speedRequests.map(request => request.id))).toEqual([587])
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -343,18 +434,22 @@ test('maximum speed: late hull and client metadata never label a different draft
   })
   await expect.poll(() => page.evaluate(() => (window as unknown as { speedRequests: { id: number }[] }).speedRequests.map(request => request.id))).toEqual([587, 588])
   await expect(speed).toHaveAttribute('data-value', '512.5')
+  await expectResources(false)
   // The old hull reply arrives after switching drafts; the new hull is still pending.
   await page.evaluate(async item => {
     await (window as unknown as { speedRequests: { release: (item: unknown) => Promise<void> }[] }).speedRequests[0]!.release(item)
   }, hull)
   await expect(speed).toHaveText(unavailable)
+  await expectResources(false)
   // A response to the current request with the wrong returned type identity is also invalid.
   await page.evaluate(async item => {
     await (window as unknown as { speedRequests: { release: (item: unknown) => Promise<void> }[] }).speedRequests[1]!.release(item)
   }, hull)
   await expect(speed).toHaveText(unavailable)
+  await expectResources(false)
   const currentHull = { ...hull, typeId: 588 }
   await speedMetadata(page, currentHull); await expect(speed).toHaveText(expected)
+  await expectResources(true)
   // Same hull, old client: replacing the catalog must invalidate its already-published and pending units.
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -366,12 +461,16 @@ test('maximum speed: late hull and client metadata never label a different draft
     workbench.catalogClient = client
   })
   await expect(speed).toHaveText(unavailable)
+  await expectResources(false)
   await speedMetadata(page, { ...currentHull, attributeInfo: undefined }); await expect(speed).toHaveText(unavailable)
+  await expectResources(false)
   await page.evaluate(async item => {
     (window as unknown as { releaseOldClient: (item: unknown) => void }).releaseOldClient(item)
     const path = '/node_modules/svelte/src/index-client.js'
     const { tick } = await import(/* @vite-ignore */ path); await tick()
   }, currentHull)
   await expect(speed).toHaveText(unavailable)
+  await expectResources(false)
   await speedMetadata(page, currentHull); await expect(speed).toHaveText(expected)
+  await expectResources(true)
 })
