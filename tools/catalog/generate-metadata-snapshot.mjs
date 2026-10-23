@@ -177,6 +177,7 @@ function main() {
   const outputPath = args[3]
   const inputBytes = readFileSync(inputPath)
   const extract = JSON.parse(inputBytes.toString('utf8'))
+  requireExtract(extract, sha256(inputBytes))
   const generatorPath = new URL('./generate-metadata-snapshot.mjs', import.meta.url)
   const generatorBytes = readFileSync(generatorPath)
   const snapshot = buildSnapshot(extract, sha256(inputBytes), sha256(generatorBytes))
