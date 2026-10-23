@@ -57,6 +57,9 @@ describe('DEV equipment names exact bounded projection', () => {
         expect(row.names[locale]).not.toBe('')
       }
     }
+  })
+
+  it('validates the deterministic equipment projection through the generator CLI', () => {
     expect(JSON.parse(run('--check'))).toMatchObject({ checked: true, rows: 5076, excluded: 9 })
   })
 
