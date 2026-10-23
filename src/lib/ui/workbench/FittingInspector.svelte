@@ -6,6 +6,8 @@
   import { defaultEngineClient } from '../../engine/client'
   import { desktopHost } from '../../engine/host-contract'
   import { hullIndex } from '../../library/model'
+  import companion from '../../library/hull-names.dev.json'
+  import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
   import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit } from '../../workbench/stats'
@@ -23,6 +25,9 @@
   let menuOpen = $state(false), menuLeft = $state(8), menuTop = $state(8)
   const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
   const hull = $derived(hullIndex.get(input.hullTypeId))
+  // Ancillary display only: canonical records and Host metadata stay untouched.
+  const inspectorNames: Readonly<Record<string, HostNames>> = import.meta.env.DEV ? companion.namesByTypeId : {}
+  const names = $derived(inspectorNames[input.hullTypeId])
   let hullMetadata = $state.raw<{ catalog: CatalogClient; item: CatalogItem } | null>(null)
   // Guard render-time identity as well as late promises: an old unit cannot label a new draft.
   const officialHull = $derived(hullMetadata?.catalog === workbench.catalogClient
@@ -30,7 +35,7 @@
   const speedUnit = $derived(language.official(maximumSpeedUnit(officialHull, input.hullTypeId)))
   const hullName = $derived(officialHull ? language.item(officialHull) : workbench.catalogClient.source === 'engine'
     ? t('catalog.itemUnavailable', { typeId: input.hullTypeId }) : hull
-      ? language.item({ name: hull.name, englishName: hull.en }) : t('inspector.ship'))
+      ? language.item({ name: hull.name, englishName: hull.en, ...(names ? { names } : {}) }) : t('inspector.ship'))
   $effect(() => {
     const catalog = workbench.catalogClient, id = input.hullTypeId
     let active = true
