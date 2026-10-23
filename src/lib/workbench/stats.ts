@@ -5,10 +5,10 @@ import type { HostNames } from '../catalog/metadata'
 
 // Names and units from ARCHITECTURE §8.1 / cases/README. Formatting only.
 export const resources = [
-  { key: 'cpu', label: { key: 'fit.cpu', params: {} } satisfies Message, unit: 'tf' },
-  { key: 'pg', label: { key: 'fit.pg', params: {} } satisfies Message, unit: 'MW' },
+  { key: 'cpu', label: { key: 'fit.cpu', params: {} } satisfies Message, unit: undefined },
+  { key: 'pg', label: { key: 'fit.pg', params: {} } satisfies Message, unit: undefined },
   { key: 'calibration', label: { key: 'fit.calibration', params: {} } satisfies Message, unit: '' },
-]
+] as const
 export const defenses = [
   { key: 'shield', label: { key: 'fit.shield', params: {} } satisfies Message },
   { key: 'armor', label: { key: 'fit.armor', params: {} } satisfies Message },
@@ -39,6 +39,15 @@ export function maximumSpeedUnit(hull: CatalogItem | null | undefined, hullTypeI
   if (hull?.typeId !== hullTypeId) return undefined
   const attribute = hull.attributeInfo?.[37]
   return attribute?.name === 'maxVelocity' && attribute.unitId === 11
+    ? attribute.unit?.displayName : undefined
+}
+/** Same unscaled resource units for used/total; values remain exclusively computed results. */
+export function resourceUnit(hull: CatalogItem | null | undefined, hullTypeId: number, resource: 'cpu' | 'pg'): HostNames | undefined {
+  if (hull?.typeId !== hullTypeId) return undefined
+  const identity = resource === 'cpu' ? { id: 48, name: 'cpuOutput', unitId: 106 }
+    : { id: 11, name: 'powerOutput', unitId: 107 }
+  const attribute = hull.attributeInfo?.[identity.id]
+  return attribute?.name === identity.name && attribute.unitId === identity.unitId
     ? attribute.unit?.displayName : undefined
 }
 export function stat(result: FitResult | null | undefined, key: string): number | undefined {

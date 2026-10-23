@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stat, resources, defenses, shipStats, maximumSpeedUnit } from './stats'
+import { stat, resources, defenses, shipStats, maximumSpeedUnit, resourceUnit } from './stats'
 import type { FitResult } from '../engine/types'
 import type { CatalogItem } from '../catalog/types'
 import type { HostNames } from '../catalog/metadata'
@@ -23,6 +23,7 @@ describe('Host display stats', () => {
   })
   it('uses the documented derived names and units', () => {
     expect(resources.map(resource => resource.key)).toEqual(['cpu', 'pg', 'calibration'])
+    expect(resources.map(resource => resource.unit)).toEqual([undefined, undefined, ''])
     expect(defenses.map(defense => defense.key)).toEqual(['shield', 'armor', 'hull'])
     expect(shipStats).toContainEqual(expect.objectContaining({ key: 'cap.recharge_s', unit: 's' }))
     expect(shipStats).toContainEqual(expect.objectContaining({ key: 'lock.range', unit: 'm' }))
@@ -63,5 +64,50 @@ describe('Host display stats', () => {
     expect(stat({ ...computed, unsupported: ['speed.max'] }, 'speed.max')).toBeUndefined()
     expect(stat({ ...computed, unsupported: ['speed'] }, 'speed.max')).toBeUndefined()
     for (const value of [NaN, Infinity, -Infinity]) expect(stat({ ...computed, stats: { 'speed.max': value } }, 'speed.max')).toBeUndefined()
+  })
+})
+
+describe.each([['cpu', 48, 'cpuOutput', 106], ['pg', 11, 'powerOutput', 107]] as const)('%s resource unit', (key, id, name, unitId) => {
+  const attribute = hull.attributeInfo![id]!, unitNames = attribute.unit!.displayName
+  it('uses only the current hull attribute identity and official unit, without mutation', () => {
+    const before = JSON.stringify(hull)
+    expect(resourceUnit(hull, 587, key)).toBe(unitNames)
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(officialName(resourceUnit(hull, 587, key), locale)).toBe(officialName(unitNames, locale))
+    }
+    expect(JSON.stringify(hull)).toBe(before)
+    for (const invalid of [null, undefined, { ...hull, typeId: 588 }, { ...hull, attributeInfo: undefined },
+      { ...hull, attributeInfo: {} }, { ...hull, attributeInfo: { [id + 1]: attribute } }]) {
+      expect(resourceUnit(invalid, 587, key)).toBeUndefined()
+    }
+    for (const invalid of [{ ...attribute, name: 'not' + name }, { ...attribute, unitId: unitId + 1 },
+      { ...attribute, unitId: null, unit: null }, { ...attribute, unit: null }]) {
+      expect(resourceUnit({ ...hull, attributeInfo: { [id]: invalid } }, 587, key)).toBeUndefined()
+    }
+  })
+  it('keeps official fallback, explicit empty labels and unavailable metadata distinct', () => {
+    const names = (displayName: HostNames) => resourceUnit({ ...hull,
+      attributeInfo: { [id]: { ...attribute, unit: { displayName } } } }, 587, key)
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(officialName(names({ en: unitNames.en }), locale)).toBe(unitNames.en)
+      expect(officialName(names({ en: '' }), locale)).toBe('')
+      expect(officialName(names({}), locale)).toBeUndefined()
+    }
+    expect(officialName(names({ ja: unitNames.ja }), 'ru')).toBeUndefined()
+  })
+  it.each(['used', 'total'])('preserves computed %s values, real zero and unavailable boundaries', part => {
+    const statKey = key + '.' + part
+    const computed: FitResult = { items: {}, issues: [], stats: { [statKey]: 12.5 } }
+    expect(stat(computed, statKey)).toBe(12.5)
+    expect(resourceUnit({ ...hull, attributes: { [id]: 999999 } }, 587, key)).toBe(unitNames)
+    expect(stat(computed, statKey)).toBe(12.5)
+    expect(stat({ ...computed, stats: { [statKey]: 0 } }, statKey)).toBe(0)
+    expect(stat({ ...computed, stats: {} }, statKey)).toBeUndefined()
+    for (const unsupported of [[key], [statKey]]) {
+      expect(stat({ ...computed, unsupported }, statKey)).toBeUndefined()
+    }
+    for (const value of [NaN, Infinity, -Infinity]) {
+      expect(stat({ ...computed, stats: { [statKey]: value } }, statKey)).toBeUndefined()
+    }
   })
 })
