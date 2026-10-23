@@ -75,7 +75,7 @@
     },
     "generator": {
       "path": "tools/catalog/generate-metadata-snapshot.mjs",
-      "sha256": "85b48fefdfd3d5a42ba55ba2d49ecd2577d5c791b74e85c6424745b03436a7ab",
+      "sha256": "a1c0ff93f3409e44732cf066fa8d84aa662e9529a56a44648e0b08f625e929fc",
       "deterministic": true
     },
     "license": {

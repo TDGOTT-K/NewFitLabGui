@@ -5,11 +5,17 @@ const LOCALES = ['en', 'zh', 'ja', 'de', 'ru', 'fr']
 const EXPECTED_EXTRACT_SHA256 = '9770b929b1c14d370e146e35a030e09388807e3314683ab47d2d75346143678e'
 const EXPECTED_SOURCE_SHA256 = 'ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2'
 const EXPECTED_UNION_SHA256 = '87404ce3e0310bab66a89918f994466dcbde2c286d578864eda2a64a745644d1'
+const EXPECTED_CONTENT_SHA256 = 'bd3b1556b08ff2db67d9ec1b16870a2b8e902e4263a5724738a355f05d87525e'
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
 const stable = value => JSON.stringify(value)
 const idDigest = ids => sha256(Buffer.from(`${stable([...ids].sort((a, b) => a - b))}\n`, 'utf8'))
+const contentDigest = snapshot => {
+  const normalized = structuredClone(snapshot)
+  normalized.provenance.generator.sha256 = ''
+  return sha256(Buffer.from(stable(normalized), 'utf8'))
+}
 
 function requireExtract(extract, extractSha256) {
   if (extractSha256 !== EXPECTED_EXTRACT_SHA256) throw new Error(`unexpected #110 extract hash: ${extractSha256}`)
@@ -137,6 +143,10 @@ function validateSnapshot(snapshot) {
     throw new Error('snapshot packaging is not passive/dev-only')
   }
   if (snapshot.provenance?.source?.sha256 !== EXPECTED_SOURCE_SHA256) throw new Error('snapshot source hash mismatch')
+  if (contentDigest(snapshot) !== EXPECTED_CONTENT_SHA256) throw new Error('snapshot content integrity mismatch')
+  const generatorPath = new URL('./generate-metadata-snapshot.mjs', import.meta.url)
+  const currentGeneratorSha256 = sha256(readFileSync(generatorPath))
+  if (snapshot.provenance?.generator?.sha256 !== currentGeneratorSha256) throw new Error('snapshot generator binding mismatch')
   if (snapshot.coverage?.unionRows !== 6002 || snapshot.coverage?.unionIdSetSha256 !== EXPECTED_UNION_SHA256) throw new Error('snapshot scope mismatch')
   if (snapshot.types?.length !== 6002 || snapshot.groups?.length !== 299 || snapshot.categories?.length !== 5 || snapshot.skillGroupJoins?.length !== 505) {
     throw new Error('snapshot coverage mismatch')
