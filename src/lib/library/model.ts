@@ -2,6 +2,7 @@ import fixture from '../../../reference/fixture.json'
 import catalog from './catalog.json'
 import { matchesName } from '../i18n/translator'
 import { matchesOfficialName } from '../catalog/localization'
+import { libraryHullNames } from './names'
 import type { CatalogItem } from '../catalog/types'
 
 /** Display-only snapshot of public hull identities, not engine attributes or game rules. */
@@ -72,8 +73,9 @@ export function filterFits(fits: readonly LibraryFit[], filter: LibraryFilter, t
     const hull = hullIndex.get(fit.shipId)
     if (official) return [fit.name, fit.notes, ...fit.tags].join(' ').toLocaleLowerCase().includes(q) ||
       !!official[fit.shipId] && matchesOfficialName(official[fit.shipId]!.names, official[fit.shipId]!.englishName, q)
+    const names = libraryHullNames(fit.shipId)
     return [fit.name, hull?.name, hull?.en, fit.notes, ...fit.tags].join(' ').toLocaleLowerCase().includes(q) ||
-      !!hull && matchesName(hull.name, hull.en, q)
+      !!hull && (names ? matchesOfficialName(names, hull.en, q) : matchesName(hull.name, hull.en, q))
   })
 }
 

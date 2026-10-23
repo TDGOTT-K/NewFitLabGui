@@ -10,6 +10,7 @@
   import ShareDialog from './ShareDialog.svelte'
   import { personalLibrary, personalRow } from '../library/personal.svelte'
   import ShipPicker from './ShipPicker.svelte'
+  import { libraryHullNames } from '../library/names'
 
   let { hidden = false }: { hidden?: boolean } = $props()
   const EXPANDED_KEY = 'fitlab.examples.library-expanded'
@@ -30,7 +31,8 @@
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
   const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!)
     : hullStatus[id] === 'unavailable' ? t('catalog.itemUnavailable', { typeId: id }) : t('catalog.loading')
-    : hullIndex.has(id) ? language.item({ name: hullIndex.get(id)!.name, englishName: hullIndex.get(id)!.en }) : t('library.unknownHull')
+    : hullIndex.has(id) ? language.item({ name: hullIndex.get(id)!.name, englishName: hullIndex.get(id)!.en,
+      ...(libraryHullNames(id) ? { names: libraryHullNames(id) } : {}) }) : t('library.unknownHull')
   // Load visible hulls and example-fit identities only, not the whole SDE. Preference
   // changes read retained maps; they never reload, mutate user content, or reorder the tree.
   $effect(() => {
