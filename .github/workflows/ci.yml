@@ -41,7 +41,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run ci
-      - run: npm.cmd run test:visual -- --workers=1
+      - run: npm.cmd run test:visual -- --workers=1 --reporter=list
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
           DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/dotnet

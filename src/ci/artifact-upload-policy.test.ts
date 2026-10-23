@@ -142,7 +142,7 @@ describe('actual workflow failure policy', () => {
   })
 
   it('keeps all original product gates and evidence packaging blocking and unchanged', () => {
-    for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --workers=1']) {
+    for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --workers=1 --reporter=list']) {
       expect(steps.find(step => step.startsWith(`run: ${command}\n`))).toBeDefined()
     }
     const host = steps.find(step => step.startsWith('name: Test reviewed real Host'))!
