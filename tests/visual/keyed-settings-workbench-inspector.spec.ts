@@ -10,6 +10,10 @@ import companion from '../../src/lib/library/hull-names.dev.json' with { type: '
 import canonical from '../../src/lib/library/catalog.json' with { type: 'json' }
 
 const devNames: Readonly<Record<string, HostNames>> = companion.namesByTypeId
+const longestByLocale = new Map((Object.keys(languages) as Language[]).map(locale => [locale,
+  Number(Object.entries(devNames).sort((a, b) =>
+    officialName(b[1], locale)!.length - officialName(a[1], locale)!.length)[0]![0]),
+]))
 declare global {
   interface Window {
     inspectorNameProbe: {
@@ -42,16 +46,22 @@ async function setLocale(page: Page, locale: Language) {
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
 }
 
-async function state(page: Page) {
-  return page.evaluate(async () => {
+async function state(page: Page): Promise<string>
+async function state(page: Page, probe: 'dev'): Promise<{ state: string; calls: Record<string, number> }>
+async function state(page: Page, probe: 'host'): Promise<{ state: string; calls: number }>
+async function state(page: Page, probe?: 'dev' | 'host') {
+  return page.evaluate(async probe => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)
     const storage = { ...localStorage }; delete storage['fitlab-language']
-    return JSON.stringify({ snapshot: workbench.snapshot(), input: workbench.input,
+    const state = JSON.stringify({ snapshot: workbench.snapshot(), input: workbench.input,
       past: workbench.past, future: workbench.future, message: workbench.message, save: workbench.saveLabel,
       evaluation: workbench.evaluation, storage, calls: (window as unknown as { inspectorCalls: number }).inspectorCalls,
       catalogCalls: (window as unknown as { inspectorCatalogCalls: number }).inspectorCatalogCalls })
-  })
+    if (probe === 'dev') return { state, calls: window.inspectorNameProbe.calls }
+    if (probe === 'host') return { state, calls: (window as unknown as { nameRequests: number }).nameRequests }
+    return state
+  }, probe)
 }
 
 async function noOverflow(root: Locator) {
@@ -135,15 +145,14 @@ async function realDevInspectorNames(page: Page, locale: Language) {
     probe.restore = () => { language.item = item; restores.forEach(restore => restore()) }
   })
   const alternate: Language = locale === 'en' ? 'ru' : 'en'
-  await setLocale(page, alternate); await setLocale(page, locale)
+  await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
+  await page.evaluate(() => { window.inspectorNameProbe.marker = true })
+  await setLocale(page, alternate)
   // Honest original-source red: equivalent visible strings cannot demonstrate the dependency swap.
   // This observes the actual component payload; no names are injected into it.
   const seen = await page.evaluate(() => window.inspectorNameProbe.seen)
   expect(seen.filter(value => value.englishName === 'Rifter'), 'Inspector passes the real exact-ID Rifter map to item()')
     .toContainEqual({ englishName: 'Rifter', mapped: true, names: devNames[587] })
-  await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
-  await page.evaluate(() => { window.inspectorNameProbe.marker = true })
-  await setLocale(page, alternate)
   await shipNames(page, alternate, 'Inspector consumer {name} <b>$&', 'Rifter')
   await expect(page.locator('.ship-caption b, .ship-menu .menu-title b')).toHaveCount(0)
   await page.evaluate(() => { window.inspectorNameProbe.marker = false })
@@ -151,35 +160,44 @@ async function realDevInspectorNames(page: Page, locale: Language) {
   await shipNames(page, locale, officialName(devNames[587], locale)!, 'Rifter')
   await page.keyboard.press('Escape'); await expect(page.locator('#ship')).toBeFocused()
 
-  const longest = Number(Object.entries(devNames).sort((a, b) =>
-    officialName(b[1], locale)!.length - officialName(a[1], locale)!.length)[0]![0])
+  const longest = longestByLocale.get(locale)!
   for (const id of new Set([587, 582, 670, 22448, 91174, longest, 999999])) {
-    await page.evaluate(async id => {
+    // The fixture is already Rifter; retain its observations without a no-op write.
+    if (id !== 587) await page.evaluate(async id => {
       const path = '/src/lib/workbench/store.svelte.ts'
       const { workbench } = await import(/* @vite-ignore */ path)
       workbench.fitting.input.hullTypeId = id
     }, id)
     await expect(page.locator('#engine-status')).toHaveText(catalogs[locale]['inspector.unavailable'])
     const row = canonical.find(row => row.id === id)
-    const expected = async (value: Language) => !row ? catalogs[value]['inspector.ship'] : devNames[id]
-      ? officialName(devNames[id], value)!
-      : page.evaluate(async ({ row, value }) => {
+    const legacyByLocale = new Map<Language, string>()
+    const expected = async (value: Language) => {
+      if (!row) return catalogs[value]['inspector.ship']
+      if (devNames[id]) return officialName(devNames[id], value)!
+      const cached = legacyByLocale.get(value)
+      if (cached !== undefined) return cached
+      const name = await page.evaluate(async ({ row, value }) => {
         const path = '/src/lib/i18n/translator.ts'
         const { gameName } = await import(/* @vite-ignore */ path)
         return gameName(row.name, row.en, value)
       }, { row, value })
+      legacyByLocale.set(value, name)
+      return name
+    }
     await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
     await shipNames(page, locale, await expected(locale), row?.en ?? catalogs[locale]['inspector.shipLabel'])
     await noOverflow(page.locator('.inspector')); await noOverflow(page.locator('.ship-menu'))
-    const retained = await state(page), calls = await page.evaluate(() => window.inspectorNameProbe.calls)
+    const retained = await state(page, 'dev')
     await setLocale(page, alternate)
     await shipNames(page, alternate, await expected(alternate), row?.en ?? catalogs[alternate]['inspector.shipLabel'])
-    expect(await state(page)).toBe(retained)
-    expect(await page.evaluate(() => window.inspectorNameProbe.calls)).toEqual(calls)
+    const alternateState = await state(page, 'dev')
+    expect(alternateState.state).toBe(retained.state)
+    expect(alternateState.calls).toEqual(retained.calls)
     await setLocale(page, locale)
     await shipNames(page, locale, await expected(locale), row?.en ?? catalogs[locale]['inspector.shipLabel'])
-    expect(await state(page)).toBe(retained)
-    expect(await page.evaluate(() => window.inspectorNameProbe.calls)).toEqual(calls)
+    const restoredState = await state(page, 'dev')
+    expect(restoredState.state).toBe(retained.state)
+    expect(restoredState.calls).toEqual(retained.calls)
     await page.keyboard.press('Escape'); await expect(page.locator('#ship')).toBeFocused()
   }
   const payloads = await page.evaluate(() => window.inspectorNameProbe.seen)
@@ -657,10 +675,11 @@ test('Inspector Host maps and availability never borrow DEV names; locale switch
       await shipNames(page, 'ja', expected('ja'), available ? `Host English ${id}` : '')
       await page.locator('#ship').focus(); await page.keyboard.press('Shift+F10')
       await shipNames(page, 'ja', expected('ja'), available ? `Host English ${id}` : '')
-      const before = await state(page), calls = await page.evaluate(() => (window as unknown as { nameRequests: number }).nameRequests)
+      const before = await state(page, 'host')
       await setLocale(page, 'ru'); await shipNames(page, 'ru', expected('ru'), available ? `Host English ${id}` : '')
-      expect(await state(page)).toBe(before)
-      expect(await page.evaluate(() => (window as unknown as { nameRequests: number }).nameRequests)).toBe(calls)
+      const after = await state(page, 'host')
+      expect(after.state).toBe(before.state)
+      expect(after.calls).toBe(before.calls)
       await setLocale(page, 'ja'); await page.keyboard.press('Escape')
     }
   }
