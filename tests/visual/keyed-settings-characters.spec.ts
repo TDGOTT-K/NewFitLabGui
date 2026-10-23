@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { catalogs, t, type Message } from '../../src/lib/i18n/keyed/messages'
@@ -15,6 +15,18 @@ interface Controls {
 const opaque = 'Opaque {name} <b>$&'
 const folderName = 'Folder {name} $&'
 const clientModule = '**/src/lib/characters/adapter.ts'
+
+async function fetchClientModule(route: Route) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await route.fetch()
+    } catch (error) {
+      if (attempt === 2 || !String(error).includes('ECONNRESET')) throw error
+      await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)))
+    }
+  }
+  throw new Error('unreachable client module fetch retry')
+}
 
 async function locale(page: Page, value: Language) {
   await page.evaluate(async value => {
@@ -114,7 +126,7 @@ async function setup(page: Page, value: Language, theme: string, catalogMode: Mo
     }
   }, { value, theme, catalogMode })
   await page.route(clientModule, async route => {
-    const response = await route.fetch()
+    const response = await fetchClientModule(route)
     await route.fulfill({ response, body: await response.text() + `
 const controls = window.characterControls;
 for (const method of ['catalog','select','preset','points']) {
