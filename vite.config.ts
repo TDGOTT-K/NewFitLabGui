@@ -6,5 +6,8 @@ export default defineConfig({
   // Electron loads dist/index.html from disk, so asset URLs must be relative.
   base: './',
   server: { port: 5310, strictPort: true },
-  test: { include: ['src/**/*.test.ts'] },
+  test: {
+    include: ['src/**/*.test.ts'],
+    poolOptions: { forks: { minForks: 1, maxForks: 2 } },
+  },
 })

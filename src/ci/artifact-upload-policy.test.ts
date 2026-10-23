@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import unitConfig from '../../vite.config'
 
 const require = createRequire(import.meta.url)
 const { selectReviewUploads, changedPaths, evidenceReport } = require('../../tools/ci-review-policy.cjs') as {
@@ -142,7 +144,21 @@ describe('actual workflow failure policy', () => {
   })
 
   it('keeps all original product gates and evidence packaging blocking and unchanged', () => {
-    for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --workers=1']) {
+    // No timeout override: pinned Vitest 3.2.4 retains its 5000ms unit default.
+    expect(unitConfig.test).toEqual({
+      include: ['src/**/*.test.ts'],
+      poolOptions: { forks: { minForks: 1, maxForks: 2 } },
+    })
+    // Separate Host/visual configs stay byte-identical after newline normalization.
+    for (const [file, sha256] of [
+      ['vitest.host.config.ts', 'f8bfb8761218f26b06c796ba9da17baa77e227f7fe2896254f7d0a0627b77f15'],
+      ['playwright.config.ts', '0f5f91b48fd49b5a5167a5b8fce0b50d2fe8142f795f101cce3694f56c9ad10e'],
+    ] as const) {
+      expect(createHash('sha256').update(readFileSync(resolve(file), 'utf8').replaceAll('\r\n', '\n')).digest('hex'), file).toBe(sha256)
+    }
+    expect(workflow).toContain('    timeout-minutes: 40\n')
+    expect(workflow).not.toMatch(/VITEST_(?:MIN|MAX)_FORKS/)
+    for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --workers=1 --reporter=list']) {
       expect(steps.find(step => step.startsWith(`run: ${command}\n`))).toBeDefined()
     }
     const host = steps.find(step => step.startsWith('name: Test reviewed real Host'))!
