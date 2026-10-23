@@ -153,61 +153,56 @@ describe('DEV equipment names exact bounded projection', () => {
     expect(matchesOfficialName({ en:'English' }, 'Declared', 'EnglishDeclared')).toBe(false)
   })
 
-  it('regenerates byte-identically from LF and CRLF canonical/snapshot inputs', () => {
+  it.each([{ name:'LF',newline:'\n' }, { name:'CRLF',newline:'\r\n' }])('regenerates byte-identically from $name canonical/snapshot inputs', ({ newline }) => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-equipment-names-'))
     try {
       const input = join(directory,'equipment.json'), snapshot = join(directory,'snapshot.json'), output = join(directory,'names.json')
-      for (const newline of ['\n','\r\n']) {
-        writeFileSync(input,lf(readFileSync(canonicalPath,'utf8')).replace(/\n/g,newline))
-        writeFileSync(snapshot,lf(readFileSync(snapshotPath,'utf8')).replace(/\n/g,newline))
-        run('--equipment',input,'--snapshot',snapshot,'--output',output)
-        expect(readFileSync(output,'utf8')).toBe(lf(readFileSync(companionPath,'utf8')))
-      }
+      writeFileSync(input,lf(readFileSync(canonicalPath,'utf8')).replace(/\n/g,newline))
+      writeFileSync(snapshot,lf(readFileSync(snapshotPath,'utf8')).replace(/\n/g,newline))
+      run('--equipment',input,'--snapshot',snapshot,'--output',output)
+      expect(readFileSync(output,'utf8')).toBe(lf(readFileSync(companionPath,'utf8')))
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 
-  it('rejects tampered source names/presence/IDs/generator binding', () => {
+  it.each(['English name','Chinese locale presence','duplicate type ID','generator binding'] as const)('rejects source %s tampering', change => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-equipment-integrity-'))
     try {
       const input = join(directory,'input.json'), snapshot = JSON.parse(readFileSync(snapshotPath,'utf8'))
-      for (const mutate of [
-        (s: typeof snapshot) => { s.types[0].names.en += ' changed' },
-        (s: typeof snapshot) => { delete s.types[0].names.zh; s.types[0].namePresence.zh = false },
-        (s: typeof snapshot) => { s.types[1].typeId = s.types[0].typeId },
-        (s: typeof snapshot) => { s.provenance.generator.sha256 = '0'.repeat(64) },
-      ]) {
-        const altered = structuredClone(snapshot); mutate(altered); writeFileSync(input,JSON.stringify(altered))
-        expect(() => run('--snapshot',input,'--check')).toThrow(/snapshot integrity mismatch/)
-      }
+      const altered = structuredClone(snapshot)
+      if (change === 'English name') altered.types[0].names.en += ' changed'
+      if (change === 'Chinese locale presence') { delete altered.types[0].names.zh; altered.types[0].namePresence.zh = false }
+      if (change === 'duplicate type ID') altered.types[1].typeId = altered.types[0].typeId
+      if (change === 'generator binding') altered.provenance.generator.sha256 = '0'.repeat(64)
+      writeFileSync(input,JSON.stringify(altered))
+      expect(() => run('--snapshot',input,'--check')).toThrow(/snapshot integrity mismatch/)
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 
-  it('rejects canonical missing/extra/duplicate IDs and changed order/identity', () => {
+  it.each(['missing ID','extra ID','duplicate ID','order','name','path and group'] as const)('rejects canonical %s tampering', change => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-equipment-canonical-'))
     try {
       const input = join(directory,'input.json')
-      for (const altered of [canonical.slice(1), [...canonical,canonical[0]], [...canonical.slice(1),canonical[1]],
-        [...canonical].reverse(), canonical.map((row,index) => index ? row : { ...row,name:row.name+' changed' }),
-        canonical.map((row,index) => index ? row : { ...row,path:['changed'],groupId:-1 })]) {
-        writeFileSync(input,JSON.stringify(altered))
-        expect(() => run('--equipment',input,'--check')).toThrow(/canonical equipment input integrity mismatch/)
-      }
+      const original = structuredClone(canonical)
+      const altered = change === 'missing ID' ? original.slice(1) : change === 'extra ID' ? [...original,original[0]]
+        : change === 'duplicate ID' ? [...original.slice(1),original[1]] : change === 'order' ? [...original].reverse()
+        : original.map((row,index) => index ? row : change === 'name' ? { ...row,name:row.name+' changed' }
+          : { ...row,path:['changed'],groupId:-1 })
+      writeFileSync(input,JSON.stringify(altered))
+      expect(() => run('--equipment',input,'--check')).toThrow(/canonical equipment input integrity mismatch/)
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 
-  it('rejects companion string, membership and exclusion tampering', () => {
+  it.each(['source','missing','extra','exclusion'] as const)('rejects companion %s tampering', change => {
     const directory = mkdtempSync(join(tmpdir(), 'newfitlabgui-equipment-companion-'))
     try {
       const input = join(directory,'input.json')
-      for (const change of ['source','missing','extra','exclusion'] as const) {
-        const altered: { excludedTypeIds:number[]; namesByTypeId:Record<string,HostNames> } = structuredClone(companion)
-        if (change === 'source') altered.namesByTypeId['178'] = { ...altered.namesByTypeId['178'],fr:'changed' }
-        if (change === 'missing') delete altered.namesByTypeId['178']
-        if (change === 'extra') altered.namesByTypeId['20925'] = { en:'Alternate',zh:'invented' }
-        if (change === 'exclusion') altered.excludedTypeIds.pop()
-        writeFileSync(input,JSON.stringify(altered))
-        expect(() => run('--output',input,'--check')).toThrow(/differs from deterministic projection/)
-      }
+      const altered: { excludedTypeIds:number[]; namesByTypeId:Record<string,HostNames> } = structuredClone(companion)
+      if (change === 'source') altered.namesByTypeId['178'] = { ...altered.namesByTypeId['178'],fr:'changed' }
+      if (change === 'missing') delete altered.namesByTypeId['178']
+      if (change === 'extra') altered.namesByTypeId['20925'] = { en:'Alternate',zh:'invented' }
+      if (change === 'exclusion') altered.excludedTypeIds.pop()
+      writeFileSync(input,JSON.stringify(altered))
+      expect(() => run('--output',input,'--check')).toThrow(/differs from deterministic projection/)
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 })
