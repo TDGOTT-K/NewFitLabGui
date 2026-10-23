@@ -187,16 +187,14 @@ describe('exact bounded DEV Library hull projection', () => {
     expect(localization.matchesOfficialName({ ja:'裂谷级' },'Declared','裂谷級')).toBe(false)
   })
 
-  it('generates byte-identically across LF/CRLF checkouts', () => {
+  it.each([{ name:'LF',newline:'\n' }, { name:'CRLF',newline:'\r\n' }])('generates byte-identically from $name canonical/snapshot inputs', ({ newline }) => {
     const directory = mkdtempSync(join(tmpdir(),'newfitlabgui-hull-names-'))
     try {
       const hulls = join(directory,'hulls.json'), snapshot = join(directory,'snapshot.json'), output = join(directory,'names.json')
-      for (const newline of ['\n','\r\n']) {
-        writeFileSync(hulls,lf(readFileSync(canonicalPath,'utf8')).replace(/\n/g,newline))
-        writeFileSync(snapshot,lf(readFileSync(snapshotPath,'utf8')).replace(/\n/g,newline))
-        run('--hulls',hulls,'--snapshot',snapshot,'--output',output)
-        expect(readFileSync(output,'utf8')).toBe(lf(readFileSync(companionPath,'utf8')))
-      }
+      writeFileSync(hulls,lf(readFileSync(canonicalPath,'utf8')).replace(/\n/g,newline))
+      writeFileSync(snapshot,lf(readFileSync(snapshotPath,'utf8')).replace(/\n/g,newline))
+      run('--hulls',hulls,'--snapshot',snapshot,'--output',output)
+      expect(readFileSync(output,'utf8')).toBe(lf(readFileSync(companionPath,'utf8')))
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 
@@ -231,20 +229,18 @@ describe('exact bounded DEV Library hull projection', () => {
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 
-  it('rejects companion string, binding, membership and exclusion tampering', () => {
+  it.each(['name','binding','missing','extra','exclusion'] as const)('rejects companion %s tampering', change => {
     const directory = mkdtempSync(join(tmpdir(),'newfitlabgui-hull-companion-'))
     try {
       const input = join(directory,'names.json')
-      for (const change of ['name','binding','missing','extra','exclusion'] as const) {
-        const altered: { sourceContentSha256:string; excludedTypeIds:number[]; namesByTypeId:Record<string,HostNames> } = structuredClone(companion)
-        if (change === 'name') altered.namesByTypeId['582'] = { ...altered.namesByTypeId['582'],ja:'changed' }
-        if (change === 'binding') altered.sourceContentSha256 = '0'.repeat(64)
-        if (change === 'missing') delete altered.namesByTypeId['582']
-        if (change === 'extra') altered.namesByTypeId['670'] = { en:'Capsule',zh:'alternate' }
-        if (change === 'exclusion') altered.excludedTypeIds.pop()
-        writeFileSync(input,JSON.stringify(altered))
-        expect(() => run('--output',input,'--check')).toThrow(/differs from deterministic projection/)
-      }
+      const altered: { sourceContentSha256:string; excludedTypeIds:number[]; namesByTypeId:Record<string,HostNames> } = structuredClone(companion)
+      if (change === 'name') altered.namesByTypeId['582'] = { ...altered.namesByTypeId['582'],ja:'changed' }
+      if (change === 'binding') altered.sourceContentSha256 = '0'.repeat(64)
+      if (change === 'missing') delete altered.namesByTypeId['582']
+      if (change === 'extra') altered.namesByTypeId['670'] = { en:'Capsule',zh:'alternate' }
+      if (change === 'exclusion') altered.excludedTypeIds.pop()
+      writeFileSync(input,JSON.stringify(altered))
+      expect(() => run('--output',input,'--check')).toThrow(/differs from deterministic projection/)
     } finally { rmSync(directory,{ recursive:true,force:true }) }
   })
 })
