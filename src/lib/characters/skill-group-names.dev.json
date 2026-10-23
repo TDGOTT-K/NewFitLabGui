@@ -1,0 +1,182 @@
+{
+  "sourceContentSha256": "bd3b1556b08ff2db67d9ec1b16870a2b8e902e4263a5724738a355f05d87525e",
+  "canonicalSkillsSha256": "8290e0016507ea0ab434576795756491bfebf473d0dfe11028de5d0cc42bb7bf",
+  "namesByBucket": {
+    "行星管理": {
+      "en": "Planet Management",
+      "zh": "行星管理",
+      "ja": "惑星管理",
+      "de": "Planet Management",
+      "ru": "Освоение планет",
+      "fr": "Gestion planétaire"
+    },
+    "飞船操控学": {
+      "en": "Spaceship Command",
+      "zh": "飞船操控学",
+      "ja": "宇宙船操作",
+      "de": "Raumschiff-Kommando",
+      "ru": "Допуски к управлению кораблями",
+      "fr": "Pilotage de vaisseau"
+    },
+    "射击学": {
+      "en": "Gunnery",
+      "zh": "射击学",
+      "ja": "ガンナリー",
+      "de": "Waffenkunde",
+      "ru": "Ведение орудийного огня",
+      "fr": "Armement"
+    },
+    "工程学": {
+      "en": "Engineering",
+      "zh": "工程学",
+      "ja": "エンジニアリング",
+      "de": "Ingenieurwesen",
+      "ru": "Эксплуатация бортовых систем",
+      "fr": "Ingénierie"
+    },
+    "导弹": {
+      "en": "Missiles",
+      "zh": "导弹",
+      "ja": "ミサイル",
+      "de": "Lenkwaffen",
+      "ru": "Ведение ракетного огня",
+      "fr": "Missiles"
+    },
+    "社会学": {
+      "en": "Social",
+      "zh": "社会学",
+      "ja": "ソーシャル",
+      "de": "Sozial",
+      "ru": "Развитие деловых отношений",
+      "fr": "Social"
+    },
+    "军团管理": {
+      "en": "Corporation Management",
+      "zh": "军团管理",
+      "ja": "コーポレーションマネージメント",
+      "de": "Corporation-Management",
+      "ru": "Руководство корпорацией",
+      "fr": "Gestion de corporation"
+    },
+    "建筑管理": {
+      "en": "Structure Management",
+      "zh": "建筑管理",
+      "ja": "ストラクチャ管理",
+      "de": "Strukturverwaltung",
+      "ru": "Управление сооружениями",
+      "fr": "Gestion de structure"
+    },
+    "生产": {
+      "en": "Production",
+      "zh": "生产",
+      "ja": "生産",
+      "de": "Produktion",
+      "ru": "Организация производства",
+      "fr": "Production"
+    },
+    "装甲": {
+      "en": "Armor",
+      "zh": "装甲",
+      "ja": "アーマー",
+      "de": "Panzerung",
+      "ru": "Укрепление брони",
+      "fr": "Blindage"
+    },
+    "科学": {
+      "en": "Science",
+      "zh": "科学",
+      "ja": "サイエンス",
+      "de": "Wissenschaft",
+      "ru": "Научные дисциплины",
+      "fr": "Science"
+    },
+    "神经增强": {
+      "en": "Neural Enhancement",
+      "zh": "神经增强",
+      "ja": "神経強化",
+      "de": "Neuralverbesserung",
+      "ru": "Подключение нейротехники",
+      "fr": "Amélioration neurale"
+    },
+    "扫描": {
+      "en": "Scanning",
+      "zh": "扫描",
+      "ja": "スキャン",
+      "de": "Scannen",
+      "ru": "Сбор данных",
+      "fr": "Détection"
+    },
+    "护盾": {
+      "en": "Shields",
+      "zh": "护盾",
+      "ja": "シールド",
+      "de": "Schilde",
+      "ru": "Защита кораблей силовыми полями",
+      "fr": "Boucliers"
+    },
+    "电子系统": {
+      "en": "Electronic Systems",
+      "zh": "电子系统",
+      "ja": "電子システム",
+      "de": "Elektronische Systeme",
+      "ru": "Работа с бортовой электроникой",
+      "fr": "Systèmes électroniques"
+    },
+    "锁定系统": {
+      "en": "Targeting",
+      "zh": "锁定系统",
+      "ja": "ターゲット",
+      "de": "Zielaufschaltung",
+      "ru": "Целеуказание",
+      "fr": "Ciblage"
+    },
+    "无人机": {
+      "en": "Drones",
+      "zh": "无人机",
+      "ja": "ドローン",
+      "de": "Drohnen",
+      "ru": "Управление дронами",
+      "fr": "Drones"
+    },
+    "贸易学": {
+      "en": "Trade",
+      "zh": "贸易学",
+      "ja": "トレード",
+      "de": "Handel",
+      "ru": "Торговля",
+      "fr": "Commerce"
+    },
+    "导航学": {
+      "en": "Navigation",
+      "zh": "导航学",
+      "ja": "航行技術",
+      "de": "Navigation",
+      "ru": "Эксплуатация двигателей",
+      "fr": "Navigation"
+    },
+    "改装件": {
+      "en": "Rigging",
+      "zh": "改装件",
+      "ja": "リグ",
+      "de": "Rigging",
+      "ru": "Установка тюнинг-модулей",
+      "fr": "Optimisation"
+    },
+    "子系统": {
+      "en": "Subsystems",
+      "zh": "子系统",
+      "ja": "サブシステム",
+      "de": "Subsystems",
+      "ru": "Установка сменных подсистем",
+      "fr": "Sous-systèmes"
+    },
+    "排序": {
+      "en": "Sequencing",
+      "zh": "排序",
+      "ja": "シーケンシング",
+      "de": "Sequencing",
+      "ru": "Производство окрасок",
+      "fr": "Séquençage"
+    }
+  }
+}

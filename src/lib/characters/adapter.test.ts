@@ -5,9 +5,38 @@ import { languages, type Language } from '../i18n/languages'
 import { renderMessage } from '../i18n/keyed/messages'
 import canonical from './display-skills.json'
 import companion from './skill-names.dev.json'
+import groupCompanion from './skill-group-names.dev.json'
 import { matchesOfficialName, officialName } from '../catalog/localization'
 
 describe('character skill engine boundary', () => {
+  it('delivers the DEV bucket presentation payload without replacing bucket identities', async () => {
+    const result = await new DisplayCharacterSkillClient().catalog()
+    expect(result.status).toBe('available')
+    if (result.status !== 'available') return
+    expect(result.value).toHaveProperty('groupNames')
+    expect(result.value).toHaveProperty(['groupNames', '行星管理'], {
+      en: 'Planet Management', zh: '行星管理', ja: '惑星管理',
+      de: 'Planet Management', ru: 'Освоение планет', fr: 'Gestion planétaire',
+    })
+    expect(result.value.items.map(({ names: _names, ...item }) => item)).toEqual(canonical)
+  })
+  it('supplies exactly the 22 bucket maps without leaking excluded or per-skill native identities', async () => {
+    const result = await new DisplayCharacterSkillClient().catalog()
+    if (result.status !== 'available') throw new Error('DEV catalog unavailable')
+    expect(result.value.groupNames).toEqual(groupCompanion.namesByBucket)
+    expect(Object.keys(result.value.groupNames!)).toHaveLength(22)
+    expect(Object.hasOwn(result.value.groupNames!, '资源处理')).toBe(false)
+    expect(Object.hasOwn(result.value.groupNames!, '舰队支援理论')).toBe(false)
+    expect(result.value.items.filter(item => Object.hasOwn(result.value.groupNames!, item.group))).toHaveLength(450)
+    for (const item of result.value.items) {
+      expect(Object.keys(item).sort()).toEqual(['englishName', 'group', 'name', 'names', 'typeId'])
+      expect(item.names).toEqual(companion.namesByTypeId[String(item.typeId) as keyof typeof companion.namesByTypeId])
+    }
+    const mixed = result.value.items.filter(item => item.group === '资源处理')
+    expect(mixed).toHaveLength(36)
+    expect(mixed.some(item => item.typeId === 62453)).toBe(true)
+    expect(result.value.items.filter(item => item.group === '舰队支援理论')).toHaveLength(19)
+  })
   it('retains official source names on the exact skill identity', async () => {
     const result = await new DisplayCharacterSkillClient().catalog()
     expect(result.status).toBe('available')

@@ -5,10 +5,12 @@ import { catalogs, t, type Message } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY } from '../../src/lib/characters/model'
 import skillNames from '../../src/lib/characters/skill-names.dev.json' with { type: 'json' }
+import groupNames from '../../src/lib/characters/skill-group-names.dev.json' with { type: 'json' }
+import type { HostNames } from '../../src/lib/catalog/metadata'
 import { officialName } from '../../src/lib/catalog/localization'
 import canonicalSkills from '../../src/lib/characters/display-skills.json' with { type: 'json' }
 
-type Mode = 'normal' | 'unavailable' | 'invalid' | 'malformed' | 'throw' | 'bare' | 'hold' | 'provided' | 'name-controls'
+type Mode = 'normal' | 'unavailable' | 'invalid' | 'malformed' | 'throw' | 'bare' | 'hold' | 'provided' | 'name-controls' | 'group-controls' | 'group-mapless'
 type LabelKey = Extract<Message, { params: Record<string, never> }>['key']
 interface Controls {
   calls: Record<string, unknown[][]>
@@ -65,6 +67,14 @@ async function stable(page: Page, value: Language, assertion: () => Promise<void
   expect(await retained(page)).toBe(before)
   await locale(page, value); expect(await retained(page)).toBe(before)
 }
+async function legacyGroups(page: Page, keys: string[]) {
+  return page.evaluate(async keys => {
+    const path = '/src/lib/settings/language.svelte.ts'
+    const { language } = await import(/* @vite-ignore */ path)
+    return Object.fromEntries(keys.map(name => [name, language.branch({ name })])) as Record<string, string>
+  }, keys)
+}
+const groupLabel = (page: Page, key: string) => page.locator('[data-skill-group="' + key + '"] > summary > span').first()
 async function noOverflow(root: Locator) {
   expect(await root.evaluate(root => {
     const bounds = root.getBoundingClientRect(), failures: string[] = []
@@ -154,6 +164,11 @@ for (const method of ['catalog','select','preset','points']) {
         return item;
       });
     }
+    if (method === 'catalog' && mode === 'group-mapless' && result.status === 'available') delete result.value.groupNames;
+    if (method === 'catalog' && mode === 'group-controls' && result.status === 'available') {
+      result.value.groupNames = {...result.value.groupNames, '行星管理':{en:'Planet Management',ja:''}};
+      delete result.value.groupNames['工程学'];
+    }
     if (mode === 'bare' && result.status === 'available') delete result.value.notice;
     return result;
   };
@@ -189,6 +204,71 @@ async function clipboard(page: Page, type: 'copy' | 'paste', text = '') {
 }
 
 for (const value of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
+  test('Characters official group presentation ' + value + ' ' + theme, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'Characters localization')
+    // Ordinary mode consumes the actual default adapter/committed projection, not synthetic maps.
+    await setup(page, value, theme)
+    await page.locator('[data-id=all5]').click()
+    const sorted = canonicalSkills.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    const keys = [...new Set(sorted.map(skill => skill.group))]
+    const rawKeys = [...new Set(canonicalSkills.map(skill => skill.group))]
+    const pointMembers = () => page.evaluate(() =>
+      ((window as unknown as { characterControls: Controls }).characterControls.calls.points ?? [])
+        .filter(args => (args[0] as { defaultLevel: number }).defaultLevel === 5 && Array.isArray(args[1])).map(args => args[1]))
+    await expect.poll(pointMembers).toEqual(rawKeys.map(key => canonicalSkills.filter(skill => skill.group === key).map(skill => skill.typeId)))
+    expect(await page.locator('[data-skill-group]').evaluateAll(elements => elements.map(el => el.getAttribute('data-skill-group')))).toEqual(keys)
+    expect(await page.locator('[data-skill-type-id]').evaluateAll(elements => elements.map(el => Number(el.getAttribute('data-skill-type-id')))))
+      .toEqual(keys.flatMap(key => sorted.filter(skill => skill.group === key).map(skill => skill.typeId)))
+    const maps: Readonly<Record<string, HostNames>> = groupNames.namesByBucket
+    const assertLabels = async (selected: Language) => {
+      const legacy = await legacyGroups(page, keys)
+      for (const key of keys) await expect(groupLabel(page, key)).toHaveText(maps[key] ? officialName(maps[key], selected)! : legacy[key]!)
+      await noOverflow(page.locator('#characters-page'))
+    }
+    await assertLabels(value)
+    await page.locator('[data-skill-group="行星管理"] > summary').click()
+    await expect(page.locator('[data-skill-group="行星管理"]')).toHaveAttribute('open')
+    await stable(page, value, () => assertLabels(value === 'de' ? 'ru' : 'de'))
+    const beforeFilterCalls = await page.evaluate(() => JSON.stringify((window as unknown as { characterControls: Controls }).characterControls.calls))
+    await page.locator('#skill-search').fill('62453')
+    await expect(page.locator('[data-skill-group]')).toHaveCount(1)
+    await expect(page.locator('[data-skill-group]')).toHaveAttribute('data-skill-group', '资源处理')
+    await expect(page.locator('[data-skill-type-id]')).toHaveAttribute('data-skill-type-id', '62453')
+    await expect(groupLabel(page, '资源处理')).toHaveText((await legacyGroups(page, ['资源处理']))['资源处理']!)
+    await stable(page, value, async () => {
+      await expect(groupLabel(page, '资源处理')).toHaveText((await legacyGroups(page, ['资源处理']))['资源处理']!)
+      await noOverflow(page.locator('#characters-page'))
+    })
+    const fleet = canonicalSkills.find(skill => skill.group === '舰队支援理论')!
+    await page.locator('#skill-search').fill(String(fleet.typeId))
+    await expect(page.locator('[data-skill-group]')).toHaveCount(1)
+    await expect(groupLabel(page, '舰队支援理论')).toHaveText((await legacyGroups(page, ['舰队支援理论']))['舰队支援理论']!)
+    await page.locator('#skill-search').fill('')
+    await expect(page.locator('[data-skill-group="行星管理"]')).toHaveAttribute('open')
+    expect(await page.evaluate(() => JSON.stringify((window as unknown as { characterControls: Controls }).characterControls.calls))).toBe(beforeFilterCalls)
+    await expect(page.locator('#character-skill-points strong')).toHaveText('—')
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBeNull()
+  })
+
+  for (const control of ['group-controls', 'group-mapless'] as const) test('Characters optional ' + control + ' ' + value + ' ' + theme, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'Characters localization')
+    await setup(page, value, theme, control)
+    await page.locator('[data-id=all5]').click()
+    const keys = [...new Set(canonicalSkills.map(skill => skill.group))]
+    const assertLabels = async (selected: Language) => {
+      const legacy = await legacyGroups(page, keys)
+      for (const key of keys) {
+        const maps: Readonly<Record<string, HostNames>> = groupNames.namesByBucket
+        const map = control === 'group-mapless' || key === '工程学' ? undefined
+          : key === '行星管理' ? { en: 'Planet Management', ja: '' } : maps[key]
+        await expect(groupLabel(page, key)).toHaveText(map ? officialName(map, selected)! : legacy[key]!)
+      }
+      await noOverflow(page.locator('#characters-page'))
+    }
+    await assertLabels(value)
+    await stable(page, value, () => assertLabels(value === 'de' ? 'ru' : 'de'))
+  })
+
   test('Characters official type-name controls ' + value + ' ' + theme, async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Characters localization')
     await setup(page, value, theme, 'name-controls')
@@ -414,11 +494,13 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
       expect(readFileSync(resolve(root, 'assets', file), 'utf8')).not.toContain('Advanced Planetology')
     }
     for (const file of readdirSync(root, { recursive: true }).map(String)) {
-      expect(file).not.toMatch(/skill-names|metadata-snapshot/)
+      expect(file).not.toMatch(/skill-(?:group-)?names|metadata-snapshot/)
       if (/\.(?:js|json|map)$/.test(file)) {
         const content = readFileSync(resolve(root, file), 'utf8')
         expect(content).not.toContain(skillNames.sourceContentSha256)
         expect(content).not.toContain(skillNames.skillIdSetSha256)
+        expect(content).not.toContain(groupNames.canonicalSkillsSha256)
+        expect(content).not.toContain(JSON.stringify(groupNames.namesByBucket))
         expect(content).not.toContain('Спецкурс планетологии')
       }
     }
