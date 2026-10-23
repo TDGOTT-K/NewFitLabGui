@@ -41,11 +41,28 @@ describe('default catalog mode', () => {
 })
 describe('display catalog adapter', () => {
   const client = new DisplayCatalogAdapter()
+  it('delivers exact official type names and matches their local prefix without changing canonical fields', async () => {
+    const result = await client.type(178)
+    expect(result.status).toBe('available')
+    if (result.status !== 'available') return
+    expect(result.value).toMatchObject({ typeId: 178, name: '碳铅弹 S', englishName: 'Carbonized Lead S',
+      names: { en: 'Carbonized Lead S', zh: '碳铅弹 S', ja: '炭化鉛弾S', de: 'Carbonized Lead S',
+        ru: 'Carbonized Lead S', fr: 'Plomb trempé S' } })
+  })
+  it('matches individual official Japanese and Traditional prefixes, never a substring prefix', async () => {
+    for (const query of [' 炭化鉛 ', '碳鉛', 'PLOMB TREMPÉ']) {
+      expect((await client.search({ query, mode: 'prefix' })).items.some(item => item.typeId === 178)).toBe(true)
+    }
+    expect((await client.search({ query: '化鉛', mode: 'prefix' })).items.some(item => item.typeId === 178)).toBe(false)
+  })
   it('contains only allowlisted public display data with a real fixture count', async () => {
     const result = await client.search({ query: '' })
     expect(result.source).toBe('display-fixture')
     expect(result.items).toHaveLength(5085)
-    for (const item of result.items) expect(Object.keys(item).sort()).toEqual(['typeId', 'name', 'englishName', 'groupId', 'path'].sort())
+    const excluded = [4403,15054,19660,20925,21410,28668,37479,84992,84993]
+    for (const item of result.items) expect(Object.keys(item).sort()).toEqual([
+      'typeId', 'name', 'englishName', 'groupId', 'path', ...(excluded.includes(item.typeId) ? [] : ['names']),
+    ].sort())
     expect(buildCatalogTree(result.items).children.map(branch => branch.name)).toEqual([
       '舰船装备', '无人机', '舰船和装备改装件', '特别版用品', '军火和弹药', '未列入市场',
     ])
