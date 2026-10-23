@@ -1,5 +1,8 @@
 import fixture from './display-fixture.json'
+import companion from './equipment-names.dev.json'
 import { matchesName } from '../i18n/translator'
+import { matchesOfficialName } from './localization'
+import type { HostNames } from './metadata'
 import type { Rack } from '../engine/types'
 import { desktopHost } from '../engine/host-contract'
 import { HostCatalogAdapter } from './host'
@@ -8,6 +11,13 @@ export { HostCatalogAdapter } from './host'
 
 export const CATALOG_UNAVAILABLE = '尚未接入 NewFitlab 目录服务，安装槽位、兼容弹药和技能需求暂不可用'
 const unavailable = <T>(): Availability<T> => ({ status: 'unavailable', reason: CATALOG_UNAVAILABLE })
+// Compile-time DEV data edge, following the skill projection. Never enrich Host rows.
+const displayNames: Readonly<Record<string, HostNames>> = import.meta.env.DEV ? companion.namesByTypeId : {}
+const displayItem = (item: CatalogItem): CatalogItem => {
+  const names = displayNames[item.typeId]
+  // Exclusions stay genuinely mapless, not names: undefined or an alternate Chinese map.
+  return names ? { ...item, names } : item
+}
 
 /** Public display snapshot only. No attributes, effects, compatibility or game rules. */
 export class DisplayCatalogAdapter implements CatalogClient {
@@ -26,10 +36,11 @@ export class DisplayCatalogAdapter implements CatalogClient {
     }
     const path = request.filter && 'path' in request.filter ? request.filter.path : []
     const q = request.query.trim().toLocaleLowerCase()
-    const items = fixture.filter(item => path.every((label, i) => item.path[i] === label) &&
+    const items = fixture.map(displayItem).filter(item => path.every((label, i) => item.path[i] === label) &&
       (!q || [item.name, item.englishName, String(item.typeId), ...item.path].some(value =>
         request.mode === 'prefix' ? value.toLocaleLowerCase().startsWith(q) : value.toLocaleLowerCase().includes(q)) ||
-        request.mode !== 'prefix' && matchesName(item.name, item.englishName, q)))
+        (item.names ? matchesOfficialName(item.names, item.englishName, q, request.mode === 'prefix')
+          : request.mode !== 'prefix' && matchesName(item.name, item.englishName, q))))
     return { items, source: 'display-fixture' }
   }
   async type(typeId: number): Promise<Availability<CatalogItem>> {
@@ -41,7 +52,7 @@ export class DisplayCatalogAdapter implements CatalogClient {
       description: '裂谷级是一种非常强大的战斗护卫舰，可以轻松和当今最出色的护卫舰一较高下。它诞生于米玛塔尔起义期间，其后经历了许多次重大设计调整。裂谷级护卫舰具有多种多样的攻击能力，因此是战场上难以琢磨而又致命的对手。',
     } }
     const item = fixture.find(item => item.typeId === typeId)
-    return item ? { status: 'available', value: item } : unavailable()
+    return item ? { status: 'available', value: displayItem(item) } : unavailable()
   }
   async charges(_typeId: number): Promise<Availability<number[]>> { return unavailable() }
   async rack(_typeId: number): Promise<Availability<Rack>> { return unavailable() }
