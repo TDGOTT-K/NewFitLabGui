@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import groupNames from '../../src/lib/characters/skill-group-names.dev.json' with { type: 'json' }
 
 test('packaged character page excludes mock catalogs and does not contact SSO or legacy services', async ({ page },testInfo) => {
   test.skip(testInfo.project.name !== 'new','Production boundary only')
@@ -9,6 +10,24 @@ test('packaged character page excludes mock catalogs and does not contact SSO or
     // Translated diagnostic copy is now shared catalog data, not a fixture leak.
     // Keep the public skill-data sentinel; assert runtime fixture isolation below.
     expect(readFileSync(resolve(root,'assets',file),'utf8')).not.toMatch(/Advanced Planetology/)
+  }
+  for (const file of readdirSync(root, { recursive: true }).map(String)) {
+    expect(file).not.toMatch(/skill-(?:group-)?names|metadata-snapshot/)
+    // Check every emitted file, not just JS chunks or a particular asset extension.
+    const full = resolve(root, file)
+    if (!statSync(full).isFile()) continue
+    const content = readFileSync(full, 'utf8')
+    const decoded = content.replace(/\\u([\da-f]{4})/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    expect(content).not.toContain(groupNames.sourceContentSha256)
+    expect(content).not.toContain(groupNames.canonicalSkillsSha256)
+    expect(content).not.toContain(JSON.stringify(groupNames.namesByBucket))
+    expect(content).not.toContain('newfitlabgui-110-localization-metadata/v1')
+    // These source labels are unique to the new group companion in renderer inputs,
+    // unlike many official labels that legitimately remain in legacy dictionaries.
+    for (const sentinel of [groupNames.namesByBucket['飞船操控学'].de, groupNames.namesByBucket['工程学'].ru,
+      groupNames.namesByBucket['建筑管理'].ja, groupNames.namesByBucket['护盾'].ru]) {
+      expect(decoded).not.toContain(sentinel)
+    }
   }
   const requests: string[] = []
   page.on('request',r => { if (new URL(r.url()).origin !== 'http://built-characters.test') requests.push(r.url()) })
