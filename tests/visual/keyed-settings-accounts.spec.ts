@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { catalogs } from '../../src/lib/i18n/keyed/messages'
+import { expect, test, type Page } from '@playwright/test'
+import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import type { AccountStatus } from '../../src/lib/providers/accounts'
 
@@ -8,6 +8,31 @@ const initial = (): AccountStatus => ({ characters: [], startupSyncIds: [], erro
 const people = () => [{ characterId: 90000001, name: '<Synthetic & Pilot> Ω', lastSync: null },
   { characterId: 90000002, name: 'Synthetic second pilot', lastSync: '2026-01-01T00:00:00Z' }]
 const states = ['empty', 'multiple', 'no-encryption', 'relogin', 'port-busy', 'market-enabled'] as const
+
+async function accountDates(page: Page, value: AccountStatus, locale: Language) {
+  await expect(page.locator('[data-character-id]')).toHaveCount(value.characters.length)
+  for (const character of value.characters) {
+    const date = page.locator(`[data-character-id="${character.characterId}"] > p`).nth(1)
+    if (character.lastSync === null) {
+      // Exact whole copy rejects an invented epoch/current date for absent data.
+      await expect(date).toHaveText(catalogs[locale]['accounts.neverSynced'])
+    } else {
+      // Independent browser Intl oracle: account dates deliberately use UTC,
+      // not the device timezone or the renderer's date helper.
+      const { expected, wrongZone } = await page.evaluate(({ at, locale }) => {
+        const options = { dateStyle: 'medium', timeStyle: 'short' } as const
+        return {
+          expected: new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(at)),
+          wrongZone: new Intl.DateTimeFormat(locale, { ...options, timeZone: 'Pacific/Honolulu' }).format(new Date(at)),
+        }
+      }, { at: character.lastSync, locale })
+      await expect(date).toHaveText(t(locale, 'accounts.lastSync', { time: expected }))
+      // Bounded negative control: a plausible non-UTC timestamp is not accepted.
+      expect(expected).not.toBe(wrongZone)
+      await expect(date).not.toHaveText(t(locale, 'accounts.lastSync', { time: wrongZone }))
+    }
+  }
+}
 
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light'] as const) {
   test(`account settings ${locale}/${theme}: six synthetic states, controls and retained locale`, async ({ page }, testInfo) => {
@@ -19,7 +44,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         hostAvailable: false, marketEnabled: false, code: null }
       const calls: unknown[] = []
       Object.assign(window, { accountFixture: {
-        set: (next: AccountStatus) => { value = next }, calls,
+        set: (next: AccountStatus) => { value = next }, get: () => value, calls,
       } })
       window.fitlabAccounts = {
         status: async () => { calls.push('status'); return value },
@@ -61,8 +86,20 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       if (state === 'port-busy') await expect(page.locator('[data-account-status]')).toHaveText(catalogs[locale]['accounts.portBusy'])
       // Locale changes redraw retained state without repeating status or control operations.
       const callsBefore = await page.evaluate(() => (window as unknown as { accountFixture: { calls: unknown[] } }).accountFixture.calls.length)
-      await page.locator('#provider-language').selectOption(locale === 'en' ? 'ja' : 'en')
+      const retained = () => page.evaluate(() => {
+        const fixture = (window as unknown as { accountFixture: { get(): AccountStatus; calls: unknown[] } }).accountFixture
+        return { value: fixture.get(), calls: fixture.calls }
+      })
+      const beforeLocale = await retained()
+      expect(beforeLocale.value).toEqual(value)
+      await accountDates(page, value, locale)
+      const alternate = locale === 'en' ? 'ja' : 'en'
+      await page.locator('#provider-language').selectOption(alternate)
+      await accountDates(page, value, alternate)
+      expect(await retained()).toEqual(beforeLocale)
       await page.locator('#provider-language').selectOption(locale)
+      await accountDates(page, value, locale)
+      expect(await retained()).toEqual(beforeLocale)
       expect(await page.evaluate(() => (window as unknown as { accountFixture: { calls: unknown[] } }).accountFixture.calls.length)).toBe(callsBefore)
       const overflow = await page.locator('.provider-settings').evaluate(root => {
         const body = root.closest('.flow-body') as HTMLElement

@@ -17,6 +17,34 @@ async function setLocale(page: Page, locale: Language) {
   }, locale)
 }
 
+async function quoteDate(page: Page, pane: Locator, quote: MarketQuote, locale: Language) {
+  // Date.toLocaleString's default date+time fields, independently specified.
+  // Omit timeZone intentionally: quote provenance uses the device-local zone.
+  const { fetchedAt, epoch } = await page.evaluate(({ at, locale }) => {
+    const formatter = new Intl.DateTimeFormat(locale, {
+      year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    })
+    return { fetchedAt: at === null ? '' : formatter.format(new Date(at)), epoch: formatter.format(0) }
+  }, { at: quote.source.fetchedAt, locale })
+  const expected = renderMessage(locale, quoteSourceMessage(quote, fetchedAt))
+  const price = pane.locator('.info-identity p')
+  await expect(price).toHaveAttribute('title', expected)
+  await expect(price).toHaveAttribute('aria-describedby', 'info-price-source')
+  await expect(pane.locator('#info-price-source')).toHaveText(expected)
+  await expect(price).toHaveAccessibleDescription(expected)
+  if (quote.source.fetchedAt === null) {
+    // Null provenance must stay date-free, never an epoch or stringified null.
+    await expect(price).not.toHaveAttribute('title', /1970|Invalid Date|\bnull\b/)
+    await expect(pane.locator('#info-price-source')).not.toContainText(epoch)
+  } else {
+    expect(fetchedAt).not.toBe(epoch)
+    const wrongDate = renderMessage(locale, quoteSourceMessage(quote, epoch))
+    await expect(price).not.toHaveAttribute('title', wrongDate)
+    await expect(pane.locator('#info-price-source')).not.toHaveText(wrongDate)
+  }
+}
+
 async function screenshot(page: Page, info: TestInfo, name: string) {
   const output = join(process.cwd(), 'test-results', 'host-catalog-localization')
   mkdirSync(output, { recursive: true })
@@ -137,8 +165,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await page.addInitScript(({ locale, theme, quotes }) => {
       localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
       let index = 0
-      const state = window as unknown as { itemQuoteCalls: number }
+      const state = window as unknown as { itemQuoteCalls: number; itemQuoteFixture: () => { quotes: MarketQuote[]; index: number } }
       state.itemQuoteCalls = 0
+      state.itemQuoteFixture = () => ({ quotes, index })
       window.fitlabProviders = { ssoStatus: async () => ({}), marketQuote: async typeId => {
         if (typeId !== 587) throw new Error('Unexpected fixture type')
         state.itemQuoteCalls++
@@ -187,18 +216,33 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         quote.status === 'available' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(quote.value!) : '',
         new Intl.NumberFormat(locale).format(0.01)))
       await expect(price).toHaveText(expectedLabel(locale))
-      const fetchedAt = quote.source.fetchedAt ? await page.evaluate(({ at, locale }) => new Date(at).toLocaleString(locale), { at: quote.source.fetchedAt, locale }) : ''
-      await expect(price).toHaveAttribute('title', renderMessage(locale, quoteSourceMessage(quote, fetchedAt)))
+      await quoteDate(page, pane, quote, locale)
       await pane.getByRole('button', { name: catalogs[locale]['itemInfo.tabBase'], exact: true }).click()
       await expect(pane.locator('[data-info-pane] p')).toHaveText(catalogs[locale]['itemInfo.attributesUnavailable'])
       await noOverflow(pane)
       await screenshot(page, info, `${tag}-quote-${index}`)
-      if (index === 1) {
+      {
+        const retained = () => page.evaluate(async () => {
+          const path = '/src/lib/workbench/store.svelte.ts'
+          const { workbench } = await import(/* @vite-ignore */ path)
+          const state = window as unknown as { itemQuoteFixture: () => { quotes: MarketQuote[]; index: number } }
+          return { quoteFixture: state.itemQuoteFixture(), draft: workbench.snapshot(), inputVersion: workbench.computation.inputVersion }
+        })
+        const beforeLocale = await retained()
+        expect(beforeLocale.quoteFixture).toEqual({ quotes, index: index + 1 })
         const alternate = locale === 'en' ? 'fr' : 'en'
         await setLocale(page, alternate)
         await expect(price).toHaveText(expectedLabel(alternate))
+        await quoteDate(page, pane, quote, alternate)
         await expect(pane.locator('#info-close')).toHaveAttribute('aria-label', catalogs[alternate]['itemInfo.close'])
+        expect(await retained()).toEqual(beforeLocale)
+        expect(await page.evaluate(() => (window as unknown as { itemQuoteCalls: number }).itemQuoteCalls)).toBe(index + 1)
+        expect(await page.evaluate(() => (window as unknown as { itemStateCalls: number }).itemStateCalls)).toBe(index + 1)
         await setLocale(page, locale)
+        await expect(price).toHaveText(expectedLabel(locale))
+        await quoteDate(page, pane, quote, locale)
+        await expect(pane.locator('.info-tabs button[aria-pressed=true]')).toHaveText(catalogs[locale]['itemInfo.tabBase'])
+        expect(await retained()).toEqual(beforeLocale)
         expect(await page.evaluate(() => (window as unknown as { itemQuoteCalls: number }).itemQuoteCalls)).toBe(index + 1)
         expect(await page.evaluate(() => (window as unknown as { itemStateCalls: number }).itemStateCalls)).toBe(index + 1)
       }
