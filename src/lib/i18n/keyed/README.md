@@ -60,13 +60,21 @@ Opaque Host issues and official language.item names remain unchanged.
 
 The three completely migrated files leave the legacy boundary. store.svelte.ts
 remains listed because its unchanged portable pilot defaults are canonical legacy
-model data and its metadata API still accepts legacy callers. That fallback is
-unchanged; all owned fitting/footer producers retain descriptors. No exemption is
-added, and persistence/serialization algorithms,
+model data. Its GUI-only metadata/edit/commit notice seam now accepts typed messages
+only (#130); raw-string notice compatibility and the store's direct legacy translator
+dependency are retired. Recursive cancellation/rejection descriptors and all existing
+visible copy remain unchanged. This is not new visible-copy coverage or retirement of
+the dictionaries, aliases, supplements, game terms or their other fallback consumers.
+No exemption is added, and persistence/serialization algorithms,
 ordered edit queue, cancellation ownership, independent history and Host gates
 remain unchanged. Machine-assisted translations await native review; unchanged
 pinned OpenCC generates zh-TW. Seven-locale/both-theme surface and footer evidence
 uses existing keyed-settings routing, without baseline or CI changes. #45 stays open.
+
+Store tests reject raw strings at notice/nested-notice/edit/commit type boundaries
+without invoking invalid edits, prevent the direct translator dependency from returning,
+and verify exact retained/nested rendering in all seven locales with opaque values,
+safe diagnostics and unchanged history, storage and request/evaluation counts.
 
 ## Workbench inspector (#60, child of #45)
 

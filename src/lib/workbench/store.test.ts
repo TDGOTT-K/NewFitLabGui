@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import type { Availability, CatalogClient, CatalogItem, FittingLayout } from '../catalog/types'
 import type { ModuleState, Rack } from '../engine/types'
 import { exampleFits } from '../library/model'
 import { metadata } from './drafts'
-import { WorkbenchStore, fittingFailure, renderWorkbenchNotice } from './store.svelte'
+import { WorkbenchStore, fittingFailure, renderWorkbenchNotice, type WorkbenchNotice } from './store.svelte'
 import { HostClientError } from '../engine/host-contract'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { renderMessage, type Message } from '../i18n/keyed/messages'
@@ -44,6 +45,51 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
 
 describe('keyed title seam', () => {
+  it('rejects raw strings at the notice, nested notice, edit and commit type boundaries without invoking edits', () => {
+    expectTypeOf<string>().not.toMatchTypeOf<WorkbenchNotice>()
+    expectTypeOf<{ kind: 'cancelled'; notice: string }>().not.toMatchTypeOf<WorkbenchNotice>()
+    expectTypeOf<string>().not.toMatchTypeOf<Parameters<WorkbenchStore['edit']>[1]>()
+    expectTypeOf<string>().not.toMatchTypeOf<Parameters<WorkbenchStore['commit']>[1]>()
+  })
+
+  it('keeps workbench notice rendering independent of the legacy translator', () => {
+    const source = readFileSync(new URL('./store.svelte.ts', import.meta.url), 'utf8')
+    expect(source).not.toContain('../i18n/translator')
+    expect(source).not.toMatch(/\btranslateFor\b/)
+  })
+
+  it('renders retained and recursively nested descriptors exactly in seven locales without changing data or making requests', () => {
+    const read = vi.fn(() => null), write = vi.fn(), evaluate = vi.fn(), type = vi.fn(catalog.type)
+    vi.stubGlobal('localStorage', { getItem: read, setItem: write })
+    const store = new WorkbenchStore()
+    store.catalogClient = { ...catalog, type }
+    store.engineClient = { evaluateFit: evaluate }
+    const opaque = '保存 {count} · $& <b>opaquê</b>'
+    store.edit({ name: opaque, notes: opaque, tags: [opaque] }, { key: 'workbenchTitle.nameChanged', params: {} })
+    const diagnostic = fittingFailure(new HostClientError('private/path', 'private stderr {name}', { secret: 'private' }))
+    const rejected: WorkbenchNotice = { kind: 'rejected', typeId: 42, diagnostic }
+    const cancelled: WorkbenchNotice = { kind: 'cancelled', notice: { kind: 'cancelled', notice: rejected } }
+    const parameterized = { key: 'workbenchTitle.switchPilot', params: { name: opaque } } satisfies Message
+    const before = () => JSON.stringify({ snapshot: store.snapshot(), input: store.input, past: store.past,
+      future: store.future, message: store.message, save: store.saveLabel, evaluation: store.evaluation, revision: store.revision })
+    const retained = before(), reads = read.mock.calls.length, writes = write.mock.calls.length
+    const descriptors = JSON.stringify({ rejected, cancelled, parameterized })
+    for (const locale of Object.keys(languages) as Language[]) {
+      expect(renderWorkbenchNotice(locale, store.message)).toBe(renderMessage(locale, { key: 'workbenchTitle.nameChanged', params: {} }))
+      expect(renderWorkbenchNotice(locale, parameterized)).toBe(renderMessage(locale, parameterized))
+      expect(renderWorkbenchNotice(locale, parameterized)).toContain(opaque)
+      const rejection = renderMessage(locale, { key: 'fitting.rejected', params: { typeId: 42, diagnostic: renderMessage(locale, diagnostic) } })
+      expect(renderWorkbenchNotice(locale, rejected)).toBe(rejection)
+      const once = renderMessage(locale, { key: 'fitting.cancelledNotice', params: { message: rejection } })
+      expect(renderWorkbenchNotice(locale, cancelled)).toBe(renderMessage(locale, { key: 'fitting.cancelledNotice', params: { message: once } }))
+      expect(renderWorkbenchNotice(locale, cancelled)).not.toMatch(/private|stderr|secret|\{name\}/)
+      expect(before()).toBe(retained)
+    }
+    expect(JSON.stringify({ rejected, cancelled, parameterized })).toBe(descriptors)
+    expect(read).toHaveBeenCalledTimes(reads); expect(write).toHaveBeenCalledTimes(writes)
+    expect(type).not.toHaveBeenCalled(); expect(evaluate).not.toHaveBeenCalled()
+  })
+
   it('retains typed metadata notices and every draft indicator without changing opaque data during rendering', async () => {
     const write = vi.fn()
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: write })
@@ -109,7 +155,7 @@ describe('complete personal saves and edit ordering', () => {
     const edit = store.requestEquipmentEdit(cargo(42))
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
     const saving = store.savePersonal()
-    store.edit({ ...metadata(store.fit), name: 'Concurrent rename' }, 'rename')
+    store.edit({ ...metadata(store.fit), name: 'Concurrent rename' }, { key: 'workbenchTitle.nameChanged', params: {} })
     expect(save).not.toHaveBeenCalled()
     first.resolve(item(42)); await edit
     expect(await saving).toBe(true)
@@ -122,7 +168,7 @@ describe('complete personal saves and edit ordering', () => {
     store.newPersonal(587)
     save.mockReturnValue(written.promise)
     const saving = store.savePersonal()
-    store.edit({ ...metadata(store.fit), name: 'After write started' }, 'rename')
+    store.edit({ ...metadata(store.fit), name: 'After write started' }, { key: 'workbenchTitle.nameChanged', params: {} })
     written.resolve(true); await saving
     expect(store.personalStatus).toEqual({ key: 'personal.unsaved', params: {} })
     expect(store.fit.name).toBe('After write started')
@@ -158,7 +204,7 @@ describe('complete personal saves and edit ordering', () => {
     desktop()
     const store = new WorkbenchStore()
     const sourceId = store.fit.id
-    store.edit({ ...metadata(store.fit), name: 'Personal copy' }, 'rename')
+    store.edit({ ...metadata(store.fit), name: 'Personal copy' }, { key: 'workbenchTitle.nameChanged', params: {} })
     await store.savePersonal()
     const personalId = store.fit.id
     expect(personalId).not.toBe(sourceId)
@@ -252,7 +298,7 @@ describe('ordered workbench edits', () => {
     const { first, type } = delayedCatalog(store)
     const install = store.requestEquipmentEdit(moduleRequest())
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
-    store.edit({ ...metadata(store.fit), name: 'Renamed' }, '已重命名')
+    store.edit({ ...metadata(store.fit), name: 'Renamed' }, { key: 'workbenchTitle.nameChanged', params: {} })
     first.resolve(item(42)); await install
     expect(store.fit.name).toBe('Renamed')
     expect(store.fitting.input.modules).toEqual([{ typeId: 42, rack: 'med', index: 0, state: 'online' }])
@@ -341,7 +387,7 @@ describe('ordered workbench edits', () => {
 
   it('undo cancels a pending install while still undoing the last committed rename; late failures cannot replace the cancellation status', async () => {
     const store = new WorkbenchStore(), originalName = store.fit.name
-    store.edit({ ...metadata(store.fit), name: 'Renamed' }, '已重命名')
+    store.edit({ ...metadata(store.fit), name: 'Renamed' }, { key: 'workbenchTitle.nameChanged', params: {} })
     const { first, type } = delayedCatalog(store)
     const install = store.requestEquipmentEdit(moduleRequest())
     await vi.waitFor(() => expect(type).toHaveBeenCalled())
@@ -399,7 +445,7 @@ describe('ordered workbench edits', () => {
 
   it.each(['undo', 'redo', 'open'] as const)('%s preserves cancellation and storage-failure notices together when GUI persistence is blocked', async action => {
     const store = new WorkbenchStore()
-    store.edit({ ...metadata(store.fit), name: 'Renamed' }, '已重命名')
+    store.edit({ ...metadata(store.fit), name: 'Renamed' }, { key: 'workbenchTitle.nameChanged', params: {} })
     if (action === 'redo') store.undo()
     const { first, type } = delayedCatalog(store)
     const install = store.requestEquipmentEdit(moduleRequest())

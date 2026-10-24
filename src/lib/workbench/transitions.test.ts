@@ -34,7 +34,7 @@ afterEach(() => {
 async function edited() {
   const store = new WorkbenchStore()
   await store.openPersonal(saved('A'))
-  store.edit({ ...metadata(store.fit), name: 'Unsaved <b>{name} $&</b>' }, 'rename')
+  store.edit({ ...metadata(store.fit), name: 'Unsaved <b>{name} $&</b>' }, { key: 'workbenchTitle.nameChanged', params: {} })
   store.editInventory('cargo', { index: 0 }, 2) // No existing row: no invented inventory.
   return store
 }
@@ -104,7 +104,7 @@ describe('one guarded workbench draft boundary', () => {
     const opening = store.openPersonal(saved('B'))
     const intent = store.transition
     const saving = store.resolveTransition('save')
-    store.edit({ ...metadata(store.fit), notes: 'After write started' }, 'notes')
+    store.edit({ ...metadata(store.fit), notes: 'After write started' }, { key: 'workbenchTitle.notesChanged', params: {} })
     const before = store.snapshot(), past = JSON.parse(JSON.stringify(store.past)), future = JSON.parse(JSON.stringify(store.future))
     expect(await store.newPersonal(588)).toBe(false)
     write.resolve(true); await saving
@@ -146,7 +146,7 @@ describe('one guarded workbench draft boundary', () => {
         status: store.personalStatus, message: store.message, dirty: store.dirty, revision: store.revision })).toBe(replacementState)
       if (store.fit.id === saved('A').id) {
         // The old save must not replace this generation's opened baseline either.
-        store.edit({ ...metadata(store.fit), notes: 'Replacement edit' }, 'notes')
+        store.edit({ ...metadata(store.fit), notes: 'Replacement edit' }, { key: 'workbenchTitle.notesChanged', params: {} })
         expect(store.dirty).toBe(true)
         store.undo(); expect(store.dirty).toBe(false)
       }
@@ -155,7 +155,7 @@ describe('one guarded workbench draft boundary', () => {
 
   it('does not reidentify a reopened sample when its old personal-copy save acknowledges', async () => {
     const store = new WorkbenchStore(), write = deferred<boolean>(), sourceId = store.fit.id
-    store.edit({ ...metadata(store.fit), name: 'Old sample copy write' }, 'rename')
+    store.edit({ ...metadata(store.fit), name: 'Old sample copy write' }, { key: 'workbenchTitle.nameChanged', params: {} })
     vi.mocked(personalLibrary.save).mockReturnValue(write.promise)
     const saving = store.savePersonal(), changing = store.openPersonal(saved('B'))
     await store.resolveTransition('discard'); expect(await changing).toBe(true)
@@ -207,7 +207,7 @@ describe('one guarded workbench draft boundary', () => {
 
   it('does not apply a delayed startup selection after an intervening draft edit', async () => {
     const store = new WorkbenchStore(), revision = store.revision
-    store.edit({ ...metadata(store.fit), name: 'Already editing' }, 'rename')
+    store.edit({ ...metadata(store.fit), name: 'Already editing' }, { key: 'workbenchTitle.nameChanged', params: {} })
     expect(await store.restoreSelected(saved('A'), revision)).toBe(false)
     expect(store.fit.name).toBe('Already editing'); expect(store.transition).toBeNull()
   })
@@ -253,7 +253,7 @@ describe('one guarded workbench draft boundary', () => {
   it('never claims full Save on the browser metadata-only backend and retains same-record fixture drafts', async () => {
     Object.defineProperty(personalLibrary, 'bridge', { configurable: true, value: undefined })
     const store = new WorkbenchStore(), id = store.fit.id
-    store.edit({ ...metadata(store.fit), name: 'Retained browser metadata' }, 'rename')
+    store.edit({ ...metadata(store.fit), name: 'Retained browser metadata' }, { key: 'workbenchTitle.nameChanged', params: {} })
     expect(store.canSaveFullDraft).toBe(false)
     const { exampleFits } = await import('../library/model')
     await store.open(exampleFits.find(fit => fit.id === id)!)

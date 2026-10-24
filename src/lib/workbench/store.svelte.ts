@@ -9,7 +9,6 @@ import { evaluationLimit, fittingFromShare } from '../share/codec'
 import type { PortableFit } from '../share/types'
 import { renderMessage, type Message } from '../i18n/keyed/messages'
 import type { Language } from '../i18n/languages'
-import { translateFor } from '../i18n/translator'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
@@ -36,7 +35,7 @@ type DraftIntent = { kind: 'fixture'; source: LibraryFit } | { kind: 'personal';
   | { kind: 'new'; hullTypeId: number; name: string } | { kind: 'import'; source: PortableFit }
   | { kind: 'quit' } | { kind: 'delete'; id: string }
 export type DraftChoice = 'save' | 'discard' | 'cancel'
-export type WorkbenchNotice = string | Message | { kind: 'cancelled'; notice: WorkbenchNotice }
+export type WorkbenchNotice = Message | { kind: 'cancelled'; notice: WorkbenchNotice }
   | { kind: 'rejected'; typeId: number; diagnostic: Message }
 type CancellationReason = 'leave' | 'catalog' | 'switch' | 'undo' | 'redo'
 const cancellation: Record<CancellationReason, Message> = {
@@ -48,7 +47,6 @@ const cancellation: Record<CancellationReason, Message> = {
 }
 /** Composition stays local to the fitting footer; retained descriptors never read locale. */
 export function renderWorkbenchNotice(locale: Language, notice: WorkbenchNotice): string {
-  if (typeof notice === 'string') return translateFor(locale, notice)
   if ('kind' in notice) return notice.kind === 'cancelled'
     ? renderMessage(locale, { key: 'fitting.cancelledNotice', params: { message: renderWorkbenchNotice(locale, notice.notice) } } satisfies Message)
     : renderMessage(locale, { key: 'fitting.rejected', params: { typeId: notice.typeId, diagnostic: renderMessage(locale, notice.diagnostic) } } satisfies Message)
@@ -270,7 +268,7 @@ export class WorkbenchStore {
   }
 
   snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: { id: this.fit.id, shipId: this.fit.shipId, characterName: this.fit.characterName } } }
-  commit(next: Snapshot, message: string | Message) {
+  commit(next: Snapshot, message: Message) {
     next = { ...next, identity: next.identity ?? this.snapshot().identity }
     if (sameDraftValue(this.snapshot(), next)) return
     this.past = [...this.past.slice(-99), this.snapshot()]; this.future = []
@@ -364,7 +362,7 @@ export class WorkbenchStore {
     }
     this.retain()
     if (personalLibrary.bridge) this.message = { key: cancelled ? 'personal.cancelled' : 'personal.sample', params: {} } satisfies Message
-    if (cancelled && !personalLibrary.bridge && !(typeof this.message !== 'string' && 'kind' in this.message && this.message.kind === 'cancelled')) this.message = { kind: 'cancelled', notice: this.message }
+    if (cancelled && !personalLibrary.bridge && !('kind' in this.message && this.message.kind === 'cancelled')) this.message = { kind: 'cancelled', notice: this.message }
   }
 
   openPersonal(source: PersonalFit) { return this.requestTransition({ kind: 'personal', source: structuredClone($state.snapshot(source)) }) }
@@ -436,7 +434,7 @@ export class WorkbenchStore {
     } finally { this.saving = false }
   }
 
-  edit(next: FitMetadata, message: string | Message) {
+  edit(next: FitMetadata, message: Message) {
     this.commit({ metadata: metadata(next), fitting: $state.snapshot(this.fitting) }, message)
   }
 
