@@ -48,6 +48,25 @@ async function waitForDWrite(sample, { plannedD, signal, intervalMs = 5000, wait
 }
 function measureScratch(root, { maxEntries = 200000, maxMs = 10000, now = Date.now } = {}) {
   const started = now(), pending = [plain(root)]
+  if (maxMs <= 0 || maxEntries <= 0) throw Error('Shared scratch measurement incomplete; pause affected write')
+  if (process.platform === 'win32' && now === Date.now) {
+    // Windows enumeration already returns file sizes. Avoid tens of thousands of
+    // separate stat calls without increasing the existing10s measurement deadline.
+    // Only this owned, read-only query is terminated if the deadline expires.
+    const result = require('node:child_process').spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File',
+      path.join(__dirname, 'retention/Measure-GuiScratch.ps1'), '-Root', pending[0],
+      '-MaxEntries', String(maxEntries), '-MaxMs', String(maxMs)],
+    { encoding: 'utf8', windowsHide: true, timeout: maxMs, maxBuffer: 1024 ** 2 })
+    if (result.error || result.status !== 0 || now() - started >= maxMs) {
+      throw Error('Shared scratch measurement incomplete; pause affected write', { cause: result.error || result.stderr })
+    }
+    const measured = JSON.parse(result.stdout)
+    if (!Number.isSafeInteger(measured.bytes) || measured.bytes < 0 ||
+        !Number.isSafeInteger(measured.entries) || measured.entries < 0 || measured.entries > maxEntries) {
+      throw Error('Invalid scratch measurement; pause affected write')
+    }
+    return measured
+  }
   let bytes = 0, entries = 0
   while (pending.length) {
     const directory = fs.opendirSync(pending.pop())

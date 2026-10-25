@@ -1,7 +1,6 @@
 import { createRequire } from 'node:module'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, symlinkSync, readlinkSync, lstatSync, unlinkSync, existsSync } from 'node:fs'
+import { join, resolve, parse } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -9,6 +8,36 @@ const require = createRequire(import.meta.url)
 const { POLICY, capacity, waitForDWrite, registerProduction, child, measureScratch, awaitPackCapacity } = require('../../tools/gui-artifact-registry.cjs')
 const GiB = 1024 ** 3
 const sample = { dFree: 15 * GiB, eFree: 51 * GiB, sharedEBytes: 39 * GiB }
+function proofParent() {
+  // Rejection-test links must never appear even briefly in production E scratch.
+  // E validation mirrors require an explicit small, reliable-D proof destination;
+  // never silently reroute a failed E write or touch historical rejected links.
+  const parent = resolve(process.env.GUI_RETENTION_PROOF_PARENT || 'output/retention-proofs')
+  if (process.platform === 'win32' && parse(parent).root.toUpperCase() === 'E:\\') {
+    throw Error('Set GUI_RETENTION_PROOF_PARENT to an explicit reliable-D isolated proof directory')
+  }
+  mkdirSync(parent, { recursive: true })
+  require('../../tools/gui-artifact-registry.cjs').plain(parent)
+  return parent
+}
+function fixture(prefix: string) { return mkdtempSync(join(proofParent(), prefix)) }
+function withTestJunction(target: string, link: string, action: () => void) {
+  const expected = resolve(target)
+  let created = false
+  try {
+    symlinkSync(target, link, 'junction')
+    created = true
+    action()
+  } finally {
+    if (created) {
+      if (!lstatSync(link).isSymbolicLink() || readlinkSync(link) !== expected) throw Error('Test link changed; retain for inspection')
+      // Nonrecursive unlink of only the new link created immediately above.
+      unlinkSync(link)
+      console.info('[retention-link]', JSON.stringify({ creatorPid: process.pid, path: link, target: expected,
+        linkAbsent: !existsSync(link), targetRetained: existsSync(target), recursive: false }))
+    }
+  }
+}
 describe('GUI artifact capacity and protected production registrations', () => {
   it('keeps exact 15/30/5GiB D thresholds and affects only planned writes', () => {
     expect(capacity(sample).cleanupD).toBe(false)
@@ -38,7 +67,7 @@ describe('GUI artifact capacity and protected production registrations', () => {
   })
   it('writes run/task/TTL/references/restore maps durably without authorizing cleanup or overwriting', () => {
     // Retained tiny synthetic proof; no recursive test cleanup touches a production path.
-    const root = mkdtempSync(join(tmpdir(), 'gui-retention-'))
+    const root = fixture('gui-retention-')
     const originals = join(root, 'originals'), pack = join(root, 'pack')
     mkdirSync(originals); mkdirSync(pack); mkdirSync(join(pack, 'host'))
     writeFileSync(join(pack, 'host/host.tar.br'), 'synthetic archive')
@@ -58,23 +87,33 @@ describe('GUI artifact capacity and protected production registrations', () => {
     for (const unsafe of ['../outside', '/outside', 'C:/outside', 'x:stream', 'a/../b', 'a\\b']) {
       expect(() => child(root, unsafe)).toThrow('Unsafe')
     }
-    const linked = join(root, 'linked'); symlinkSync(pack, linked, 'junction')
-    expect(() => child(linked, 'host.tar.br')).toThrow('Linked')
+    const linked = join(root, 'linked')
+    withTestJunction(pack, linked, () => expect(() => child(linked, 'host.tar.br')).toThrow('Linked'))
+    expect(existsSync(linked)).toBe(false)
+    expect(readFileSync(join(pack, 'host/host.tar.br'), 'utf8')).toBe('synthetic archive')
     expect(POLICY.ttlHours).toBe(24)
   })
   it('measures bounded scratch without following junctions, failing closed on incomplete/IO measurement', () => {
-    const root = mkdtempSync(join(tmpdir(), 'gui-scratch-measure-'))
+    const root = fixture('gui-scratch-measure-')
     writeFileSync(join(root, 'file'), '123')
     mkdirSync(join(root, 'nested')); writeFileSync(join(root, 'nested/other'), '4567')
-    symlinkSync(join(root, 'nested'), join(root, 'link'), 'junction')
-    expect(measureScratch(root).bytes).toBe(7)
+    const target = join(root, 'nested'), link = join(root, 'link')
+    withTestJunction(target, link, () => expect(measureScratch(root).bytes).toBe(7))
+    expect(existsSync(link)).toBe(false)
+    expect(() => withTestJunction(target, link, () => { throw Error('synthetic assertion failure') })).toThrow('synthetic assertion failure')
+    expect(existsSync(link)).toBe(false)
+    expect(readFileSync(join(target, 'other'), 'utf8')).toBe('4567')
+    const occupied = join(root, 'occupied-link-name'); writeFileSync(occupied, 'unrelated retained fixture')
+    expect(() => withTestJunction(target, occupied, () => {})).toThrow()
+    expect(readFileSync(occupied, 'utf8')).toBe('unrelated retained fixture')
     expect(() => measureScratch(root, { maxEntries: 1 })).toThrow('incomplete')
     expect(() => measureScratch(root, { maxMs: 0 })).toThrow('incomplete')
+    if (process.platform === 'win32') expect(() => measureScratch(root, { maxMs: 1 })).toThrow('incomplete')
     expect(() => measureScratch(join(root, 'absent'))).toThrow()
   })
   if (process.platform === 'win32') {
     it('pauses/resumes only a D pack write and refuses E capacity/IO failure without fallback', async () => {
-      const root = mkdtempSync(join(tmpdir(), 'gui-pack-capacity-'))
+      const root = fixture('gui-pack-capacity-')
       mkdirSync(join(root, 'host-catalog-localization')); writeFileSync(join(root, 'host-catalog-localization/a.png'), '123')
       let calls = 0, waited = 0
       await awaitPackCapacity(root, 'D:/synthetic-pack-output', {
@@ -96,13 +135,19 @@ describe('GUI artifact capacity and protected production registrations', () => {
       expect(capacity({ dFree: 0, eFree: space.bavail * space.bsize, sharedEBytes: measurement.bytes, plannedE: 2 * 1024 ** 2 }).allowEWrite).toBe(true)
       const temporary = join(scratch, 'gui/temp', process.env.AO_SESSION_ID || 'gui-ci', `retention-${randomUUID()}`)
       mkdirSync(temporary, { recursive: true })
+      const isolatedProofs = join(proofParent(), `owned-pwsh-${randomUUID()}`)
       const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/retention/Test-ArchivedScreenshots.ps1',
-        '-ProofParent', join(temporary, 'proofs')], { encoding: 'utf8', windowsHide: true,
+        '-ProofParent', isolatedProofs], { encoding: 'utf8', windowsHide: true,
         timeout: 15000, env: { ...process.env, TEMP: temporary, TMP: temporary } })
+      console.info('[retention-owned-test]', JSON.stringify({ pid: result.pid, status: result.status,
+        signal: result.signal, error: result.error?.message || null, temporary, isolatedProofs,
+        linkRecords: result.stdout?.split('\n').filter(line => line.startsWith('[retention-link]')) }))
       expect(result.error, result.stdout + result.stderr).toBeUndefined()
       expect(result.status, result.stdout + result.stderr).toBe(0)
       expect(result.stdout).toContain('PASS: delete-journal-restore exact bytes')
       expect(result.stdout).toContain('PASS: zero remaining read budget performs no probes')
+      expect(result.stdout).toContain('PASS: callee receives only remaining time/scan/read, unchanged delete budget')
+      expect(result.stdout).toContain('PASS: returned counters include both probes and callee exactly once')
     }, 30000)
   }
 })

@@ -23,6 +23,9 @@ space returns. It does not block unrelated source work. E is only reproducible
 scratch or a non-unique copy: shared AO root at most40GiB and free space at
 least50GiB, including planned output. Measurement, links or IO failures stop
 the affected write; there is no silent D fallback.
+Windows capacity measurement uses directory-enumerated size metadata, not a
+separate stat call per shared-root file. It retains the10-second and200000-entry
+bounds; an incomplete measurement or owned query timeout refuses the write.
 
 ## Eligible scope and protection
 
@@ -74,6 +77,12 @@ checks the actual fixed runs using the official pack verifier, all missing/index
 bindings, protected originals and real private-path restores. It creates small
 new proofs only, never removes or overwrites evidence. Keep local/deployed test,
 deployment verification and actual existing-heartbeat observation distinct.
+Link-rejection fixtures use small isolated reliable-D proofs, never the shared
+E scratch scanned by other producers. E source mirrors explicitly set
+`GUI_RETENTION_PROOF_PARENT`; this is not an IO-failure fallback. New test links
+are removed in `finally` without traversing/deleting targets; proofs and creator
+PID/actual exit records remain. This lifecycle does not authorize retrying any
+historical link removal refused by the platform.
 
 Product CI, screenshots, group declarations, lossless algorithm/parameters,
 60-second packaging budget, pins, references and pixel tolerances are unchanged.

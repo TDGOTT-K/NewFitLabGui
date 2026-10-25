@@ -16,6 +16,9 @@ $MaxScanFiles = 50000; $MaxReadBytes = 1GB
 $script:scanEntries = 0; $script:readBytes = 0L
 $refusedPaths = @()
 $proof = Join-Path ([IO.Path]::GetFullPath($ProofParent)) ([guid]::NewGuid().ToString('N'))
+if ($proof.StartsWith('E:\AO-Scratch-NewFitlab\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Link rejection fixtures require an explicit isolated reliable-D ProofParent, not shared E scratch.'
+}
 $null = New-Item -ItemType Directory -Path $proof
 $base = $proof
 function Check([bool]$Condition, [string]$Name) {
@@ -107,8 +110,26 @@ try {
     Reject { $null = Child $originals 'C:/outside.png' -AllowMissing } 'absolute target refused'
     Reject { $null = Child $originals 'a.png:stream' -AllowMissing } 'ADS refused'
     $link = Join-Path $run 'link'
-    $null = New-Item -ItemType Junction -Path $link -Target $originals
-    Reject { $null = Plain (Join-Path $link 'second.png') } 'junction refused'
+    $linkTarget=$originals
+    $createdLink=$false
+    try {
+        $null = New-Item -ItemType Junction -Path $link -Target $originals
+        $createdLink=$true
+        Reject { $null = Plain (Join-Path $link 'second.png') } 'junction refused'
+    }
+    finally {
+      if ($createdLink) {
+        $metadata=Get-Item -LiteralPath $link -Force
+        if (!$link.StartsWith($proof+'\',[StringComparison]::OrdinalIgnoreCase) -or $metadata.LinkType -ne 'Junction' -or $metadata.LinkTarget -ne $linkTarget) {
+            throw 'New test junction changed; retain for inspection.'
+        }
+        # Only this newly-created isolated fixture link, never its target/historical E links.
+        Remove-Item -LiteralPath $link -Force -ErrorAction Stop
+        Write-Host ('[retention-link]'+([pscustomobject]@{creatorPid=$PID;path=$link;target=$linkTarget;
+            linkAbsent=!(Test-Path -LiteralPath $link);targetRetained=(Test-Path -LiteralPath $originals);recursive=$false}|ConvertTo-Json -Compress))
+      }
+    }
+    Check (!(Test-Path -LiteralPath $link) -and (HashFile $second.Path) -eq $hash) 'junction-only teardown retains original target bytes'
 } finally { $log.Dispose() }
 $before = HashFile $journal
 [IO.File]::AppendAllText($journal, '{"partial":')
@@ -133,7 +154,10 @@ $MaxScanFiles=$script:scanEntries
 Reject { ScanEntry } 'zero remaining scan entries refused'
 $MaxScanFiles=50000
 $MaxSeconds=2; $clock=[Diagnostics.Stopwatch]::StartNew()
-Reject { Query 'pwsh' @('-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 10') } 'owned external guard query deadline, no bypass'
+$queryFailure=$null
+try { Query 'pwsh' @('-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 10') }
+catch { $queryFailure=$_.Exception.Message; Write-Host "Expected refusal: $queryFailure" }
+Check ($null -ne $queryFailure -and $queryFailure.Contains('Owned guard query timed out') -and $queryFailure.Contains('exitObserved=True')) 'owned external guard query deadline and actual exit, no bypass'
 Check ($clock.Elapsed.TotalSeconds -lt 4) 'timed-out owned query exits within bounded cleanup allowance'
 $MaxSeconds=120; $clock=[Diagnostics.Stopwatch]::StartNew()
 function Guard([string]$Run) { if (!$Run.StartsWith($proof+'\')) { throw 'Test guard outside private proof.' } }
@@ -204,5 +228,30 @@ $zero=& $wrapper -RemainingScanEntries 0
 Check ($zero.status -eq 'budget-exhausted' -and $zero.scanEntries -eq 0) 'zero remaining scan budget performs no probes'
 $zero=& $wrapper -RemainingReadBytes 0
 Check ($zero.status -eq 'budget-exhausted' -and $zero.readBytes -eq 0) 'zero remaining read budget performs no probes'
+$zero=& $wrapper -RemainingDeleteFiles 0
+Check ($zero.status -eq 'budget-exhausted' -and $zero.scanEntries -eq 0 -and $zero.readBytes -eq 0) 'zero remaining delete-file budget performs no probes'
+$zero=& $wrapper -RemainingDeleteBytes 0
+Check ($zero.status -eq 'budget-exhausted' -and $zero.scanEntries -eq 0 -and $zero.readBytes -eq 0) 'zero remaining delete-byte budget performs no probes'
+# A synthetic callee witnesses the positive handoff after two complete records
+# and a third missing record. Production callee/roots are never invoked/replaced.
+$lastRecord=Join-Path (Join-Path $proof $testRuns[2]) 'artifact-retention.v1.json'
+$lastBytes=(Get-Item -LiteralPath $lastRecord).Length
+Move-Item -LiteralPath $lastRecord -Destination ($lastRecord+'.retained-test-copy')
+$call='& (Join-Path $PSScriptRoot ''Clear-AoArchivedScreenshots.ps1'') @options'
+Check ($wrapperSource.Split($call).Count -eq 2) 'test harness intercepts exactly one callee, in memory only'
+function Invoke-TestCallee {
+    param([int]$RunIndex,[int]$MaxSeconds,[int]$MaxScanFiles,[long]$MaxReadBytes,[int]$MaxFiles,[long]$MaxBytes,
+        [switch]$Apply,[switch]$Unattended,[switch]$Incremental)
+    $script:calleeOptions=@{}; foreach ($key in $PSBoundParameters.Keys) { $script:calleeOptions[$key]=$PSBoundParameters[$key] }
+    return [pscustomobject]@{format='newfitlab-gui-retention-pass-v1';status='synthetic-callee';deletedFiles=0;deletedBytes=0;scanEntries=1;readBytes=7;elapsedMs=0}
+}
+$handoff=[scriptblock]::Create($wrapperSource.Replace($call,'Invoke-TestCallee @options'))
+$script:fakeFreeValues=@(1GB); $script:fakeFreeIndex=0
+$received=& $handoff -RemainingSeconds 90 -RemainingScanEntries 4 -RemainingReadBytes ($probeTotal+8) -RemainingDeleteFiles 2 -RemainingDeleteBytes 10
+Check ($script:calleeOptions.RunIndex -eq 2 -and $script:calleeOptions.MaxSeconds -gt 0 -and $script:calleeOptions.MaxSeconds -lt 90 -and
+    $script:calleeOptions.MaxScanFiles -eq 1 -and $script:calleeOptions.MaxReadBytes -eq ($lastBytes+8) -and
+    $script:calleeOptions.MaxFiles -eq 2 -and $script:calleeOptions.MaxBytes -eq 10 -and
+    $script:calleeOptions.Apply -and $script:calleeOptions.Unattended -and $script:calleeOptions.Incremental) 'callee receives only remaining time/scan/read, unchanged delete budget'
+Check ($received.scanEntries -eq 4 -and $received.readBytes -eq ($probeTotal-$lastBytes+7)) 'returned counters include both probes and callee exactly once'
 Write-Host "Synthetic proof retained: $proof"
 Write-Host 'No production original, archive, or existing index modified.'
