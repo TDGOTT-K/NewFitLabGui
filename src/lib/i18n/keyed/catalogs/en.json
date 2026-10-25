@@ -1,4 +1,10 @@
 {
+  "pilotSelection.title": "Choose local pilot skills",
+  "pilotSelection.snapshot": "Choosing copies a saved local skill snapshot into this fit. No online synchronization or automatic updates. Cancel keeps the existing skills.",
+  "pilotSelection.local": "Local skill snapshot · Not synchronized online",
+  "pilotSelection.empty": "No matching local characters.",
+  "pilotSelection.changed": "Local pilot skill snapshot applied; undo is available.",
+  "pilotSelection.invalid": "Invalid character skill profile; the fitting was not changed.",
   "characters.learnedUnknown": "Learned skills: —",
   "characters.builtinUnknown": "Built-in · Skills: —",
   "characters.customUnknown": "Custom character · Skills: —",

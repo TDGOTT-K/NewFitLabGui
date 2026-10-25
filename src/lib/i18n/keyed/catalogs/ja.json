@@ -1,4 +1,10 @@
 {
+  "pilotSelection.title": "ローカルのパイロットスキルを選択",
+  "pilotSelection.snapshot": "選択すると保存済みのローカルスキルをこの装備にコピーします。オンライン同期や自動更新は行いません。キャンセルすると既存のスキルを保持します。",
+  "pilotSelection.local": "ローカルスキルのスナップショット · オンライン未同期",
+  "pilotSelection.empty": "一致するローカルキャラクターはありません。",
+  "pilotSelection.changed": "ローカルのスキルを適用しました。元に戻せます。",
+  "pilotSelection.invalid": "キャラクターのスキル設定が無効です。装備は変更されていません。",
   "characters.learnedUnknown": "習得済みスキル — 個",
   "characters.builtinUnknown": "内蔵 · スキル — 個",
   "characters.customUnknown": "カスタムキャラクター · スキル — 個",

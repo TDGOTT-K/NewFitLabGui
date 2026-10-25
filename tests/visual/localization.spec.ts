@@ -111,7 +111,7 @@ test('English supplemental labels never contain unrelated dictionary fragments',
   await page.locator('.library-row').click()
   await expect(page.locator('.scenario-context')).toHaveText('Calculation unavailable · No scenario ▾')
   await page.locator('#pilot').click()
-  await expect(page.getByRole('dialog', { name: 'Feature disconnected', exact: true })).toContainText('Pilot skill selection disconnected.')
+  await expect(page.getByRole('dialog', { name: 'Choose local pilot skills', exact: true })).toContainText('No online synchronization or automatic updates.')
   await page.keyboard.press('Escape')
   await page.locator('#ship').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Show Info', exact: true }).click()
