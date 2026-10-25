@@ -1,0 +1,29 @@
+// Test-only entry point: real main/preload/Host/IPC, but no OS window or focus.
+// No production options (in particular webPreferences) are changed or omitted.
+const Module = require('node:module')
+const path = require('node:path')
+const electron = require('electron')
+if (!process.env.FITLAB_GUI_DATA_ROOT) throw new Error('Isolated GUI fixture root required')
+const main = path.resolve(__dirname, '../../desktop/main.cjs')
+// Observe real stdio exchanges, never change inputs or supply synthetic results.
+const { HostTransport } = require('../../desktop/host-transport.cjs')
+const request = HostTransport.prototype.request
+globalThis.pilotExchanges = []
+HostTransport.prototype.request = async function (method, params) {
+  const input = structuredClone(params)
+  const response = await request.call(this, method, params)
+  if (method === 'fit.evaluate') globalThis.pilotExchanges.push({ request: input, response: structuredClone(response) })
+  return response
+}
+const QuietWindow = new Proxy(electron.BrowserWindow, {
+  construct(Target, args) { return new Target({ ...args[0], show: false }) },
+})
+const original = Module._load
+Module._load = function (request, parent, ...rest) {
+  if (request === 'electron' && parent?.filename === main) {
+    return new Proxy(electron, { get(target, key) { return key === 'BrowserWindow' ? QuietWindow : target[key] } })
+  }
+  return original.call(this, request, parent, ...rest)
+}
+try { require(main) }
+finally { Module._load = original }

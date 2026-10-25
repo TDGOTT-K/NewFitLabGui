@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import type { FitInput } from '../../src/lib/engine/types'
 
 test('production inspector never constructs a mock or displays invented numerical results', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'Production inspector boundary only')
@@ -46,6 +47,8 @@ test('production inspector never constructs a mock or displays invented numerica
 for (const production of [false, true]) for (const id of [587, 670, 22448, 91174]) {
   test(`Inspector injected Host wins for ${id}, including absent/empty maps (production=${production})`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Synthetic Host selection only, never live Host acceptance')
+    const pageErrors: string[] = []
+    page.on('pageerror', error => pageErrors.push(error.message))
     await page.addInitScript(id => {
       localStorage.setItem('fitlab-language', 'ja')
       const mode = localStorage.getItem('inspector-host-mode') ?? 'absent'
@@ -56,7 +59,8 @@ for (const production of [false, true]) for (const id of [587, 670, 22448, 91174
         groupNames: {}, categoryNames: {} }) }
       const fit = { id: `inspector-public-${id}`, name: 'Opaque {name} <b>$&', characterName: '', notes: '', tags: [],
         revision: 1, updatedAt: '2026-10-01T00:00:00Z',
-        request: { schemaVersion: 'fit-eval-v1', hullTypeId: id, modules: [], drones: [], cargo: [] } }
+        request: { schemaVersion: 'fit-eval-v1', hullTypeId: id, modules: [], drones: [], cargo: [],
+          implants: [], boosters: [], skills: { levels: {}, defaultLevel: 0 } } satisfies FitInput & { schemaVersion: 'fit-eval-v1' } }
       const library = { version: 1, fits: [fit], selectedId: fit.id }
       const calls = { type: [] as number[] }
       Object.assign(window, { inspectorBoundaryCalls: calls, fitlabPersonalFits: {
@@ -107,5 +111,6 @@ for (const production of [false, true]) for (const id of [587, 670, 22448, 91174
         expect(calls.filter(value => value === id)).toHaveLength(1)
       }
     }
+    expect(pageErrors).toEqual([])
   })
 }
