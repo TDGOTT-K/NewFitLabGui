@@ -77,6 +77,38 @@ function transportBoundary(compressedBytes: number) {
   return { ...isolated, compress }
 }
 describe('lossless screenshot review evidence transport', () => {
+  describe('complete Item Info requirements locale/theme/state declarations', () => {
+    const shots = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
+      ['dark', 'light'].flatMap(theme => ['delayed', 'empty', 'missing', 'unavailable', 'error', 'name-error'].map(state => ({
+        path: `host-catalog-localization/item-requirements-${locale}-${theme}-${state}.png`,
+      }))))
+    const declarations = DECLARED_EVIDENCE.host!.filter(declaration => typeof declaration === 'object' && declaration.pattern?.test(shots[0]!.path))
+    const registry: Registry = { host: declarations }
+    it('accepts all 84 exact paths without replacing any pre-existing required evidence', () => {
+      expect(shots).toHaveLength(84)
+      expect(declarations).toHaveLength(1)
+      expect(typeof declarations[0] === 'object' && declarations[0].required).toHaveLength(84)
+      expect(validateDeclaredEntries(shots, 'host', registry)).toEqual(shots)
+      // New screenshots alone cannot satisfy the full host union.
+      expect(() => validateDeclaredEntries(shots, 'host', DECLARED_EVIDENCE)).toThrow(/Missing declared host screenshot/)
+    })
+    it.each(shots)('rejects missing $path', missing => {
+      expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'host', registry))
+        .toThrow(/Missing declared host screenshot/)
+    })
+    it.each([
+      'host-catalog-localization/item-requirements-es-dark-empty.png',
+      'host-catalog-localization/item-requirements-en-sepia-empty.png',
+      'host-catalog-localization/item-requirements-en-dark-success.png',
+      'host-catalog-localization/item-requirements-en-dark-delayed-0.png',
+      'host-catalog-localization/item-requirements-en-dark-empty.png.extra',
+      'host-catalog-localization/nested/item-requirements-en-dark-empty.png',
+      'other/item-requirements-en-dark-empty.png',
+      'host-catalog-localization/../item-requirements-en-dark-empty.png',
+    ])('rejects undeclared locale/theme/state/path %s', path => {
+      expect(() => validateDeclaredEntries([...shots, { path }], 'host', registry)).toThrow(/Undeclared host screenshot/)
+    })
+  })
   describe('complete Characters locale/theme/state/scroll declarations', () => {
     const states = ['none', 'all-five', 'expanded', 'search', 'skill-info', 'avatar', 'empty', 'filter', 'roster-search', 'plans', 'import',
       'root-menu', 'new-dialog', 'builtin-menu', 'copy-dialog', 'custom-edit', 'preset', 'clear', 'saved', 'custom-menu', 'rename-dialog', 'renamed',

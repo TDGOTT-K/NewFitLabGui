@@ -3,12 +3,16 @@
   import { tick } from 'svelte'
   import { itemInfo } from '../item-info/state.svelte'
   import { readItemInformation, type ItemInformation } from '../item-info/model'
+  import { readItemRequirements, type ItemRequirements } from '../item-info/requirements'
+  import type { ItemInfoRequest } from '../item-info/state.svelte'
   import { infoSourceMessage, quoteLabel, quoteSourceMessage } from '../item-info/presentation'
   import { providerClient, unavailableQuote } from '../providers/client'
 
   let panel = $state<HTMLElement>()
   let closeButton = $state<HTMLButtonElement>()
   let information = $state<ItemInformation | null>(null)
+  let requirements = $state<ItemRequirements | null>(null)
+  let requirementsRequest: ItemInfoRequest | null = null
   let quote = $state(unavailableQuote(0))
   let tab = $state('traits')
   let left = $state<number | null>(null), top = $state(100)
@@ -16,7 +20,7 @@
   let imageFailed = $state(false)
   const request = $derived(itemInfo.request)
   const item = $derived(information?.item)
-  const tabs = $derived(request?.ship ? ['traits', 'requirements', 'base', 'effects'] : ['base', 'effects'])
+  const tabs = $derived(request?.ship ? ['traits', 'requirements', 'base', 'effects'] : ['base', 'requirements', 'effects'])
   const quoteTitle = $derived(quoteSourceMessage(quote, quote.source.fetchedAt ? new Date(quote.source.fetchedAt).toLocaleString(language.current) : ''))
   const sourceMessage = $derived(infoSourceMessage(quote, information?.source ?? 'unavailable', Boolean(item?.attributeInfo)))
 
@@ -24,7 +28,8 @@
     const current = request
     if (!current) return
     let active = true
-    information = null; imageFailed = false; tab = current.ship ? 'traits' : 'base'
+    information = null; requirements = null; requirementsRequest = null
+    imageFailed = false; tab = current.ship ? 'traits' : 'base'
     quote = unavailableQuote(current.typeId)
     void providerClient.quote(current.typeId).then(result => { if (active) quote = result })
     void tick().then(() => {
@@ -41,8 +46,17 @@
     return () => { active = false; drag = null }
   })
   $effect(() => {
+    const current = request
+    if (!current || tab !== 'requirements' || requirementsRequest === current) return
+    requirementsRequest = current
+    void readItemRequirements(current.client, current.typeId).then(result => {
+      // Changing tabs does not cancel the one read, but replacing/closing an item does.
+      if (itemInfo.request === current) requirements = result
+    })
+  })
+  $effect(() => {
     // Long official metadata and locale changes can resize an already open pane.
-    tab; information; language.current
+    tab; information; requirements; language.current
     void tick().then(clamp)
   })
 
@@ -112,7 +126,30 @@
           {#if tab === 'traits'}
             <p class="profile-note">{t('itemInfo.traitsUnavailable')}</p>
             <p class="profile-note">{t('itemInfo.traitsCalculationNote')}</p>
-          {:else if tab === 'requirements'}<p class="profile-note">{t('itemInfo.requirementsUnavailable')}</p>
+          {:else if tab === 'requirements'}
+            <section class="info-requirements" aria-label={t('itemInfo.tabRequirements')} aria-busy={!requirements}
+              data-requirements-state={requirements?.status ?? 'loading'}>
+              {#if !requirements}<p class="profile-note" role="status">{t('itemInfo.requirementsLoading')}</p>
+              {:else if requirements.status === 'unavailable'}<p class="profile-note" role="status">{t('itemInfo.requirementsUnavailable')}</p>
+              {:else if requirements.status === 'error'}<p class="profile-note" role="status">{renderMessage(requirements.diagnostic)}</p>
+              {:else}
+                {#if requirements.rows.length}
+                  <table class="attribute-metadata requirements-table">
+                    <thead><tr><th>{t('itemInfo.requiredSkill')}</th><th>{t('itemInfo.requiredLevel')}</th></tr></thead>
+                    <tbody>{#each requirements.rows as skill (skill.typeId)}
+                      <tr data-skill-id={skill.typeId} data-required-level={skill.level}>
+                        <td>{skill.information.item ? language.item(skill.information.item) : t('catalog.itemIdentity', { typeId: skill.typeId })}
+                          <small>{t('catalog.itemIdentity', { typeId: skill.typeId })}</small>
+                          {#if !skill.information.item}<p class="profile-note">{renderMessage(skill.information.diagnostic)}</p>{/if}
+                        </td>
+                        <td>{language.number(skill.level)}</td>
+                      </tr>
+                    {/each}</tbody>
+                  </table>
+                {:else}<p class="profile-note" role="status">{t('itemInfo.requirementsEmpty')}</p>{/if}
+                <p class="profile-note">{t('itemInfo.requirementsCatalogNote')}</p>
+              {/if}
+            </section>
           {:else if tab === 'base'}
             {#if item.attributeInfo}
               <p class="profile-note">{t('catalog.attributeMetadata')}</p>
@@ -149,6 +186,8 @@
   .info-identity > div { min-width: 0; overflow-wrap: anywhere; }
   .attribute-metadata { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
   .attribute-metadata th, .attribute-metadata td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+  .requirements-table th:first-child { width: 70%; }
+  .requirements-table small { display: block; color: var(--muted); margin-top: 4px; }
   .info-identity small { color: var(--muted); font-size: 11px; }
   .info-description { margin: 18px 0 0; font-size: 12px; line-height: 1.9; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
   .info-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 18px; border-bottom: 1px solid var(--line); padding-bottom: 7px; }

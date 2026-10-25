@@ -19,6 +19,7 @@ const equipmentStates = ['fixture', 'menu', 'capability-unavailable', 'path-filt
 const shareStates = ['invalid', 'extended', 'fingerprint', 'preview', 'export', 'refused']
 const hostCatalogBasicStates = ['loading', 'metadata', 'tabEffects', 'tabRequirements', 'tabTraits']
 const hostCatalogStateStates = ['quote-0', 'quote-1', 'quote-2', 'quote-3', 'quote-4', 'quote-5', 'quote-6', 'quote-7', 'unavailable', 'mismatch', 'error']
+const itemRequirementsStates = ['delayed', 'empty', 'missing', 'unavailable', 'error', 'name-error']
 const personalStates = ['picker', 'stats', 'delete', 'import']
 const libraryStates = ['fixture', 'tags', 'empty', 'fallbacks', 'untagged', 'filtered', 'loading', 'unknown-hull-notes']
 const characterStates = ['none', 'all-five', 'expanded', 'search', 'skill-info', 'avatar', 'empty', 'filter', 'roster-search', 'plans', 'import',
@@ -60,6 +61,7 @@ const DECLARED_EVIDENCE = Object.freeze({
     { pattern: new RegExp(`^host-catalog-localization/item-info-${localePattern}-${themePattern}-(?:${hostCatalogBasicStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-${locale}-${theme}-${state}\\.png$`, hostCatalogBasicStates) },
     { pattern: new RegExp(`^host-catalog-localization/item-info-states-${localePattern}-${themePattern}-(?:${hostCatalogStateStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-states-${locale}-${theme}-${state}\\.png$`, hostCatalogStateStates) },
     { pattern: new RegExp(`^personal-fitting-localization/${localePattern}-${themePattern}-(?:${personalStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^personal-fitting-localization/${locale}-${theme}-${state}\\.png$`, personalStates) },
+    { pattern: new RegExp(`^host-catalog-localization/item-requirements-${localePattern}-${themePattern}-(?:${itemRequirementsStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-requirements-${locale}-${theme}-${state}\\.png$`, itemRequirementsStates) },
   ]),
 })
 
