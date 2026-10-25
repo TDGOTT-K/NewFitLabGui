@@ -10,13 +10,21 @@ param(
     [switch]$Apply, [switch]$Restore, [switch]$Unattended,
     [ValidateRange(1, 3600)][int]$MaxSeconds = 600,
     [ValidateRange(1, 20000)][int]$MaxFiles = 12000,
-    [ValidateRange(1, 4294967296)][long]$MaxBytes = 3GB
+    [ValidateRange(1, 4294967296)][long]$MaxBytes = 3GB,
+    [ValidateRange(1, 100000)][int]$MaxScanFiles = 50000,
+    [ValidateRange(1, 34359738368)][long]$MaxReadBytes = 8GB,
+    [ValidateRange(-1, 2)][int]$RunIndex = -1,
+    [switch]$Incremental
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($Apply -and $Restore) { throw 'Choose Apply or Restore, not both.' }
 if ($Unattended -and !$Apply) { throw 'Unattended requires explicit Apply.' }
+if ($Incremental -and (!$Apply -or !$Unattended -or $RunIndex -lt 0)) { throw 'Incremental requires unattended Apply and one fixed RunIndex.' }
 $clock = [Diagnostics.Stopwatch]::StartNew()
+$script:scanEntries = 0
+$script:readBytes = 0L
+$removedBytes = 0L; $removedCount = 0
 $mutex = [Threading.Mutex]::new($false, 'Global\AO-NewFitlab-ArtifactRetention-v1')
 $ownsMutex = $false
 try { $ownsMutex = $mutex.WaitOne(0) }
@@ -56,17 +64,82 @@ function Child([string]$Root, [string]$Relative, [switch]$AllowMissing) {
     }
     return Plain $full -AllowMissing:$AllowMissing
 }
-function HashStream($Stream) { return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream)) }
+function HashStream($Stream) {
+    $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
+    try {
+        $buffer = [byte[]]::new(65536)
+        while ($true) {
+            Budget
+            if ($Stream.CanSeek -and $Stream.Position -eq $Stream.Length) { break }
+            $limit=[int][Math]::Min($buffer.Length, $MaxReadBytes-$script:readBytes)
+            if ($limit -le 0) { throw 'Shared read-byte budget exhausted; files retained.' }
+            $count=$Stream.Read($buffer,0,$limit)
+            if (!$count) { break }
+            $script:readBytes += $count
+            $hash.AppendData($buffer, 0, $count)
+        }
+        return [Convert]::ToHexString($hash.GetHashAndReset())
+    } finally { $hash.Dispose() }
+}
+function ScanEntry {
+    Budget
+    if ($script:scanEntries -ge $MaxScanFiles) { throw 'Shared scan-entry budget exhausted; files retained.' }
+    $script:scanEntries++
+}
+function ReadText([string]$Path, [long]$Cap=16MB) {
+    Budget
+    $full=[IO.Path]::GetFullPath($Path)
+    if ($full -eq 'D:\AI\disk-audit\ao-safe-cleanup-20261026\excluded-previous-batch.json') {
+        for ($p=$full; $p; $p=[IO.Path]::GetDirectoryName($p)) {
+            if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked prior refusal list.' }
+        }
+    } else { $full=Plain $full }
+    $length=(Get-Item -LiteralPath $full).Length
+    if ($length -gt $Cap -or $script:readBytes + $length -gt $MaxReadBytes) { throw 'Bounded metadata read refused.' }
+    $script:readBytes += $length
+    return [IO.File]::ReadAllText($full)
+}
 function Budget {
     if ($clock.Elapsed.TotalSeconds -ge $MaxSeconds) { throw 'Time budget exhausted; retain files and resume next pass.' }
 }
-function CheckOtherCleanup {
-    foreach ($proc in Get-CimInstance Win32_Process | Where-Object ProcessId -ne $PID) {
-        if ($proc.CommandLine -and $proc.Name -match '^(pwsh|powershell)(\.exe)?$' -and
-            $proc.CommandLine -match '(?i)^"?[^"\r\n]*?\b(?:pwsh|powershell)(?:\.exe)?"?\s+(?:-(?:NoLogo|NoProfile|NonInteractive)\s+)*(?:-ExecutionPolicy\s+\w+\s+)?(?:-File\s+)?"?[^"\r\n]*(Clear-AoArchivedScreenshots|Test-ArchivedScreenshots)\.ps1(?:"|\s|$)' -and
-            $proc.CommandLine -notmatch '(?i)\s-(?:Command|EncodedCommand|c|ec)\s') {
-            throw "Another archive cleanup/test is running (PID $($proc.ProcessId)); nothing changed."
+function Query([string]$Executable, [string[]]$Arguments, [int[]]$AllowedExitCodes = @(0)) {
+    Budget
+    $remaining = [int][Math]::Floor(($MaxSeconds - $clock.Elapsed.TotalSeconds) * 1000)
+    if ($remaining -lt 1000) { throw 'No time remains for guarded query and owned-process cleanup.' }
+    $start = [Diagnostics.ProcessStartInfo]::new($Executable)
+    $start.UseShellExecute=$false; $start.CreateNoWindow=$true
+    $start.RedirectStandardOutput=$true; $start.RedirectStandardError=$true
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::new(); $process.StartInfo=$start
+    try {
+        $null = $process.Start()
+        $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr=$process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit([Math]::Min(10000,$remaining - 500))) {
+            # Only the exact query process started above, never AO/runner/user sessions.
+            $queryPid = $process.Id
+            $process.Kill()
+            $exited = $process.WaitForExit(500)
+            throw "Owned guard query timed out (PID $queryPid, exitObserved=$exited); no permission inferred."
         }
+        if ($process.ExitCode -notin $AllowedExitCodes) { throw 'Required guard query failed; nothing authorized.' }
+        $remaining = [int][Math]::Floor(($MaxSeconds - $clock.Elapsed.TotalSeconds) * 1000)
+        if ($remaining -lt 1 -or !$stdout.Wait($remaining)) { throw 'Guard query output exceeded deadline.' }
+        return $stdout.GetAwaiter().GetResult()
+    } finally { $process.Dispose() }
+}
+function CheckOtherCleanup {
+    $query = @'
+$ErrorActionPreference='Stop'
+$found=@(Get-CimInstance Win32_Process -OperationTimeoutSec 5 | Where-Object {
+ $_.ProcessId -ne __PARENT__ -and $_.ProcessId -ne $PID -and $_.Name -match '^(pwsh|powershell)(\.exe)?$' -and
+ $_.CommandLine -match '(?i)^"?[^"\r\n]*?\b(?:pwsh|powershell)(?:\.exe)?"?\s+(?:-(?:NoLogo|NoProfile|NonInteractive)\s+)*(?:-ExecutionPolicy\s+\w+\s+)?(?:-File\s+)?"?[^"\r\n]*(Clear-AoArchivedScreenshots|Test-ArchivedScreenshots)\.ps1(?:"|\s|$)' -and
+ $_.CommandLine -notmatch '(?i)\s-(?:Command|EncodedCommand|c|ec)\s'
+})
+[Console]::Write(($found.Count -gt 0).ToString())
+'@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($query.Replace('__PARENT__',[string]$PID)))
+    if ((Query 'pwsh' @('-NoProfile','-NonInteractive','-EncodedCommand',$encoded)).Trim() -ne 'False') {
+        throw 'Another archive cleanup/test is running; nothing changed.'
     }
 }
 function Exclusions {
@@ -74,7 +147,7 @@ function Exclusions {
     if ((HashFile $path) -ne '625A135A6516CAEBAB2D090211B943EAA12CC1B95545C305F70697B36A8BBD2E') {
         throw 'Prior refusal list changed/unavailable; no deletion.'
     }
-    $paths = @(Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
+    $paths = @((ReadText $path 1MB) | ConvertFrom-Json)
     if ($paths.Count -ne 121) { throw 'Prior refusal list cardinality differs.' }
     return $paths
 }
@@ -95,8 +168,7 @@ function Guard([string]$Run) {
     Budget
     CheckOtherCleanup
     NotExcluded $Run
-    $raw = & python $helper --state $state --endpoint 'http://127.0.0.1:43172'
-    if ($LASTEXITCODE -ne 0) { throw 'AO liveness query failed.' }
+    $raw = Query 'python' @($helper,'--state',$state,'--endpoint','http://127.0.0.1:43172')
     $snapshot = ($raw -join "`n") | ConvertFrom-Json
     $owner = @($snapshot.Sessions | Where-Object id -eq 'newfitlabgui-47')
     if (!$snapshot.Available -or $owner.Count -ne 1 -or !$owner[0].isTerminated) {
@@ -113,28 +185,34 @@ function Guard([string]$Run) {
         }
     }
     $workspace = [IO.Directory]::GetParent([IO.Directory]::GetParent($Run).FullName).FullName
-    foreach ($proc in Get-CimInstance Win32_Process | Where-Object ProcessId -ne $PID) {
-        if ($proc.CommandLine -and $proc.CommandLine.Replace('/', '\').IndexOf(
-            $workspace, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw 'Workspace process is active.' }
-    }
+    $query = @'
+$ErrorActionPreference='Stop'
+$workspace='__WORKSPACE__'
+$found=@(Get-CimInstance Win32_Process -OperationTimeoutSec 5 | Where-Object {
+ $_.ProcessId -ne $PID -and $_.ProcessId -ne __PARENT__ -and $_.CommandLine -and
+ $_.CommandLine.Replace('/', '\').IndexOf($workspace,[StringComparison]::OrdinalIgnoreCase) -ge 0
+})
+[Console]::Write(($found.Count -gt 0).ToString())
+'@
+    $query = $query.Replace('__WORKSPACE__',$workspace.Replace("'","''")).Replace('__PARENT__',[string]$PID)
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($query))
+    if ((Query 'pwsh' @('-NoProfile','-NonInteractive','-EncodedCommand',$encoded)).Trim() -ne 'False') { throw 'Workspace process is active.' }
     $null = Plain $Run
 }
 function VerifyBinding([string]$Run, [switch]$Offline) {
     $bindingPath = Child $Run 'bindings.json'
-    $binding = Get-Content -LiteralPath $bindingPath -Raw | ConvertFrom-Json
+    $binding = (ReadText $bindingPath) | ConvertFrom-Json
     if ($binding.repository -ne 'TDGOTT-K/NewFitLabGui' -or $binding.incomplete -or
         $binding.conclusion -ne 'success') { throw 'Evidence run is not a completed successful GUI run.' }
     if (!$Offline) {
-        $raw = & gh pr view $binding.prNumber --repo TDGOTT-K/NewFitLabGui --json state,headRefOid
-        if ($LASTEXITCODE -ne 0) { throw 'GitHub verification unavailable.' }
+        $raw = Query 'gh' @('pr','view',[string]$binding.prNumber,'--repo','TDGOTT-K/NewFitLabGui','--json','state,headRefOid')
         $pr = ($raw -join "`n") | ConvertFrom-Json
         if ($pr.state -ne 'MERGED' -or $pr.headRefOid -ne $binding.head) { throw 'PR state/head does not match.' }
         $workspace = [IO.Directory]::GetParent([IO.Directory]::GetParent($Run).FullName).FullName
         $relative = [IO.Path]::GetRelativePath($workspace, $Run).Replace('\', '/')
-        $tracked = @(& git -C $workspace ls-files -- $relative)
-        if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Run contains Git tracked files, or Git unavailable.' }
-        & git -C $workspace check-ignore -q -- ($relative + '/')
-        if ($LASTEXITCODE -ne 0) { throw 'Evidence run is not Git ignored.' }
+        $tracked = Query 'git' @('-C',$workspace,'ls-files','--',$relative)
+        if ($tracked.Trim().Length) { throw 'Run contains Git tracked files.' }
+        $null = Query 'git' @('-C',$workspace,'check-ignore','-q','--',($relative + '/'))
     }
     $pins = @($binding.pins | Where-Object path -in @('original-inventory.json', 'packed-inventory.json'))
     if ($pins.Count -ne 2 -or @($pins.path | Sort-Object -Unique).Count -ne 2) { throw 'Required inventory pins missing/duplicated.' }
@@ -147,12 +225,12 @@ function VerifyBinding([string]$Run, [switch]$Offline) {
 function Archives([string]$Run, $Binding) {
     $pack = Child $Run 'pack'
     # Names come only from the bound inventory; no recursive traversal through unknown links.
-    $inventory = Get-Content -LiteralPath (Child $Run 'packed-inventory.json') -Raw | ConvertFrom-Json
+    $inventory = (ReadText (Child $Run 'packed-inventory.json')) | ConvertFrom-Json
     $found = [Collections.Generic.List[object]]::new()
     foreach ($pin in $inventory | Where-Object { $_.path.EndsWith('.manifest.json') }) {
         $path = Child $pack $pin.path
         if ((HashFile $path) -ne $pin.sha256) { throw 'Archive manifest differs from bound inventory.' }
-        $manifest = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        $manifest = (ReadText $path) | ConvertFrom-Json
         if ($manifest.head -ne $Binding.head) { throw 'Archive head mismatch.' }
         $archive = Child (Split-Path $path) $manifest.archive.name
         $found.Add([pscustomobject]@{Path=$archive; Manifest=$manifest})
@@ -168,6 +246,8 @@ function VisitArchive($Archive, [scriptblock]$OnEntry) {
         if ($stream.Length -ne $Archive.Manifest.archive.bytes -or
             (HashStream $stream) -ne $Archive.Manifest.archive.sha256) { throw 'Archive bytes/hash mismatch.' }
         $stream.Position = 0
+        if ($script:readBytes + $stream.Length -gt $MaxReadBytes) { throw 'Archive decoding exceeds remaining read budget.' }
+        $script:readBytes += $stream.Length
         $brotli = [IO.Compression.BrotliStream]::new($stream, [IO.Compression.CompressionMode]::Decompress, $true)
         try {
             $tar = [System.Formats.Tar.TarReader]::new($brotli, $true)
@@ -179,7 +259,7 @@ function VisitArchive($Archive, [scriptblock]$OnEntry) {
                 }
                 $seen = @{}
                 while ($null -ne ($entry = $tar.GetNextEntry())) {
-                    Budget
+                    ScanEntry
                     if ($entry.EntryType.ToString() -notin @('RegularFile', 'V7RegularFile')) {
                         throw 'Non-regular tar entry excluded.'
                     }
@@ -216,7 +296,7 @@ function IndexRun($Info) {
     $Info | Add-Member ArchiveMap @{}
     $Info | Add-Member MemberMap @{}
     foreach ($item in $Info.Inventory) {
-        Budget
+        ScanEntry
         if ($Info.InventoryMap.ContainsKey($item.path)) { throw 'Duplicate original inventory path.' }
         if ([IO.Path]::IsPathRooted($item.path) -or $item.path.Contains(':') -or
             $item.path.Replace('\','/').Split('/') -contains '..') { throw 'Unsafe inventory relative path.' }
@@ -237,6 +317,9 @@ function ReadJournal($Info) {
     $journal = Child $Info.Run 'cleanup-restore-index.jsonl' -AllowMissing
     $records = @{}
     if (!(Test-Path -LiteralPath $journal)) { return ,$records }
+    $length=(Get-Item -LiteralPath $journal).Length
+    if ($length -gt 32MB -or $script:readBytes + $length -gt $MaxReadBytes) { throw 'Bounded restore index read refused.' }
+    $script:readBytes += $length
     $read = [IO.File]::Open($journal, 'Open', 'Read', 'ReadWrite')
     try {
         $memory = [IO.MemoryStream]::new()
@@ -244,7 +327,7 @@ function ReadJournal($Info) {
     } finally { $read.Dispose() }
     if ($bytes.Length -and $bytes[-1] -ne 10) { throw 'Journal has an incomplete final line; no append or deletion.' }
     foreach ($line in [Text.UTF8Encoding]::new($false, $true).GetString($bytes).Split("`n")) {
-        Budget
+        ScanEntry
         if (!$line.Length) { continue }
         $row = $line | ConvertFrom-Json
         ValidateRecord $Info $row
@@ -325,6 +408,99 @@ function DeleteDuplicate($Info, $Row, $Log, $Records) {
     if (Test-Path -LiteralPath $path) { throw 'Handle deletion did not complete.' }
     return $true
 }
+function IncrementalPass([string]$Run) {
+    Guard $Run
+    $binding = VerifyBinding $Run
+    $archives = @(Archives $Run $binding)
+    $inventory = @((ReadText (Child $Run 'original-inventory.json')) | ConvertFrom-Json)
+    $info = [pscustomobject]@{Run=$Run;Binding=$binding;Archives=$archives;Inventory=$inventory}
+    IndexRun $info
+    $records = ReadJournal $info
+    $bindingHash = HashFile (Child $Run 'bindings.json')
+    $cursorFile = Child $Run 'cleanup-progress.v1.jsonl' -AllowMissing
+    $next = 0
+    if (Test-Path -LiteralPath $cursorFile) {
+        if ((Get-Item -LiteralPath $cursorFile).Length -gt 1MB) { throw 'Oversized archive cursor.' }
+        $data = ReadText $cursorFile 1MB
+        if ($data.Length -and !$data.EndsWith("`n")) { throw 'Torn archive cursor; retain for investigation.' }
+        foreach ($line in $data.Split("`n")) {
+            if (!$line.Length) { continue }
+            ScanEntry
+            $row = $line | ConvertFrom-Json
+            if ($next -ge $archives.Count -or $row.index -ne $next -or $row.binding -ne $bindingHash -or
+                $row.archiveSHA256 -ne $archives[$next].Manifest.archive.sha256) { throw 'Cursor no longer binds archive sequence.' }
+            $next++
+        }
+    }
+    # Assign a content alias to exactly one bound archive. Only the current fully
+    # decoded/hashed archive can authorize deletion. Uncovered files are never candidates.
+    $lookup = @{}
+    for ($i=0; $i -lt $archives.Count; $i++) {
+        foreach ($member in $archives[$i].Manifest.entries) {
+            $key = "$($member.bytes):$($member.sha256)".ToLowerInvariant()
+            if (!$lookup.ContainsKey($key)) { $lookup[$key]=[pscustomobject]@{Index=$i;Member=$member.path} }
+        }
+    }
+    $groups = @{}
+    foreach ($original in $inventory) {
+        ScanEntry
+        if (!$original.path.EndsWith('.png','OrdinalIgnoreCase')) { continue }
+        $key = "$($original.bytes):$($original.sha256)".ToLowerInvariant()
+        if (!$lookup.ContainsKey($key)) { continue }
+        $match = $lookup[$key]
+        if (!$groups.ContainsKey($match.Index)) { $groups[$match.Index]=[Collections.Generic.List[object]]::new() }
+        $archive = $archives[$match.Index]
+        $groups[$match.Index].Add([pscustomobject]@{Path=[IO.Path]::GetFullPath((Join-Path (Join-Path $Run 'originals') $original.path));Relative=$original.path;Bytes=$original.bytes;SHA256=$original.sha256;
+            Archive=$archive.Path;ArchiveSHA256=$archive.Manifest.archive.sha256;Member=$match.Member})
+    }
+    NativeDeleteSupport
+    $directoryHolds = [Collections.Generic.List[IDisposable]]::new()
+    try {
+        for ($p=$Run; $p.StartsWith($base + '\','OrdinalIgnoreCase'); $p=[IO.Path]::GetDirectoryName($p)) {
+            $directoryHolds.Add([GuiArchivedPngHandle]::HoldDirectory((Plain $p)))
+        }
+        $journalPath = Child $Run 'cleanup-restore-index.jsonl' -AllowMissing
+        $log = [IO.File]::Open($journalPath,'OpenOrCreate','ReadWrite','Read')
+        try {
+            $log.Position=$log.Length
+            $cursor = [IO.File]::Open($cursorFile,'OpenOrCreate','ReadWrite','Read')
+            try {
+                $cursor.Position=$cursor.Length
+                for ($i=$next; $i -lt $archives.Count; $i++) {
+                    Budget
+                    if ((Get-PSDrive D).Free -ge 30GB -or $removedCount -ge $MaxFiles -or $removedBytes -ge $MaxBytes) { break }
+                    Guard $Run
+                    $archive=$archives[$i]
+                    $held=[IO.File]::Open((Plain $archive.Path),'Open','Read','Read')
+                    try {
+                        VisitArchive $archive {param($entry,$expected)
+                            if ((HashStream $entry.DataStream) -ne $expected.sha256) { throw 'Incremental archive member corrupt.' }
+                        }
+                        $finished=$true
+                        if ($groups.ContainsKey($i)) {
+                            foreach ($row in $groups[$i]) {
+                                Budget
+                                if ((Get-PSDrive D).Free -ge 30GB -or $removedCount -ge $MaxFiles -or $removedBytes + $row.Bytes -gt $MaxBytes) {
+                                    $finished=$false; break
+                                }
+                                if (DeleteDuplicate $info $row $log $records) {
+                                    $script:removedCount++; $script:removedBytes += $row.Bytes
+                                }
+                            }
+                        }
+                        if (!$finished) { break }
+                        JournalRow $cursor ([pscustomobject]@{index=$i;binding=$bindingHash;archiveSHA256=$archive.Manifest.archive.sha256})
+                        $next=$i+1
+                        Write-Host "Completed archive $next/$($archives.Count); deleted $removedCount PNGs / $removedBytes bytes this pass."
+                    } finally { $held.Dispose() }
+                }
+            } finally { $cursor.Dispose() }
+        } finally { $log.Dispose() }
+    } finally { foreach ($hold in $directoryHolds) { $hold.Dispose() } }
+    return [pscustomobject]@{format='newfitlab-gui-retention-pass-v1';status='incremental';nextArchive=$next;
+        totalArchives=$archives.Count;deletedFiles=$removedCount;deletedBytes=$removedBytes;
+        scanEntries=$script:scanEntries;readBytes=$script:readBytes;elapsedMs=$clock.ElapsedMilliseconds}
+}
 function RestoreFiles($RunInfo, [string]$DestinationRoot, $Records) {
     foreach ($group in $Records | Group-Object Archive) {
         $archives = @($RunInfo.Archives | Where-Object Path -eq $group.Name)
@@ -376,8 +552,10 @@ function RestoreFiles($RunInfo, [string]$DestinationRoot, $Records) {
 
 CheckOtherCleanup
 $refusedPaths = @(Exclusions)
+if ($Incremental) { IncrementalPass (Child $base $runs[$RunIndex]); return }
 $all = [Collections.Generic.List[object]]::new()
-foreach ($relativeRun in $runs) {
+$selectedRuns = if ($RunIndex -lt 0) { $runs } else { @($runs[$RunIndex]) }
+foreach ($relativeRun in $selectedRuns) {
     $run = Child $base $relativeRun
     Write-Host "Verifying $relativeRun"
     if (!$Restore) { Guard $run }
@@ -398,7 +576,7 @@ foreach ($relativeRun in $runs) {
         if ($archiveCount % 50 -eq 0) { Write-Host "Decoded and verified $archiveCount archives." }
     }
     $originals = Child $run 'originals'
-    $inventory = @(Get-Content -LiteralPath (Child $run 'original-inventory.json') -Raw | ConvertFrom-Json)
+    $inventory = @((ReadText (Child $run 'original-inventory.json')) | ConvertFrom-Json)
     $rows = [Collections.Generic.List[object]]::new()
     $info = [pscustomobject]@{Run=$run; Rows=$rows; Archives=$archives; Binding=$binding; Inventory=$inventory}
     IndexRun $info
@@ -408,7 +586,7 @@ foreach ($relativeRun in $runs) {
     $uncoveredCount = 0
     $originalCount = 0
     foreach ($item in $inventory) {
-        Budget
+        ScanEntry
         $originalCount++
         if ($originalCount % 1000 -eq 0) { Write-Host "Checked $originalCount original inventory entries." }
         $key = "$($item.bytes):$($item.sha256)".ToLowerInvariant()
@@ -456,14 +634,19 @@ if ($Restore) {
     foreach ($info in $all) {
         $journal = Child $info.Run 'cleanup-restore-index.jsonl' -AllowMissing
         if (!(Test-Path -LiteralPath $journal)) { continue }
-        $records = @(Get-Content -LiteralPath $journal | ForEach-Object { $_ | ConvertFrom-Json } |
+        $records = @((ReadText $journal 32MB).Split("`n") | Where-Object Length | ForEach-Object { $_ | ConvertFrom-Json } |
             Sort-Object Relative -Unique)
         RestoreFiles $info (Child $info.Run 'originals') $records
         Write-Host "Restoration verified: $($info.Run)"
     }
     return
 }
-if (!$Apply) { Write-Host 'Audit complete. Nothing deleted; all archives and originals retained.'; return }
+if (!$Apply) {
+    Write-Host 'Audit complete. Nothing deleted; all archives and originals retained.'
+    Write-Output ([pscustomobject]@{format='newfitlab-gui-retention-pass-v1';status='audited';deletedFiles=0;deletedBytes=0;
+        scanEntries=$script:scanEntries;readBytes=$script:readBytes;elapsedMs=$clock.ElapsedMilliseconds})
+    return
+}
 Write-Host 'This removes verified duplicate PNG files permanently; retained archives can restore their exact bytes.'
 if (!$Unattended -and (Read-Host 'Type DELETE to continue; anything else cancels') -cne 'DELETE') {
     Write-Host 'Cancelled. Nothing deleted.'; return
@@ -474,7 +657,7 @@ $removedCount = 0
 $plannedCount = $totalRows.Count
 Write-Host "Starting deletion: $plannedCount verified PNGs. Recovery mapping is flushed before each removal."
 foreach ($info in $all) {
-    if ($removedCount -ge $MaxFiles -or $removedBytes -ge $MaxBytes) { break }
+    if ($removedCount -ge $MaxFiles -or $removedBytes -ge $MaxBytes -or (Get-PSDrive D).Free -ge 30GB) { break }
     Write-Host "Deleting duplicates in: $($info.Run)"
     Guard $info.Run
     $null = VerifyBinding $info.Run
@@ -486,7 +669,7 @@ foreach ($info in $all) {
     $archiveGroups = @($info.Rows | Group-Object Archive)
     $groupNumber = 0
     foreach ($group in $archiveGroups) {
-        if ($removedCount -ge $MaxFiles -or $removedBytes -ge $MaxBytes) { break }
+        if ($removedCount -ge $MaxFiles -or $removedBytes -ge $MaxBytes -or (Get-PSDrive D).Free -ge 30GB) { break }
         $groupNumber++
         if ($groupNumber -eq 1 -or $groupNumber % 25 -eq 0) {
             Write-Host "Checking AO dependencies for archive group $groupNumber/$($archiveGroups.Count)..."
@@ -499,6 +682,7 @@ foreach ($info in $all) {
             if ((HashStream $held) -ne $group.Group[0].ArchiveSHA256) { throw 'Retained archive changed.' }
             foreach ($row in $group.Group) {
                 Budget
+                if ((Get-PSDrive D).Free -ge 30GB) { Write-Host 'D target30GiB reached; retaining remaining duplicates.'; break }
                 if ($removedCount -ge $MaxFiles -or $removedBytes + $row.Bytes -gt $MaxBytes) { break }
                 if (!(DeleteDuplicate $info $row $log $info.Records)) { continue }
                 $removedBytes += $row.Bytes
@@ -516,6 +700,14 @@ Write-Host ('Removed {0} duplicate PNGs / {1:N3} GiB logical. D: free {2:N2} -> 
     $removedCount, ($removedBytes / 1GB), ($before / 1GB), ((Get-PSDrive D).Free / 1GB))
 Write-Host 'Archives and recovery indexes remain in each evidence run. Use -Restore to recover missing PNGs.'
 Write-Host 'Old original-inventory files remain intact as historical records; loose PNGs now require restoration.'
+Write-Output ([pscustomobject]@{format='newfitlab-gui-retention-pass-v1';status='completed';deletedFiles=$removedCount;
+    deletedBytes=$removedBytes;scanEntries=$script:scanEntries;readBytes=$script:readBytes;
+    elapsedMs=$clock.ElapsedMilliseconds;freeBefore=$before;freeAfter=(Get-PSDrive D).Free})
+} catch {
+    Write-Output ([pscustomobject]@{format='newfitlab-gui-retention-pass-v1';status='stopped';deletedFiles=$removedCount;
+        deletedBytes=$removedBytes;scanEntries=$script:scanEntries;readBytes=$script:readBytes;
+        elapsedMs=$clock.ElapsedMilliseconds;error=$_.Exception.Message})
+    throw
 } finally {
     if ($ownsMutex) { $mutex.ReleaseMutex() }
     $mutex.Dispose()

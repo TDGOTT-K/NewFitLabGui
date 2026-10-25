@@ -12,6 +12,8 @@ foreach ($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.F
     . ([scriptblock]::Create($fn.Extent.Text))
 }
 $clock = [Diagnostics.Stopwatch]::StartNew(); $MaxSeconds = 120
+$MaxScanFiles = 50000; $MaxReadBytes = 1GB
+$script:scanEntries = 0; $script:readBytes = 0L
 $refusedPaths = @()
 $proof = Join-Path ([IO.Path]::GetFullPath($ProofParent)) ([guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $proof
@@ -120,5 +122,87 @@ try {
     Check (!$busy) 'concurrent thread cannot acquire shared lock'
     $mutex.ReleaseMutex()
 } finally { $mutex.Dispose() }
+$MaxReadBytes=$script:readBytes+$body.Length
+$stream=[IO.MemoryStream]::new($body)
+try { Check ((HashStream $stream) -eq $hash) 'exact remaining hash-byte budget accepted' } finally { $stream.Dispose() }
+$stream=[IO.MemoryStream]::new($body)
+try { Reject { HashStream $stream } 'zero remaining read bytes refused before read'; Check ($stream.Position -eq 0) 'read refusal consumes no byte' }
+finally { $stream.Dispose() }
+$MaxReadBytes=1GB
+$MaxScanFiles=$script:scanEntries
+Reject { ScanEntry } 'zero remaining scan entries refused'
+$MaxScanFiles=50000
+$MaxSeconds=2; $clock=[Diagnostics.Stopwatch]::StartNew()
+Reject { Query 'pwsh' @('-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 10') } 'owned external guard query deadline, no bypass'
+Check ($clock.Elapsed.TotalSeconds -lt 4) 'timed-out owned query exits within bounded cleanup allowance'
+$MaxSeconds=120; $clock=[Diagnostics.Stopwatch]::StartNew()
+function Guard([string]$Run) { if (!$Run.StartsWith($proof+'\')) { throw 'Test guard outside private proof.' } }
+function VerifyBinding([string]$Run) { Guard $Run; return [pscustomobject]@{head=('a'*40)} }
+function Archives([string]$Run, $Binding) { Guard $Run; return @($archive) }
+$script:fakeFreeValues=@(); $script:fakeFreeIndex=0
+function Get-PSDrive([string]$Name) {
+    $index=[Math]::Min($script:fakeFreeIndex, $script:fakeFreeValues.Count-1)
+    $script:fakeFreeIndex++
+    return [pscustomobject]@{Free=$script:fakeFreeValues[$index]}
+}
+function NewIncrementalFixture([string]$Name) {
+    $root=Join-Path $proof $Name
+    $null=New-Item -ItemType Directory -Path (Join-Path $root 'originals')
+    [IO.File]::WriteAllText((Join-Path $root 'bindings.json'),'isolated binding identity')
+    $items=@('one.png','two.png') | ForEach-Object { [pscustomobject]@{path=$_;bytes=$body.Length;sha256=$hash} }
+    [IO.File]::WriteAllText((Join-Path $root 'original-inventory.json'),(ConvertTo-Json -InputObject @($items)))
+    foreach ($item in $items) {
+        $file=Join-Path (Join-Path $root 'originals') $item.path
+        [IO.File]::WriteAllBytes($file,$body)
+        [IO.File]::SetCreationTimeUtc($file,[datetime]::UtcNow.AddDays(-3))
+        [IO.File]::SetLastWriteTimeUtc($file,[datetime]::UtcNow.AddDays(-3))
+    }
+    return $root
+}
+$incremental=NewIncrementalFixture 'incremental-files'
+$script:fakeFreeValues=@(1GB); $script:fakeFreeIndex=0
+$script:removedCount=0; $script:removedBytes=0L; $MaxFiles=1; $MaxBytes=1GB
+$first=IncrementalPass $incremental
+Check ($first.deletedFiles -eq 1 -and $first.nextArchive -eq 0) 'file budget stops midway without advancing archive cursor'
+$script:removedCount=0; $script:removedBytes=0L
+$second=IncrementalPass $incremental
+Check ($second.deletedFiles -eq 1 -and $second.nextArchive -eq 1) 'next bounded pass resumes same archive then advances cursor'
+Check (@(Get-Content -LiteralPath (Join-Path $incremental 'cleanup-restore-index.jsonl')).Count -eq 2) 'incremental resume journal has no duplicate mappings'
+$targetRun=NewIncrementalFixture 'incremental-target'
+$script:fakeFreeValues=@(1GB,1GB,30GB); $script:fakeFreeIndex=0
+$script:removedCount=0; $script:removedBytes=0L; $MaxFiles=100
+$target=IncrementalPass $targetRun
+Check ($target.deletedFiles -eq 1 -and $target.nextArchive -eq 0) 'mid-delete30GiB target stops, not just entry pressure check'
+Check (Test-Path -LiteralPath (Join-Path $targetRun 'originals/two.png')) 'target reached retains remaining duplicate'
+$wrapperFile=Join-Path $PSScriptRoot 'Invoke-GuiArtifactRetention.ps1'
+$wrapperSource=[IO.File]::ReadAllText($wrapperFile)
+$wrapperBase='D:\AI\Workspaces\OrchestratorPilot\newfitlab\state\worktrees\newfitlabgui'
+Check ($wrapperSource.Split($wrapperBase).Count -eq 2) 'test harness changes exactly one fixed root, in memory only'
+$wrapperSource=$wrapperSource.Replace($wrapperBase,$proof).Replace('Global\AO-NewFitlab-ArtifactRetention-v1','Global\AO-NewFitlab-ArtifactRetention-v1-test')
+$testRuns=@(
+ 'newfitlabgui-47-reliability122/output/pr123-aa09250-run40005648855-attempt1',
+ 'newfitlabgui-47-equipment124/output/pr125-7194ca2-run40013897914-attempt1',
+ 'newfitlabgui-47-generators126/output/pr127-6add913-run40022934434-attempt1')
+$probeTotal=0L
+foreach ($relative in $testRuns) {
+    $root=[IO.Path]::GetFullPath((Join-Path $proof $relative))
+    $null=New-Item -ItemType Directory -Path $root
+    $json=[pscustomobject]@{format='newfitlab-gui-retained-run-v1';runRoot=$root;reclamationComplete=$true}|ConvertTo-Json -Compress
+    $file=Join-Path $root 'artifact-retention.v1.json'
+    [IO.File]::WriteAllText($file,$json); $probeTotal += (Get-Item -LiteralPath $file).Length
+}
+$wrapper=[scriptblock]::Create($wrapperSource)
+$exact=& $wrapper -AuditOnly -RemainingScanEntries 3 -RemainingReadBytes $probeTotal
+Check ($exact.status -eq 'no-candidates' -and $exact.scanEntries -eq 3 -and $exact.readBytes -eq $probeTotal) 'wrapper charges exact three probes and exact read bytes'
+$shortScan=& $wrapper -AuditOnly -RemainingScanEntries 2 -RemainingReadBytes $probeTotal
+Check ($shortScan.status -eq 'budget-exhausted' -and $shortScan.scanEntries -eq 2 -and $shortScan.readBytes -lt $probeTotal) 'probe scan exhaustion does not enter callee'
+$shortRead=& $wrapper -AuditOnly -RemainingScanEntries 3 -RemainingReadBytes ($probeTotal-1)
+Check ($shortRead.status -eq 'budget-exhausted' -and $shortRead.readBytes -lt $probeTotal) 'probe read exhaustion does not read last file or enter callee'
+$zero=& $wrapper -RemainingSeconds 0
+Check ($zero.status -eq 'budget-exhausted' -and $zero.scanEntries -eq 0 -and $zero.readBytes -eq 0) 'zero remaining time performs no probes'
+$zero=& $wrapper -RemainingScanEntries 0
+Check ($zero.status -eq 'budget-exhausted' -and $zero.scanEntries -eq 0) 'zero remaining scan budget performs no probes'
+$zero=& $wrapper -RemainingReadBytes 0
+Check ($zero.status -eq 'budget-exhausted' -and $zero.readBytes -eq 0) 'zero remaining read budget performs no probes'
 Write-Host "Synthetic proof retained: $proof"
 Write-Host 'No production original, archive, or existing index modified.'
