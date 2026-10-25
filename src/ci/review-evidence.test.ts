@@ -53,6 +53,48 @@ function fixture() {
   return { root, source, output, dir, original, manifest, archive, file, rewrite, tarChange }
 }
 describe('lossless screenshot review evidence transport', () => {
+  describe('complete loadout synthetic matrix and actual Host declarations', () => {
+    const synthetic = ['zh-CN', 'zh-TW', 'en', 'ja', 'de', 'ru', 'fr'].flatMap(locale =>
+      ['dark', 'light'].flatMap(theme => ['saved', 'failure'].map(state => ({
+        path: `host-catalog-localization/loadout-${locale}-${theme}-${state}.png`,
+      }))))
+    const actual = ['plan', 'applied', 'reopened'].map(state => ({
+      path: `host-catalog-localization/loadout-real-${state}.png`,
+    }))
+    const shots = [...synthetic, ...actual]
+    const declarations = DECLARED_EVIDENCE.host!.filter(declaration => typeof declaration === 'object'
+      && (declaration.pattern?.test(synthetic[0]!.path) || declaration.paths?.includes(actual[0]!.path)))
+    const registry: Registry = { host: declarations }
+    it('accepts both complete groups with exactly 31 required paths', () => {
+      expect(declarations).toHaveLength(2)
+      expect(synthetic).toHaveLength(28); expect(actual).toHaveLength(3)
+      expect(validateDeclaredEntries(shots, 'host', registry)).toEqual(shots)
+      const required = declarations.flatMap(declaration => typeof declaration === 'object'
+        ? [...(declaration.required ?? []), ...(declaration.paths ?? [])] : [declaration])
+      expect(required).toHaveLength(31)
+      for (const requirement of required) {
+        expect(shots.filter(shot => typeof requirement === 'string'
+          ? shot.path === requirement : requirement.test(shot.path))).toHaveLength(1)
+      }
+    })
+    it.each(shots)('rejects missing $path', missing => {
+      expect(() => validateDeclaredEntries(shots.filter(shot => shot !== missing), 'host', registry))
+        .toThrow(/Missing declared host screenshot/)
+    })
+    it.each([
+      'host-catalog-localization/loadout-es-dark-saved.png',
+      'host-catalog-localization/loadout-en-unknown-saved.png',
+      'host-catalog-localization/loadout-en-dark-success.png',
+      'host-catalog-localization/loadout-en-dark-saved-0.png',
+      'host-catalog-localization/loadout-real-saved.png',
+      'host-catalog-localization/loadout-real-applied-extra.png',
+      'host-catalog-localization/loadout-en-dark-plan.png',
+      'other/loadout-real-plan.png',
+    ])('rejects unknown loadout path %s', path => {
+      expect(() => validateDeclaredEntries([...shots, { path }], 'host', registry))
+        .toThrow(/Undeclared host screenshot/)
+    })
+  })
   describe('complete Characters locale/theme/state/scroll declarations', () => {
     const states = ['none', 'all-five', 'expanded', 'search', 'skill-info', 'avatar', 'empty', 'filter', 'roster-search', 'plans', 'import',
       'root-menu', 'new-dialog', 'builtin-menu', 'copy-dialog', 'custom-edit', 'preset', 'clear', 'saved', 'custom-menu', 'rename-dialog', 'renamed',

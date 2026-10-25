@@ -1,0 +1,222 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte'
+  import { language, t, renderMessage } from '../../settings/language.svelte'
+  import type { Message } from '../../i18n/keyed/messages'
+  import type { CatalogItem } from '../../catalog/types'
+  import { workbench, fittingFailure } from '../../workbench/store.svelte'
+  import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
+    type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
+
+  let { active = true, onapplied }: { active?: boolean; onapplied?: () => void } = $props()
+  let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
+  let blocked = $state<Message | null>(null)
+  let draft = $state<LoadoutPlan | null>(null)
+  let baseline = $state('')
+  let busy = $state(false)
+  let status = $state<Message | null>(null)
+  let search = $state('')
+  let planSearch = $state('')
+  let items = $state<CatalogItem[]>([])
+  let names = $state<Record<number, CatalogItem>>({})
+  let searching = $state(false)
+  let searchError = $state<Message | null>(null)
+  let nextOffset = $state<number>()
+  let controller: AbortController | undefined
+  let confirmDialog: HTMLDialogElement
+  let confirmation = $state<Message>({ key: 'loadouts.discardPrompt', params: {} })
+  let answer: ((value: boolean) => void) | null = null
+  const dirty = $derived(!!draft && JSON.stringify(draft) !== baseline)
+  const visiblePlans = $derived(library.plans.filter(p => p.name.toLocaleLowerCase().includes(planSearch.trim().toLocaleLowerCase())))
+  const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
+
+  onMount(() => {
+    const read = readPlans(storage)
+    if (read.status === 'ok') library = read.data
+    else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
+      : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
+    const unload = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = '' } }
+    const navigate = (event: MouseEvent) => {
+      if ((!dirty && !busy) || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return
+      const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
+      if (!link || link.hash === location.hash) return
+      event.preventDefault()
+      void guard().then(approved => { if (approved) { draft = null; baseline = ''; location.hash = link.hash } })
+    }
+    window.addEventListener('beforeunload', unload)
+    document.addEventListener('click', navigate, true)
+    return () => { controller?.abort(); answer?.(false); window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true) }
+  })
+  $effect(() => {
+    if (active) untrack(() => {
+      if (dirty || busy || blocked) return
+      const read = readPlans(storage)
+      if (read.status === 'ok') library = read.data
+      else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
+        : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
+    })
+  })
+  $effect(() => {
+    const query = search, enabled = active, client = workbench.catalogClient
+    controller?.abort()
+    if (!enabled || !client.loadout) { items = []; searching = false; return }
+    const abort = new AbortController()
+    controller = abort
+    items = []; nextOffset = undefined; searchError = null; searching = true
+    const timer = setTimeout(() => { void page(query, undefined, abort, client) }, 150)
+    return () => { clearTimeout(timer); abort.abort() }
+  })
+  async function page(query: string, offset: number | undefined, abort: AbortController, client = workbench.catalogClient) {
+    searching = true; searchError = null
+    try {
+      const result = await client.search({ query, filter: { path: ['Category 20'] }, offset, signal: abort.signal })
+      if (abort.signal.aborted) return
+      if (result.source !== 'engine' || result.unavailable) throw new Error('unavailable')
+      items = offset === undefined ? result.items : [...items, ...result.items]
+      nextOffset = result.nextOffset
+      for (const item of result.items) names[item.typeId] = item
+    } catch (error) {
+      if (!abort.signal.aborted) searchError = fittingFailure(error)
+    } finally { if (!abort.signal.aborted) searching = false }
+  }
+  function ask(message: Message) {
+    confirmation = message; confirmDialog.showModal()
+    return new Promise<boolean>(resolve => { answer = resolve })
+  }
+  function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
+  async function guard() { return !busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
+  function select(plan: LoadoutPlan, saved = true) {
+    draft = structuredClone($state.snapshot(plan)); baseline = saved ? JSON.stringify(plan) : ''; status = null
+    // Name lookups are presentation only. Missing names retain the exact type ID.
+    for (const item of plan.items) if (!names[item.typeId]) {
+      void workbench.catalogClient.type(item.typeId).then(result => {
+        if (result.status === 'available') names[item.typeId] = result.value
+      }).catch(() => {})
+    }
+  }
+  async function choose(plan: LoadoutPlan) { if (await guard()) select(plan) }
+  async function create() {
+    if (await guard()) select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+  }
+  async function useCurrent() {
+    if (workbench.fitting.share) { status = { key: 'fitting.importImmutable', params: {} } satisfies Message; return }
+    if (!await guard()) return
+    busy = true; status = null
+    const input = structuredClone($state.snapshot(workbench.input)), client = workbench.catalogClient
+    try { select(await planFromInput(input, client, t('loadouts.draft')), false) }
+    catch (error) { status = fittingFailure(error) }
+    finally { busy = false }
+  }
+  async function install(typeId: number) {
+    if (busy) return
+    busy = true; status = null
+    const current = draft ? structuredClone($state.snapshot(draft)) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
+    try { draft = await installPlanItem(current, workbench.catalogClient, typeId) }
+    catch (error) { status = fittingFailure(error) }
+    finally { busy = false }
+  }
+  function persist(plans: LoadoutPlan[]) {
+    if (blocked) return false
+    const result = writePlans(storage, $state.snapshot(library), plans)
+    if (result.ok) { library = result.data; return true }
+    status = result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
+      : { key: 'loadouts.storageFailed', params: {} } satisfies Message
+    if (result.reason === 'corrupt' || result.reason === 'unavailable') blocked = result.reason === 'corrupt'
+      ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
+    return false
+  }
+  function save() {
+    if (!draft || busy || !validPlan(draft)) return
+    const plan = structuredClone($state.snapshot(draft)); plan.name = plan.name.trim()
+    const plans = library.plans.some(p => p.id === plan.id) ? library.plans.map(p => p.id === plan.id ? plan : $state.snapshot(p)) : [...$state.snapshot(library.plans), plan]
+    if (persist(plans)) { select(plan); status = { key: 'loadouts.saved', params: {} } satisfies Message }
+  }
+  async function removePlan() {
+    if (!draft || busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: draft.name } } satisfies Message)) return
+    if (persist($state.snapshot(library.plans).filter(p => p.id !== draft!.id))) {
+      draft = null; baseline = ''; status = { key: 'loadouts.deleted', params: {} } satisfies Message
+    }
+  }
+  async function apply() {
+    if (!draft || busy) return
+    busy = true; status = null
+    try {
+      const applied = await workbench.applyLoadout($state.snapshot(draft))
+      if (applied) { status = { key: 'loadouts.applied', params: {} } satisfies Message; onapplied?.() }
+      else status = 'kind' in workbench.message ? { key: 'loadouts.evaluationFailed', params: {} } satisfies Message : workbench.message
+    } finally { busy = false }
+  }
+</script>
+
+<div class="loadout-plans" aria-busy={busy}>
+  <aside class="plan-library" aria-label={t('characters.planLibrary')}>
+    <b>{t('characters.planLibrary')}</b>
+    <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
+    <button disabled={busy} onclick={create}>{t('loadouts.new')}</button>
+    <button disabled={busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
+    <div class="plan-list">{#each visiblePlans as plan (plan.id)}
+      <button class:selected={draft?.id === plan.id} aria-pressed={draft?.id === plan.id} disabled={busy} onclick={() => choose(plan)}>{plan.name}</button>
+    {/each}</div>
+    {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
+  </aside>
+  <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
+    <b>{t('workbenchTitle.implants')}</b>
+    <input aria-label={t('loadouts.searchItems')} placeholder={t('loadouts.searchItems')} bind:value={search} disabled={!workbench.catalogClient.loadout} />
+    {#if !workbench.catalogClient.loadout}<p>{t('characters.plansCatalogUnavailable')}</p>{/if}
+    {#if searchError}<p role="alert">{renderMessage(searchError)}</p>{/if}
+    <div class="catalog-list">{#each items as item (item.typeId)}
+      <button disabled={busy} data-type-id={item.typeId} onclick={() => install(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
+    {/each}</div>
+    {#if searching}<p role="status">{t('catalog.loading')}</p>
+    {:else if nextOffset !== undefined}<button onclick={() => controller && page(search, nextOffset, controller)}>{t('catalog.loadMore')}</button>
+    {:else if !items.length && workbench.catalogClient.loadout && !searchError}<p>{t('catalog.noMatches')}</p>{/if}
+  </section>
+  <section class="plan-editor" aria-label={t('loadouts.name')}>
+    {#if draft}
+      <label>{t('loadouts.name')}<input maxlength="80" bind:value={draft.name} disabled={busy} /></label>
+      {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
+      <div class="installed-list">{#each draft.items as item (`${item.kind}:${item.slot}`)}
+        <div class="installed" data-installed-type={item.typeId}>
+          <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
+            {#if names[item.typeId]}{language.official(names[item.typeId]!.names, names[item.typeId]!.englishName)}{/if}
+            <small>{language.number(item.typeId, { useGrouping: false })}</small></span>
+          <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={busy} onclick={() => { if (draft) draft.items = draft.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
+        </div>
+      {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
+      <div class="plan-actions">
+        <button disabled={busy || !!blocked || !validPlan(draft)} onclick={save}>{t('characters.save')}</button>
+        <button disabled={busy || !!blocked || !library.plans.some(p => p.id === draft?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
+        <button disabled={busy || !draft.items.length} onclick={() => { if (draft) draft.items = [] }}>{t('loadouts.clear')}</button>
+        <button disabled={busy || !validPlan(draft) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
+      </div>
+    {:else}<p>{t('loadouts.empty')}</p>{/if}
+    <p class="boundary">{t('loadouts.basicBoundary')}</p>
+    {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
+    {#if status}<p role="status">{renderMessage(status)}</p>{/if}
+  </section>
+</div>
+<dialog class="plan-confirm" bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
+  <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
+</dialog>
+
+<style>
+  .loadout-plans { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(200px, 1fr) minmax(250px, 1.3fr); height: 100%; min-height: 350px; background: var(--panel); color: var(--text); }
+  aside, section { min-width: 0; padding: 12px; overflow: auto; }
+  aside, .plan-browser { border-right: 1px solid var(--line); }
+  b, label { display: block; margin-bottom: 10px; }
+  input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
+  button { white-space: normal; overflow-wrap: anywhere; }
+  .plan-library > button { margin: 0 4px 6px 0; }
+  .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
+  .catalog-list button, .plan-list button { width: 100%; text-align: left; }
+  .selected { border-color: var(--accent); }
+  small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+  p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+  .boundary { color: var(--muted); }
+  .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
+  .installed span { min-width: 0; overflow-wrap: anywhere; }
+  .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
+  dialog::backdrop { background: var(--shadow); }
+  @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
+  @media (max-width: 500px) { .loadout-plans { display: block; } aside, .plan-browser { border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>

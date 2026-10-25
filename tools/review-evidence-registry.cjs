@@ -60,6 +60,9 @@ const DECLARED_EVIDENCE = Object.freeze({
     { pattern: new RegExp(`^host-catalog-localization/item-info-${localePattern}-${themePattern}-(?:${hostCatalogBasicStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-${locale}-${theme}-${state}\\.png$`, hostCatalogBasicStates) },
     { pattern: new RegExp(`^host-catalog-localization/item-info-states-${localePattern}-${themePattern}-(?:${hostCatalogStateStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/item-info-states-${locale}-${theme}-${state}\\.png$`, hostCatalogStateStates) },
     { pattern: new RegExp(`^personal-fitting-localization/${localePattern}-${themePattern}-(?:${personalStates.join('|')})\\.png$`), required: matrix((locale, theme, state) => `^personal-fitting-localization/${locale}-${theme}-${state}\\.png$`, personalStates) },
+    // Synthetic UI states and actual pinned-Host readback remain distinct.
+    { pattern: new RegExp(`^host-catalog-localization/loadout-${localePattern}-${themePattern}-(?:saved|failure)\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/loadout-${locale}-${theme}-${state}\\.png$`, ['saved', 'failure']) },
+    { paths: ['plan', 'applied', 'reopened'].map(state => `host-catalog-localization/loadout-real-${state}.png`) },
   ]),
 })
 

@@ -111,8 +111,19 @@ invent zero prices. Fit/library totals remain unavailable. Electron uses a separ
 `%APPDATA%/newfitlab-gui` directory, preserving existing GUI drafts/preferences without
 automatic old-account migration. No OAuth tokens
 are exchanged or stored in this delivery. See [the audit and provider boundaries](docs/providers.md).
-The brain-implant/booster tab
-retains navigation and an explicit unavailable state; full loadout management is not claimed.
+The fitting plan button and connected Characters plan tab share a basic implant/booster
+workspace: catalog search, declared-slot replacement/removal, named GUI plans, confirmed
+selection/deletion, and application of a cloned snapshot. Slot identity comes only from
+Host category 20 and internal `implantness`/`boosterness` metadata, not item names or UI rules.
+Plans use the independent `newfitlab.gui.loadouts.v1` key; corrupt/unreadable libraries block
+writes and revision conflicts preserve the draft. Installed IDs remain in the existing full
+desktop fitting request, with ordered application, undo/redo and save/reopen. Applying checks
+the complete candidate through EngineClient before replacing the fitting; a failed calculation
+leaves both the original fitting and plan draft intact. Imported portable fits remain immutable.
+The pinned `fit-eval-v1` request has only ID arrays: explicit booster side-effect selection,
+random doses/receipts, and plan-specific benefit/probability analysis remain disconnected.
+No such fields are silently projected, and no bonuses or probabilities are calculated in UI.
+This basic workspace does not claim the complete old plan-library feature inventory.
 
 For supplemental complete character comparisons, start the isolated reference and GUI servers
 described below, then run `node tools/check-characters-parity.mjs` on Windows. It checks
