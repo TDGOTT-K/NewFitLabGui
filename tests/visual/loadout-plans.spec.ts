@@ -8,9 +8,11 @@ import { t } from '../../src/lib/i18n/keyed/messages'
 // Electron acceptance; the separate real-Host integration uses actual stdio.
 async function prepare(page: Page, locale: Language, theme: string) {
   await page.addInitScript(({ locale, theme }) => {
-    localStorage.clear(); localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab-theme', theme)
+    localStorage.clear(); localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
   }, { locale, theme })
   await page.goto('/#library')
+  if (theme === 'light') await expect(page.locator('html')).toHaveClass(/\blight\b/)
+  else await expect(page.locator('html')).not.toHaveClass(/\blight\b/)
   await page.locator('.library-row').first().click()
   await page.evaluate(async () => {
     const storePath = '/src/lib/workbench/store.svelte.ts'
