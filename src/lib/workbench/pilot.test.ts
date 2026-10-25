@@ -5,6 +5,7 @@ import { personalLibrary } from '../library/personal.svelte'
 import type { GuiCharacter } from '../characters/model'
 import type { FitResult } from '../engine/types'
 import type { Availability, CatalogItem } from '../catalog/types'
+import type { LoadoutPlan } from '../loadouts/model'
 
 const pilot = (): GuiCharacter => ({ id: 'synthetic-pilot', name: 'Local {name} $&', folder: '',
   profile: { defaultLevel: 5, levels: { 3300: 0, 3311: 3 } } })
@@ -25,6 +26,36 @@ afterEach(() => {
   Object.defineProperty(personalLibrary, 'bridge', { configurable: true, value: undefined })
 })
 describe('local pilot skill snapshot draft', () => {
+  it('combines queued equipment, pilot identity and loadout validation in one saved/reopened fitting', async () => {
+    const store = new WorkbenchStore(), lookup = deferred<Availability<CatalogItem>>()
+    const plan: LoadoutPlan = { id: 'combined', name: 'Combined fixture', items: [
+      { typeId: 19540, kind: 'implant', slot: 1 }, { typeId: 9950, kind: 'booster', slot: 1 },
+    ] }
+    await store.newPersonal(587, 'Combined fixture')
+    store.catalogClient = { search: async () => ({ source: 'engine', items: [] }), type: () => lookup.promise,
+      rack: async () => ({ status: 'unavailable', reason: 'synthetic' }), charges: async () => ({ status: 'available', value: [] }),
+      requirements: async () => ({ status: 'available', value: [] }),
+      loadout: async typeId => ({ status: 'available', value: { kind: typeId === 9950 ? 'booster' : 'implant', slot: 1 } }) }
+    store.engineClient = { evaluateFit: vi.fn(async (): Promise<FitResult> => ({ schemaVersion: 'fit-eval-v1', items: {}, stats: { synthetic: 1 }, issues: [] })) }
+    const equipment = store.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    const selection = store.selectCharacter(pilot()), applying = store.applyLoadout(plan), saving = store.savePersonal()
+    expect(personalLibrary.save).not.toHaveBeenCalled()
+    lookup.resolve({ status: 'available', value: { typeId: 34, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] } })
+    await equipment; await selection; expect(await applying).toBe(true); expect(await saving).toBe(true)
+    const saved = vi.mocked(personalLibrary.save).mock.calls[0]![0]
+    expect(saved).toMatchObject({ characterId: pilot().id, characterName: pilot().name,
+      request: { skills: pilot().profile, implants: [19540], boosters: [9950], cargo: [{ typeId: 34, quantity: 1 }] } })
+    const { schemaVersion, ...input } = saved.request
+    expect(schemaVersion).toBe('fit-eval-v1')
+    expect(store.engineClient.evaluateFit).toHaveBeenCalledWith(input)
+    const reopened = new WorkbenchStore()
+    await reopened.openPersonal(saved)
+    expect(reopened.snapshot()).toEqual(store.snapshot())
+    expect(reopened.dirty).toBe(false)
+    store.undo(); expect(store.fit.characterId).toBe(pilot().id); expect(store.input.implants).toEqual([])
+    store.undo(); expect(store.fit.characterId).toBeUndefined(); expect(store.input.cargo).toEqual([{ typeId: 34, quantity: 1 }])
+    store.redo(); store.redo(); expect(store.snapshot()).toEqual(reopened.snapshot())
+  })
   it('copies manual skills and identity without losing metadata, implants or explicit zero; undo/redo is atomic', async () => {
     const store = new WorkbenchStore(), person = pilot()
     await store.newPersonal(587, 'Synthetic fit')

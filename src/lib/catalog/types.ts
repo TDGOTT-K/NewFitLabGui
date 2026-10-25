@@ -7,6 +7,7 @@ export interface FittingLayout {
   hardpoints?: { turret: number | null; launcher: number | null }
   unsupported?: string[]
 }
+export interface LoadoutSlot { kind: 'implant' | 'booster'; slot: number }
 
 /** Normalized UI contract; wire details stay inside the catalog adapter. */
 export interface CatalogItem {
@@ -54,6 +55,8 @@ export interface CatalogClient {
   states?(typeId: number): Promise<Availability<ModuleState[]>>
   acceptedStates?(typeId: number): Promise<Availability<ModuleState[]>>
   inventory?(typeId: number): Promise<Availability<'drone' | 'cargo'>>
+  /** Explicit category/attribute metadata, never a name-based rule table. */
+  loadout?(typeId: number): Promise<Availability<LoadoutSlot>>
 }
 
 export interface CatalogBranch { key: string; name: string; names?: HostNames; path: string[]; children: CatalogBranch[]; items: CatalogItem[] }

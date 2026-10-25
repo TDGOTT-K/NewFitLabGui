@@ -400,6 +400,32 @@ export interface MessageParams {
   'library.treeLabel': Record<string, never>
   'library.unknownHull': Record<string, never>
   'library.untagged': Record<string, never>
+  'loadouts.applied': Record<string, never>
+  'loadouts.apply': Record<string, never>
+  'loadouts.basicBoundary': Record<string, never>
+  'loadouts.booster': Record<string, never>
+  'loadouts.clear': Record<string, never>
+  'loadouts.conflict': Record<string, never>
+  'loadouts.delete': Record<string, never>
+  'loadouts.deletePrompt': { name: string | number }
+  'loadouts.deleted': Record<string, never>
+  'loadouts.discardPrompt': Record<string, never>
+  'loadouts.draft': Record<string, never>
+  'loadouts.empty': Record<string, never>
+  'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.implant': Record<string, never>
+  'loadouts.installed': { count: string | number }
+  'loadouts.invalid': Record<string, never>
+  'loadouts.libraryCorrupt': Record<string, never>
+  'loadouts.libraryUnavailable': Record<string, never>
+  'loadouts.name': Record<string, never>
+  'loadouts.new': Record<string, never>
+  'loadouts.remove': { typeId: string | number }
+  'loadouts.saved': Record<string, never>
+  'loadouts.searchItems': Record<string, never>
+  'loadouts.slot': { slot: string | number }
+  'loadouts.storageFailed': Record<string, never>
+  'loadouts.useCurrent': Record<string, never>
   'personal.cancel': Record<string, never>
   'personal.cancelled': Record<string, never>
   'personal.confirm': { name: string | number }
