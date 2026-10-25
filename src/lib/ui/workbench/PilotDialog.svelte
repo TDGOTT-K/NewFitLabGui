@@ -1,69 +1,143 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte'
   import { t } from '../../settings/language.svelte'
   import { ALL_FIVE, NO_SKILLS } from '../../engine/types'
-  import { ALL_FIVE_NAME, NO_SKILLS_NAME, readCharacters, type GuiCharacter } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterFolder } from '../../characters/model'
   import { sameDraftValue } from '../../workbench/draft-values'
   import { workbench } from '../../workbench/store.svelte'
+  import Portrait from '../characters/Portrait.svelte'
 
-  let { open = $bindable(false) }: { open?: boolean } = $props()
-  let dialog: HTMLDialogElement
+  let { open = $bindable(false), anchor }: { open?: boolean; anchor?: HTMLButtonElement } = $props()
+  let panel: HTMLElement
+  let searchInput: HTMLInputElement
+  let tree: HTMLDivElement
   let people = $state<GuiCharacter[]>([])
+  let folders = $state<CharacterFolder[]>([])
+  let collapsed = $state<string[]>([])
   let problem = $state<'corrupt' | 'unavailable' | null>(null)
   let search = $state('')
   let busy = $state(false)
+  let left = $state(8), top = $state(8), width = $state(350), maxHeight = $state(120)
+  let savedScroll = 0
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
   const name = (person: GuiCharacter) => person.id === 'all5' ? t('characters.allFive') : person.id === 'none' ? t('characters.none') : person.name
-  const visible = $derived(people.filter(person => name(person).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
+  const query = $derived(search.trim().toLocaleLowerCase())
+  const folderName = (folder: CharacterFolder) => folder.id === 'default' ? t('characters.defaultFolder') : folder.name
+  const matches = (person: GuiCharacter, folder = '') => !query || (name(person) + ' ' + folder).toLocaleLowerCase().includes(query)
+  const visible = $derived(people.filter(person => matches(person, folders.find(folder => folder.id === person.folder)?.name)))
+  const pixels = (value: number) => value + 'px'
+  function position() {
+    if (!open || !anchor) return
+    const rect = anchor.getBoundingClientRect()
+    width = Math.min(350, window.innerWidth - 16)
+    left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+    top = Math.min(rect.bottom + 7, window.innerHeight - 160)
+    maxHeight = Math.max(120, window.innerHeight - top - 8)
+  }
+  function close(focus = false) {
+    if (busy) return
+    if (open) savedScroll = tree?.scrollTop ?? 0
+    open = false
+    if (focus && anchor?.isConnected) anchor.focus({ preventScroll: true })
+  }
   $effect(() => {
-    if (open) {
-      // Read only this GUI's independent character library, and only on explicit open.
-      const loaded = readCharacters(storage)
-      people = [
-        { id: 'all5', name: ALL_FIVE_NAME, folder: 'default', profile: ALL_FIVE },
-        { id: 'none', name: NO_SKILLS_NAME, folder: 'default', profile: NO_SKILLS },
-        ...('data' in loaded ? loaded.data.characters : []),
-      ]
-      problem = 'data' in loaded ? null : loaded.status
-      search = ''; dialog.showModal()
-    } else dialog?.close()
+    if (!open) return
+    // Read only this GUI's independent saved roster; opening never mutates it or the fit.
+    const loaded = readCharacters(storage)
+    people = [
+      { id: 'all5', name: ALL_FIVE_NAME, folder: 'default', profile: ALL_FIVE },
+      { id: 'none', name: NO_SKILLS_NAME, folder: 'default', profile: NO_SKILLS },
+      ...('data' in loaded ? loaded.data.characters : []),
+    ]
+    folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...('data' in loaded ? loaded.data.folders : [])]
+    problem = 'data' in loaded ? null : loaded.status
+    void tick().then(() => {
+      if (!open) return
+      position(); searchInput?.focus({ preventScroll: true })
+      if (tree) tree.scrollTop = savedScroll
+    })
+  })
+  onMount(() => {
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !panel?.contains(event.target) && !anchor?.contains(event.target)) close()
+    }
+    const route = () => close()
+    document.addEventListener('pointerdown', outside)
+    window.addEventListener('hashchange', route)
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      window.removeEventListener('hashchange', route)
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+    }
   })
   async function choose(person: GuiCharacter) {
     busy = true
-    try { await workbench.selectCharacter(person); open = false }
+    try { await workbench.selectCharacter(person) }
     finally { busy = false }
+    close(true)
   }
 </script>
 
-<dialog id="pilot-dialog" bind:this={dialog} aria-labelledby="pilot-title" onclose={() => { open = false }} oncancel={event => { if (busy) event.preventDefault() }}>
-  <div class="heading"><b id="pilot-title">{t('pilotSelection.title')}</b><button disabled={busy} aria-label={t('workbenchTitle.close')} onclick={() => { open = false }}>×</button></div>
-  <p>{t('pilotSelection.snapshot')}</p>
-  <p class="current" translate="no">{workbench.fit.characterName}</p>
+<div id="pilot-dialog" bind:this={panel} hidden={!open} role="dialog" aria-modal="false" aria-label={t('pilotSelection.title')} aria-describedby="pilot-description" tabindex="-1"
+  style:left={pixels(left)} style:top={pixels(top)} style:width={pixels(width)} style:max-height={pixels(maxHeight)}
+  onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); close(true) } }}>
+  <p id="pilot-description" hidden>{t('pilotSelection.snapshot')}</p>
+  <div class="pilot-picker-tools"><input bind:this={searchInput} aria-label={t('characters.searchCharacters')} placeholder={t('characters.searchRoster')} bind:value={search}
+    oninput={() => { savedScroll = 0; if (tree) tree.scrollTop = 0 }} /></div>
+  <div class="pilot-tree" bind:this={tree} role="group" aria-label={t('workbenchTitle.pilot')}>
+    {#each folders as folder (folder.id)}
+      {@const rows = people.filter(person => person.folder === folder.id && matches(person, folderName(folder)))}
+      {#if !query || rows.length || folderName(folder).toLocaleLowerCase().includes(query)}
+        <details open={!!query || !collapsed.includes(folder.id)} ontoggle={event => {
+          if (!query) collapsed = event.currentTarget.open ? collapsed.filter(id => id !== folder.id) : [...new Set([...collapsed, folder.id])]
+        }}>
+          <summary><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
+          {#each rows as person (person.id)}{@render row(person)}{/each}
+        </details>
+      {/if}
+    {/each}
+    <div class="pilot-root">{#each visible.filter(person => !person.folder) as person (person.id)}{@render row(person)}{/each}</div>
+    {#if !visible.length}<p class="pilot-empty">{t('pilotSelection.empty')}</p>{/if}
+  </div>
+  <div class="pilot-picker-footer" title={t('pilotSelection.snapshot')}>{t('pilotSelection.local')}</div>
   {#if problem}<p role="alert">{problem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
   {#if workbench.fitting.share}<p role="status">{t('personal.importImmutable')}</p>{/if}
-  <input aria-label={t('characters.searchCharacters')} placeholder={t('characters.searchRoster')} bind:value={search} />
-  <div class="choices" role="group" aria-label={t('workbenchTitle.pilot')}>
-    {#each visible as person (person.id)}
-      <button data-pilot-id={person.id} disabled={busy || !!workbench.fitting.share}
-        aria-pressed={workbench.fit.characterId === person.id && sameDraftValue(workbench.input.skills, person.profile)} onclick={() => choose(person)}>
-        <span translate={person.id === 'all5' || person.id === 'none' ? 'yes' : 'no'}>{name(person)}</span>
-        <small>{t('pilotSelection.local')}</small>
-      </button>
-    {:else}<p>{t('pilotSelection.empty')}</p>{/each}
-  </div>
-  <button disabled={busy} onclick={() => { open = false }}>{t('workbenchTitle.cancel')}</button>
-</dialog>
+</div>
+
+{#snippet row(person: GuiCharacter)}
+  {@const current = workbench.fit.characterId === person.id && sameDraftValue(workbench.input.skills, person.profile)}
+  <button class="pilot-tree-person" data-pilot-id={person.id} disabled={busy || !!workbench.fitting.share}
+    aria-pressed={current} aria-current={current} onclick={() => choose(person)}>
+    <span class="pilot-list-portrait"><Portrait level={person.id === 'all5' ? 5 : 0} custom={person.id !== 'all5' && person.id !== 'none'} /></span>
+    <span class="pilot-person-copy"><span class="pilot-person-name" translate={person.id === 'all5' || person.id === 'none' ? 'yes' : 'no'}>{name(person)}</span>
+      <small>{person.id === 'all5' || person.id === 'none' ? t('characters.builtinUnknown') : t('characters.customUnknown')}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
+    {#if current}<b aria-hidden="true">✓</b>{/if}
+  </button>
+{/snippet}
 
 <style>
-  dialog { width: 520px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 18px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 18px 60px var(--shadow); }
-  dialog::backdrop { background: var(--dialog-backdrop); }
-  .heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-  .heading button { font-size: 22px; }
-  p, button, small { overflow-wrap: anywhere; }
-  p, input { font-size: 12px; }
-  input { width: 100%; margin: 8px 0; }
-  .current, small { color: var(--muted); }
-  .choices { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 16px; }
-  .choices button { text-align: left; padding: 10px; min-width: 0; }
-  .choices button[aria-pressed=true] { border-color: var(--accent); }
-  small { display: block; font-size: 11px; margin-top: 4px; }
+  #pilot-dialog { position: fixed; z-index: 120; display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 14px 38px var(--shadow); padding: 10px; }
+  #pilot-dialog[hidden] { display: none; }
+  .pilot-picker-tools { display: flex; gap: 7px; margin-bottom: 10px; }
+  .pilot-picker-tools input { min-width: 0; flex: 1; width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 7px; font-size: 11px; }
+  .pilot-tree { overflow: auto; min-height: 90px; max-height: 360px; scrollbar-width: thin; }
+  .pilot-tree summary { cursor: pointer; padding: 7px 4px; color: var(--text); font-size: 12px; }
+  .pilot-tree summary small { float: right; color: var(--muted); }
+  .pilot-folder-icon { width: 18px; height: 18px; vertical-align: middle; margin: 0 7px; color: var(--hot); }
+  .pilot-tree-person { display: flex; align-items: center; width: 100%; gap: 10px; padding: 8px; border: 0; text-align: left; }
+  .pilot-list-portrait { flex: 0 0 36px; width: 36px; height: 36px; overflow: hidden; display: grid; place-items: center; color: var(--accent); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent); }
+  .pilot-person-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+  .pilot-tree-person small { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; }
+  .pilot-tree-person[aria-current=true] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .pilot-tree-person > b { color: var(--accent); }
+  .pilot-tree details > .pilot-tree-person { padding-left: 23px; }
+  .pilot-empty { padding: 15px; color: var(--muted); font-size: 11px; }
+  .pilot-root { min-height: 24px; }
+  .pilot-picker-footer { padding-top: 10px; border-top: 1px solid var(--line); font-size: 10px; color: var(--muted); }
+  .pilot-tree-person .pilot-person-sp { color: var(--accent); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  p[role] { font-size: 11px; overflow-wrap: anywhere; margin: 5px 0 0; }
+  p[role=alert] { color: var(--danger); }
 </style>
