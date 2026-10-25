@@ -171,6 +171,20 @@ describe('main-process personal library', () => {
     await store.select(original.id)
     expect(await readFile(store.file, 'utf8')).toBe(before)
   })
+  it('Library deletion keeps original bytes on failure and removes only the named row across restart', async () => {
+    const { directory, store } = await library(), original = fit()
+    const other = { ...fit(), id: 'personal-22345678-1234-1234-1234-123456789abc', name: 'Other deletion row' }
+    await store.save(original); await store.save(other); await store.select(original.id)
+    const before = await readFile(store.file, 'utf8'), fs = await import('node:fs/promises')
+    const failing = new PersonalFitLibrary(directory, { ...fs, rename: async () => { throw Object.assign(new Error('synthetic delete failure'), { code: 'EACCES' }) } })
+    await expect(failing.delete(original.id)).rejects.toMatchObject({ code: 'EACCES' })
+    expect(await readFile(store.file, 'utf8')).toBe(before)
+    expect(await readdir(directory)).toEqual(['personal-fits.v1.json'])
+    await store.delete(other.id)
+    expect(await new PersonalFitLibrary(directory).list()).toEqual({ version: 1, fits: [original], selectedId: original.id })
+    await store.delete(original.id)
+    expect(await new PersonalFitLibrary(directory).list()).toEqual({ version: 1, fits: [], selectedId: null })
+  })
   it('keeps the previous file after a failed atomic rename and cleans up the temporary file', async () => {
     const { directory, store } = await library(), original = fit()
     await store.save(original)

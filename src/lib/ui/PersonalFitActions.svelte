@@ -5,18 +5,16 @@
   let dialog: HTMLDialogElement
   let deleting = $state(false), id = $state(''), name = $state('')
   async function remove() {
+    if (deleting) return
     deleting = true
-    const current = workbench.fit.id === id
-    if (await workbench.deletePersonal(id)) {
-      if (current) location.hash = '#library'
-      dialog.close()
-    }
-    deleting = false
+    try {
+      if (await workbench.deletePersonal(id)) dialog.close()
+    } finally { deleting = false }
   }
 </script>
-<button id="duplicate-fit" disabled={workbench.saving} onclick={() => { void workbench.savePersonal(true) }}>{t('personal.duplicate')}</button>
+<button id="duplicate-fit" disabled={workbench.saving || !!workbench.deletingId} onclick={() => { void workbench.savePersonal(true) }}>{t('personal.duplicate')}</button>
 {#if personalLibrary.fits.some(fit => fit.id === workbench.fit.id)}
-  <button id="delete-personal-fit" disabled={workbench.saving} onclick={() => {
+  <button id="delete-personal-fit" disabled={workbench.saving || !!workbench.deletingId} onclick={() => {
     id = workbench.fit.id; name = workbench.fit.name; dialog.showModal()
   }}>{t('personal.delete')}</button>
 {/if}

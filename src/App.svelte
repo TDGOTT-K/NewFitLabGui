@@ -23,6 +23,8 @@
   })
 
   $effect(() => {
+    // Old navigateFitPage refuses to reopen an editor whose Library row was deleted.
+    if (route.current === 'fitting' && workbench.editorDeleted) location.hash = '#library'
     document.documentElement.lang = language.current
     const section = route.current === 'library' ? t('shell.library') : route.current === 'characters'
       ? t('shell.characters') : route.current === 'fitting' ? t('shell.fitting') : t('shell.sandbox')
@@ -33,7 +35,7 @@
 <AppHeader />
 <Library hidden={route.current !== 'library'} />
 <Characters hidden={route.current !== 'characters'} />
-{#if route.current === 'fitting'}
+{#if route.current === 'fitting' && !workbench.editorDeleted}
   <Workbench />
 {:else if route.current === 'sandbox'}
   <Sandbox />

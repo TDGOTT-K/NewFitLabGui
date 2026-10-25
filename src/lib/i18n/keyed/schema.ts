@@ -379,6 +379,11 @@ export interface MessageParams {
   'library.allFits': Record<string, never>
   'library.anyTag': Record<string, never>
   'library.categories': Record<string, never>
+  'library.delete': Record<string, never>
+  'library.deleteFailed': Record<string, never>
+  'library.deletePrompt': { name: string | number }
+  'library.deleteTitle': Record<string, never>
+  'library.deleted': Record<string, never>
   'library.fitActions': Record<string, never>
   'library.fitCount': { count: number; visible: string | number }
   'library.fixtureLabel': Record<string, never>
