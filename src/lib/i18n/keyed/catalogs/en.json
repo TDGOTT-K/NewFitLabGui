@@ -79,6 +79,7 @@
   "characters.deleteFolderPrompt": "Characters will move to ungrouped.",
   "characters.skillsUnavailable": "NewFitlab skill catalog and prerequisite service are not connected",
   "characters.mockNotice": "Development demo catalog: levels are GUI selections only; prerequisites and skill points are unavailable",
+  "characters.manualNotice": "Local comparison levels only · No prerequisite adjustment or account training status · Skill points unavailable",
   "characters.catalogFailed": "Skill catalog is temporarily unavailable",
   "characters.storageFailed": "Character save failed. Check browser storage; changes remain on this page",
   "characters.draftNotice": "Set skills, then save. Custom characters are stored only in the new GUI.",

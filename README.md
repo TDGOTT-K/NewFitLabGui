@@ -101,14 +101,20 @@ Unsaved edits require confirmation before switching characters/tabs or using nav
 reload/closing also prompts. Clipboard copy/paste is scoped to the roster and uses a validated
 GUI-only payload, without accounts, tokens or personal portraits.
 
-`CharacterSkillClient` is the normalized adapter boundary for skill catalogs, level/preset
-selection (including engine-provided prerequisite adjustment) and total/group skill points.
+`CharacterSkillClient` separates catalog discovery, local comparison-level input and
+unavailable prerequisite/SP capabilities. Desktop production uses the unchanged fixed Host
+catalog's canonical Skill category/group/type identities and whole official names. Custom
+profiles accept explicit levels 0–5 and default-level presets, preserving zero overrides;
+these are manual comparison inputs, not account training or prerequisite-adjusted results.
+They can be saved, selected for real fitting calculation, undone and reopened as snapshots.
+No prerequisites are inserted/downgraded and no skill points are derived; the persistent
+local-comparison notice and unavailable SP remain visible. This does not require #39 sync.
 Development uses 505 public display-only identities/names/groups from the frozen public
 catalog, labelled as a development example whenever displayed. This snapshot has no skill
 ranks, prerequisites, SP tables or game formulas. Mock level changes are GUI selections only;
 requirements, skill points and official skill descriptions remain unavailable. Production
-excludes the mock snapshot and shows unavailable catalogs/results until a real adapter is
-supplied. It still permits saving custom GUI profiles without claiming engine validation.
+excludes the mock snapshot; missing/failed real catalogs remain unavailable without a
+development fallback. Saving custom GUI inputs does not claim game-rule/account validation.
 EVE SSO has been audited and remains disconnected pending GUI-owned OAuth registration
 and consent in [#36](https://github.com/TDGOTT-K/NewFitLabGui/issues/36). The import action
 explains the missing inputs without opening a login or reading/migrating old accounts.

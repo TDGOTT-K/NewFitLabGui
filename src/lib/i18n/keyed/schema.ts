@@ -158,6 +158,7 @@ export interface MessageParams {
   'characters.libraryCorrupt': Record<string, never>
   'characters.libraryUnavailable': Record<string, never>
   'characters.list': Record<string, never>
+  'characters.manualNotice': Record<string, never>
   'characters.menu': Record<string, never>
   'characters.mockNotice': Record<string, never>
   'characters.moveFolder': { name: string | number }
