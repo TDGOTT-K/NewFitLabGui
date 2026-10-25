@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { CLIPBOARD_KEY, LibraryClipboard, copyPayload, type FitCopy } from './clipboard.svelte'
-import { personalLibrary, type PersonalFit } from './personal.svelte'
+import { personalLibrary, type PersonalFit, type PersonalFitBridge } from './personal.svelte'
 import { WorkbenchStore } from '../workbench/store.svelte'
 import { createRequire } from 'node:module'
 const { validateFit } = createRequire(import.meta.url)('../../../desktop/personal-fits.cjs') as { validateFit(value: unknown): boolean }
@@ -112,4 +112,53 @@ it('captures the current dirty accepted snapshot, another saved row independentl
   store.editorDeleted = true
   expect(store.copyPersonal(source.id)).toBeNull(); expect(store.copyPersonal('personal-unknown')).toBeNull()
   expect(store.copyPersonal('example')).toBeNull()
+})
+
+it('keeps a pre-delete copy for an explicit fresh save without reviving the deleted editor', async () => {
+  const originalBridge = Object.getOwnPropertyDescriptor(personalLibrary, 'bridge')
+  let records = [structuredClone(source)], selectedId: string | null = source.id
+  let releaseDelete!: () => void
+  const deletion = new Promise<void>(resolve => { releaseDelete = resolve })
+  const reply = () => ({ ok: true as const, library: { version: 1 as const, fits: structuredClone(records), selectedId } })
+  const bridge: PersonalFitBridge = {
+    list: async () => reply(),
+    select: async id => { selectedId = id; return reply() },
+    delete: vi.fn(async id => {
+      await deletion
+      records = records.filter(fit => fit.id !== id); selectedId = null
+      return reply()
+    }),
+    save: vi.fn(async fit => {
+      records.push(structuredClone(fit)); selectedId = fit.id
+      return reply()
+    }),
+  }
+  Object.defineProperty(personalLibrary, 'bridge', { configurable: true, value: bridge })
+  try {
+    await personalLibrary.load()
+    const store = new WorkbenchStore(), clipboard = new LibraryClipboard(undefined)
+    await store.openPersonal(source)
+    store.edit({ ...store.fit, notes: 'Copied dirty snapshot' }, { key: 'workbenchTitle.notesChanged', params: {} })
+    clipboard.copy(store.copyPersonal(source.id)!)
+    const before = JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, revision: store.revision })
+    const deleting = store.deletePersonal(source.id)
+    expect(store.copyPersonal(source.id)).toBeNull()
+    expect(bridge.save).not.toHaveBeenCalled()
+    releaseDelete(); expect(await deleting).toBe(true)
+    expect(store.editorDeleted).toBe(true); expect(store.copyPersonal(source.id)).toBeNull()
+    // The existing Paste path explicitly saves the identity-free snapshot as a new record.
+    const pasted = clipboard.record(personalLibrary.fits.map(fit => fit.name))!
+    expect(pasted.id).not.toBe(source.id); expect(validateFit(pasted)).toBe(true)
+    expect(await personalLibrary.save(pasted)).toBe(true)
+    expect(bridge.save).toHaveBeenCalledExactlyOnceWith(pasted)
+    expect(personalLibrary.fits).toEqual([{ ...pasted, notes: 'Copied dirty snapshot' }])
+    expect(store.editorDeleted).toBe(true); expect(store.dirty).toBe(false)
+    expect(JSON.stringify({ snapshot: store.snapshot(), past: store.past, future: store.future, revision: store.revision })).toBe(before)
+    expect(await store.savePersonal()).toBe(false)
+    expect(bridge.save).toHaveBeenCalledTimes(1)
+  } finally {
+    if (originalBridge) Object.defineProperty(personalLibrary, 'bridge', originalBridge)
+    else Reflect.deleteProperty(personalLibrary, 'bridge')
+    personalLibrary.selectedId = null
+  }
 })
