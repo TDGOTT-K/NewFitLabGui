@@ -250,6 +250,31 @@ counts and unsupported subsystem contributions are not guessed. Module menus off
 are never silently clamped. No legacy session/output
 fields are used. Remaining development-only game-term consumers are recorded under
 [#45](https://github.com/TDGOTT-K/NewFitLabGui/issues/45) in the [localization boundary](src/lib/i18n/README.md).
+
+Inspector direct units (#109) use whole official `attributeInfo[id].unit.displayName`
+labels for the current hull, with strict attribute name/unit identity checks:
+
+| Final stat | Attribute ID | Unit ID |
+| --- | --- | --- |
+| hp.shield / hp.armor / hp.hull | 263 / 265 / 9 | 113 |
+| cap.capacity | 482 | 114 |
+| signature / lock.range | 552 / 76 | 1 |
+| lock.scanres | 564 | 102 |
+| drone.bay_m3 | 283 | 9 |
+| drone.bandwidth_total_mbit_s | 1271 | 128 |
+
+The unchanged pinned fe828641 `src/NEngine.Dogma/Fit/FitStats.cs` reads these final
+attributes without scaling (Git blob `45f8e11bb58cb377b8439f1826c7b261139a7d13`,
+SHA256 `22b341366173e60d5a71855d94f70b30ff6a9d319db8514ed866addbbfb2dfa5`).
+The focused stdio acceptance checks all nine final stats against actual evaluated
+attributes at zero/all-five skills and authenticates the official unit-only fixture.
+Numbers always come from `FitResult.stats`, never catalog base attributes. Missing
+unit metadata leaves the real number unlabelled; explicit empty labels remain distinct
+from missing metadata. Missing/unsupported/nonfinite numbers remain unavailable, and
+real zeros are preserved. Locale changes do not trigger RPCs, recomputation or writes.
+No `includeStatInfo`, new DTO/pin, conversion or compound-unit construction is used.
+Scaled/derived units, resistance and the speed37/Acceleration issue are outside this slice.
+
 The fixed example catalog is gated by
 `import.meta.env.DEV` and excluded from the production renderer bundle. Packaged Electron
 builds use the preload Host catalog, with explicit errors when the engine is unavailable;
