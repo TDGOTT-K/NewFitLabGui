@@ -6,13 +6,12 @@
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
+  import { loadoutDrafts } from '../../loadouts/draft.svelte'
 
-  let { active = true, onapplied }: { active?: boolean; onapplied?: () => void } = $props()
+  let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
+  const editor = $derived(loadoutDrafts[workspace])
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
-  let draft = $state<LoadoutPlan | null>(null)
-  let baseline = $state('')
-  let busy = $state(false)
   let status = $state<Message | null>(null)
   let search = $state('')
   let planSearch = $state('')
@@ -31,7 +30,7 @@
   }
   let confirmation = $state<Message>({ key: 'loadouts.discardPrompt', params: {} })
   let answer: ((value: boolean) => void) | null = null
-  const dirty = $derived(!!draft && JSON.stringify(draft) !== baseline)
+  const dirty = $derived(editor.dirty)
   const visiblePlans = $derived(library.plans.filter(p => p.name.toLocaleLowerCase().includes(planSearch.trim().toLocaleLowerCase())))
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
@@ -40,13 +39,13 @@
     if (read.status === 'ok') library = read.data
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
-    const unload = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = '' } }
+    const unload = (event: BeforeUnloadEvent) => { if (Object.values(loadoutDrafts).some(draft => draft.dirty || draft.busy)) { event.preventDefault(); event.returnValue = '' } }
     const navigate = (event: MouseEvent) => {
-      if ((!dirty && !busy) || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return
+      if ((!dirty && !editor.busy) || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
       if (!link || link.hash === location.hash) return
       event.preventDefault()
-      void guard().then(approved => { if (approved) { draft = null; baseline = ''; location.hash = link.hash } })
+      void guard().then(approved => { if (approved) { editor.plan = null; editor.baseline = ''; location.hash = link.hash } })
     }
     window.addEventListener('beforeunload', unload)
     document.addEventListener('click', navigate, true)
@@ -54,7 +53,7 @@
   })
   $effect(() => {
     if (active) untrack(() => {
-      if (dirty || busy || blocked) return
+      if (dirty || editor.busy || blocked) return
       const read = readPlans(storage)
       if (read.status === 'ok') library = read.data
       else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
@@ -89,9 +88,9 @@
     return new Promise<boolean>(resolve => { answer = resolve })
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
-  async function guard() { return !busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
+  async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
   function select(plan: LoadoutPlan, saved = true) {
-    draft = structuredClone($state.snapshot(plan)); baseline = saved ? JSON.stringify(plan) : ''; status = null
+    editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''; status = null
     // Name lookups are presentation only. Missing names retain the exact type ID.
     for (const item of plan.items) if (!names[item.typeId]) {
       void workbench.catalogClient.type(item.typeId).then(result => {
@@ -106,19 +105,19 @@
   async function useCurrent() {
     if (workbench.fitting.share) { status = { key: 'fitting.importImmutable', params: {} } satisfies Message; return }
     if (!await guard()) return
-    busy = true; status = null
+    editor.busy = true; status = null
     const input = structuredClone($state.snapshot(workbench.input)), client = workbench.catalogClient
     try { select(await planFromInput(input, client, t('loadouts.draft')), false) }
     catch (error) { status = fittingFailure(error) }
-    finally { busy = false }
+    finally { editor.busy = false }
   }
   async function install(typeId: number) {
-    if (busy) return
-    busy = true; status = null
-    const current = draft ? structuredClone($state.snapshot(draft)) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
-    try { draft = await installPlanItem(current, workbench.catalogClient, typeId) }
+    if (editor.busy) return
+    editor.busy = true; status = null
+    const current = editor.plan ? structuredClone($state.snapshot(editor.plan)) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
+    try { editor.plan = await installPlanItem(current, workbench.catalogClient, typeId) }
     catch (error) { status = fittingFailure(error) }
-    finally { busy = false }
+    finally { editor.busy = false }
   }
   function persist(plans: LoadoutPlan[]) {
     if (blocked) return false
@@ -131,36 +130,36 @@
     return false
   }
   function save() {
-    if (!draft || busy || !validPlan(draft)) return
-    const plan = structuredClone($state.snapshot(draft)); plan.name = plan.name.trim()
+    if (!editor.plan || editor.busy || !validPlan(editor.plan)) return
+    const plan = structuredClone($state.snapshot(editor.plan)); plan.name = plan.name.trim()
     const plans = library.plans.some(p => p.id === plan.id) ? library.plans.map(p => p.id === plan.id ? plan : $state.snapshot(p)) : [...$state.snapshot(library.plans), plan]
     if (persist(plans)) { select(plan); status = { key: 'loadouts.saved', params: {} } satisfies Message }
   }
   async function removePlan() {
-    if (!draft || busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: draft.name } } satisfies Message)) return
-    if (persist($state.snapshot(library.plans).filter(p => p.id !== draft!.id))) {
-      draft = null; baseline = ''; status = { key: 'loadouts.deleted', params: {} } satisfies Message
+    if (!editor.plan || editor.busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: editor.plan.name } } satisfies Message)) return
+    if (persist($state.snapshot(library.plans).filter(p => p.id !== editor.plan!.id))) {
+      editor.plan = null; editor.baseline = ''; status = { key: 'loadouts.deleted', params: {} } satisfies Message
     }
   }
   async function apply() {
-    if (!draft || busy) return
-    busy = true; status = null
+    if (!editor.plan || editor.busy) return
+    editor.busy = true; status = null
     try {
-      const applied = await workbench.applyLoadout($state.snapshot(draft))
+      const applied = await workbench.applyLoadout($state.snapshot(editor.plan))
       if (applied) { status = { key: 'loadouts.applied', params: {} } satisfies Message; onapplied?.() }
       else status = 'kind' in workbench.message ? { key: 'loadouts.evaluationFailed', params: {} } satisfies Message : workbench.message
-    } finally { busy = false }
+    } finally { editor.busy = false }
   }
 </script>
 
-<div class="loadout-plans" aria-busy={busy}>
+<div class="loadout-plans" aria-busy={editor.busy}>
   <aside class="plan-library" aria-label={t('characters.planLibrary')}>
     <b>{t('characters.planLibrary')}</b>
     <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
-    <button disabled={busy} onclick={create}>{t('loadouts.new')}</button>
-    <button disabled={busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
+    <button disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
+    <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
     <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={draft?.id === plan.id} aria-pressed={draft?.id === plan.id} disabled={busy} onclick={() => choose(plan)}>{plan.name}</button>
+      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
     {/each}</div>
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
@@ -170,29 +169,29 @@
     {#if !workbench.catalogClient.loadout}<p>{t('characters.plansCatalogUnavailable')}</p>{/if}
     {#if searchError}<p role="alert">{renderMessage(searchError)}</p>{/if}
     <div class="catalog-list">{#each items as item (item.typeId)}
-      <button disabled={busy} data-type-id={item.typeId} onclick={() => install(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
+      <button disabled={editor.busy} data-type-id={item.typeId} onclick={() => install(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
     {/each}</div>
     {#if searching}<p role="status">{t('catalog.loading')}</p>
     {:else if nextOffset !== undefined}<button onclick={() => controller && page(search, nextOffset, controller)}>{t('catalog.loadMore')}</button>
     {:else if !items.length && workbench.catalogClient.loadout && !searchError}<p>{t('catalog.noMatches')}</p>{/if}
   </section>
   <section class="plan-editor" aria-label={t('loadouts.name')}>
-    {#if draft}
-      <label>{t('loadouts.name')}<input maxlength="80" bind:value={draft.name} disabled={busy} /></label>
+    {#if editor.plan}
+      <label>{t('loadouts.name')}<input maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
-      <div class="installed-list">{#each draft.items as item (`${item.kind}:${item.slot}`)}
+      <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId}>
           <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
             {#if names[item.typeId]}{language.official(names[item.typeId]!.names, names[item.typeId]!.englishName)}{/if}
             <small>{language.number(item.typeId, { useGrouping: false })}</small></span>
-          <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={busy} onclick={() => { if (draft) draft.items = draft.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
+          <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => { if (editor.plan) editor.plan.items = editor.plan.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
         </div>
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
       <div class="plan-actions">
-        <button disabled={busy || !!blocked || !validPlan(draft)} onclick={save}>{t('characters.save')}</button>
-        <button disabled={busy || !!blocked || !library.plans.some(p => p.id === draft?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
-        <button disabled={busy || !draft.items.length} onclick={() => { if (draft) draft.items = [] }}>{t('loadouts.clear')}</button>
-        <button disabled={busy || !validPlan(draft) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
+        <button disabled={editor.busy || !!blocked || !validPlan(editor.plan)} onclick={save}>{t('characters.save')}</button>
+        <button disabled={editor.busy || !!blocked || !library.plans.some(p => p.id === editor.plan?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
+        <button disabled={editor.busy || !editor.plan.items.length} onclick={() => { if (editor.plan) editor.plan.items = [] }}>{t('loadouts.clear')}</button>
+        <button disabled={editor.busy || !validPlan(editor.plan) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
       </div>
     {:else}<p>{t('loadouts.empty')}</p>{/if}
     <p class="boundary">{t('loadouts.basicBoundary')}</p>

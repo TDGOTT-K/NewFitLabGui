@@ -304,7 +304,7 @@
   </div>
   <div id="plans-panel" role="tabpanel" aria-labelledby="plans-tab" class="loadout-management" hidden={view !== 'plans'}>
     <div class="connected-plans" hidden={!workbench.catalogClient.loadout}>
-      <LoadoutPlans active={!hidden && view === 'plans' && !!workbench.catalogClient.loadout} onapplied={() => { location.hash = '#fitting' }} />
+      <LoadoutPlans workspace="characters" active={!hidden && view === 'plans' && !!workbench.catalogClient.loadout} onapplied={() => { location.hash = '#fitting' }} />
     </div>
     {#if !workbench.catalogClient.loadout}
     <div class="plan-workspace"><aside class="plan-library"><b>{t('characters.planLibrary')}</b><input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} disabled /><small>{t('characters.planUngrouped')}</small></aside><aside class="plan-browser"><b>{t('workbenchTitle.implants')}</b><p>{t('characters.plansCatalogUnavailable')}</p></aside><section class="plan-editor"><p role="status">{t('characters.plansUnavailable')}</p><p>{t('characters.plansBoundary')}</p></section></div>

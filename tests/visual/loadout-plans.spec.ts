@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import type { FitInput } from '../../src/lib/engine/types'
 
 // Isolated synthetic UI states. These fixtures are not engine output or native
 // Electron acceptance; the separate real-Host integration uses actual stdio.
@@ -153,4 +154,41 @@ test('quiet loadout immutable imports cannot be projected into basic plans or ov
   await expect(dialog.getByRole('button', { name: t('en', 'loadouts.useCurrent'), exact: true })).toBeDisabled()
   await expect(dialog.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true })).toBeDisabled()
   await expect(dialog.locator('.plan-editor')).toContainText(t('en', 'fitting.importImmutable'))
+})
+
+test('quiet loadout draft survives deleting a personal fit and programmatic route unmount', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await page.addInitScript(() => {
+    type FixtureFit = { id: string; name: string; notes: string; tags: string[]; characterName: string; request: FitInput }
+    let fits: FixtureFit[] = [], selectedId: string | null = null
+    const reply = () => ({ ok: true as const, library: { version: 1 as const, fits, selectedId } })
+    Object.assign(window, { fitlabPersonalFits: {
+      list: async () => reply(),
+      save: async (fit: FixtureFit) => { fits = [structuredClone(fit)]; selectedId = fit.id; return reply() },
+      delete: async (id: string) => { fits = fits.filter(fit => fit.id !== id); selectedId = null; return reply() },
+      select: async (id: string) => { selectedId = id; return reply() },
+    } })
+  })
+  await prepare(page, 'en', 'dark')
+  // Synthetic persistence fixture only; not actual Host evidence.
+  expect(await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    return (await import(/* @vite-ignore */ path)).workbench.savePersonal(true)
+  })).toBe(true)
+  const dialog = page.locator('.loadout-dialog')
+  await dialog.locator('[data-type-id="19540"]').click()
+  await dialog.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Independent unsaved plan')
+  const libraryBefore = await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))
+  await page.keyboard.press('Escape')
+  await page.locator('#delete-personal-fit').click()
+  await page.getByRole('dialog', { name: t('en', 'personal.delete'), exact: true })
+    .getByRole('button', { name: t('en', 'personal.delete'), exact: true }).click()
+  await expect(page).toHaveURL(/#library$/)
+  await expect(dialog).toHaveCount(0)
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
+  await page.locator('.library-row').first().click()
+  await page.locator('#implant-config').click()
+  await expect(dialog.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Independent unsaved plan')
+  await expect(dialog.locator('[data-installed-type="19540"]')).toHaveCount(1)
+  expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBe(libraryBefore)
 })
