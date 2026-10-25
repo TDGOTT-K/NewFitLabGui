@@ -11,6 +11,8 @@
   import { personalLibrary, personalRow } from '../library/personal.svelte'
   import ShipPicker from './ShipPicker.svelte'
   import { libraryHullNames } from '../library/names'
+  import LibraryHullActions from './LibraryHullActions.svelte'
+  import type { HullContext } from '../library/hull-context'
 
   let { hidden = false }: { hidden?: boolean } = $props()
   const EXPANDED_KEY = 'fitlab.examples.library-expanded'
@@ -24,6 +26,7 @@
   let tagSearch: HTMLInputElement
   let addTagButton: HTMLButtonElement
   let shareOpen = $state(false)
+  let hullContext = $state.raw<HullContext | null>(null)
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
@@ -113,6 +116,13 @@
     tagPickerOpen = false
   }
 
+  function openHullMenu(event: MouseEvent | KeyboardEvent, typeId: number) {
+    event.preventDefault(); event.stopPropagation()
+    const origin = event.currentTarget as HTMLElement, bounds = origin.getBoundingClientRect()
+    hullContext = { typeId, origin, x: event instanceof KeyboardEvent ? bounds.left : event.clientX,
+      y: event instanceof KeyboardEvent ? bounds.bottom : event.clientY }
+  }
+
   function selectBranch(event: MouseEvent, branch: LibraryBranch) {
     event.preventDefault()
     selectScope({ path: branch.path })
@@ -142,7 +152,7 @@
   }
 
   async function navigate(event: KeyboardEvent) {
-    if (hidden) return
+    if (hidden || hullContext) return
     const target = event.target
     if (!(target instanceof HTMLElement)) return
     if (target.closest('.library-tag-picker')) {
@@ -218,6 +228,9 @@
     <button type="button" data-library-filter={'h:' + hull.id}
       class:active={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
       aria-pressed={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
+      aria-haspopup="menu" aria-expanded={hullContext?.typeId === hull.id}
+      oncontextmenu={event => openHullMenu(event, hull.id)}
+      onkeydown={event => { if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openHullMenu(event, hull.id) }}
       onclick={() => selectScope({ hullId: hull.id })}>
       <img src={hull.id === 587 ? 'rifter.png' : `https://images.evetech.net/types/${hull.id}/icon?size=32`} alt="" loading="lazy" />
       <span>{hullName(hull.id)}</span><small>{language.number(allFits.filter(fit => fit.shipId === hull.id).length)}</small>
@@ -289,6 +302,7 @@
 </main>
 
 <ShareDialog bind:open={shareOpen} />
+<LibraryHullActions bind:context={hullContext} {hidden} {hullName} onimport={() => { shareOpen = true }} />
 
 <style>
   /* Layout and typography measured at 1440×900 in the isolated frozen UI. */

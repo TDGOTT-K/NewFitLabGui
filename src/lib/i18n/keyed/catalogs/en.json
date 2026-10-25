@@ -722,5 +722,12 @@
   "loadouts.installed": "{count} items installed",
   "loadouts.draft": "Unsaved plan",
   "loadouts.implant": "Implant",
-  "loadouts.booster": "Booster"
+  "loadouts.booster": "Booster",
+  "libraryHull.new": "New fit",
+  "libraryHull.info": "Ship details",
+  "libraryHull.title": "New fit · {hull}",
+  "libraryHull.nameLabel": "Name",
+  "libraryHull.tags": "Tags",
+  "libraryHull.create": "Create fit",
+  "libraryHull.required": "Enter a fit name"
 }
