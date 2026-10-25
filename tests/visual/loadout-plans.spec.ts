@@ -11,11 +11,14 @@ test.afterEach(cleanupActiveOwnedElectron)
 
 // Isolated synthetic UI states. These fixtures are not engine output or native
 // Electron acceptance; the separate real-Host integration uses actual stdio.
-async function prepare(page: Page, locale: Language, theme: string, targetUrl = '/#library') {
+async function prepare(page: Page, locale: Language, theme: string, targetUrl = '/#library', reload = false) {
   await page.addInitScript(({ locale, theme }) => {
     localStorage.clear(); localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
   }, { locale, theme })
   await page.goto(targetUrl)
+  // An already-loaded Electron page may navigate only its hash. Reload that
+  // isolated fixture so the init script runs before locale/theme modules load.
+  if (reload) await page.reload()
   if (theme === 'light') await expect(page.locator('html')).toHaveClass(/\blight\b/)
   else await expect(page.locator('html')).not.toHaveClass(/\blight\b/)
   await page.locator('.library-row').first().click()
@@ -361,7 +364,7 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
   await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async (app, root) => {
     const page = await app.firstWindow()
     await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
-    await prepare(page, 'en', 'dark', new URL('/#library', baseURL).href)
+    await prepare(page, 'en', 'dark', new URL('/#library', baseURL).href, true)
     const editor = page.locator('.loadout-dialog')
     await editor.locator('[data-type-id="19540"]').click()
     await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Native independent plan')
