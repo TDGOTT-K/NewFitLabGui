@@ -7,6 +7,8 @@ import type { LibraryFit } from './model'
 export interface PersonalFit extends FitMetadata {
   id: string
   characterName: string
+  /** GUI-local identity only; request.skills remains the authoritative saved snapshot. */
+  characterId?: string
   request: FitEvalRequest
   share?: PortableFit
 }

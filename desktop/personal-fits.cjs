@@ -67,9 +67,10 @@ function validateRequest(v) {
     (v.cargo === undefined || v.cargo === null || list(v.cargo, c => keys(c, ['typeId', 'quantity']) && typeId(c.typeId) && integer(c.quantity, 1, 2147483647)))
 }
 function validateFit(v) {
-  return keys(v, ['id', 'name', 'tags', 'notes', 'characterName', 'request', 'share']) &&
+  return keys(v, ['id', 'name', 'tags', 'notes', 'characterName', 'characterId', 'request', 'share']) &&
     typeof v.id === 'string' && /^personal-[0-9a-f-]{36}$/.test(v.id) &&
     text(v.name, 120) && !!v.name.trim() && text(v.notes, 4000) && text(v.characterName, 200) &&
+    (v.characterId === undefined || text(v.characterId, 80) && !!v.characterId.trim()) &&
     list(v.tags, tag => text(tag, 120) && !!tag.trim()) && v.tags.length <= 128 && new Set(v.tags).size === v.tags.length &&
     validateRequest(v.request) && (v.share === undefined || validateShare(v.share) && v.share.hullTypeId === v.request.hullTypeId)
 }

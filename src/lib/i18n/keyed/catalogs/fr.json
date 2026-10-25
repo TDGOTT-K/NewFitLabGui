@@ -1,4 +1,10 @@
 {
+  "pilotSelection.title": "Choisir les compétences locales du pilote",
+  "pilotSelection.snapshot": "Le choix copie un instantané local enregistré dans cet équipement. Aucune synchronisation en ligne ni mise à jour automatique. Annuler conserve les compétences existantes.",
+  "pilotSelection.local": "Instantané local des compétences · Non synchronisé en ligne",
+  "pilotSelection.empty": "Aucun personnage local correspondant.",
+  "pilotSelection.changed": "Compétences locales appliquées ; annulation disponible.",
+  "pilotSelection.invalid": "Profil de compétences invalide ; équipement inchangé.",
   "characters.learnedUnknown": "Compétences apprises : —",
   "characters.builtinUnknown": "Intégré · Compétences : —",
   "characters.customUnknown": "Personnage personnalisé · Compétences : —",
