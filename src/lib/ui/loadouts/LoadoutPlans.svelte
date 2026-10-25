@@ -23,6 +23,12 @@
   let nextOffset = $state<number>()
   let controller: AbortController | undefined
   let confirmDialog: HTMLDialogElement
+  function liftConfirmation(node: HTMLDialogElement) {
+    // Drafts outlive the editor's tab/modal. A confirmation must not inherit a
+    // hidden ancestor or a closed dialog when navigation asks about that draft.
+    document.body.append(node)
+    return { destroy: () => node.remove() }
+  }
   let confirmation = $state<Message>({ key: 'loadouts.discardPrompt', params: {} })
   let answer: ((value: boolean) => void) | null = null
   const dirty = $derived(!!draft && JSON.stringify(draft) !== baseline)
@@ -194,7 +200,7 @@
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
-<dialog class="plan-confirm" bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
+<dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
 </dialog>
 
