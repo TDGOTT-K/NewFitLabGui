@@ -24,6 +24,8 @@
   let menuItem = $state<CatalogItem | null>(null)
   let menuPath = $state<string[] | null>(null)
   let menu = $state<HTMLElement>()
+  let menuPosition = $state({ x: 8, y: 8 })
+  let menuGeneration = 0
   let menuOrigin: HTMLElement | null = null
   let treeElement: HTMLDivElement
   let searchInput: HTMLInputElement
@@ -48,6 +50,7 @@
     'moduleTypeId' in filter ? t('catalog.chargeFilter', { typeId: String(filter.moduleTypeId) }) :
       t('catalog.rackFilter', { rack: ({ high: t('slots.high'), med: t('slots.med'), low: t('slots.low'), rig: t('slots.rig'), sub: t('slots.sub') })[filter.rack], index: filter.index + 1 }))
   const icons: Record<string, string> = displayIcons
+  const pixels = (value: number) => `${value}px`
   const tierBadge = (item: CatalogItem) => item.englishName.endsWith(' II') ? item.englishName.slice(-2) : ''
   $effect(() => {
     const names: Record<string, HostNames> = {}
@@ -140,15 +143,24 @@
   async function openMenu(event: MouseEvent | KeyboardEvent, item: CatalogItem | null, path: string[] | null = null) {
     event.preventDefault(); event.stopPropagation()
     menuOrigin = event.currentTarget as HTMLElement
+    const origin = menuOrigin.getBoundingClientRect(), generation = ++menuGeneration
+    // Old app.js openMenu: pointer position, or the keyboard origin's left/bottom.
+    // Capture before awaiting rendering; focusing the menu must not scroll the tree.
+    const x = event instanceof KeyboardEvent ? origin.left : event.clientX
+    const y = event instanceof KeyboardEvent ? origin.bottom : event.clientY
     if (item) selected = item.typeId
     menuItem = item; menuPath = path
     await tick()
-    menu?.querySelector<HTMLButtonElement>('button')?.focus()
+    if (generation !== menuGeneration || !menu || !(menuItem || menuPath)) return
+    menuPosition = { x: Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8)) }
+    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
   }
   function closeMenu(focus = true) {
     if (!menuItem && !menuPath) return
+    menuGeneration++
     menuItem = null; menuPath = null
-    if (focus) menuOrigin?.focus()
+    if (focus && menuOrigin?.isConnected) menuOrigin.focus()
   }
   async function explain(message: Message, reason?: string) {
     noticeMessage = message
@@ -180,14 +192,14 @@
       } else await explain({ key: 'catalog.capabilityReceived', params: {} } satisfies Message)
     } catch (error) { if (mounted && current === sequence) await explain(catalogFailure(error, { key: 'catalog.capabilityFailed', params: {} } satisfies Message)) }
   }
-  function outside(event: PointerEvent) {
+  function outside(event: PointerEvent | WheelEvent) {
     if (event.target instanceof Element && !event.target.closest('.catalog-menu')) closeMenu(false)
   }
   async function navigate(event: KeyboardEvent) {
     if (event.isComposing || !(event.target instanceof HTMLElement)) return
     const target = event.target
     if (target.closest('.catalog-menu')) {
-      const buttons = [...menu!.querySelectorAll<HTMLButtonElement>('button')]
+      const buttons = [...menu!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
       const index = buttons.indexOf(target as HTMLButtonElement)
       if (event.key === 'Escape' || event.key === 'Tab') { if (event.key === 'Escape') event.preventDefault(); closeMenu() }
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -235,8 +247,16 @@
   }
 </script>
 
-<svelte:window onpointerdown={outside} onblur={() => { closeMenu(false); workbench.equipmentDrag = null }}
+<svelte:window onpointerdown={outside} onwheel={outside} onresize={() => closeMenu(false)}
+  onblur={() => { closeMenu(false); workbench.equipmentDrag = null }}
   onkeydown={event => { if (event.target instanceof Element && event.target.closest('.catalog-browser')) void navigate(event) }} />
+
+{#snippet menuLabel(label: string, info = false)}
+  <svg class="menu-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+    {#if info}<circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" />
+    {:else}<path d="M4 15v5h16v-5M12 3v12m-4-4 4 4 4-4" />{/if}
+  </svg><span class="menu-action-label">{label}</span>
+{/snippet}
 
 {#snippet branch(node: CatalogBranch)}
   {#each node.children as child (child.key)}
@@ -290,24 +310,25 @@
   </div>
   <footer title={t('catalog.unavailable')}>{t('catalog.gestureHint')}</footer>
   {#if menuItem || menuPath}
-    <div class="catalog-menu" role="menu" aria-label={t('catalog.menuLabel')} bind:this={menu}>
+    <div class="catalog-menu" role="menu" aria-label={t('catalog.menuLabel')} bind:this={menu}
+      style:left={pixels(menuPosition.x)} style:top={pixels(menuPosition.y)}>
       <div class="menu-title">{menuItem ? language.item(menuItem) : menuPath?.map((label, index) => {
         const node = findBranch(tree, JSON.stringify(menuPath!.slice(0, index + 1)))
         return language.branch({ name: label, names: node?.names })
       }).join(' / ')}</div>
       {#if menuItem}
         {@const item = menuItem}
-        <button role="menuitem" onclick={() => requestEdit(item, 'menu')}>{t('catalog.install')}</button>
-        <button role="menuitem" onclick={() => capability('charges', item)}>{t('slots.filterAmmo')}</button>
-        <button role="menuitem" onclick={() => capability('rack', item)}>{t('catalog.rackCapability')}</button>
-        <button role="menuitem" onclick={() => capability('requirements', item)}>{t('catalog.requirementsCapability')}</button>
-        <button role="menuitem" onclick={() => filterPath(item.path)}>{t('catalog.filterCategory')}</button>
+        <button role="menuitem" onclick={() => requestEdit(item, 'menu')}>{@render menuLabel(t('catalog.install'))}</button>
+        <button role="menuitem" onclick={() => capability('charges', item)}>{@render menuLabel(t('slots.filterAmmo'))}</button>
+        <button role="menuitem" onclick={() => capability('rack', item)}>{@render menuLabel(t('catalog.rackCapability'))}</button>
+        <button role="menuitem" onclick={() => capability('requirements', item)}>{@render menuLabel(t('catalog.requirementsCapability'))}</button>
+        <button role="menuitem" onclick={() => filterPath(item.path)}>{@render menuLabel(t('catalog.filterCategory'))}</button>
         <button role="menuitem" onclick={() => {
           const typeId = item.typeId
           closeMenu(); itemInfo.open(typeId, client, menuOrigin)
-        }}>{t('slots.showInfo')}</button>
-      {:else if menuPath}<button role="menuitem" onclick={() => filterPath(menuPath!)}>{t('catalog.filterCategory')}</button>{/if}
-      <button role="menuitem" onclick={() => explain({ key: 'catalog.unavailable', params: {} })}>{t('catalog.demoCapability')}</button>
+        }}>{@render menuLabel(t('slots.showInfo'), true)}</button>
+      {:else if menuPath}<button role="menuitem" onclick={() => filterPath(menuPath!)}>{@render menuLabel(t('catalog.filterCategory'))}</button>{/if}
+      <button role="menuitem" onclick={() => explain({ key: 'catalog.unavailable', params: {} })}>{@render menuLabel(t('catalog.demoCapability'))}</button>
     </div>
   {/if}
 </div>
@@ -346,9 +367,14 @@
   footer { padding: 11px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); }
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }
   .load-more { display: block; width: 100%; margin-top: 8px; font-size: 11px; }
-  .catalog-menu { position: absolute; z-index: 10; left: 10px; right: 10px; top: 110px; max-height: calc(100% - 120px); overflow: auto; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 14px 50px var(--shadow); padding: 5px; }
+  .catalog-menu { position: fixed; z-index: 100; width: 250px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--floating-border); box-shadow: 0 14px 50px var(--shadow); padding: 5px; animation: appear .1s ease-out; }
   .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-  .catalog-menu button { display: block; text-align: left; width: 100%; border: 0; padding: 9px; font-size: 12px; }
+  .catalog-menu button { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; border: 0; padding: 9px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+  .catalog-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
+  .menu-action-icon { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .menu-action-label { flex: 1; }
+  @keyframes appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .catalog-menu { animation: none; } }
   dialog { max-width: 440px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); padding: 0; }
   dialog::backdrop { background: var(--shadow); }
   .notice-heading { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); }

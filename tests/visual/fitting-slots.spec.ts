@@ -45,6 +45,24 @@ async function readState(page: Page) {
 }
 const slot = (page: Page, index = 0) => page.locator(`.slot[data-rack="high"][data-index="${index}"]`)
 
+test('equipment menu installation remains a single undoable edit', async ({ page }) => {
+  await connectTestCatalog(page)
+  const item = page.locator('#tree [data-id="42"]'), before = await readState(page)
+  await item.press('Shift+F10')
+  await page.keyboard.press('Escape')
+  expect(await readState(page)).toEqual(before)
+  await item.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '安装装备', exact: true }).click()
+  await expect(page.getByRole('menu')).not.toBeVisible()
+  await expect(item).toBeFocused()
+  await expect(slot(page).locator('.module')).toContainText('测试装备在线')
+  expect((await readState(page)).past).toBe(before.past + 1)
+  await page.locator('#undo').click()
+  expect((await readState(page)).input).toEqual(before.input)
+  await page.locator('#redo').click()
+  expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
+})
+
 test('fixed layout, slot/bay selection, default unavailable capabilities and legacy isolation', async ({ page }) => {
   await expect(page.locator('.slot')).toHaveCount(13)
   await expect(page.locator('#fitting-source')).toContainText('固定视觉样例，非实时引擎')
