@@ -1,0 +1,17 @@
+{
+  "description": "Official unit-only projection of actual fe828641 catalog.type(587), not a calculation or full Host response",
+  "commit": "fe8286417b6211ae4e39138646937d80fe6a55bb",
+  "producerPath": "src/NEngine.Dogma/Fit/FitStats.cs",
+  "producerBlob": "45f8e11bb58cb377b8439f1826c7b261139a7d13",
+  "samples": [
+    { "key": "hp.shield", "id": 263, "name": "shieldCapacity", "unitId": 113, "unitNames": { "en": "HP", "zh": "HP", "ja": "HP", "de": "HP", "ru": "ед.", "fr": "PV" } },
+    { "key": "hp.armor", "id": 265, "name": "armorHP", "unitId": 113, "unitNames": { "en": "HP", "zh": "HP", "ja": "HP", "de": "HP", "ru": "ед.", "fr": "PV" } },
+    { "key": "hp.hull", "id": 9, "name": "hp", "unitId": 113, "unitNames": { "en": "HP", "zh": "HP", "ja": "HP", "de": "HP", "ru": "ед.", "fr": "PV" } },
+    { "key": "cap.capacity", "id": 482, "name": "capacitorCapacity", "unitId": 114, "unitNames": { "en": "GJ", "zh": "GJ", "ja": "GJ", "de": "GJ", "ru": "ГДж", "fr": "GJ" } },
+    { "key": "signature", "id": 552, "name": "signatureRadius", "unitId": 1, "unitNames": { "en": "m", "zh": "m", "ja": "m", "de": "m", "ru": "м", "fr": "m" } },
+    { "key": "lock.range", "id": 76, "name": "maxTargetRange", "unitId": 1, "unitNames": { "en": "m", "zh": "m", "ja": "m", "de": "m", "ru": "м", "fr": "m" } },
+    { "key": "lock.scanres", "id": 564, "name": "scanResolution", "unitId": 102, "unitNames": { "en": "mm", "zh": "mm", "ja": "mm", "de": "mm", "ru": "мм", "fr": "mm" } },
+    { "key": "drone.bay_m3", "id": 283, "name": "droneCapacity", "unitId": 9, "unitNames": { "en": "m3", "zh": "m3", "ja": "m3", "de": "m3", "ru": "м^3", "fr": "m³" } },
+    { "key": "drone.bandwidth_total_mbit_s", "id": 1271, "name": "droneBandwidth", "unitId": 128, "unitNames": { "en": "Mbit/sec", "zh": "Mbit/s", "ja": "Mbit/sec", "de": "Mbit/s", "ru": "Мбит/с", "fr": "Mbit/sec" } }
+  ]
+}

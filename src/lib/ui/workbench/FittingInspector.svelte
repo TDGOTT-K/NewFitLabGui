@@ -10,7 +10,7 @@
   import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit } from '../../workbench/stats'
+  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
 
   const input = $derived(workbench.input)
   const client = $derived(workbench.engineClient)
@@ -50,9 +50,12 @@
   const result = $derived(evaluation?.result)
   const value = (key: string, unit: string | undefined, percent = false) => {
     const number = stat(result, key)
-    return number === undefined || unit === undefined ? t('fit.unavailable') : t('fit.value', {
-      value: language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) }), unit,
-    })
+    if (number === undefined) return t('fit.unavailable')
+    const formatted = language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) })
+    // Missing display metadata must not erase a real direct-stat number or invent a label.
+    // data-unit distinguishes absent metadata from an explicitly empty official unit.
+    if (unit === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
+    return t('fit.value', { value: formatted, unit })
   }
   $effect(() => { workbench.computation.inputVersion; imageFailed = false })
 
@@ -151,9 +154,9 @@
   {#if evaluation?.status === 'received'}
     {#each defenses as defense}
       {@const hitpoints = 'hp.' + defense.key}
-      {@const hitpointUnit = 'HP'}
+      {@const hitpointUnit = language.official(directStatUnit(officialHull, input.hullTypeId, hitpoints))}
       <section class="stat-block defense"><div class="stat-line"><span>{renderMessage(defense.label)}</span>
-        <output data-stat={hitpoints} data-value={stat(result, hitpoints)}>{value(hitpoints, hitpointUnit)}</output></div>
+        <output data-stat={hitpoints} data-value={stat(result, hitpoints)} data-unit={hitpointUnit}>{value(hitpoints, hitpointUnit)}</output></div>
         <div class="resists">{#each channels as channel}
           {@const resistance = `resist.${defense.key}.${channel.key}`}
           <span>{renderMessage(channel.label)}<output data-stat={resistance}>{value(resistance, '', true)}</output></span>
@@ -161,8 +164,10 @@
       </section>
     {/each}
     <section class="stat-block">
-      {#each shipStats as entry}<div class="stat-line"><span>{renderMessage(entry.label)}</span>
-        <output data-stat={entry.key} data-value={stat(result, entry.key)}>{value(entry.key, entry.key === 'speed.max' ? speedUnit : entry.unit)}</output></div>{/each}
+      {#each shipStats as entry}
+        {@const unit = entry.key === 'speed.max' ? speedUnit : entry.unit ?? language.official(directStatUnit(officialHull, input.hullTypeId, entry.key))}
+        <div class="stat-line"><span>{renderMessage(entry.label)}</span>
+          <output data-stat={entry.key} data-value={stat(result, entry.key)} data-unit={unit}>{value(entry.key, unit)}</output></div>{/each}
     </section>
   {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}

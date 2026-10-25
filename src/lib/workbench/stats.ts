@@ -21,19 +21,40 @@ export const channels = [
   { key: 'explosive', label: { key: 'fit.explosive', params: {} } satisfies Message },
 ]
 export const shipStats = [
-  { key: 'cap.capacity', label: { key: 'fit.cap', params: {} } satisfies Message, unit: 'GJ' },
+  { key: 'cap.capacity', label: { key: 'fit.cap', params: {} } satisfies Message, unit: undefined },
   { key: 'cap.recharge_s', label: { key: 'fit.recharge', params: {} } satisfies Message, unit: 's' },
   { key: 'cap.stability', label: { key: 'fit.stability', params: {} } satisfies Message, unit: '' },
   // Maximum speed uses the current hull's official attribute37/unit11 metadata.
   { key: 'speed.max', label: { key: 'fit.speed', params: {} } satisfies Message, unit: undefined },
   { key: 'align_s', label: { key: 'fit.align', params: {} } satisfies Message, unit: 's' },
-  { key: 'signature', label: { key: 'fit.signature', params: {} } satisfies Message, unit: 'm' },
-  { key: 'lock.range', label: { key: 'fit.range', params: {} } satisfies Message, unit: 'm' },
-  { key: 'lock.scanres', label: { key: 'fit.scan', params: {} } satisfies Message, unit: 'mm' },
-  { key: 'drone.bandwidth_total_mbit_s', label: { key: 'fit.bandwidth', params: {} } satisfies Message, unit: 'Mbit/s' },
-  { key: 'drone.bay_m3', label: { key: 'fit.bay', params: {} } satisfies Message, unit: 'm³' },
+  { key: 'signature', label: { key: 'fit.signature', params: {} } satisfies Message, unit: undefined },
+  { key: 'lock.range', label: { key: 'fit.range', params: {} } satisfies Message, unit: undefined },
+  { key: 'lock.scanres', label: { key: 'fit.scan', params: {} } satisfies Message, unit: undefined },
+  { key: 'drone.bandwidth_total_mbit_s', label: { key: 'fit.bandwidth', params: {} } satisfies Message, unit: undefined },
+  { key: 'drone.bay_m3', label: { key: 'fit.bay', params: {} } satisfies Message, unit: undefined },
   { key: 'dps.total', label: { key: 'fit.dps', params: {} } satisfies Message, unit: 'HP/s' },
 ]
+/** fe828641 FitStats.cs reads these final ship attributes directly, without scaling.
+ * This is unit identity only: final values ALWAYS come from FitResult.stats.
+ * Not an authority for derived/scaled stats (or speed37's Acceleration metadata). */
+export const directStatAttributes = {
+  'hp.shield': { id: 263, name: 'shieldCapacity', unitId: 113 },
+  'hp.armor': { id: 265, name: 'armorHP', unitId: 113 },
+  'hp.hull': { id: 9, name: 'hp', unitId: 113 },
+  'cap.capacity': { id: 482, name: 'capacitorCapacity', unitId: 114 },
+  signature: { id: 552, name: 'signatureRadius', unitId: 1 },
+  'lock.range': { id: 76, name: 'maxTargetRange', unitId: 1 },
+  'lock.scanres': { id: 564, name: 'scanResolution', unitId: 102 },
+  'drone.bay_m3': { id: 283, name: 'droneCapacity', unitId: 9 },
+  'drone.bandwidth_total_mbit_s': { id: 1271, name: 'droneBandwidth', unitId: 128 },
+} as const
+export function directStatUnit(hull: CatalogItem | null | undefined, hullTypeId: number, key: string): HostNames | undefined {
+  if (hull?.typeId !== hullTypeId || !Object.hasOwn(directStatAttributes, key)) return undefined
+  const identity = directStatAttributes[key as keyof typeof directStatAttributes]
+  const attribute = hull.attributeInfo?.[identity.id]
+  return attribute?.name === identity.name && attribute.unitId === identity.unitId
+    ? attribute.unit?.displayName : undefined
+}
 /** Display metadata only: never substitute the hull's base value for computed speed. */
 export function maximumSpeedUnit(hull: CatalogItem | null | undefined, hullTypeId: number): HostNames | undefined {
   if (hull?.typeId !== hullTypeId) return undefined

@@ -26,7 +26,7 @@ describe('Host display stats', () => {
     expect(resources.map(resource => resource.unit)).toEqual([undefined, undefined, ''])
     expect(defenses.map(defense => defense.key)).toEqual(['shield', 'armor', 'hull'])
     expect(shipStats).toContainEqual(expect.objectContaining({ key: 'cap.recharge_s', unit: 's' }))
-    expect(shipStats).toContainEqual(expect.objectContaining({ key: 'lock.range', unit: 'm' }))
+    expect(shipStats).toContainEqual(expect.objectContaining({ key: 'lock.range', unit: undefined }))
   })
   it('uses only the current hull attribute37/maxVelocity/unit11 official names, without mutation', () => {
     const before = JSON.stringify(hull)
