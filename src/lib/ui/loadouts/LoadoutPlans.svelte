@@ -97,7 +97,12 @@
     // session drafts keep their original revision even across component unmount.
     if (!dirty && !editor.busy && editor.plan) {
       const current = data.plans.find(plan => plan.id === editor.plan!.id)
-      if (current) select(current)
+      if (current) {
+        if (JSON.stringify(current) !== editor.baseline) select(current)
+        // A same-content refresh must not erase the just-acknowledged Save
+        // message. The clean editor can adopt the freshly read library revision.
+        else editor.baseRevision = data.revision
+      }
       else { clearDraft(); status = null }
     }
   }
