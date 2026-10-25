@@ -422,6 +422,12 @@ export interface MessageParams {
   'personal.selectionUnavailable': Record<string, never>
   'personal.unsaved': Record<string, never>
   'personal.workbench': Record<string, never>
+  'pilotSelection.changed': Record<string, never>
+  'pilotSelection.empty': Record<string, never>
+  'pilotSelection.invalid': Record<string, never>
+  'pilotSelection.local': Record<string, never>
+  'pilotSelection.snapshot': Record<string, never>
+  'pilotSelection.title': Record<string, never>
   'sandbox.all': Record<string, never>
   'sandbox.api': Record<string, never>
   'sandbox.apiDescription': Record<string, never>

@@ -29,6 +29,18 @@ async function library() {
 afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
 
 describe('main-process personal library', () => {
+  it('round-trips optional local pilot identity and exact manual skills while accepting older records', async () => {
+    const { directory, store } = await library(), original = fit()
+    const selected = { ...original, characterId: 'synthetic-local-pilot',
+      request: { ...original.request, skills: { defaultLevel: 5, levels: { 3300: 0, 3311: 3 } } } }
+    await store.save(selected)
+    expect((await new PersonalFitLibrary(directory).list()).fits).toEqual([selected])
+    for (const characterId of ['', ' ', 'x'.repeat(81), 123, null]) {
+      await expect(store.save({ ...selected, characterId })).rejects.toMatchObject({ code: 'LIBRARY_INVALID' })
+    }
+    await store.save(original)
+    expect((await new PersonalFitLibrary(directory).list()).fits).toEqual([original])
+  })
   it.each(['legacy-mutated-instance-v1 {name} $&', '旧规则版本', 'x'.repeat(120)])('preserves bounded opaque EVF3 mutation rule versions: %s', async ruleVersion => {
     const { raw } = await decodeFrames(codes.extended3)
     const extension = JSON.parse(new TextDecoder().decode(raw))

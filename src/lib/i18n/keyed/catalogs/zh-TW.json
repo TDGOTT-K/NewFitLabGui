@@ -1,4 +1,10 @@
 {
+  "pilotSelection.title": "選擇本地角色技能",
+  "pilotSelection.snapshot": "明確選擇後，將已保存的本地技能快照複製到當前配裝。不會在線同步或自動更新；取消保留現有技能。",
+  "pilotSelection.local": "本地技能快照 · 非在線同步",
+  "pilotSelection.empty": "沒有匹配的本地角色。",
+  "pilotSelection.changed": "已應用本地角色技能快照；可撤銷。",
+  "pilotSelection.invalid": "角色技能檔案無效；當前配裝未更改。",
   "characters.learnedUnknown": "— 項已學技能",
   "characters.builtinUnknown": "內置 · — 項技能",
   "characters.customUnknown": "自定義角色 · — 項技能",

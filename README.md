@@ -137,6 +137,19 @@ ordered cargo, skill overrides, implants and boosters. Save waits for pending eq
 edits. A corrupt/unknown-version library surfaces an error and cannot be overwritten.
 No legacy or real user saves are read by tests. Browser development retains only metadata
 drafts for frozen fixture parity; it does not substitute localStorage for desktop saves.
+
+The fitting pilot button explicitly selects no-skills, all-V, or a saved profile from
+the independent GUI character library. Selection copies the exact manual skill levels
+(including zero overrides) into `fit.evaluate`; only the Host calculates results.
+Skills and local pilot identity are one undoable draft edit, ordered after pending
+equipment edits. Desktop save/reopen retains that snapshot and optional local identity,
+not a live link to later roster changes. Existing records without an identity remain
+readable. Cancel, evaluation errors and failed saves do not replace the draft; imported
+immutable fits cannot be edited. Corrupt/unavailable roster data is reported without
+writing it. These local snapshots are labelled as not synchronized online and do not
+depend on online skill synchronization. The new pilot Host acceptance uses an isolated,
+test-only hidden-window entry point; it does not replace the visible lifecycle/focus gates.
+
 The examples use a local
 display-only snapshot of public ship names and categories in `src/lib/library/catalog.json`.
 It supports category expansion/filtering, tag filtering, search and keyboard selection.

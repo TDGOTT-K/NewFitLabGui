@@ -17,7 +17,13 @@ test('fixture identity, navigation and pending engine/component boundaries', asy
   await expect(page.locator('#message')).toContainText('参考环境不连接计算引擎')
   await expect(page.locator('#undo')).toBeDisabled()
   await expect(page.locator('#redo')).toBeDisabled()
-  for (const selector of ['#pilot', '#implant-config', '.scenario-context']) {
+  await page.locator('#pilot').click()
+  const pilots = page.locator('#pilot-dialog')
+  await expect(pilots).toContainText('选择本地角色技能')
+  await expect(pilots).toContainText('不会在线同步或自动更新')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#pilot')).toBeFocused()
+  for (const selector of ['#implant-config', '.scenario-context']) {
     await page.locator(selector).click()
     const notice = page.getByRole('dialog', { name: '功能尚未接入' })
     await expect(notice).toContainText('尚未接入')
