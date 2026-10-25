@@ -8,6 +8,7 @@ import type { CatalogItem } from '../../src/lib/catalog/types'
 import type { HostNames } from '../../src/lib/catalog/metadata'
 import companion from '../../src/lib/library/hull-names.dev.json' with { type: 'json' }
 import canonical from '../../src/lib/library/catalog.json' with { type: 'json' }
+import directUnits from '../../src/lib/workbench/direct-stat-units.fixture.json' with { type: 'json' }
 
 const devNames: Readonly<Record<string, HostNames>> = companion.namesByTypeId
 const longestByLocale = new Map((Object.keys(languages) as Language[]).map(locale => [locale,
@@ -27,7 +28,8 @@ declare global {
 
 const hull: CatalogItem = { ...official.items[0]!.type, englishName: official.items[0]!.type.name, path: [],
   attributes: official.items[0]!.attributes as CatalogItem['attributes'],
-  attributeInfo: official.items[0]!.attributeInfo as CatalogItem['attributeInfo'] }
+  attributeInfo: { ...official.items[0]!.attributeInfo, ...Object.fromEntries(directUnits.samples.map(sample => [sample.id,
+    { name: sample.name, displayName: {}, unitId: sample.unitId, unit: { displayName: sample.unitNames } }])) } as CatalogItem['attributeInfo'] }
 const speedNames = hull.attributeInfo![37]!.unit!.displayName
 const resourceSamples = [{ key: 'cpu', id: 48, used: 12.5, total: 130 }, { key: 'pg', id: 11, used: 0, total: 41 }] as const
 const resourceText = (locale: Language, sample: typeof resourceSamples[number], english = false) => t(locale, 'fit.meter', {
@@ -237,6 +239,8 @@ async function engine(page: Page, mode: Mode) {
       if (mode === 'pending') return new Promise(resolve => { harness.releaseInspector = () => resolve(partial) })
       if (mode === 'received' || mode === 'zero-speed' || mode === 'unsupported-speed') return { items: { hull: { 48: 130 } }, stats: { 'cpu.used': 12.5, 'cpu.total': 130,
         'pg.used': 0, 'pg.total': 41, 'calibration.used': 0, 'calibration.total': 400, 'hp.shield': 350,
+        'hp.armor': 450, 'hp.hull': 350, 'cap.capacity': 250, signature: 35, 'lock.range': 22500,
+        'lock.scanres': 660, 'drone.bay_m3': 0, 'drone.bandwidth_total_mbit_s': 0,
         'resist.shield.em': 0, 'resist.shield.thermal': 0.2, 'resist.shield.kinetic': 0.4, 'resist.shield.explosive': 0.5,
         'speed.max': mode === 'zero-speed' ? 0 : 512.5, 'dps.total': 0 }, issues: [],
         unsupported: mode === 'unsupported-speed' ? ['speed.max'] : [] }
