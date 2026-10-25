@@ -27,6 +27,8 @@
   let addTagButton: HTMLButtonElement
   let shareOpen = $state(false)
   let hullContext = $state.raw<HullContext | null>(null)
+  let creationRequest = $state.raw<HullContext | null>(null)
+  let pickerHulls = $state<number[]>([])
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
@@ -41,6 +43,7 @@
   $effect(() => {
     if (!official) return
     const ids = new Set(allFits.map(fit => fit.shipId))
+    pickerHulls.forEach(id => ids.add(id))
     const visit = (branch: LibraryBranch) => {
       if (branch.key && !expanded.has(branch.key)) return
       branch.hulls.forEach(hull => ids.add(hull.id))
@@ -49,7 +52,7 @@
     visit(libraryTree)
     let active = true
     let cancelDelay: (() => void) | undefined
-    // Only expansion/fit identity changes restart this sweep, never lookup state or
+    // Only expansion/fit identity/picker visibility changes restart this sweep, never lookup state or
     // language changes. Re-expansion can retry failures; retain successful official maps.
     untrack(() => {
       const pending = [...ids].filter(id => !officialHulls[id])
@@ -241,7 +244,8 @@
 <main id="library-page" {hidden} aria-label={t('library.fixtureLabel')}>
   <div class="library-heading">
     <div><small>{t('library.kicker')}</small><h1>{t('shell.library')}</h1></div>
-    {#if personalLibrary.bridge}<ShipPicker />{/if}
+    {#if personalLibrary.bridge}<ShipPicker {hidden} {filter} {hullName}
+      oncreate={request => { creationRequest = request }} onreveal={ids => { pickerHulls = ids }} />{/if}
     <button id="import-fit-image" class="scan-fit-image" aria-label={t('library.importImage')} title={t('library.scanHint')}
       onclick={() => { shareOpen = true }}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -302,7 +306,7 @@
 </main>
 
 <ShareDialog bind:open={shareOpen} />
-<LibraryHullActions bind:context={hullContext} {hidden} {hullName} onimport={() => { shareOpen = true }} />
+<LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimport={() => { shareOpen = true }} />
 
 <style>
   /* Layout and typography measured at 1440×900 in the isolated frozen UI. */

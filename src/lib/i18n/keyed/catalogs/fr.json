@@ -532,7 +532,6 @@
 "fit.issue": "{severity} · {path} · {code}: {message}",
 "personal.new": "Nouvelle configuration personnelle",
 "personal.pick": "Choisir un vaisseau",
-"personal.search": "Chercher des vaisseaux",
 "personal.duplicate": "Dupliquer en configuration personnelle",
 "personal.delete": "Supprimer la configuration personnelle",
 "personal.confirm": "Supprimer « {name} » ? Cette action est irréversible.",
@@ -729,5 +728,7 @@
   "libraryHull.nameLabel": "Nom",
   "libraryHull.tags": "Étiquettes",
   "libraryHull.create": "Créer l’équipement",
-  "libraryHull.required": "Saisissez un nom d’équipement"
+  "libraryHull.required": "Saisissez un nom d’équipement",
+  "libraryHull.select": "Choisissez un vaisseau précis",
+  "libraryHull.next": "Suivant"
 }

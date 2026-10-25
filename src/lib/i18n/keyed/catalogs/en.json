@@ -532,7 +532,6 @@
 "fit.issue": "{severity} · {path} · {code}: {message}",
 "personal.new": "New personal fit",
 "personal.pick": "Pick a ship",
-"personal.search": "Search ships",
 "personal.duplicate": "Duplicate as personal fit",
 "personal.delete": "Delete personal fit",
 "personal.confirm": "Delete “{name}”? This cannot be undone.",
@@ -729,5 +728,7 @@
   "libraryHull.nameLabel": "Name",
   "libraryHull.tags": "Tags",
   "libraryHull.create": "Create fit",
-  "libraryHull.required": "Enter a fit name"
+  "libraryHull.required": "Enter a fit name",
+  "libraryHull.select": "Select a specific ship",
+  "libraryHull.next": "Next"
 }

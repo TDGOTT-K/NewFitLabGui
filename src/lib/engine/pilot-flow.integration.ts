@@ -9,6 +9,7 @@ import type { HostFitResult, SkillProfile } from './types'
 import type { LibraryReply } from '../library/personal.svelte'
 import { CHARACTER_KEY, type GuiCharacter } from '../characters/model'
 import { t } from '../i18n/keyed/messages'
+import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../../../tests/helpers/owned-electron'
 
 type Exchange = { request: FitEvalRequest; response: unknown }
@@ -64,9 +65,7 @@ it('real pinned Host receives selected local skills; undo, save, restart and ros
       expect(await page.evaluate(() => ({ node: typeof (globalThis as Record<string, unknown>).require,
         process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })
       await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] })), { key: CHARACTER_KEY, person })
-      await page.locator('#new-personal-fit').click()
-      await page.getByRole('textbox', { name: t('zh-CN', 'personal.search') }).fill('Rifter')
-      await page.locator('[data-ship-id="587"]').click()
+      await createPersonalFit(page)
       await choose(page, 'none')
       const none = await received(app, page, { defaultLevel: 0, levels: {} })
       await choose(page, 'all5')

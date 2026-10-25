@@ -532,7 +532,6 @@
 "fit.issue": "{severity} · {path} · {code}: {message}",
 "personal.new": "Neue persönliche Ausrüstung",
 "personal.pick": "Schiff auswählen",
-"personal.search": "Schiffe suchen",
 "personal.duplicate": "Als persönliche Ausrüstung duplizieren",
 "personal.delete": "Persönliche Ausrüstung löschen",
 "personal.confirm": "„{name}“ löschen? Dies kann nicht rückgängig gemacht werden.",
@@ -729,5 +728,7 @@
   "libraryHull.nameLabel": "Name",
   "libraryHull.tags": "Tags",
   "libraryHull.create": "Ausrüstung erstellen",
-  "libraryHull.required": "Einen Ausrüstungsnamen eingeben"
+  "libraryHull.required": "Einen Ausrüstungsnamen eingeben",
+  "libraryHull.select": "Ein bestimmtes Schiff auswählen",
+  "libraryHull.next": "Weiter"
 }
