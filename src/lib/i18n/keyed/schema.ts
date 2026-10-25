@@ -357,6 +357,11 @@ export interface MessageParams {
   'itemInfo.quoteSourceUnavailableConsent': { provider: string | number }
   'itemInfo.quoteSourceUnavailableFailure': { provider: string | number }
   'itemInfo.quoteUnavailable': Record<string, never>
+  'itemInfo.requiredLevel': Record<string, never>
+  'itemInfo.requiredSkill': Record<string, never>
+  'itemInfo.requirementsCatalogNote': Record<string, never>
+  'itemInfo.requirementsEmpty': Record<string, never>
+  'itemInfo.requirementsLoading': Record<string, never>
   'itemInfo.requirementsUnavailable': Record<string, never>
   'itemInfo.sourceFixture': Record<string, never>
   'itemInfo.sourceHost': Record<string, never>
@@ -395,6 +400,32 @@ export interface MessageParams {
   'library.treeLabel': Record<string, never>
   'library.unknownHull': Record<string, never>
   'library.untagged': Record<string, never>
+  'loadouts.applied': Record<string, never>
+  'loadouts.apply': Record<string, never>
+  'loadouts.basicBoundary': Record<string, never>
+  'loadouts.booster': Record<string, never>
+  'loadouts.clear': Record<string, never>
+  'loadouts.conflict': Record<string, never>
+  'loadouts.delete': Record<string, never>
+  'loadouts.deletePrompt': { name: string | number }
+  'loadouts.deleted': Record<string, never>
+  'loadouts.discardPrompt': Record<string, never>
+  'loadouts.draft': Record<string, never>
+  'loadouts.empty': Record<string, never>
+  'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.implant': Record<string, never>
+  'loadouts.installed': { count: string | number }
+  'loadouts.invalid': Record<string, never>
+  'loadouts.libraryCorrupt': Record<string, never>
+  'loadouts.libraryUnavailable': Record<string, never>
+  'loadouts.name': Record<string, never>
+  'loadouts.new': Record<string, never>
+  'loadouts.remove': { typeId: string | number }
+  'loadouts.saved': Record<string, never>
+  'loadouts.searchItems': Record<string, never>
+  'loadouts.slot': { slot: string | number }
+  'loadouts.storageFailed': Record<string, never>
+  'loadouts.useCurrent': Record<string, never>
   'personal.cancel': Record<string, never>
   'personal.cancelled': Record<string, never>
   'personal.confirm': { name: string | number }
@@ -417,6 +448,12 @@ export interface MessageParams {
   'personal.selectionUnavailable': Record<string, never>
   'personal.unsaved': Record<string, never>
   'personal.workbench': Record<string, never>
+  'pilotSelection.changed': Record<string, never>
+  'pilotSelection.empty': Record<string, never>
+  'pilotSelection.invalid': Record<string, never>
+  'pilotSelection.local': Record<string, never>
+  'pilotSelection.snapshot': Record<string, never>
+  'pilotSelection.title': Record<string, never>
   'sandbox.all': Record<string, never>
   'sandbox.api': Record<string, never>
   'sandbox.apiDescription': Record<string, never>

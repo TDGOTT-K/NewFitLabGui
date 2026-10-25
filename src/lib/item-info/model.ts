@@ -27,7 +27,13 @@ function engineFailure(error: HostClientError): Message {
 
 const catalogUnavailable = (): Message => ({ key: 'itemInfo.diagnosticCatalogUnavailable', params: {} } satisfies Message)
 
-/** Metadata only. Attribute/trait/effect rendering awaits a fixed successful fixture. */
+/** Only owned diagnostics cross the display boundary, never exception text/data. */
+export function informationFailure(error: unknown): Message {
+  return error instanceof HostClientError ? engineFailure(error)
+    : { key: 'itemInfo.diagnosticReadFailed', params: {} } satisfies Message
+}
+
+/** Read catalog metadata without computing attributes, effects or prerequisites. */
 export async function readItemInformation(client: CatalogClient, typeId: number): Promise<ItemInformation> {
   try {
     const result = await client.type(typeId)
@@ -39,7 +45,6 @@ export async function readItemInformation(client: CatalogClient, typeId: number)
       ? { key: 'itemInfo.diagnosticFixture', params: {} } satisfies Message
       : { key: 'itemInfo.diagnosticMetadataPending', params: {} } satisfies Message }
   } catch (error) {
-    return { item: null, diagnostic: error instanceof HostClientError
-      ? engineFailure(error) : { key: 'itemInfo.diagnosticReadFailed', params: {} } satisfies Message, source: 'unavailable' }
+    return { item: null, diagnostic: informationFailure(error), source: 'unavailable' }
   }
 }

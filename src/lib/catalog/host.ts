@@ -1,7 +1,7 @@
 import { decodeCatalogPage, decodeEngineInfo, decodeTypeInfo, HostClientError, unwrapHost,
   type CatalogSearchRequest, type HostBridge, type HostCatalogPage, type HostEngineInfo, type HostTypeSummary } from '../engine/host-contract'
 import type { ModuleState, Rack } from '../engine/types'
-import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, FittingLayout } from './types'
+import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, FittingLayout, LoadoutSlot } from './types'
 import { matchesOfficialName } from './localization'
 
 const missing = <T>(reason: string): Availability<T> => ({ status: 'unavailable', reason })
@@ -141,5 +141,19 @@ export class HostCatalogAdapter implements CatalogClient {
   async inventory(typeId: number): Promise<Availability<'drone' | 'cargo'>> {
     const info = await this.details(typeId)
     return available(info.type.categoryId === 18 ? 'drone' : 'cargo')
+  }
+  async loadout(typeId: number): Promise<Availability<LoadoutSlot>> {
+    const info = await this.details(typeId)
+    if (info.type.categoryId !== 20 || !info.attributeInfo) return missing(undeclared)
+    const entries = Object.entries(info.attributeInfo)
+    // These are Host internal metadata names, not localized labels or guessed IDs.
+    const boosters = entries.filter(([, attribute]) => attribute.name === 'boosterness')
+    const implants = entries.filter(([, attribute]) => attribute.name === 'implantness')
+    if (boosters.length > 1 || implants.length > 1) return missing(undeclared)
+    const kind = boosters.length ? 'booster' : 'implant'
+    const entry = (boosters.length ? boosters : implants)[0]
+    const slot = entry && info.attributes[Number(entry[0])]
+    return typeof slot === 'number' && Number.isSafeInteger(slot) && slot > 0 && slot <= 1000
+      ? available({ kind, slot }) : missing(undeclared)
   }
 }
