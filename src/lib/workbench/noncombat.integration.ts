@@ -11,6 +11,11 @@ import { CHARACTER_KEY, type GuiCharacter } from '../characters/model'
 import { decodeFitCodes } from '../share/codec'
 import { splitCodes } from '../share/frames'
 import { t } from '../i18n/keyed/messages'
+import type { Language } from '../i18n/languages'
+import { officialName } from '../catalog/localization'
+import type { FitEvalRequest } from '../engine/host-contract'
+import type { HostFitResult } from '../engine/types'
+import { directStatAttributes } from './stats'
 
 const require = createRequire(import.meta.url)
 const { HostTransport, hostOptions } = require('../../../desktop/host-transport.cjs')
@@ -25,10 +30,13 @@ const person: GuiCharacter = { id: 'combined-manual', name: 'Combined local pilo
 it('quiet combined noncombat flow uses fixed Host for pilot equipment loadout details persistence and supported share', async () => {
   const transport = new HostTransport(hostOptions()), browser = await chromium.launch({ headless: true })
   const directory = await mkdtemp(resolve(tmpdir(), 'newfitlab-combined-'))
-  const output = resolve('test-results/noncombat-real-host')
+  // A caller can retain a new exact-head run without overwriting earlier evidence.
+  const output = resolve(process.env.FITLAB_NONCOMBAT_EVIDENCE ?? 'test-results/noncombat-real-host')
   const exchanges: { method: string; params: unknown; result: unknown }[] = [], errors: string[] = []
+  let requestsStarted = 0
   const request = transport.request.bind(transport)
   transport.request = async (method: string, params: unknown) => {
+    requestsStarted++
     const result = await request(method, params)
     exchanges.push({ method, params: structuredClone(params), result: structuredClone(result) })
     return result
@@ -85,9 +93,44 @@ it('quiet combined noncombat flow uses fixed Host for pilot equipment loadout de
     await page.getByRole('textbox', { name: t('en', 'personal.search') }).fill('Rifter')
     await page.locator('[data-ship-id="587"]').click()
     await browserExpect(page.locator('#engine-status')).toHaveText(t('en', 'fit.available'))
+    const hull = decodeTypeInfo(await transport.request('catalog.type', { typeId: 587 }))
+    const unitStages: { stage: string; locale: Language; stats: HostFitResult['stats'] }[] = []
+    const assertUnits = async (result: HostFitResult, stage: string, locale: Language = 'en') => {
+      for (const [key, identity] of Object.entries(directStatAttributes)) {
+        const attribute = hull.attributeInfo?.[identity.id]
+        expect(attribute).toMatchObject({ name: identity.name, unitId: identity.unitId })
+        const unit = officialName(attribute?.unit?.displayName, locale)
+        expect(unit).toBeDefined()
+        // Independently returned final ship attributes, never catalog base values.
+        const value = result.stats[key]!
+        expect(Number.isFinite(value)).toBe(true)
+        expect(value).toBe(result.items.ship![identity.id])
+        const output = page!.locator(`[data-stat="${key}"]`)
+        await browserExpect(output).toHaveAttribute('data-value', String(value))
+        await browserExpect(output).toHaveAttribute('data-unit', unit!)
+        await browserExpect(output).toHaveText(t(locale, 'fit.value', {
+          value: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value), unit: unit!,
+        }))
+      }
+      // Actual zero and actual Unsupported are not fabricated boundary responses.
+      expect(result.stats['drone.bay_m3']).toBe(0)
+      expect(result.stats['drone.bandwidth_total_mbit_s']).toBe(0)
+      expect(result.unsupported).toContain('cap.stability')
+      await browserExpect(page!.locator('[data-stat="cap.stability"]')).toHaveText(t(locale, 'fit.unavailable'))
+      unitStages.push({ stage, locale, stats: result.stats })
+    }
+    const servedEvaluation = async (matches: (input: FitEvalRequest) => boolean) => {
+      const find = () => [...exchanges].reverse().find(entry => entry.method === 'fit.evaluate'
+        && matches(entry.params as FitEvalRequest))
+      await browserExpect.poll(() => Boolean(find())).toBe(true)
+      return decodeFitResult(find()!.result)
+    }
+    await assertUnits(await servedEvaluation(input => input.hullTypeId === 587 && input.modules.length === 0), 'new-fitting')
     await page.locator('#pilot').click()
     await page.locator(`[data-pilot-id="${person.id}"]`).click()
     await browserExpect(page.locator('#pilot')).toHaveAttribute('title', person.name)
+    await assertUnits(await servedEvaluation(input => input.hullTypeId === 587 && input.modules.length === 0
+      && JSON.stringify(input.skills) === JSON.stringify(person.profile)), 'local-pilot')
     const gun = decodeTypeInfo(await transport.request('catalog.type', { typeId: 2889 }))
     await page.locator('#search').fill(gun.type.name)
     await page.locator('#tree [data-id="2889"]').dblclick()
@@ -97,6 +140,7 @@ it('quiet combined noncombat flow uses fixed Host for pilot equipment loadout de
       hullTypeId: 587, modules: [{ rack: 'high', index: 0, typeId: 2889, state: 'online' }],
       drones: [], implants: [], boosters: [], skills: person.profile }))
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(equipped.stats['hp.shield']))
+    await assertUnits(equipped, 'equipment')
     await mkdir(output, { recursive: true })
     await page.screenshot({ path: resolve(output, '01-pilot-equipment.png') })
     await page.locator('#implant-config').click()
@@ -127,6 +171,7 @@ it('quiet combined noncombat flow uses fixed Host for pilot equipment loadout de
       expect(Number.isFinite(actual.stats[key])).toBe(true)
       await browserExpect(page.locator(`[data-stat="${key}"]`)).toHaveAttribute('data-value', String(actual.stats[key]))
     }
+    await assertUnits(actual, 'implant-booster')
     await page.screenshot({ path: resolve(output, '02-loadout-actual-values.png') })
     await page.locator('[data-fitted-type-id="2889"]').click({ button: 'right' })
     await page.getByRole('menuitem', { name: t('en', 'slots.showInfo'), exact: true }).click()
@@ -150,7 +195,34 @@ it('quiet combined noncombat flow uses fixed Host for pilot equipment loadout de
     await browserExpect(page.locator('[data-fitted-type-id="2889"]')).toBeVisible()
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(actual.stats['hp.shield']))
     expect(await libraryInvoke({}, 'list', undefined)).toEqual(savedReply)
+    await assertUnits(actual, 'saved-reopened')
     await page.screenshot({ path: resolve(output, '04-saved-reopened.png') })
+    const persisted = await readFile(resolve(directory, 'personal-fits.v1.json'), 'utf8')
+    const localState = () => page!.evaluate(() => JSON.stringify(Object.fromEntries(
+      Object.entries(localStorage).filter(([key]) => key !== 'fitlab-language').sort(([a], [b]) => a.localeCompare(b)))))
+    const storageBefore = await localState()
+    const historyState = async () => Promise.all(['#save-fit', '#undo', '#redo'].map(selector => page!.locator(selector).isDisabled()))
+    const historyBefore = await historyState(), requestsBefore = requestsStarted
+    const exchangesBefore = exchanges.length
+    await page.getByRole('link', { name: t('en', 'header.settings'), exact: true }).click()
+    for (const locale of ['ru', 'en'] as const) {
+      await page.locator('#settings-language').selectOption(locale)
+      await browserExpect(page.locator('html')).toHaveAttribute('lang', locale)
+      await assertUnits(actual, 'locale-only-saved-fitting', locale)
+      await browserExpect(page.locator('#save')).toHaveText(t(locale, 'personal.saved'))
+    }
+    await page.keyboard.press('Escape')
+    await browserExpect(page.locator('#flow-dialog')).not.toBeVisible()
+    // Flush renderer effects without a fixed sleep; count starts as well as replies.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(requestsStarted).toBe(requestsBefore)
+    expect(exchanges).toHaveLength(exchangesBefore)
+    expect(await localState()).toBe(storageBefore)
+    expect(await historyState()).toEqual(historyBefore)
+    expect(await readFile(resolve(directory, 'personal-fits.v1.json'), 'utf8')).toBe(persisted)
+    expect(await libraryInvoke({}, 'list', undefined)).toEqual(savedReply)
+    const localeOnly = { requestsBefore, requestsAfter: requestsStarted, repliesBefore: exchangesBefore,
+      repliesAfter: exchanges.length, storageUnchanged: true, persistenceUnchanged: true, historyUnchanged: true }
     await page.locator('#export-fit').click()
     const share = page.locator('.share-dialog[open]'), code = share.locator('textarea')
     await browserExpect(share.getByRole('status')).toHaveText(t('en', 'share.errorExportUnsupported'))
@@ -194,10 +266,12 @@ it('quiet combined noncombat flow uses fixed Host for pilot equipment loadout de
     expect(imported.request).toMatchObject({ skills: person.profile, modules: saved.request.modules, implants: [], boosters: [] })
     expect(imported.share).toEqual(decoded)
     expect(decodeFitResult(await transport.request('fit.evaluate', imported.request))).toEqual(equipped)
+    await assertUnits(equipped, 'supported-share-import-readback')
     await page.screenshot({ path: resolve(output, '07-share-import-readback.png') })
     expect(errors).toEqual([])
     await writeFile(resolve(output, 'actual-exchanges.json'), JSON.stringify({ lock, nativeElectron: false,
       productionBuild, persistenceDirectory: directory, person, equipped, actual, saved: savedReply.library, imported,
+      unitStages, localeOnly,
       share: { fullLoadoutRejected: true, explicitUnsavedVariant: true, codes, decoded }, exchanges }, null, 2))
     console.info('Actual combined fixed Host:', { skills: saved.request.skills, modules: saved.request.modules,
       implants: saved.request.implants, boosters: saved.request.boosters, shield: actual.stats['hp.shield'],
