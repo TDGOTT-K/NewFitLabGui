@@ -321,11 +321,15 @@ function restoreGroup(directory, group, destination, options = {}) {
 module.exports = { inventory, packGroup, packGroupArchives, verifyArchiveSet, verifyGroup, verifyEvidence, restoreEvidence, restoreGroup, validateDeclaredEntries,
   DECLARED_EVIDENCE, ARCHIVE_BUDGETS, ARCHIVE_CAP, PACK_BUDGET_MS }
 if (require.main === module) {
+  ;(async () => {
   try {
     const [command, first, second, third, fourth] = process.argv.slice(2)
     if (command === 'pack' && first && second && third && !fourth) {
-      const started = Date.now()
       if (!fs.existsSync(first)) fail('No test-results directory exists after an early test failure; preserving upstream status and original-path upload fallback')
+      // Only an affected write may wait for capacity; the unchanged60s packaging
+      // deadline begins after this explicit storage pause, before all pack work.
+      await require('./gui-artifact-registry.cjs').awaitPackCapacity(first, second)
+      const started = Date.now()
       for (const group of GROUPS) {
         const actual = inventory(first, group).length
         if (actual === 0) fail(`No ${group} screenshots were captured; preserving upstream status and original-path upload fallback`)
@@ -333,13 +337,19 @@ if (require.main === module) {
       }
       ensureParent(path.dirname(path.resolve(second)))
       fs.mkdirSync(second)
+      const retainedManifests = []
       for (const group of GROUPS) {
         const manifests = packGroupArchives(first, second, group, third)
+        retainedManifests.push(...manifests)
         for (const manifest of manifests) console.log(`${manifest.archive.name}: verified ${manifest.inventory.count} PNGs, ${manifest.inventory.bytes} original bytes, ${manifest.archive.bytes} archive bytes; SHA256 ${manifest.archive.sha256}; head ${manifest.head}`)
       }
+      // #153: inventory at production, without changing compression, grouping, source
+      // images, archive/member hashes or any acceptance budget. This is NOT terminal consent.
+      const registration = require('./gui-artifact-registry.cjs').registerProduction(first, second, third, retainedManifests)
       const elapsed = Date.now() - started
       if (elapsed > PACK_BUDGET_MS) fail(`Evidence packaging/verification exceeded ${PACK_BUDGET_MS} ms (${elapsed} ms)`)
       console.log(`Packaging and full original/archive verification: ${elapsed} ms`)
+      console.log(`Protected artifact registration: ${registration.file}; SHA256 ${registration.sha256}`)
     } else if (command === 'restore-group' && first && GROUPS.includes(second) && third) {
       const set = restoreGroup(first, second, third, { head: fourth })
       console.log(`Restored and verified ${set.inventory.count} original PNGs from ${set.archives.length} archives in ${path.resolve(third)}`)
@@ -356,4 +366,5 @@ if (require.main === module) {
   } catch (error) {
     console.error(error.message); process.exitCode = 1
   }
+  })()
 }
