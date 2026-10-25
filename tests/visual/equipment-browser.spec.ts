@@ -115,6 +115,91 @@ test('context menus, unavailable capabilities, Escape/outside close and focus re
   await page.keyboard.press('Escape')
 })
 
+// Old app.js:365–383 + style.css #menu: supplemental behavior/style parity,
+// not a new frozen screenshot or evidence that unsupported actions now work.
+test('equipment menu follows pointer and keyboard origin without editing or scrolling', async ({ page }) => {
+  await page.locator('#search').fill('碳铅弹 S')
+  const item = page.locator('#tree [data-id="178"]'), menu = page.getByRole('menu')
+  const readDraft = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.stringify({ input: workbench.input, past: workbench.past, future: workbench.future,
+      revision: workbench.revision, request: workbench.equipmentRequest,
+      storage: Object.fromEntries(Object.entries(localStorage).filter(([key]) => key !== 'fitlab.theme')) })
+  })
+  await expect(item).toBeVisible()
+  const before = await readDraft(), row = (await item.boundingBox())!
+  for (const theme of ['dark', 'light']) {
+    if (theme === 'light') await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
+    const scroll = await page.locator('#tree').evaluate(el => el.scrollTop)
+    for (const gesture of ['pointer', 'keyboard']) {
+      if (gesture === 'pointer') {
+        await item.evaluate(el => el.addEventListener('contextmenu', event => {
+          const pointer = event as MouseEvent
+          ;(window as unknown as { menuPointer: number[] }).menuPointer = [pointer.clientX, pointer.clientY]
+        }, { once: true }))
+        await item.click({ button: 'right', position: { x: 35, y: 22 } })
+      }
+      else { await item.focus(); await item.press('Shift+F10') }
+      await expect(menu.getByRole('menuitem').first()).toBeFocused()
+      // Wait for the old menu's 100ms appear treatment to settle, not mask it.
+      await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
+      const rect = (await menu.boundingBox())!
+      expect(rect.width).toBe(250)
+      const pointer = await page.evaluate(() => (window as unknown as { menuPointer: number[] }).menuPointer)
+      expect(rect.x).toBe(gesture === 'pointer' ? pointer[0] : row.x)
+      expect(rect.y).toBe(gesture === 'pointer' ? pointer[1] : row.y + row.height)
+      expect(await menu.evaluate(el => { const s = getComputedStyle(el); return [s.position, s.zIndex, s.borderColor, s.padding] }))
+        .toEqual(['fixed', '100', 'rgb(82, 114, 126)', '5px'])
+      const first = menu.getByRole('menuitem').first()
+      expect(await first.evaluate(el => { const s = getComputedStyle(el); return [s.display, s.gap, s.padding] })).toEqual(['flex', '10px', '9px'])
+      await expect(first.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+      await page.keyboard.press('End'); await expect(menu.getByRole('menuitem').last()).toBeFocused()
+      await page.keyboard.press('Home'); await expect(first).toBeFocused()
+      await page.keyboard.press('ArrowUp'); await expect(menu.getByRole('menuitem').last()).toBeFocused()
+      await page.keyboard.press('Tab'); await expect(menu).not.toBeVisible()
+      await item.press('Shift+F10'); await page.keyboard.press('Escape')
+      await expect(menu).not.toBeVisible(); await expect(item).toBeFocused()
+      expect(await page.locator('#tree').evaluate(el => el.scrollTop)).toBe(scroll)
+    }
+  }
+  // Theme is the sole intentional preference change; it is not part of the draft.
+  await page.getByRole('button', { name: '☾ 夜间', exact: true }).click()
+  expect(await readDraft()).toBe(before)
+})
+
+test('equipment menu clamps viewport edges and distinguishes internal from outside dismissal', async ({ page }) => {
+  await page.locator('#search').fill('碳铅弹 S')
+  const item = page.locator('#tree [data-id="178"]'), menu = page.getByRole('menu')
+  const openAt = (x: number, y: number) => item.evaluate((el, { x, y }) => {
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+  }, { x, y })
+  await openAt(1438, 898)
+  await expect(menu).toBeVisible()
+  await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
+  let rect = (await menu.boundingBox())!
+  // Match old offsetHeight rounding exactly, including a fractional CSS height.
+  expect(rect.x + rect.width).toBe(1432)
+  expect(rect.y).toBe(900 - await menu.evaluate(el => (el as HTMLElement).offsetHeight) - 8)
+  await menu.dispatchEvent('wheel', { deltaY: 10 }); await expect(menu).toBeVisible()
+  await menu.getByRole('menuitem').first().dispatchEvent('pointerdown'); await expect(menu).toBeVisible()
+  await page.locator('#search').dispatchEvent('wheel', { deltaY: 10 }); await expect(menu).not.toBeVisible()
+  await openAt(-10, -10)
+  await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
+  rect = (await menu.boundingBox())!
+  expect(rect.x).toBe(8); expect(rect.y).toBe(8)
+  await page.setViewportSize({ width: 1440, height: 880 }); await expect(menu).not.toBeVisible()
+  // A smaller viewport scrolls INSIDE the menu, never beyond its 8px margins.
+  await page.setViewportSize({ width: 240, height: 200 })
+  await openAt(239, 199)
+  await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
+  rect = (await menu.boundingBox())!
+  expect(rect.x).toBe(8); expect(rect.y).toBe(8)
+  expect(rect.width).toBe(224); expect(rect.height).toBe(184)
+  expect(await menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  await menu.dispatchEvent('wheel', { deltaY: 50 }); await expect(menu).toBeVisible()
+  await page.locator('#search').dispatchEvent('pointerdown'); await expect(menu).not.toBeVisible()
+})
+
 test('rack/charge filters cannot invent compatibility; clearing restores the tree', async ({ page }) => {
   for (const filter of [{ rack: 'high', index: 0 }, { moduleTypeId: 123 }]) {
     await page.evaluate(async filter => {
