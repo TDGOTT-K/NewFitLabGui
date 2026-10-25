@@ -452,7 +452,7 @@ conditional on `failure()` and its upload is also non-blocking.
 Each contains one or more lossless Brotli-compressed tar archives and matching manifests.
 Settings directories use stable numbered names such as `settings-001.tar.br` (a single
 directory retains `settings.tar.br`). Share and Host keep their original single archives
-and 12/58 MiB whole-group budgets. Settings directories are kept together and sorted by
+and 12/72 MiB whole-group budgets. Settings directories are kept together and sorted by
 path, independently of filesystem enumeration order. `<group>.set.json` records the complete
 inventory and all archive names, sizes, and hashes so missing parts cannot go unnoticed.
 Every archive remains under the unchanged 120 MiB transport cap. Compression does not change
@@ -500,11 +500,16 @@ exists after an early failure or change any cleanup policy. Preserve the exact c
 before replacement when local review is required. The overall job must still finish
 within 30 minutes; completed test steps alone do not make a cancelled run acceptable.
 
-The 17a355a validation inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
+The historical 17a355a baseline inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
 11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
 (settings), 10,208,158 bytes (share) and 53,113,827 bytes (Host), produced and independently
-checked in 13.899 seconds. These limits (120 MiB per settings archive, 12/58 MiB per complete
+checked in 13.899 seconds. For #141, read-only measurement of the preserved #140
+f908749/run40165609367 originals reproduced 64,312,505 bytes for 392 Host PNGs;
+their complete union with #136 f2a7270's existing 31 PNGs measured 67,403,208 bytes
+with the unchanged lossless algorithm, leaving 8,094,264 bytes below 72 MiB
+(75,497,472 bytes). This cross-head capacity diagnostic is not a successful CI pack;
+the original #140 run still failed and has no Host pack. Current limits (120 MiB per settings archive, 12/72 MiB per complete
 share/Host bundle,
 60 seconds packaging and full verification) are CI failures if exceeded; they never permit
 omitting evidence. The prior raw settings artifact grew from 442 paths/97.9 MB on #61 to

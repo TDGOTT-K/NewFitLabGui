@@ -6,7 +6,8 @@ const { brotliCompressSync, brotliDecompressSync, constants } = require('node:zl
 const { DECLARED_EVIDENCE, validateDeclaredEntries } = require('./review-evidence-registry.cjs')
 
 const GROUPS = ['settings', 'share', 'host']
-const ARCHIVE_BUDGETS = { settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 }
+// #141: retained 423-image Host union measures 67,403,208 bytes without changing compression.
+const ARCHIVE_BUDGETS = { settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 72 * 1024 * 1024 }
 const ARCHIVE_CAP = 125829120
 const PACK_BUDGET_MS = 60_000
 const LIMIT = 512 * 1024 * 1024
@@ -194,7 +195,7 @@ function packGroupArchives(root, output, group, head, options = {}) {
   if (!entries.length) fail(`No ${group} screenshots captured; preserving upstream result and original upload fallback`)
   validateDeclaredEntries(entries, group, options.registry ?? DECLARED_EVIDENCE)
   // Settings is the growing 120 MiB evidence set addressed by #77. Keep the
-  // smaller share/host bundles and their existing whole-group budgets intact.
+  // share/host bundles whole, within their respective 12/72 MiB budgets.
   const partitions = group === 'settings' ? partitionEntries(entries) : [{ directory: null, entries }]
   const names = partitions.length === 1
     ? [`${group}.tar.br`]

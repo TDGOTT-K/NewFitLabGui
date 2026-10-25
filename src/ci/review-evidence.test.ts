@@ -3,9 +3,10 @@ import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, symlinkSync, readdirSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
+import { runInNewContext } from 'node:vm'
 import { spawnSync } from 'node:child_process'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const require = createRequire(import.meta.url)
 type Manifest = { format: number; group: string; head: string; tarBytes: number;
@@ -51,6 +52,29 @@ function fixture() {
     manifest.archive.bytes = archiveBytes.length; manifest.archive.sha256 = hash(archiveBytes); rewrite()
   }
   return { root, source, output, dir, original, manifest, archive, file, rewrite, tarChange }
+}
+
+function transportBoundary(compressedBytes: number) {
+  // Evaluate the unchanged production source in an isolated VM. Only compression
+  // output size is stubbed: no giant/random PNGs or production test hooks.
+  const compress = vi.fn((_tar: Buffer, options: unknown) => {
+    expect(options).toEqual({ params: {
+      [constants.BROTLI_PARAM_QUALITY]: 4, [constants.BROTLI_PARAM_LGWIN]: 24,
+    } })
+    return Buffer.alloc(compressedBytes)
+  })
+  const toolRequire = createRequire(new URL('../../tools/review-evidence.cjs', import.meta.url))
+  const source = readFileSync(new URL('../../tools/review-evidence.cjs', import.meta.url), 'utf8')
+  const isolated = runInNewContext(source + '\n({ buildArchive, validateManifest, packGroupArchives })', {
+    Buffer, module: { exports: {} },
+    require: (name: string) => name === 'node:zlib'
+      ? { ...toolRequire(name), brotliCompressSync: compress } : toolRequire(name),
+  }) as {
+    buildArchive(root: string, group: string, head: string, entries: Manifest['entries'], name: string): { manifest: Manifest }
+    validateManifest(manifest: Manifest, head: string): void
+    packGroupArchives: typeof packGroupArchives
+  }
+  return { ...isolated, compress }
 }
 describe('lossless screenshot review evidence transport', () => {
   describe('complete Item Info requirements locale/theme/state declarations', () => {
@@ -163,11 +187,11 @@ describe('lossless screenshot review evidence transport', () => {
     expect(existsSync(join(destination, f.dir, 'attachments'))).toBe(false)
   })
   it('preserves the measured lossless archive/runtime budgets', () => {
-    expect(ARCHIVE_BUDGETS).toEqual({ settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 58 * 1024 * 1024 })
+    expect(ARCHIVE_BUDGETS).toEqual({ settings: 120 * 1024 * 1024, share: 12 * 1024 * 1024, host: 75_497_472 })
     expect(ARCHIVE_CAP).toBe(125829120)
     expect(PACK_BUDGET_MS).toBe(60_000)
   })
-  it.each(['share', 'host'])('keeps the smaller %s whole-group archive and budget intact', group => {
+  it.each(['share', 'host'])('keeps the %s whole-group archive without splitting directories', group => {
     const f = fixture(), directories = group === 'share' ? ['keyed-share-one', 'keyed-share-two']
       : ['host-catalog-localization', 'personal-fitting-localization']
     const paths = directories.map(directory => `${directory}/${group === 'share' ? 'share-' : ''}example.png`)
@@ -180,6 +204,53 @@ describe('lossless screenshot review evidence transport', () => {
     expect(manifests[0]!.archive.name).toBe(`${group}.tar.br`)
     expect(manifests[0]!.entries).toHaveLength(2)
     expect(verifyGroup(join(f.output, group), group, { head, registry }).manifests).toEqual(manifests)
+  })
+  it.each(['host', 'share'])('accepts exactly the %s budget and rejects a manifest one byte above it', group => {
+    const f = fixture(), directory = group === 'host' ? 'host-catalog-localization' : 'keyed-share-boundary'
+    const file = `${directory}/${group === 'share' ? 'share-' : ''}boundary.png`
+    mkdirSync(join(f.source, directory)); writeFileSync(join(f.source, file), f.original)
+    const entries = [{ path: file, bytes: f.original.length, sha256: hash(f.original) }]
+    const tool = transportBoundary(ARCHIVE_BUDGETS[group]!)
+    const { manifest } = tool.buildArchive(f.source, group, head, entries, `${group}.tar.br`)
+    expect(manifest.archive.bytes).toBe(ARCHIVE_BUDGETS[group])
+    expect(() => tool.validateManifest(manifest, head)).not.toThrow()
+    expect(tool.compress).toHaveBeenCalledOnce()
+    expect(() => tool.validateManifest({ ...manifest, archive: { ...manifest.archive, bytes: manifest.archive.bytes + 1 } }, head))
+      .toThrow(/Invalid evidence inventory\/archive totals/)
+  })
+  it.each(['host', 'share'])('rejects %s budget plus one before writing or splitting a whole-group pack', group => {
+    const f = fixture(), directories = group === 'host'
+      ? ['host-catalog-localization', 'personal-fitting-localization'] : ['keyed-share-one', 'keyed-share-two']
+    const paths = directories.map(directory => `${directory}/${group === 'share' ? 'share-' : ''}boundary.png`)
+    for (const file of paths) {
+      mkdirSync(join(f.source, file.split('/')[0]!)); writeFileSync(join(f.source, file), f.original)
+    }
+    const output = join(f.root, 'boundary-output'); mkdirSync(output)
+    const tool = transportBoundary(ARCHIVE_BUDGETS[group]! + 1)
+    expect(() => tool.packGroupArchives(f.source, output, group, head, { registry: { [group]: [{ paths }] } }))
+      .toThrow(`${group} evidence archive exceeds measured transport budget`)
+    expect(tool.compress).toHaveBeenCalledOnce()
+    expect(readdirSync(output)).toEqual([])
+    for (const file of paths) expect(readFileSync(join(f.source, file))).toEqual(f.original)
+  })
+  it.each(['host', 'share'])('enforces the %s budget over the complete archive union, not per part', group => {
+    const f = fixture(), directory = group === 'host' ? 'host-catalog-localization' : 'keyed-share-union'
+    const entries = ['one', 'two'].map(name => ({
+      path: `${directory}/${group === 'share' ? 'share-' : ''}${name}.png`, bytes: f.original.length, sha256: hash(f.original),
+    }))
+    // Stub only the already-verified manifest input to isolate aggregate budgeting.
+    // Real decoding, hashes and exact unions remain exercised by the tests below.
+    const toolRequire = createRequire(new URL('../../tools/review-evidence.cjs', import.meta.url))
+    const source = readFileSync(new URL('../../tools/review-evidence.cjs', import.meta.url), 'utf8')
+    const verify = runInNewContext(source + '\nverifyEvidence = (_archive, manifest) => ({ manifest }); verifyArchiveSet', {
+      Buffer, module: { exports: {} }, require: toolRequire,
+    }) as (archives: { manifestFile: Manifest }[], options: SetOptions) => { entries: Manifest['entries'] }
+    const archives = entries.map(entry => ({ manifestFile: { ...f.manifest, group, entries: [entry],
+      archive: { ...f.manifest.archive, bytes: ARCHIVE_BUDGETS[group]! / 2 } } }))
+    const options = { group, head, expectedEntries: entries, registry: { [group]: [{ paths: entries.map(entry => entry.path) }] } }
+    expect(verify(archives, options).entries).toEqual(entries)
+    archives[1]!.manifestFile.archive.bytes++
+    expect(() => verify(archives, options)).toThrow(`${group} evidence archive exceeds measured transport budget`)
   })
   it('splits by directory deterministically and verifies the exact archive union', () => {
     const f = fixture(), secondDir = 'keyed-settings-second', secondPath = `${secondDir}/settings-second.png`
