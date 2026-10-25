@@ -46,7 +46,8 @@ try {
 $archive = [pscustomobject]@{Path=$archivePath; Manifest=[pscustomobject]@{
     archive=[pscustomobject]@{bytes=(Get-Item -LiteralPath $archivePath).Length; sha256=(HashFile $archivePath)}
     entries=@([pscustomobject]@{path='canonical.png'; bytes=$body.Length; sha256=$hash})}}
-$inventory = @('alias.png','second.png') | ForEach-Object { [pscustomobject]@{path=$_; bytes=$body.Length; sha256=$hash} }
+$longRelative = ('long-nested-' + ('x' * 90) + '/long-' + ('y' * 90) + '.png')
+$inventory = @('alias.png','second.png',$longRelative) | ForEach-Object { [pscustomobject]@{path=$_; bytes=$body.Length; sha256=$hash} }
 $info = [pscustomobject]@{Run=$run; Inventory=@($inventory); Archives=@($archive)}
 IndexRun $info
 $row = [pscustomobject]@{Path=(Join-Path $originals 'alias.png'); Relative='alias.png'; Bytes=$body.Length; SHA256=$hash;
@@ -92,6 +93,14 @@ try {
     finally { $heldSource.Dispose() }
     Check (Test-Path -LiteralPath $second.Path) 'busy original retained'
     Check ((ReadJournal $info).Count -eq 1) 'busy source did not append journal'
+    $long = $row.PSObject.Copy(); $long.Relative=$longRelative; $long.Path=Join-Path $originals $longRelative
+    RestoreFiles $info $originals @($long)
+    [IO.File]::SetCreationTimeUtc($long.Path, [datetime]::UtcNow.AddDays(-3))
+    [IO.File]::SetLastWriteTimeUtc($long.Path, [datetime]::UtcNow.AddDays(-3))
+    Check ($long.Path.Length -gt 260) 'long-path fixture exceeds Win32 MAX_PATH'
+    Check (DeleteDuplicate $info $long $log $saved) 'long-path verified handle deletion succeeds'
+    RestoreFiles $info $originals @($long)
+    Check ((HashFile $long.Path) -eq $hash) 'long-path original restores exact bytes'
     Reject { $null = Child $originals '../outside.png' -AllowMissing } 'parent traversal refused'
     Reject { $null = Child $originals 'C:/outside.png' -AllowMissing } 'absolute target refused'
     Reject { $null = Child $originals 'a.png:stream' -AllowMissing } 'ADS refused'

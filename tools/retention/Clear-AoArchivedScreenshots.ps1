@@ -267,18 +267,22 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 public static class GuiArchivedPngHandle {
+  static string Extended(string p) {
+    if(p.StartsWith(@"\\?\")) return p;
+    return p.StartsWith(@"\\") ? @"\\?\UNC\"+p.Substring(2) : @"\\?\"+p;
+  }
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
   static extern SafeFileHandle CreateFileW(string p, uint access, uint share, IntPtr sa, uint creation, uint flags, IntPtr template);
   [DllImport("kernel32.dll", SetLastError=true)]
   static extern bool SetFileInformationByHandle(SafeFileHandle h, int c, ref int info, uint size);
   public static FileStream Open(string path) {
-    var h=CreateFileW(path,0x80010000,0,IntPtr.Zero,3,0x00200000,IntPtr.Zero);
-    if(h.IsInvalid) { h.Dispose(); throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()); }
+    var h=CreateFileW(Extended(path),0x80010000,0,IntPtr.Zero,3,0x00200000,IntPtr.Zero);
+    if(h.IsInvalid) { int error=Marshal.GetLastWin32Error(); h.Dispose(); throw new System.ComponentModel.Win32Exception(error, "Verified source open failed: "+path); }
     return new FileStream(h, FileAccess.Read);
   }
   public static SafeFileHandle HoldDirectory(string path) {
-    var h=CreateFileW(path,0,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);
-    if(h.IsInvalid) { h.Dispose(); throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()); }
+    var h=CreateFileW(Extended(path),0,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);
+    if(h.IsInvalid) { int error=Marshal.GetLastWin32Error(); h.Dispose(); throw new System.ComponentModel.Win32Exception(error); }
     return h;
   }
   public static void MarkDeleted(FileStream source) {
