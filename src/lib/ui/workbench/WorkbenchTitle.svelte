@@ -32,6 +32,7 @@
   function openLoadouts() { loadoutOpen = true; loadoutDialog.showModal() }
   let pilotOpen = $state(false)
   let pilotButton = $state<HTMLButtonElement>()
+  let pilotPicker: { toggle(): void }
 
   async function rename() {
     name = workbench.fit.name; renaming = true
@@ -127,7 +128,7 @@
     <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || t('workbenchTitle.noNotes')}</div>
   </section>
   <div class="fit-actions">
-    <button id="pilot" bind:this={pilotButton} class="pilot-identity" aria-haspopup="dialog" aria-controls="pilot-dialog" aria-expanded={pilotOpen} aria-label={t('workbenchTitle.switchPilot', { name: workbench.fit.characterName })} title={workbench.fit.characterName} onclick={() => { pilotOpen = !pilotOpen }}>
+    <button id="pilot" bind:this={pilotButton} class="pilot-identity" aria-haspopup="dialog" aria-controls="pilot-dialog" aria-expanded={pilotOpen} aria-label={t('workbenchTitle.switchPilot', { name: workbench.fit.characterName })} title={workbench.fit.characterName} onclick={() => pilotPicker.toggle()}>
       <span class="pilot-portrait">
         <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" />{#if workbench.input.skills.defaultLevel === 0 && Object.values(workbench.input.skills.levels).every(level => level === 0)}<text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">{language.number(0)}</text>{:else}<circle cx="18" cy="11" r="4" fill="currentColor" /><path d="M11 21a7 7 0 0 1 14 0" fill="currentColor" />{/if}{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
       </span>
@@ -167,7 +168,7 @@
   <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
   <LoadoutPlans active={loadoutOpen} onapplied={() => loadoutDialog.close()} />
 </dialog>
-<PilotDialog bind:open={pilotOpen} anchor={pilotButton} />
+<PilotDialog bind:this={pilotPicker} bind:open={pilotOpen} anchor={pilotButton} />
 
 <style>
   .title { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(180px, 1fr) 360px; gap: 12px; align-items: center; margin-bottom: 12px; flex-shrink: 0; }

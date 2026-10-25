@@ -40,6 +40,10 @@
     open = false
     if (focus && anchor?.isConnected) anchor.focus({ preventScroll: true })
   }
+  export function toggle() {
+    if (open) close()
+    else open = true
+  }
   $effect(() => {
     if (!open) return
     // Read only this GUI's independent saved roster; opening never mutates it or the fit.
