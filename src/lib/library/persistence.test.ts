@@ -2,7 +2,8 @@ import { createRequire } from 'node:module'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runInNewContext } from 'node:vm'
 import { fittingFromInput, engineInput } from '../workbench/fitting'
 import { ALL_FIVE } from '../engine/types'
 import type { PersonalFit } from './personal.svelte'
@@ -29,6 +30,46 @@ async function library() {
 afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
 
 describe('main-process personal library', () => {
+  it('routes preload rename only through the fixed personal-fit operation and primitive metadata', async () => {
+    const exposed: Record<string, unknown> = {}, invoke = vi.fn(async () => ({ ok: false, code: 'LIBRARY_IO' }))
+    runInNewContext(await readFile(new URL('../../../desktop/preload.cjs', import.meta.url), 'utf8'), {
+      require: (specifier: string) => {
+        expect(specifier).toBe('electron')
+        return { contextBridge: { exposeInMainWorld: (key: string, value: unknown) => { exposed[key] = value } }, ipcRenderer: { invoke } }
+      },
+    })
+    const bridge = exposed.fitlabPersonalFits as { rename(id: string, name: string): Promise<unknown> }
+    expect(await bridge.rename(fit().id, 'Opaque <b>{name} $&</b>')).toEqual({ ok: false, code: 'LIBRARY_IO' })
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('fitlab:personal-fits', 'rename', { id: fit().id, name: 'Opaque <b>{name} $&</b>' })
+    expect(Object.keys(bridge).sort()).toEqual(['delete', 'list', 'rename', 'save', 'select'])
+  })
+
+  it('keeps original bytes and selected identity after a failed rename atomic write', async () => {
+    const { directory, store } = await library(), original = fit()
+    await store.save(original)
+    const before = await readFile(store.file, 'utf8'), fs = await import('node:fs/promises')
+    const failing = new PersonalFitLibrary(directory, { ...fs, rename: async () => { throw Object.assign(new Error('synthetic failure'), { code: 'EACCES' }) } })
+    await expect(failing.rename({ id: original.id, name: 'Must not commit' })).rejects.toMatchObject({ code: 'EACCES' })
+    expect(await readFile(store.file, 'utf8')).toBe(before)
+    expect(await store.list()).toEqual({ version: 1, fits: [original], selectedId: original.id })
+    expect(await readdir(directory)).toEqual(['personal-fits.v1.json'])
+  })
+
+  it('atomically renames only the requested metadata while preserving selection, full inputs and restart state', async () => {
+    const { directory, store } = await library(), original = fit()
+    const other = { ...fit(), id: 'personal-22345678-1234-1234-1234-123456789abc' }
+    await store.save(original); await store.save(other); await store.select(original.id)
+    await store.rename({ id: other.id, name: '  Opaque <b>{name} $&</b>  ' })
+    expect(await new PersonalFitLibrary(directory).list()).toEqual({ version: 1, selectedId: original.id,
+      fits: [original, { ...other, name: 'Opaque <b>{name} $&</b>' }] })
+    const before = await readFile(store.file, 'utf8')
+    for (const value of [{ id: other.id, name: ' ' }, { id: other.id, name: 'x'.repeat(121) }, { id: other.id, name: 'Valid', request: {} }]) {
+      await expect(Promise.resolve().then(() => store.rename(value))).rejects.toMatchObject({ code: 'LIBRARY_INVALID' })
+    }
+    await expect(store.rename({ id: 'missing', name: 'Name' })).rejects.toMatchObject({ code: 'LIBRARY_NOT_FOUND' })
+    expect(await readFile(store.file, 'utf8')).toBe(before)
+  })
+
   it('round-trips optional local pilot identity and exact manual skills while accepting older records', async () => {
     const { directory, store } = await library(), original = fit()
     const selected = { ...original, characterId: 'synthetic-local-pilot',
@@ -149,5 +190,10 @@ describe('main-process personal library', () => {
     expect(await invoke(true, 'list')).toEqual({ ok: true, library: { version: 1, fits: [], selectedId: null } })
     expect(await invoke(false, 'select', fit().id)).toEqual({ ok: false, code: 'IPC_DENIED' })
     expect(await invoke(true, 'select', 'missing')).toEqual({ ok: false, code: 'LIBRARY_NOT_FOUND' })
+    expect(await invoke(false, 'rename', { id: fit().id, name: 'Denied' })).toEqual({ ok: false, code: 'IPC_DENIED' })
+    expect(await invoke(true, 'rename', { id: fit().id, name: 'Name', path: 'arbitrary path' })).toEqual({ ok: false, code: 'LIBRARY_INVALID' })
+    await invoke(true, 'save', fit())
+    expect(await invoke(true, 'rename', { id: fit().id, name: 'Trusted rename' })).toMatchObject({ ok: true,
+      library: { fits: [{ ...fit(), name: 'Trusted rename' }], selectedId: fit().id } })
   })
 })

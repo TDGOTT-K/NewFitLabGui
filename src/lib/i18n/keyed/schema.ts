@@ -379,6 +379,7 @@ export interface MessageParams {
   'library.allFits': Record<string, never>
   'library.anyTag': Record<string, never>
   'library.categories': Record<string, never>
+  'library.fitActions': Record<string, never>
   'library.fitCount': { count: number; visible: string | number }
   'library.fixtureLabel': Record<string, never>
   'library.importImage': Record<string, never>
@@ -390,6 +391,10 @@ export interface MessageParams {
   'library.priceHint': Record<string, never>
   'library.referencePrice': Record<string, never>
   'library.removeTag': { tag: string | number }
+  'library.rename': Record<string, never>
+  'library.renameName': Record<string, never>
+  'library.renameTitle': Record<string, never>
+  'library.renamed': Record<string, never>
   'library.resultsLabel': Record<string, never>
   'library.scanHint': Record<string, never>
   'library.searchLabel': Record<string, never>

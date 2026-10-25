@@ -472,6 +472,36 @@ export class WorkbenchStore {
     } finally { this.saving = false }
   }
 
+  /** Old Library rename explicitly saves the current working snapshot, not the
+   * older library row. Only a successful, still-owned receipt may replace it. */
+  async renamePersonal(id: string, name: string) {
+    name = name.trim()
+    if (!personalLibrary.bridge || this.saving || this.intent || this.applying || !name || name.length > 120) return false
+    const current = this.fit.id === id, generation = this.draftGeneration
+    if (!id.startsWith('personal-') || !current && !personalLibrary.fits.some(fit => fit.id === id)) return false
+    this.saving = true
+    try {
+      if (!current) return await personalLibrary.rename(id, name)
+      while (this.pendingEdits.size && generation === this.draftGeneration) await this.editQueue
+      if (generation !== this.draftGeneration || this.fit.id !== id) return false
+      const snapshot = this.snapshot()
+      const record: PersonalFit = { id, ...metadata(snapshot.metadata), name, characterName: this.fit.characterName,
+        ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
+        request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
+      if (!await personalLibrary.save(record)) return false
+      if (generation === this.draftGeneration && this.fit.id === id) {
+        if (sameDraftValue(this.snapshot(), snapshot)) this.replacePersonal(record)
+        else {
+          // A newer edit remains unsaved; never overwrite it with this receipt.
+          this.markSaved({ ...snapshot, metadata: { ...snapshot.metadata, name } })
+          this.personalStatus = { key: 'personal.unsaved', params: {} }
+        }
+      }
+      return true
+    } finally { this.saving = false }
+  }
+
   edit(next: FitMetadata, message: Message) {
     this.commit({ metadata: metadata(next), fitting: $state.snapshot(this.fitting) }, message)
   }

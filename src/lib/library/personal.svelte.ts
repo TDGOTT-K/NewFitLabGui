@@ -17,6 +17,8 @@ export type LibraryReply = { ok: true; library: PersonalLibrary } | { ok: false;
 export interface PersonalFitBridge {
   list(): Promise<LibraryReply>
   save(fit: PersonalFit): Promise<LibraryReply>
+  /** Metadata-only update of another saved row; never changes selection. */
+  rename?(id: string, name: string): Promise<LibraryReply>
   delete(id: string): Promise<LibraryReply>
   select(id: string): Promise<LibraryReply>
 }
@@ -37,6 +39,13 @@ export class PersonalLibraryStore {
   }
   async load() { return this.bridge ? this.receive(this.bridge.list()) : false }
   async save(fit: PersonalFit) { return this.bridge ? this.receive(this.bridge.save(fit)) : false }
+  async rename(id: string, name: string) {
+    if (!this.bridge?.rename) {
+      this.error = { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } }
+      return false
+    }
+    return this.receive(this.bridge.rename(id, name))
+  }
   async delete(id: string) { return this.bridge ? this.receive(this.bridge.delete(id)) : false }
   async select(id: string) { return this.bridge ? this.receive(this.bridge.select(id)) : false }
 }
