@@ -42,13 +42,19 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       }).pilotExchanges)
       const before = { exchanges: await exchanges(), disk: await disk(), storage: await page.evaluate(() => ({ ...localStorage })) }
       const picker = page.locator('#pilot-dialog'), trigger = page.locator('#pilot')
-      for (const action of ['escape', 'toggle', 'outside']) {
+      for (const action of ['escape', 'toggle', 'outside', 'keyboard-outside']) {
         await trigger.click(); await ui(picker).toBeVisible()
         expect(await picker.evaluate(element => element.matches(':modal'))).toBe(false)
         await picker.locator('input').fill('Synthetic')
         if (action === 'escape') await page.keyboard.press('Escape')
         else if (action === 'toggle') await trigger.click()
-        else await page.locator('#fit-notes-text').click()
+        else if (action === 'outside') await page.locator('#fit-notes-text').click()
+        else {
+          await page.keyboard.press('Shift+Tab')
+          expect(await picker.evaluate(el => el.contains(document.activeElement))).toBe(false)
+          await page.keyboard.press('Escape')
+          await ui(trigger).toBeFocused()
+        }
         await ui(picker).not.toBeVisible()
       }
       await page.waitForTimeout(250) // Include the computation debounce, not only immediate state.

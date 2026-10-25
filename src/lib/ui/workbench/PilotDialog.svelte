@@ -65,13 +65,21 @@
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !panel?.contains(event.target) && !anchor?.contains(event.target)) close()
     }
+    const escapeOutside = (event: KeyboardEvent) => {
+      if (!open || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return
+      // Nonmodal focus can leave this picker. Foreground menus/dialogs own their Escape.
+      if (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"], dialog[open]')) return
+      event.preventDefault(); event.stopPropagation(); close(true)
+    }
     const route = () => close()
     document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escapeOutside)
     window.addEventListener('hashchange', route)
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
     return () => {
       document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escapeOutside)
       window.removeEventListener('hashchange', route)
       window.removeEventListener('resize', position)
       window.removeEventListener('scroll', position, true)

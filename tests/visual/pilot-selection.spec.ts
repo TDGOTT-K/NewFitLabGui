@@ -89,6 +89,50 @@ test('pilot picker is anchored and nonmodal; search focus, trigger toggle, outsi
   await expect(page.locator('#pilot')).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('Escape cancels the open pilot picker after Tab or Shift-Tab leaves it without changing the draft', async ({ page }) => {
+  const trigger = page.locator('#pilot'), picker = page.locator('#pilot-dialog')
+  const before = await state(page)
+  const roster = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+  for (const direction of ['Tab', 'Shift+Tab']) {
+    await trigger.click()
+    if (direction === 'Tab') await picker.locator('button:enabled').last().focus()
+    await page.keyboard.press(direction)
+    expect(await picker.evaluate(el => el.contains(document.activeElement))).toBe(false)
+    await expect(picker).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(picker).not.toBeVisible()
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(await state(page)).toBe(before)
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(roster)
+  }
+})
+
+test('picker Escape respects composing input, handled editor keys and an active modal', async ({ page }) => {
+  const trigger = page.locator('#pilot'), picker = page.locator('#pilot-dialog')
+  const before = await state(page)
+  await trigger.click()
+  await picker.locator('input').dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+  await expect(picker).toBeVisible()
+  // A focused inline editor owns Escape; the picker must not swallow its cancellation.
+  await page.locator('#rename-fit').focus(); await page.keyboard.press('Enter')
+  await page.locator('.fit-name-input').fill('Cancel this rename')
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeVisible()
+  expect(await state(page)).toBe(before)
+  // Opening by keyboard avoids an outside pointer cancellation.
+  await page.locator('#edit-fit-notes').focus(); await page.keyboard.press('Enter')
+  const modal = page.locator('.notes-dialog')
+  await expect(modal).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(modal).not.toBeVisible()
+  await expect(picker).toBeVisible()
+  await expect(page.locator('#edit-fit-notes')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(picker).not.toBeVisible(); await expect(trigger).toBeFocused()
+  expect(await state(page)).toBe(before)
+})
+
 test('pilot picker reads shared folders, searches names and keeps viewport bounds/scroll without changing snapshots', async ({ page }) => {
   await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({
     folders: [{ id: 'synthetic-folder', name: 'Synthetic folder' }],
