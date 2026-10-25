@@ -1,0 +1,140 @@
+import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve, sep } from 'node:path'
+import { chromium, expect as browserExpect, type Page } from '@playwright/test'
+import { expect, it } from 'vitest'
+import { decodeEngineInfo, decodeFitResult, type HostReply } from '../engine/host-contract'
+import type { PersonalFit, LibraryReply } from '../library/personal.svelte'
+import { t } from '../i18n/keyed/messages'
+
+const require = createRequire(import.meta.url)
+const { HostTransport, hostOptions } = require('../../../desktop/host-transport.cjs')
+const { registerHostIpc } = require('../../../desktop/host-ipc.cjs')
+const { PersonalFitLibrary, registerPersonalFitIpc } = require('../../../desktop/personal-fits.cjs')
+const lock = require('../../../tools/host-artifact-lock.json')
+
+// Actual pinned stdio and production persistence/UI under headless Chromium.
+// The test bridge is not native preload/security/focus/pack acceptance.
+it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs', async () => {
+  const transport = new HostTransport(hostOptions())
+  const browser = await chromium.launch({ headless: true })
+  const directory = await mkdtemp(resolve(tmpdir(), 'newfitlab-loadout-'))
+  const output = resolve('test-results', 'host-catalog-localization')
+  const exchanges: { method: string; params: unknown; result: unknown }[] = []
+  const errors: string[] = []
+  let page: Page | undefined
+  const request = transport.request.bind(transport)
+  transport.request = async (method: string, params: unknown) => {
+    const result = await request(method, params)
+    exchanges.push({ method, params: structuredClone(params), result: structuredClone(result) })
+    return result
+  }
+  try {
+    const identity = decodeEngineInfo(await transport.request('engine.info', {}))
+    expect(identity).toMatchObject({ schemaVersion: lock.schemaVersion, engineVersion: lock.engineVersion,
+      dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256 })
+    const baseline = decodeFitResult(await transport.request('fit.evaluate', { schemaVersion: 'fit-eval-v1', hullTypeId: 587,
+      modules: [], drones: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } }))
+    let hostInvoke!: (event: unknown, operation: string, params: unknown) => Promise<HostReply>
+    let libraryInvoke!: (event: unknown, operation: string, params: unknown) => Promise<LibraryReply>
+    registerHostIpc({ handle: (_channel: string, handler: typeof hostInvoke) => { hostInvoke = handler } }, transport, () => true)
+    const reopenLibrary = () => registerPersonalFitIpc({ handle: (_channel: string, handler: typeof libraryInvoke) => { libraryInvoke = handler } }, new PersonalFitLibrary(directory), () => true)
+    reopenLibrary()
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    page.on('pageerror', error => errors.push(error.message))
+    await page.exposeFunction('actualHostCall', (operation: string, params: unknown) => hostInvoke({}, operation, params))
+    await page.exposeFunction('actualLibraryCall', (operation: string, params: unknown) => libraryInvoke({}, operation, params))
+    await page.addInitScript(() => {
+      localStorage.setItem('fitlab-language', 'en')
+      const bridge = window as unknown as {
+        actualHostCall: (operation: string, params: unknown) => Promise<HostReply>
+        actualLibraryCall: (operation: string, params?: unknown) => Promise<LibraryReply>
+      }
+      window.fitlabEngine = {
+        engineInfo: () => bridge.actualHostCall('engineInfo', {}), evaluateFit: p => bridge.actualHostCall('evaluateFit', p),
+        searchCatalog: p => bridge.actualHostCall('searchCatalog', p), catalogType: p => bridge.actualHostCall('catalogType', p),
+        catalogCharges: p => bridge.actualHostCall('catalogCharges', p),
+      }
+      window.fitlabPersonalFits = {
+        list: () => bridge.actualLibraryCall('list'), save: p => bridge.actualLibraryCall('save', p),
+        delete: p => bridge.actualLibraryCall('delete', p), select: p => bridge.actualLibraryCall('select', p),
+      }
+    })
+    const build = resolve('dist')
+    const buildFiles = ['index.html', ...(await readdir(resolve(build, 'assets'))).map(name => `assets/${name}`)]
+    const productionBuild = await Promise.all(buildFiles.map(async path => {
+      const bytes = await readFile(resolve(build, path))
+      return { path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
+    }))
+    // Loopback is a secure context for the app's crypto.randomUUID, just as the
+    // real file:// Electron renderer is. Routes serve build bytes, no server.
+    await page.route('http://127.0.0.1:5399/**', async route => {
+      const pathname = new URL(route.request().url()).pathname
+      const asset = resolve(build, '.' + (pathname === '/' ? '/index.html' : pathname))
+      if (!asset.startsWith(build + sep)) { await route.abort(); return }
+      await route.fulfill({ path: asset })
+    })
+    await page.route('https://images.evetech.net/**', route => route.abort())
+    await page.goto('http://127.0.0.1:5399/#library')
+    expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('function')
+    await page.locator('#new-personal-fit').click()
+    await page.getByRole('textbox', { name: t('en', 'personal.search') }).fill('Rifter')
+    await page.locator('[data-ship-id="587"]').click()
+    await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(baseline.stats['hp.shield']))
+    await page.locator('#implant-config').click()
+    const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
+    for (const [typeId, name] of [[19540, 'High-grade Snake Alpha'], [9950, 'Standard Blue Pill Booster']] as const) {
+      await dialog.getByRole('textbox', { name: t('en', 'loadouts.searchItems') }).fill(name)
+      await dialog.locator(`[data-type-id="${typeId}"]`).click()
+    }
+    await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(2)
+    await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Public fixture basic plan')
+    await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
+    await browserExpect(editor).toContainText(t('en', 'loadouts.saved'))
+    await mkdir(output, { recursive: true })
+    await page.screenshot({ path: resolve(output, 'loadout-real-plan.png') })
+    await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+    await browserExpect(dialog).not.toBeVisible()
+    await page.locator('#save-fit').click()
+    await browserExpect(page.locator('#save')).toHaveText(t('en', 'personal.saved'))
+    const savedReply = await libraryInvoke({}, 'list', undefined)
+    if (!savedReply.ok) throw new Error(savedReply.code)
+    const saved: PersonalFit = savedReply.library.fits[0]!
+    expect(saved.request.implants).toEqual([19540]); expect(saved.request.boosters).toEqual([9950])
+    const actual = decodeFitResult(await transport.request('fit.evaluate', saved.request))
+    expect(actual.stats['hp.shield']).not.toBe(baseline.stats['hp.shield'])
+    expect(actual.stats['speed.max']).not.toBe(baseline.stats['speed.max'])
+    expect(actual.issues.filter(i => i.severity === 'error')).toEqual([])
+    await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(actual.stats['hp.shield']))
+    await page.screenshot({ path: resolve(output, 'loadout-real-applied.png') })
+    const disk = JSON.parse(await readFile(resolve(directory, 'personal-fits.v1.json'), 'utf8'))
+    expect(disk).toEqual(savedReply.library)
+    reopenLibrary()
+    await page.reload()
+    await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(actual.stats['hp.shield']))
+    const reloaded = await libraryInvoke({}, 'list', undefined)
+    expect(reloaded).toEqual(savedReply)
+    const after = decodeFitResult(await transport.request('fit.evaluate', saved.request))
+    expect(after).toEqual(actual)
+    await page.locator('#implant-config').click()
+    await dialog.locator('.plan-list button').click()
+    await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(2)
+    await page.screenshot({ path: resolve(output, 'loadout-real-reopened.png') })
+    expect(errors).toEqual([])
+    await writeFile(resolve(output, 'loadout-real-exchanges.json'), JSON.stringify({ lock, nativeElectron: false, productionBuild,
+      persistenceDirectory: directory, baseline, actual, saved: savedReply.library, exchanges }, null, 2))
+    console.log('Actual fixed Host loadout readback:', { baseline: { shield: baseline.stats['hp.shield'], speed: baseline.stats['speed.max'] },
+      installed: { shield: actual.stats['hp.shield'], speed: actual.stats['speed.max'] }, implants: saved.request.implants, boosters: saved.request.boosters })
+  } catch (error) {
+    const failure = resolve(output, 'failure-' + Date.now())
+    await mkdir(failure, { recursive: true })
+    await page?.screenshot({ path: resolve(failure, 'actual-state.png') }).catch(() => {})
+    await writeFile(resolve(failure, 'actual-host-exchanges.json'), JSON.stringify({ lock, nativeElectron: false, errors, exchanges }, null, 2))
+    console.error('Actual Host harness page errors:', errors)
+    throw error
+  } finally {
+    try { await browser.close() } finally { transport.dispose() }
+  }
+}, 60000)

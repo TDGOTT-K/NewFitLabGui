@@ -4,6 +4,8 @@
   import type { Message } from '../../i18n/keyed/messages'
   import { onMount } from 'svelte'
   import Portrait from './Portrait.svelte'
+  import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
+  import { workbench } from '../../workbench/store.svelte'
   import { providerClient } from '../../providers/client'
   import { matchesName } from '../../i18n/translator'
   import { matchesOfficialName } from '../../catalog/localization'
@@ -301,7 +303,12 @@
     </section>
   </div>
   <div id="plans-panel" role="tabpanel" aria-labelledby="plans-tab" class="loadout-management" hidden={view !== 'plans'}>
+    <div class="connected-plans" hidden={!workbench.catalogClient.loadout}>
+      <LoadoutPlans workspace="characters" active={!hidden && view === 'plans' && !!workbench.catalogClient.loadout} onapplied={() => { location.hash = '#fitting' }} />
+    </div>
+    {#if !workbench.catalogClient.loadout}
     <div class="plan-workspace"><aside class="plan-library"><b>{t('characters.planLibrary')}</b><input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} disabled /><small>{t('characters.planUngrouped')}</small></aside><aside class="plan-browser"><b>{t('workbenchTitle.implants')}</b><p>{t('characters.plansCatalogUnavailable')}</p></aside><section class="plan-editor"><p role="status">{t('characters.plansUnavailable')}</p><p>{t('characters.plansBoundary')}</p></section></div>
+    {/if}
   </div>
 </main>
 
@@ -417,6 +424,7 @@
   .flow-body { padding:16px; }
   .character-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
   .loadout-management { flex:1; min-height:0; }
+  .connected-plans { height:100%; }
   .plan-workspace { display:grid; grid-template-columns:280px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); height:100%; background:var(--panel); border:1px solid var(--line); }
   .plan-library { grid-column:1/-1; border-bottom:1px solid var(--line); padding:12px; display:flex; gap:12px; align-items:center; }
   .plan-library input { width:260px; }

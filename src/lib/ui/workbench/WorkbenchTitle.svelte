@@ -7,6 +7,7 @@
   import ShareDialog from '../ShareDialog.svelte'
   import { personalLibrary } from '../../library/personal.svelte'
   import PersonalFitActions from '../PersonalFitActions.svelte'
+  import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import PilotDialog from './PilotDialog.svelte'
 
   let renaming = $state(false)
@@ -25,6 +26,10 @@
   type Feature = 'pilot' | 'implants' | 'scenario'
   let unavailable = $state<Feature>('pilot')
   let shareOpen = $state(false)
+  let loadoutDialog: HTMLDialogElement
+  let loadoutOpen = $state(false)
+  let loadoutButton: HTMLButtonElement
+  function openLoadouts() { loadoutOpen = true; loadoutDialog.showModal() }
   let pilotOpen = $state(false)
 
   async function rename() {
@@ -128,9 +133,9 @@
       <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.pilot')}</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
       <svg class="pilot-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
     </button>
-    <button id="implant-config" aria-haspopup="dialog" aria-label={t('workbenchTitle.implants')} title={t('workbenchTitle.implantPlan')} onclick={() => explain('implants')}>
+    <button id="implant-config" bind:this={loadoutButton} aria-haspopup="dialog" aria-label={t('workbenchTitle.implants')} title={t('workbenchTitle.implantPlan')} onclick={() => workbench.catalogClient.loadout ? openLoadouts() : explain('implants')}>
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
-      <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.implants')}</span><span class="pilot-name">{t('workbenchTitle.noPlan')}</span></span>
+      <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.implants')}</span><span class="pilot-name">{workbench.input.implants.length + workbench.input.boosters.length ? t('loadouts.installed', { count: workbench.input.implants.length + workbench.input.boosters.length }) : t('workbenchTitle.noPlan')}</span></span>
     </button>
     <span id="save">{personalLibrary.bridge && workbench.personalStatus ? renderMessage(workbench.personalStatus) : renderMessage(workbench.saveLabel)}</span>
     <div id="fit-action-bottom">
@@ -157,6 +162,10 @@
 <dialog class="title-unavailable-dialog" bind:this={unavailableDialog} aria-label={t('workbenchTitle.unavailable')}><p>{personalLibrary.bridge ? unavailable === 'scenario' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable')
   : unavailable === 'pilot' ? t('workbenchTitle.pilotUnavailable') : unavailable === 'implants' ? t('workbenchTitle.implantsUnavailable') : t('workbenchTitle.scenarioUnavailable')}</p><button onclick={() => unavailableDialog.close()}>{t('workbenchTitle.close')}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
+<dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={() => { loadoutOpen = false; loadoutButton.focus() }}>
+  <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
+  <LoadoutPlans active={loadoutOpen} onapplied={() => loadoutDialog.close()} />
+</dialog>
 <PilotDialog bind:open={pilotOpen} />
 
 <style>
@@ -215,6 +224,7 @@
   .title.personal .scenario-context { white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: 100%; }
   dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 18px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 18px 60px var(--shadow); }
   .notes-dialog { padding: 0; }
+  .loadout-dialog { width: 1050px; padding: 0; overflow: auto; }
   dialog::backdrop { background: var(--shadow); }
   .dialog-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: var(--row); border-bottom: 1px solid var(--line); }
   .dialog-heading button { padding: 0 6px; font-size: 22px; border-color: transparent; }

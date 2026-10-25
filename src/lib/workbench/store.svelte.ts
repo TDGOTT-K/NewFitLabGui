@@ -13,6 +13,7 @@ import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
 import { WorkbenchComputation } from './computation.svelte'
+import { applyPlan, type LoadoutPlan } from '../loadouts/model'
 import { copyProfile, validProfile, type GuiCharacter } from '../characters/model'
 
 /** Only typed local diagnostics and the existing safe Host codes cross the UI edge. */
@@ -199,10 +200,10 @@ export class WorkbenchStore {
   private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
     failure: (error: unknown) => WorkbenchNotice = fittingFailure,
-    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>): Promise<void> {
+    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>): Promise<boolean> {
     if (client !== this.catalogClient) {
       this.message = { kind: 'cancelled', notice: cancellation.catalog }
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
     this.revision++; this.quitApproved = false
     const edit = { cancel: () => {} }
@@ -210,19 +211,21 @@ export class WorkbenchStore {
     this.pendingEdits.add(edit)
     this.pendingCount = this.pendingEdits.size
     const run = this.editQueue.then(async () => {
-      if (!this.pendingEdits.has(edit)) return
+      if (!this.pendingEdits.has(edit)) return false
       try {
         const next = await apply($state.snapshot(this.fitting))
-        if (!this.pendingEdits.has(edit)) return
+        if (!this.pendingEdits.has(edit)) return false
         this.commit({ metadata: metadata(this.fit), fitting: next,
           ...(identity ? { identity: identity(displayIdentity(this.fit)) } : {}) }, personalLibrary.bridge
           ? { key: 'personal.edited', params: {} } satisfies Message : message)
+        return true
       } catch (error) {
         if (this.pendingEdits.has(edit)) this.message = failure(error)
+        return false
       }
     })
-    const done = Promise.race([run, cancelled]).then(() => { this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size })
-    this.editQueue = done
+    const done = Promise.race([run, cancelled.then(() => false)]).then(applied => { this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size; return applied })
+    this.editQueue = done.then(() => {})
     return done
   }
   private editFitting(apply: (current: FittingState) => FittingState, message: Message) {
@@ -235,6 +238,21 @@ export class WorkbenchStore {
     this.message = personalLibrary.bridge ? { key: 'personal.importImmutable', params: {} } satisfies Message
       : { key: 'fitting.importImmutable', params: {} } satisfies Message
     return true
+  }
+  async applyLoadout(plan: LoadoutPlan): Promise<boolean> {
+    if (this.importedEquipment()) return false
+    const selected = structuredClone($state.snapshot(plan)), client = this.catalogClient, engine = this.engineClient
+    return this.enqueueEdit(async current => {
+      const next = await applyPlan(current, selected, client)
+      // Validate the complete candidate, not a detached loadout. Warnings remain
+      // visible in the normal computation; errors/unavailable never replace a fit.
+      const result = await engine.evaluateFit(engineInput(next))
+      const hasValues = Object.keys(result.stats).length > 0 || Object.values(result.items).some(attributes => Object.keys(attributes).length > 0)
+      if (engine !== this.engineClient || result.schemaVersion !== HOST_SCHEMA || !hasValues || result.issues.some(i => i.severity === 'error' || i.code === 'ENGINE_UNAVAILABLE')) {
+        throw new FittingUnavailable({ key: 'loadouts.evaluationFailed', params: {} } satisfies Message)
+      }
+      return next
+    }, { key: 'loadouts.applied', params: {} } satisfies Message, client)
   }
   importShare(fit: PortableFit) { return this.requestTransition({ kind: 'import', source: structuredClone($state.snapshot(fit)) }) }
   private replaceImport(fit: PortableFit) {
@@ -282,7 +300,7 @@ export class WorkbenchStore {
     return this.enqueueEdit(current => {
       current.input.skills = copyProfile(profile); return current
     }, { key: 'pilotSelection.changed', params: {} } satisfies Message, this.catalogClient, fittingFailure,
-    current => ({ ...current, characterId: id, characterName: name }))
+    current => ({ ...current, characterId: id, characterName: name })).then(() => {})
   }
 
   snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: displayIdentity(this.fit) } }
