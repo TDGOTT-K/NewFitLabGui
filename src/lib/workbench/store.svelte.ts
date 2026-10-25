@@ -35,7 +35,7 @@ const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId
   ...(fit.characterId === undefined ? {} : { characterId: fit.characterId }) })
 interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName' | 'characterId'> }
 type DraftIntent = { kind: 'fixture'; source: LibraryFit } | { kind: 'personal'; source: PersonalFit }
-  | { kind: 'new'; hullTypeId: number; name: string } | { kind: 'import'; source: PortableFit; signal?: AbortSignal }
+  | { kind: 'new'; hullTypeId: number; name: string } | { kind: 'import'; source: PortableFit; signal?: AbortSignal; accepted?: boolean }
   | { kind: 'quit' } | { kind: 'delete'; id: string }
 export type DraftChoice = 'save' | 'discard' | 'cancel'
 export type WorkbenchNotice = Message | { kind: 'cancelled'; notice: WorkbenchNotice }
@@ -170,8 +170,12 @@ export class WorkbenchStore {
       if (intent.kind === 'fixture') this.replaceFixture(intent.source)
       else if (intent.kind === 'personal') this.replacePersonal(intent.source)
       else if (intent.kind === 'new') this.replaceNew(intent.hullTypeId, intent.name)
-      else if (intent.kind === 'import') this.replaceImport(intent.source)
-      else {
+      else if (intent.kind === 'import') {
+        this.replaceImport(intent.source)
+        // The commit precedes the awaiting consent acknowledgement. Abort may
+        // retire the dialog in that gap, but cannot unaccept its committed fit.
+        intent.accepted = true
+      } else {
         if (!await personalLibrary.delete(intent.id)) return false
         if (this.fit.id === intent.id) this.replaceFixture(exampleFits[0]!)
       }
@@ -262,7 +266,7 @@ export class WorkbenchStore {
   importShare(fit: PortableFit, options: { signal?: AbortSignal } = {}) {
     if (options.signal?.aborted) return Promise.resolve(false)
     const intent: DraftIntent = { kind: 'import', source: structuredClone($state.snapshot(fit)), signal: options.signal }
-    const cancel = () => { if (this.intent === intent) this.finishTransition(false) }
+    const cancel = () => { if (this.intent === intent && !intent.accepted) this.finishTransition(false) }
     options.signal?.addEventListener('abort', cancel, { once: true })
     return this.requestTransition(intent).finally(() => options.signal?.removeEventListener('abort', cancel))
   }

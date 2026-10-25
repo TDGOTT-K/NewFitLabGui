@@ -76,6 +76,22 @@ it('Save failure keeps the import consent recoverable and cancellation preserves
   expect(await importing).toBe(false); expect(state(store)).toBe(before)
 })
 
+it('abort after the consent commit cannot report an accepted import as cancelled', async () => {
+  const store = await dirty(), controller = new AbortController()
+  const importing = store.importShare(portable(), { signal: controller.signal })
+  const accepting = store.resolveTransition('discard')
+  // Replacement is synchronous; the consent acknowledgement resumes in a
+  // microtask. Closing in that gap retires the dialog, not the accepted draft.
+  expect(store.fitting.share?.name).toBe('Synthetic import')
+  const accepted = state(store)
+  controller.abort()
+  expect(await importing).toBe(true)
+  await accepting
+  expect(state(store)).toBe(accepted)
+  expect(store.transition).toBeNull(); expect(store.transitionBusy).toBe(false)
+  expect(personalLibrary.save).not.toHaveBeenCalled()
+})
+
 it('explicit discard commits a captured portable draft once, supports undo/redo, and persists only on explicit Save', async () => {
   const store = await dirty(), before = store.snapshot(), fit = portable(), controller = new AbortController()
   const importing = store.importShare(fit, { signal: controller.signal })
