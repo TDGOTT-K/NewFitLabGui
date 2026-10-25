@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { language, t, renderMessage } from '../../settings/language.svelte'
   import type { Message } from '../../i18n/keyed/messages'
   import type { CatalogItem } from '../../catalog/types'
@@ -22,6 +22,13 @@
   let nextOffset = $state<number>()
   let controller: AbortController | undefined
   let confirmDialog: HTMLDialogElement
+  let actionsMenu: HTMLDivElement
+  let moreButton = $state<HTMLButtonElement>()
+  let nameInput = $state<HTMLInputElement>()
+  let newButton: HTMLButtonElement
+  let actionsOpen = $state(false)
+  let actionsX = $state(8), actionsY = $state(8)
+  const actionsPosition = $derived({ left: `${actionsX}px`, top: `${actionsY}px` })
   function liftConfirmation(node: HTMLDialogElement) {
     // Drafts outlive the editor's tab/modal. A confirmation must not inherit a
     // hidden ancestor or a closed dialog when navigation asks about that draft.
@@ -31,6 +38,7 @@
   let confirmation = $state<Message>({ key: 'loadouts.discardPrompt', params: {} })
   let answer: ((value: boolean) => void) | null = null
   const dirty = $derived(editor.dirty)
+  const hasSavedVersion = $derived(editor.baseline !== '')
   const visiblePlans = $derived(library.plans.filter(p => p.name.toLocaleLowerCase().includes(planSearch.trim().toLocaleLowerCase())))
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
@@ -48,6 +56,9 @@
     }
     document.addEventListener('click', navigate, true)
     return () => { controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
+  })
+  $effect(() => {
+    if (!active || editor.busy || !dirty) closeActions(false)
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
@@ -89,6 +100,51 @@
     return new Promise<boolean>(resolve => { answer = resolve })
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
+  function closeActions(restoreFocus = true) {
+    if (actionsMenu?.matches(':popover-open')) actionsMenu.hidePopover()
+    if (restoreFocus) moreButton?.focus()
+  }
+  function openActions() {
+    if (editor.busy || !dirty || !moreButton) return
+    actionsMenu.showPopover()
+    const anchor = moreButton.getBoundingClientRect()
+    actionsX = Math.max(8, Math.min(anchor.left, innerWidth - actionsMenu.offsetWidth - 8))
+    actionsY = Math.max(8, Math.min(anchor.bottom + 4, innerHeight - actionsMenu.offsetHeight - 8))
+    actionsMenu.querySelector('button')?.focus()
+  }
+  function actionsKey(event: KeyboardEvent) {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeActions() }
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault(); actionsMenu.querySelector('button')?.focus()
+    }
+  }
+  async function rollback() {
+    closeActions(false)
+    if (editor.busy || !editor.plan || !dirty) return
+    const saved = hasSavedVersion, selectedId = editor.plan.id, requested = JSON.stringify(editor.plan)
+    if (!await ask(saved ? { key: 'loadouts.restorePrompt', params: { name: editor.plan.name } } satisfies Message
+      : { key: 'loadouts.discardPrompt', params: {} } satisfies Message)) { moreButton?.focus(); return }
+    // Consent belongs only to the draft shown in that confirmation, including
+    // when another lifecycle (such as native-close consent) updates the editor.
+    if (editor.busy || !dirty || JSON.stringify(editor.plan) !== requested) { moreButton?.focus(); return }
+    // Restore the saved library member, never the installed fitting. A newer
+    // library is read-only here; an unreadable original leaves the draft intact.
+    if (saved) {
+      const read = readPlans(storage)
+      if (read.status !== 'ok') {
+        blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} }
+          : { key: 'loadouts.libraryUnavailable', params: {} }
+        moreButton?.focus(); return
+      }
+      library = read.data; blocked = null
+      const plan = read.data.plans.find(plan => plan.id === selectedId)
+      if (plan) { select(plan); editor.revokeQuitApproval(); status = { key: 'loadouts.restored', params: {} } satisfies Message }
+      else { clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message }
+    } else { clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message }
+    await tick()
+    if (editor.plan) nameInput?.focus()
+    else newButton?.focus()
+  }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
   function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
   function refresh(data: LoadoutLibrary) {
@@ -175,7 +231,7 @@
   <aside class="plan-library" aria-label={t('characters.planLibrary')}>
     <b>{t('characters.planLibrary')}</b>
     <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
-    <button disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
+    <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
     <div class="plan-list">{#each visiblePlans as plan (plan.id)}
       <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
@@ -196,7 +252,7 @@
   </section>
   <section class="plan-editor" aria-label={t('loadouts.name')}>
     {#if editor.plan}
-      <label>{t('loadouts.name')}<input maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
+      <label>{t('loadouts.name')}<input bind:this={nameInput} maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
       <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId}>
@@ -211,12 +267,19 @@
         <button disabled={editor.busy || !!blocked || !library.plans.some(p => p.id === editor.plan?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
         <button disabled={editor.busy || !editor.plan.items.length} onclick={() => { if (editor.plan) editor.plan.items = [] }}>{t('loadouts.clear')}</button>
         <button disabled={editor.busy || !validPlan(editor.plan) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
+        {#if dirty}<button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
+          aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>{/if}
       </div>
     {:else}<p>{t('loadouts.empty')}</p>{/if}
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
+</div>
+<div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
+  ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
+  <button role="menuitem" onclick={rollback}>{hasSavedVersion ? t('loadouts.restoreSaved') : t('loadouts.discardUnsaved')}</button>
 </div>
 <dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
@@ -239,6 +302,10 @@
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  /* Active old style.css:437-440,565; this slice restores only rollback. */
+  .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
+  .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
   @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
