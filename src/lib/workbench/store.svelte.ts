@@ -14,6 +14,7 @@ import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
 import { WorkbenchComputation } from './computation.svelte'
 import { applyPlan, type LoadoutPlan } from '../loadouts/model'
+import { copyProfile, validProfile, type GuiCharacter } from '../characters/model'
 
 /** Only typed local diagnostics and the existing safe Host codes cross the UI edge. */
 export function fittingFailure(cause: unknown): Message {
@@ -29,9 +30,10 @@ export function fittingFailure(cause: unknown): Message {
   return { key: 'fitting.engineConnectionFailed', params: { code } } satisfies Message
 }
 
-type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'>
-const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName })
-interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName'> }
+type WorkbenchFit = Pick<LibraryFit, 'id' | 'shipId' | 'characterName' | 'name' | 'notes' | 'tags'> & { characterId?: string }
+const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId, characterName: fit.characterName,
+  ...(fit.characterId === undefined ? {} : { characterId: fit.characterId }) })
+interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName' | 'characterId'> }
 type DraftIntent = { kind: 'fixture'; source: LibraryFit } | { kind: 'personal'; source: PersonalFit }
   | { kind: 'new'; hullTypeId: number; name: string } | { kind: 'import'; source: PortableFit }
   | { kind: 'quit' } | { kind: 'delete'; id: string }
@@ -197,7 +199,8 @@ export class WorkbenchStore {
    * Cancellation releases the queue even if an old catalog lookup never settles. */
   private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
-    failure: (error: unknown) => WorkbenchNotice = fittingFailure): Promise<boolean> {
+    failure: (error: unknown) => WorkbenchNotice = fittingFailure,
+    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>): Promise<boolean> {
     if (client !== this.catalogClient) {
       this.message = { kind: 'cancelled', notice: cancellation.catalog }
       return Promise.resolve(false)
@@ -212,7 +215,8 @@ export class WorkbenchStore {
       try {
         const next = await apply($state.snapshot(this.fitting))
         if (!this.pendingEdits.has(edit)) return false
-        this.commit({ metadata: metadata(this.fit), fitting: next }, personalLibrary.bridge
+        this.commit({ metadata: metadata(this.fit), fitting: next,
+          ...(identity ? { identity: identity(displayIdentity(this.fit)) } : {}) }, personalLibrary.bridge
           ? { key: 'personal.edited', params: {} } satisfies Message : message)
         return true
       } catch (error) {
@@ -285,7 +289,21 @@ export class WorkbenchStore {
       error => ({ kind: 'rejected', typeId, diagnostic: fittingFailure(error) }))
   }
 
-  snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: { id: this.fit.id, shipId: this.fit.shipId, characterName: this.fit.characterName } } }
+  /** Copy a local/manual profile as one ordered, undoable draft edit; never follow later roster changes. */
+  selectCharacter(character: Pick<GuiCharacter, 'id' | 'name' | 'profile'>): Promise<void> {
+    if (this.importedEquipment()) return Promise.resolve()
+    if (!character || typeof character.id !== 'string' || !character.id.trim() || character.id.length > 80 ||
+      typeof character.name !== 'string' || !character.name.trim() || character.name.length > 80 || !validProfile(character.profile)) {
+      this.message = { key: 'pilotSelection.invalid', params: {} } satisfies Message; return Promise.resolve()
+    }
+    const { id, name } = character, profile = copyProfile(character.profile)
+    return this.enqueueEdit(current => {
+      current.input.skills = copyProfile(profile); return current
+    }, { key: 'pilotSelection.changed', params: {} } satisfies Message, this.catalogClient, fittingFailure,
+    current => ({ ...current, characterId: id, characterName: name })).then(() => {})
+  }
+
+  snapshot(): Snapshot { return { metadata: metadata(this.fit), fitting: $state.snapshot(this.fitting), identity: displayIdentity(this.fit) } }
   commit(next: Snapshot, message: Message) {
     next = { ...next, identity: next.identity ?? this.snapshot().identity }
     if (sameDraftValue(this.snapshot(), next)) return
@@ -296,6 +314,7 @@ export class WorkbenchStore {
     if (next.identity && next.identity.id !== this.fit.id) this.draftGeneration++
     this.revision++; this.quitApproved = false
     this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
+    if (next.identity && next.identity.characterId === undefined) delete this.fit.characterId
     this.fitting = structuredClone($state.snapshot(next.fitting))
     this.computation.invalidate()
   }
@@ -426,6 +445,7 @@ export class WorkbenchStore {
       const originalId = requestedId, snapshot = this.snapshot()
       const id = !duplicate && originalId.startsWith('personal-') ? originalId : 'personal-' + crypto.randomUUID()
       const record: PersonalFit = { id, ...metadata(snapshot.metadata), characterName: this.fit.characterName,
+        ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       const saved = await personalLibrary.save(record)

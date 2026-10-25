@@ -29,6 +29,25 @@ beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem:
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
 
 describe('ordered loadout application', () => {
+  it.each(['pilot-first', 'loadout-first'] as const)('preserves queued local pilot identity and loadout snapshots through undo/redo: %s', async order => {
+    const s = store(), pending = deferred<FitResult>()
+    const pilot = { id: 'synthetic-local-pilot', name: 'Local pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } }
+    const before = s.snapshot()
+    s.engineClient = { evaluateFit: vi.fn(() => pending.promise) }
+    const first = order === 'pilot-first' ? s.selectCharacter(pilot) : s.applyLoadout(plan)
+    const second = order === 'pilot-first' ? s.applyLoadout(plan) : s.selectCharacter(pilot)
+    await vi.waitFor(() => expect(s.engineClient.evaluateFit).toHaveBeenCalledTimes(1))
+    pending.resolve(result)
+    await first; await second
+    expect(s.input).toMatchObject({ implants: [19540], boosters: [9950], skills: pilot.profile })
+    expect(s.fit).toMatchObject({ characterId: pilot.id, characterName: pilot.name })
+    const combined = s.snapshot()
+    const evaluated = vi.mocked(s.engineClient.evaluateFit).mock.calls[0]![0]
+    expect(evaluated.skills).toEqual(order === 'pilot-first' ? pilot.profile : before.fitting.input.skills)
+    expect(evaluated.implants).toEqual([19540]); expect(evaluated.boosters).toEqual([9950])
+    s.undo(); s.undo(); expect(s.snapshot()).toEqual(before)
+    s.redo(); s.redo(); expect(s.snapshot()).toEqual(combined)
+  })
   it('validates the complete candidate, clones snapshot, preserves unrelated fields and supports undo/redo/clear', async () => {
     const s = store()
     s.fitting.cargo = [{ typeId: 34, count: 2 }]

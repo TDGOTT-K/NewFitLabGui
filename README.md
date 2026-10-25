@@ -24,15 +24,23 @@ supplements the frozen dark check with full-dialog dark/light comparisons at the
 2% limit. Images stay in memory, state reads are fixture-only and backend writes are blocked.
 The character skills region is implemented with frozen dark parity, supplemental dark/light
 fixture checks, roster/search, grouped level selection and independent custom-character storage.
-The item information window is implemented for unavailable attributes, with frozen dark
-parity and supplemental dark/light checks. Ship, equipment-browser and fitted-module/ammo
+The item information window preserves frozen dark parity and supplemental dark/light
+checks of its disconnected state. Ship, equipment-browser and fitted-module/ammo
 context menus open it; close/Escape return focus, and titlebar dragging stays inside the viewport.
 Metadata uses the catalog adapter (`catalog.type` in Electron). The fixed development Rifter
 has a public display-only identity/description, labelled as a non-live example; production
 does not substitute it for Host data. Prices default to disconnected/unavailable, never "loading"
 indefinitely; consenting Electron users can display source-bound ESI unit quotes.
-Attributes, traits, skill content and effects remain unavailable pending a successful fixed
-fixture; no numeric-state completion is claimed and no EVE formulas are rendered.
+The existing base-attribute table displays supplied Host attribute names, units and values.
+The Required skills tab lazily reads `CatalogClient.requirements` (the Host's `requiredSkills`)
+for ships and equipment. Exact skill IDs/levels and official localized names are retained;
+explicitly empty, unavailable capability, read errors and missing skill names stay distinct.
+Switching locale or revisiting a tab does not repeat the read, and late replies cannot replace
+a closed/reopened item. Only direct requirements are shown, not a computed prerequisite tree
+or assessment of the current pilot. Traits and effects remain unavailable; no EVE formulas
+are implemented in the renderer. `requirements.integration.ts` checks the built UI against
+the unchanged fixed Host using headless Chromium; native Electron/IPC/focus/pack gates remain
+separate and mandatory.
 With the isolated reference and GUI dev servers running, `node tools/check-item-info-parity.mjs`
 checks the complete dark/light unavailable window at 1440x900 in initial, close-hover and
 dragged states at the unchanged 2% limit. Images stay in memory; state reads are fixture-only
@@ -140,6 +148,19 @@ ordered cargo, skill overrides, implants and boosters. Save waits for pending eq
 edits. A corrupt/unknown-version library surfaces an error and cannot be overwritten.
 No legacy or real user saves are read by tests. Browser development retains only metadata
 drafts for frozen fixture parity; it does not substitute localStorage for desktop saves.
+
+The fitting pilot button explicitly selects no-skills, all-V, or a saved profile from
+the independent GUI character library. Selection copies the exact manual skill levels
+(including zero overrides) into `fit.evaluate`; only the Host calculates results.
+Skills and local pilot identity are one undoable draft edit, ordered after pending
+equipment edits. Desktop save/reopen retains that snapshot and optional local identity,
+not a live link to later roster changes. Existing records without an identity remain
+readable. Cancel, evaluation errors and failed saves do not replace the draft; imported
+immutable fits cannot be edited. Corrupt/unavailable roster data is reported without
+writing it. These local snapshots are labelled as not synchronized online and do not
+depend on online skill synchronization. The new pilot Host acceptance uses an isolated,
+test-only hidden-window entry point; it does not replace the visible lifecycle/focus gates.
+
 The examples use a local
 display-only snapshot of public ship names and categories in `src/lib/library/catalog.json`.
 It supports category expansion/filtering, tag filtering, search and keyboard selection.
@@ -442,7 +463,7 @@ conditional on `failure()` and its upload is also non-blocking.
 Each contains one or more lossless Brotli-compressed tar archives and matching manifests.
 Settings directories use stable numbered names such as `settings-001.tar.br` (a single
 directory retains `settings.tar.br`). Share and Host keep their original single archives
-and 12/58 MiB whole-group budgets. Settings directories are kept together and sorted by
+and 12/72 MiB whole-group budgets. Settings directories are kept together and sorted by
 path, independently of filesystem enumeration order. `<group>.set.json` records the complete
 inventory and all archive names, sizes, and hashes so missing parts cannot go unnoticed.
 Every archive remains under the unchanged 120 MiB transport cap. Compression does not change
@@ -490,11 +511,16 @@ exists after an early failure or change any cleanup policy. Preserve the exact c
 before replacement when local review is required. The overall job must still finish
 within 30 minutes; completed test steps alone do not make a cancelled run acceptable.
 
-The 17a355a validation inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
+The historical 17a355a baseline inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
 11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
 (settings), 10,208,158 bytes (share) and 53,113,827 bytes (Host), produced and independently
-checked in 13.899 seconds. These limits (120 MiB per settings archive, 12/58 MiB per complete
+checked in 13.899 seconds. For #141, read-only measurement of the preserved #140
+f908749/run40165609367 originals reproduced 64,312,505 bytes for 392 Host PNGs;
+their complete union with #136 f2a7270's existing 31 PNGs measured 67,403,208 bytes
+with the unchanged lossless algorithm, leaving 8,094,264 bytes below 72 MiB
+(75,497,472 bytes). This cross-head capacity diagnostic is not a successful CI pack;
+the original #140 run still failed and has no Host pack. Current limits (120 MiB per settings archive, 12/72 MiB per complete
 share/Host bundle,
 60 seconds packaging and full verification) are CI failures if exceeded; they never permit
 omitting evidence. The prior raw settings artifact grew from 442 paths/97.9 MB on #61 to

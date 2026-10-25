@@ -3,6 +3,7 @@ import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
 import codes from '../../src/lib/share/fixtures.json' with { type: 'json' }
+import { CHARACTER_KEY } from '../../src/lib/characters/model'
 
 async function setLocale(page: Page, locale: Language) {
   await page.evaluate(async locale => {
@@ -63,9 +64,11 @@ async function review(page: Page, root: Locator, info: TestInfo, name: string) {
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light'] as const) {
   test('workbench title ' + locale + '/' + theme + ': copy, retained state, editing and strict overflow', async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Review evidence, never frozen references')
-    await page.addInitScript(({ locale, theme }) => {
+    await page.addInitScript(({ locale, theme, key }) => {
       localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
-    }, { locale, theme })
+      localStorage.setItem(key, JSON.stringify({ folders: [], characters: [{ id: 'synthetic-pilot', folder: '',
+        name: 'Manual <b>{name} $&</b> · ローカル · Локальный', profile: { defaultLevel: 5, levels: { 3300: 0 } } }] }))
+    }, { locale, theme, key: CHARACTER_KEY })
     await page.goto('/#fitting')
     const catalog = catalogs[locale], alternate: Language = locale === 'en' ? 'ru' : 'en'
     const title = page.locator('#editor-page .title')
@@ -88,7 +91,23 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     ] as const) await expect(title.locator(selector)).toHaveAttribute('aria-label', catalog[key])
     await expect(title.locator('#pilot')).toHaveAttribute('aria-label', t(locale, 'workbenchTitle.switchPilot', { name: fixture.fits[0]!.characterName }))
     await review(page, title, info, locale + '-' + theme + '-initial')
-    for (const [selector, key] of [['#pilot', 'workbenchTitle.pilotUnavailable'], ['#implant-config', 'workbenchTitle.implantsUnavailable'], ['.scenario-context', 'workbenchTitle.scenarioUnavailable']] as const) {
+    await title.locator('#pilot').click()
+    const pilots = page.locator('#pilot-dialog[open]')
+    await expect(pilots.locator('#pilot-title')).toHaveText(catalog['pilotSelection.title'])
+    await expect(pilots.locator('p').first()).toHaveText(catalog['pilotSelection.snapshot'])
+    await expect(pilots.locator('[data-pilot-id="all5"] span')).toHaveText(catalog['characters.allFive'])
+    await expect(pilots.locator('[data-pilot-id="none"] span')).toHaveText(catalog['characters.none'])
+    await expect(pilots.locator('[data-pilot-id="synthetic-pilot"] span')).toHaveText('Manual <b>{name} $&</b> · ローカル · Локальный')
+    const pilotState = await state(page)
+    await setLocale(page, alternate)
+    await expect(pilots.locator('#pilot-title')).toHaveText(catalogs[alternate]['pilotSelection.title'])
+    expect(await state(page)).toBe(pilotState)
+    await setLocale(page, locale)
+    // Retain the historical capture basename required by the existing pack registry;
+    // it now reviews the delivered local selector, not an unavailable placeholder.
+    await review(page, pilots, info, locale + '-' + theme + '-pilotUnavailable')
+    await page.keyboard.press('Escape'); await expect(title.locator('#pilot')).toBeFocused()
+    for (const [selector, key] of [['#implant-config', 'workbenchTitle.implantsUnavailable'], ['.scenario-context', 'workbenchTitle.scenarioUnavailable']] as const) {
       await title.locator(selector).click()
       const dialog = page.locator('.title-unavailable-dialog[open]')
       await expect(dialog).toHaveAttribute('aria-label', catalog['workbenchTitle.unavailable'])

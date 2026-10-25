@@ -8,6 +8,7 @@
   import { personalLibrary } from '../../library/personal.svelte'
   import PersonalFitActions from '../PersonalFitActions.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
+  import PilotDialog from './PilotDialog.svelte'
 
   let renaming = $state(false)
   let name = $state('')
@@ -29,6 +30,7 @@
   let loadoutOpen = $state(false)
   let loadoutButton: HTMLButtonElement
   function openLoadouts() { loadoutOpen = true; loadoutDialog.showModal() }
+  let pilotOpen = $state(false)
 
   async function rename() {
     name = workbench.fit.name; renaming = true
@@ -124,9 +126,9 @@
     <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || t('workbenchTitle.noNotes')}</div>
   </section>
   <div class="fit-actions">
-    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={t('workbenchTitle.switchPilot', { name: workbench.fit.characterName })} title={workbench.fit.characterName} onclick={() => explain('pilot')}>
+    <button id="pilot" class="pilot-identity" aria-haspopup="dialog" aria-label={t('workbenchTitle.switchPilot', { name: workbench.fit.characterName })} title={workbench.fit.characterName} onclick={() => { pilotOpen = true }}>
       <span class="pilot-portrait">
-        <svg viewBox="0 0 36 36" role="img" aria-label={t('workbenchTitle.noSkills')}><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" /><text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">{language.number(0)}</text>{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
+        <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 3h26v23l-13 7L5 26Z" fill="currentColor" fill-opacity=".08" stroke="currentColor" />{#if workbench.input.skills.defaultLevel === 0 && Object.values(workbench.input.skills.levels).every(level => level === 0)}<text x="18" y="19" text-anchor="middle" font-size="15" font-family="Segoe UI" fill="currentColor">{language.number(0)}</text>{:else}<circle cx="18" cy="11" r="4" fill="currentColor" /><path d="M11 21a7 7 0 0 1 14 0" fill="currentColor" />{/if}{#each [8, 12, 16, 20, 24] as x}<rect {x} y="23" width="3" height="4" fill="currentColor" fill-opacity=".15" />{/each}</svg>
       </span>
       <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.pilot')}</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
       <svg class="pilot-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
@@ -164,6 +166,7 @@
   <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
   <LoadoutPlans active={loadoutOpen} onapplied={() => loadoutDialog.close()} />
 </dialog>
+<PilotDialog bind:open={pilotOpen} />
 
 <style>
   .title { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(180px, 1fr) 360px; gap: 12px; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
