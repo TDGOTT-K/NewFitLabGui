@@ -484,14 +484,16 @@ export class WorkbenchStore {
       if (!current) return await personalLibrary.rename(id, name)
       while (this.pendingEdits.size && generation === this.draftGeneration) await this.editQueue
       if (generation !== this.draftGeneration || this.fit.id !== id) return false
-      const snapshot = this.snapshot()
+      const snapshot = this.snapshot(), revision = this.revision
       const record: PersonalFit = { id, ...metadata(snapshot.metadata), name, characterName: this.fit.characterName,
         ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       if (!await personalLibrary.save(record)) return false
       if (generation === this.draftGeneration && this.fit.id === id) {
-        if (sameDraftValue(this.snapshot(), snapshot)) this.replacePersonal(record)
+        // Pending edits and edit/undo can leave equal snapshot values while
+        // owning newer work/history. A receipt must not cancel or reset them.
+        if (revision === this.revision && sameDraftValue(this.snapshot(), snapshot)) this.replacePersonal(record)
         else {
           // A newer edit remains unsaved; never overwrite it with this receipt.
           this.markSaved({ ...snapshot, metadata: { ...snapshot.metadata, name } })
