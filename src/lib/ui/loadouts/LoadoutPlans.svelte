@@ -36,7 +36,7 @@
 
   onMount(() => {
     const read = readPlans(storage)
-    if (read.status === 'ok') library = read.data
+    if (read.status === 'ok') refresh(read.data)
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     const unload = (event: BeforeUnloadEvent) => { if (Object.values(loadoutDrafts).some(draft => draft.dirty || draft.busy)) { event.preventDefault(); event.returnValue = '' } }
@@ -45,7 +45,7 @@
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
       if (!link || link.hash === location.hash) return
       event.preventDefault()
-      void guard().then(approved => { if (approved) { editor.plan = null; editor.baseline = ''; location.hash = link.hash } })
+      void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
     window.addEventListener('beforeunload', unload)
     document.addEventListener('click', navigate, true)
@@ -55,7 +55,7 @@
     if (active) untrack(() => {
       if (dirty || editor.busy || blocked) return
       const read = readPlans(storage)
-      if (read.status === 'ok') library = read.data
+      if (read.status === 'ok') refresh(read.data)
       else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
         : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     })
@@ -89,8 +89,20 @@
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
+  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null }
+  function refresh(data: LoadoutLibrary) {
+    library = data
+    // A clean selection follows the same saved ID, including deletion. Dirty
+    // session drafts keep their original revision even across component unmount.
+    if (!dirty && !editor.busy && editor.plan) {
+      const current = data.plans.find(plan => plan.id === editor.plan!.id)
+      if (current) select(current)
+      else { clearDraft(); status = null }
+    }
+  }
   function select(plan: LoadoutPlan, saved = true) {
-    editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''; status = null
+    editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
+    editor.baseRevision = library.revision; status = null
     // Name lookups are presentation only. Missing names retain the exact type ID.
     for (const item of plan.items) if (!names[item.typeId]) {
       void workbench.catalogClient.type(item.typeId).then(result => {
@@ -114,6 +126,7 @@
   async function install(typeId: number) {
     if (editor.busy) return
     editor.busy = true; status = null
+    if (!editor.plan) editor.baseRevision = library.revision
     const current = editor.plan ? structuredClone($state.snapshot(editor.plan)) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
     try { editor.plan = await installPlanItem(current, workbench.catalogClient, typeId) }
     catch (error) { status = fittingFailure(error) }
@@ -121,7 +134,7 @@
   }
   function persist(plans: LoadoutPlan[]) {
     if (blocked) return false
-    const result = writePlans(storage, $state.snapshot(library), plans)
+    const result = writePlans(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, plans)
     if (result.ok) { library = result.data; return true }
     status = result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
       : { key: 'loadouts.storageFailed', params: {} } satisfies Message
@@ -138,7 +151,7 @@
   async function removePlan() {
     if (!editor.plan || editor.busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: editor.plan.name } } satisfies Message)) return
     if (persist($state.snapshot(library.plans).filter(p => p.id !== editor.plan!.id))) {
-      editor.plan = null; editor.baseline = ''; status = { key: 'loadouts.deleted', params: {} } satisfies Message
+      clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message
     }
   }
   async function apply() {

@@ -4,6 +4,7 @@ import type { LoadoutPlan } from './model'
 export class LoadoutDraft {
   plan = $state<LoadoutPlan | null>(null)
   baseline = $state('')
+  baseRevision = $state<number | null>(null)
   busy = $state(false)
   get dirty() { return !!this.plan && JSON.stringify(this.plan) !== this.baseline }
 }

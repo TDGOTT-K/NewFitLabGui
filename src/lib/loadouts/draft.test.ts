@@ -6,8 +6,10 @@ describe('session-only loadout editor drafts', () => {
     const fitting = new LoadoutDraft(), characters = new LoadoutDraft()
     fitting.plan = { id: 'synthetic', name: 'Unsaved plan', items: [] }
     fitting.busy = true
+    fitting.baseRevision = 1
     const remounted = fitting
     expect(remounted.dirty).toBe(true); expect(remounted.busy).toBe(true)
+    expect(remounted.baseRevision).toBe(1); expect(characters.baseRevision).toBeNull()
     expect(characters.plan).toBeNull(); expect(characters.dirty).toBe(false)
     remounted.baseline = JSON.stringify(remounted.plan)
     expect(remounted.dirty).toBe(false)
