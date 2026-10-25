@@ -82,6 +82,45 @@ describe('Library explicit rename ownership (synthetic IPC)', () => {
     expect(store.fit.name).toBe('Replacement lifetime'); expect(store.dirty).toBe(false)
   })
 
+  it('does not cancel an equipment edit requested after the rename write began', async () => {
+    const { store, record, save, select } = desktop()
+    let receipt!: (ok: boolean) => void, lookup!: () => void
+    save.mockReturnValue(new Promise(resolve => { receipt = resolve }))
+    const blocked = new Promise<void>(resolve => { lookup = resolve })
+    store.catalogClient = { ...store.catalogClient, type: async typeId => {
+      await blocked
+      return { status: 'available', value: { typeId, name: 'Synthetic cargo', englishName: 'Synthetic cargo', groupId: 0, path: [] } }
+    } }
+    const pending = store.renamePersonal(record.id, 'Submitted name')
+    select.mockClear()
+    const editing = store.requestEquipmentEdit({ typeId: 34, gesture: 'keyboard', target: { bay: 'cargo' } })
+    // Its asynchronous lookup has not changed the snapshot yet.
+    expect(store.input.cargo).toBeNull(); expect(store.dirty).toBe(true)
+    receipt(true); expect(await pending).toBe(true)
+    lookup(); await editing
+    expect(store.input.cargo).toEqual([{ typeId: 34, quantity: 1 }])
+    expect(store.fit.name).toBe(record.name); expect(store.dirty).toBe(true)
+    expect(select).not.toHaveBeenCalled(); expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Submitted name', request: expect.objectContaining({ cargo: null }) }))
+    expect(store.past).toHaveLength(1)
+    store.undo(); expect(store.input.cargo).toBeNull(); expect(store.future).toHaveLength(1)
+  })
+
+  it('preserves newer undo/redo history even when its values return to the submitted snapshot', async () => {
+    const { store, record, save, select } = desktop()
+    let receipt!: (ok: boolean) => void
+    save.mockReturnValue(new Promise(resolve => { receipt = resolve }))
+    const pending = store.renamePersonal(record.id, 'Submitted name')
+    store.edit({ ...metadata(store.fit), notes: 'Newer edit' }, { key: 'workbenchTitle.notesChanged', params: {} })
+    store.undo()
+    const before = JSON.stringify({ draft: store.snapshot(), past: store.past, future: store.future, revision: store.revision })
+    select.mockClear()
+    receipt(true); expect(await pending).toBe(true)
+    expect(JSON.stringify({ draft: store.snapshot(), past: store.past, future: store.future, revision: store.revision })).toBe(before)
+    expect(select).not.toHaveBeenCalled(); expect(store.dirty).toBe(true)
+    store.redo(); expect(store.fit.notes).toBe('Newer edit')
+  })
+
   it('waits for pending equipment edits before capturing the current rename request', async () => {
     const { store, record, save } = desktop()
     let release!: () => void
