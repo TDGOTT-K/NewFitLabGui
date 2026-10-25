@@ -2,9 +2,51 @@
   import { onMount } from 'svelte'
   import { t, renderMessage } from '../settings/language.svelte'
   import { workbench, type DraftChoice } from '../workbench/store.svelte'
+  import { loadoutDrafts, type LoadoutDraft } from '../loadouts/draft.svelte'
+  import { validPlan } from '../loadouts/model'
+  import type { Message } from '../i18n/keyed/messages'
   let dialog: HTMLDialogElement
   let cancel: HTMLButtonElement
   let origin: HTMLElement | null = null
+  let planDialog: HTMLDialogElement
+  let planCancel: HTMLButtonElement
+  let pendingPlan = $state<LoadoutDraft | null>(null)
+  let planError = $state<Message | null>(null)
+  let planQueue: LoadoutDraft[] = []
+  let planAnswer: ((approved: boolean) => void) | null = null
+  const revokePlans = () => { for (const draft of Object.values(loadoutDrafts)) draft.revokeQuitApproval() }
+
+  $effect(() => {
+    if (pendingPlan && !planDialog.open) { planDialog.showModal(); planCancel.focus() }
+    else if (!pendingPlan && planDialog.open) planDialog.close()
+  })
+  function requestPlans() {
+    revokePlans()
+    planQueue = Object.values(loadoutDrafts).filter(draft => draft.dirty || draft.busy)
+    if (!planQueue.length) return Promise.resolve(true)
+    planError = null; pendingPlan = planQueue.shift()!
+    return new Promise<boolean>(resolve => { planAnswer = resolve })
+  }
+  function choosePlan(choice: DraftChoice) {
+    if (!pendingPlan) return
+    if (choice === 'cancel') {
+      revokePlans(); pendingPlan = null; planQueue = []; planAnswer?.(false); planAnswer = null
+      return
+    }
+    if (pendingPlan.busy) return
+    if (choice === 'save') {
+      const result = pendingPlan.save({ getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) })
+      if (!result.ok) {
+        planError = { key: result.reason === 'conflict' ? 'loadouts.conflict' : result.reason === 'corrupt' ? 'loadouts.libraryCorrupt'
+          : result.reason === 'unavailable' ? 'loadouts.libraryUnavailable' : result.reason === 'invalid' ? 'loadouts.invalid' : 'loadouts.storageFailed', params: {} }
+        return
+      }
+    }
+    // Discard consents to this exact snapshot, without destroying the draft if
+    // fitting consent or another editor later cancels the native close.
+    pendingPlan.approveQuit(); planError = null; pendingPlan = planQueue.shift() ?? null
+    if (!pendingPlan) { planAnswer?.(true); planAnswer = null }
+  }
 
   $effect(() => {
     if (workbench.transition && !dialog.open) {
@@ -20,17 +62,20 @@
     let active: string | null = null
     const unsubscribe = bridge?.subscribe(request => {
       active = request.id
-      void workbench.requestQuit().then(approved => {
+      void requestPlans().then(approved => approved ? workbench.requestQuit() : false).then(approved => {
+        if (!approved) revokePlans()
         if (active === request.id) bridge.reply(request.id, approved)
-      }).catch(() => { if (active === request.id) bridge.reply(request.id, false) })
-    }, id => { if (id === active) { active = null; workbench.revokeQuitApproval() } })
+      }).catch(() => { revokePlans(); if (active === request.id) bridge.reply(request.id, false) })
+    }, id => { if (id === active) { active = null; workbench.revokeQuitApproval(); revokePlans() } })
     // Subscription exists before readiness. Main blocks close until this point.
     bridge?.ready()
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (workbench.dirty && !workbench.quitApproved) { event.preventDefault(); event.returnValue = '' }
+      if ((workbench.dirty && !workbench.quitApproved) || Object.values(loadoutDrafts).some(draft => draft.blocksUnload)) {
+        event.preventDefault(); event.returnValue = ''
+      }
     }
     window.addEventListener('beforeunload', beforeUnload)
-    return () => { unsubscribe?.(); window.removeEventListener('beforeunload', beforeUnload) }
+    return () => { unsubscribe?.(); planAnswer?.(false); revokePlans(); window.removeEventListener('beforeunload', beforeUnload) }
   })
 </script>
 
@@ -46,6 +91,18 @@
       aria-describedby={!workbench.canSaveFullDraft ? 'draft-save-unavailable' : undefined} onclick={() => choose('save')}>{t('draftGuard.save')}</button>
     <button data-draft-choice="discard" disabled={workbench.transitionBusy} onclick={() => choose('discard')}>{t('draftGuard.discard')}</button>
     <button data-draft-choice="cancel" bind:this={cancel} disabled={workbench.transitionBusy} onclick={() => choose('cancel')}>{t('draftGuard.cancel')}</button>
+  </div>
+</dialog>
+
+<dialog id="loadout-quit-dialog" bind:this={planDialog} aria-labelledby="loadout-quit-title" aria-busy={pendingPlan?.busy ?? false}
+  oncancel={event => { event.preventDefault(); choosePlan('cancel') }}>
+  <h2 id="loadout-quit-title">{t('loadouts.draft')}</h2>
+  <p>{t('draftGuard.message', { name: pendingPlan?.plan?.name ?? t('loadouts.new') })}</p>
+  {#if planError}<p role="alert">{renderMessage(planError)}</p>{/if}
+  <div class="choices">
+    <button data-loadout-quit-choice="save" disabled={!pendingPlan || pendingPlan.busy || !validPlan(pendingPlan.plan)} onclick={() => choosePlan('save')}>{t('draftGuard.save')}</button>
+    <button data-loadout-quit-choice="discard" disabled={!pendingPlan || pendingPlan.busy} onclick={() => choosePlan('discard')}>{t('draftGuard.discard')}</button>
+    <button data-loadout-quit-choice="cancel" bind:this={planCancel} onclick={() => choosePlan('cancel')}>{t('draftGuard.cancel')}</button>
   </div>
 </dialog>
 

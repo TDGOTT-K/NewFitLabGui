@@ -39,7 +39,6 @@
     if (read.status === 'ok') refresh(read.data)
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
-    const unload = (event: BeforeUnloadEvent) => { if (Object.values(loadoutDrafts).some(draft => draft.dirty || draft.busy)) { event.preventDefault(); event.returnValue = '' } }
     const navigate = (event: MouseEvent) => {
       if ((!dirty && !editor.busy) || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
@@ -47,11 +46,13 @@
       event.preventDefault()
       void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
-    window.addEventListener('beforeunload', unload)
     document.addEventListener('click', navigate, true)
-    return () => { controller?.abort(); answer?.(false); window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true) }
+    return () => { controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
+    // Native-close Save can update the shared draft even if fitting consent
+    // subsequently cancels. Refresh the mounted editor's clean library too.
+    void editor.baseRevision
     if (active) untrack(() => {
       if (dirty || editor.busy || blocked) return
       const read = readPlans(storage)
@@ -89,7 +90,7 @@
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
-  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null }
+  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
   function refresh(data: LoadoutLibrary) {
     library = data
     // A clean selection follows the same saved ID, including deletion. Dirty

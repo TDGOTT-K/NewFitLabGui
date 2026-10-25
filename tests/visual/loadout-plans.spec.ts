@@ -1,17 +1,21 @@
-import { mkdirSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { _electron, expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import type { FitInput } from '../../src/lib/engine/types'
+import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
+
+test.afterEach(cleanupActiveOwnedElectron)
 
 // Isolated synthetic UI states. These fixtures are not engine output or native
 // Electron acceptance; the separate real-Host integration uses actual stdio.
-async function prepare(page: Page, locale: Language, theme: string) {
+async function prepare(page: Page, locale: Language, theme: string, targetUrl = '/#library') {
   await page.addInitScript(({ locale, theme }) => {
     localStorage.clear(); localStorage.setItem('fitlab-language', locale); localStorage.setItem('fitlab.theme', theme)
   }, { locale, theme })
-  await page.goto('/#library')
+  await page.goto(targetUrl)
   if (theme === 'light') await expect(page.locator('html')).toHaveClass(/\blight\b/)
   else await expect(page.locator('html')).not.toHaveClass(/\blight\b/)
   await page.locator('.library-row').first().click()
@@ -254,4 +258,132 @@ test('quiet loadout dirty remount keeps its original revision and rejects a newe
   await expect(dialog.locator('.plan-editor [role="status"]')).toHaveText(t('en', 'loadouts.conflict'))
   expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBe(newer)
   await expect(dialog.locator('[data-installed-type="19540"]')).toHaveCount(1)
+})
+
+async function closeFixture(page: Page) {
+  await page.addInitScript(() => {
+    let requested: (value: { id: string; kind: 'close' }) => void, cancelled: (id: string) => void
+    Object.assign(window, {
+      fitlabDraftClose: {
+        subscribe: (request: typeof requested, cancel: typeof cancelled) => { requested = request; cancelled = cancel; return () => {} },
+        ready: () => {},
+        reply: (id: string, approved: boolean) => Object.assign(window, { closeReply: { id, approved } }),
+      },
+      requestSyntheticClose: (id: string) => requested({ id, kind: 'close' }),
+      cancelSyntheticClose: (id: string) => cancelled(id),
+    })
+  })
+  await prepare(page, 'en', 'dark')
+  await page.locator('.loadout-dialog [data-type-id="19540"]').click()
+  await page.locator('.loadout-dialog').getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Independent close draft')
+  await page.locator('.loadout-dialog').getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+  await expect(page.locator('.loadout-dialog')).not.toBeVisible()
+}
+const requestClose = (page: Page, id: string) => page.evaluate(id => {
+  (window as unknown as { requestSyntheticClose(id: string): void }).requestSyntheticClose(id)
+}, id)
+const closeReply = (page: Page) => page.evaluate(() => (window as unknown as { closeReply?: { id: string; approved: boolean } }).closeReply)
+const unloadBlocked = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+
+test('quiet loadout native-consent bridge saves only explicitly and retains drafts on cancel or save failure', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await closeFixture(page)
+  await requestClose(page, 'cancel')
+  const consent = page.locator('#loadout-quit-dialog')
+  await expect(consent).toBeVisible()
+  await consent.locator('[data-loadout-quit-choice="cancel"]').click()
+  await expect.poll(() => closeReply(page)).toEqual({ id: 'cancel', approved: false })
+  expect(await unloadBlocked(page)).toBe(true)
+  expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBeNull()
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Object.assign(window, { restorePlanStorage: () => { Storage.prototype.setItem = original } })
+    Storage.prototype.setItem = function(key, value) { if (key === 'newfitlab.gui.loadouts.v1') throw new Error('synthetic denied write'); original.call(this, key, value) }
+  })
+  await requestClose(page, 'save')
+  await consent.locator('[data-loadout-quit-choice="save"]').click()
+  await expect(consent.getByRole('alert')).toHaveText(t('en', 'loadouts.storageFailed'))
+  expect(await closeReply(page)).toEqual({ id: 'cancel', approved: false })
+  expect(await unloadBlocked(page)).toBe(true)
+  await page.evaluate(() => (window as unknown as { restorePlanStorage(): void }).restorePlanStorage())
+  await consent.locator('[data-loadout-quit-choice="save"]').click()
+  await expect(page.locator('#draft-transition-dialog')).toBeVisible()
+  await page.locator('[data-draft-choice="cancel"]').click()
+  await expect.poll(() => closeReply(page)).toEqual({ id: 'save', approved: false })
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1')))!).plans)
+    .toMatchObject([{ name: 'Independent close draft', items: [{ typeId: 19540 }] }])
+  await page.locator('#implant-config').click()
+  await expect(page.locator('.loadout-dialog .plan-list button')).toHaveText('Independent close draft')
+  await page.keyboard.press('Escape')
+  await requestClose(page, 'finish')
+  await page.locator('[data-draft-choice="discard"]').click()
+  await expect.poll(() => closeReply(page)).toEqual({ id: 'finish', approved: true })
+  expect(await unloadBlocked(page)).toBe(false)
+})
+
+test('quiet loadout native-consent discard is revoked by fitting cancel and independent unload veto', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await closeFixture(page)
+  const consent = page.locator('#loadout-quit-dialog')
+  await requestClose(page, 'first')
+  await expect(consent).toBeVisible()
+  await consent.locator('[data-loadout-quit-choice="discard"]').click()
+  await page.locator('[data-draft-choice="cancel"]').click()
+  await expect.poll(() => closeReply(page)).toEqual({ id: 'first', approved: false })
+  expect(await unloadBlocked(page)).toBe(true)
+  await requestClose(page, 'second')
+  await consent.locator('[data-loadout-quit-choice="discard"]').click()
+  await page.locator('[data-draft-choice="discard"]').click()
+  await expect.poll(() => closeReply(page)).toEqual({ id: 'second', approved: true })
+  expect(await unloadBlocked(page)).toBe(false)
+  await page.evaluate(() => (window as unknown as { cancelSyntheticClose(id: string): void }).cancelSyntheticClose('second'))
+  expect(await unloadBlocked(page)).toBe(true)
+  expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBeNull()
+  await page.evaluate(async () => { const path = '/src/lib/loadouts/draft.svelte.ts'; (await import(/* @vite-ignore */ path)).loadoutDrafts.fitting.busy = true })
+  await requestClose(page, 'third')
+  await expect(consent).toContainText('Independent close draft')
+  await expect(consent.locator('[data-loadout-quit-choice="save"]')).toBeDisabled()
+  await expect(consent.locator('[data-loadout-quit-choice="discard"]')).toBeDisabled()
+  await page.evaluate(async () => { const path = '/src/lib/loadouts/draft.svelte.ts'; (await import(/* @vite-ignore */ path)).loadoutDrafts.fitting.busy = false })
+  await consent.locator('[data-loadout-quit-choice="cancel"]').click()
+  await expect.poll(() => closeReply(page)).toEqual({ id: 'third', approved: false })
+})
+
+test('real Electron loadout close consent cancels, explicitly saves the independent plan and exits normally', async ({ baseURL }, info) => {
+  test.skip(info.project.name !== 'new')
+  const directory = mkdtempSync(join(tmpdir(), 'newfitlab-loadout-native-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_ENGINE_DLL; delete env.FITLAB_MARKET_CONSENT
+  env.FITLAB_DEV_URL = baseURL!; env.FITLAB_GUI_DATA_ROOT = directory
+  env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_loadout_close_synthetic_engine__'
+  // This tests actual preload/native consent with isolated synthetic catalog /
+  // evaluation state, not real Host values. The separate Host gate remains required.
+  await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async (app, root) => {
+    const page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await prepare(page, 'en', 'dark', new URL('/#library', baseURL).href)
+    const editor = page.locator('.loadout-dialog')
+    await editor.locator('[data-type-id="19540"]').click()
+    await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Native independent plan')
+    await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+    await expect(editor).not.toBeVisible()
+    const consent = page.locator('#loadout-quit-dialog')
+    await page.locator('.window-close').click()
+    await expect(consent).toBeVisible()
+    await consent.locator('[data-loadout-quit-choice="cancel"]').click()
+    await expect(consent).not.toBeVisible()
+    expect(root.exited).toBe(false)
+    expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBeNull()
+    await page.locator('.window-close').click()
+    await consent.locator('[data-loadout-quit-choice="save"]').click()
+    await expect(page.locator('#draft-transition-dialog')).toBeVisible()
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1')))!).plans)
+      .toMatchObject([{ name: 'Native independent plan', items: [{ typeId: 19540, kind: 'implant', slot: 1 }] }])
+    const closed = app.waitForEvent('close')
+    await page.locator('[data-draft-choice="discard"]').click()
+    await closed
+    await root.waitForExit()
+    expect(root.exitCode).toBe(0)
+    console.info('[loadout native close consent]', JSON.stringify({ synthetic: true, directory, exitCode: root.exitCode, planSavedExplicitly: true }))
+  })
 })
