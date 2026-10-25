@@ -1,0 +1,39 @@
+{
+  "repository": "https://github.com/TDGOTT-K/NewFitlab",
+  "commit": "17300619c10d9f53338b0b96af13cadc2a3187b8",
+  "purpose": "Unmodified upstream combat-replay-v1 golden fixtures; not a Host artifact pin.",
+  "files": [
+    {
+      "path": "apply.response.json",
+      "sha256": "ec9a836274fd171df30c72a731499588192ba04e730a0e6aa1cdb128a09abe4a"
+    },
+    {
+      "path": "errors.json",
+      "sha256": "74edf2693edc0bcb556bc62f8b2294f020f97b41bdcc22640b0d93776562e745"
+    },
+    {
+      "path": "frames.response.json",
+      "sha256": "1f1fae8ef13b722634d9250221546ee828da45e1f6fa3e9c12da28705681cb73"
+    },
+    {
+      "path": "observe.response.json",
+      "sha256": "4a01e037e4e06b136a11c83a67468f8f61f1263355aa5e035e05b11484fddea9"
+    },
+    {
+      "path": "rifter.request.json",
+      "sha256": "631fbefb6d5cd83e363bc14e9656e963554f436e0b13065ec14139b60505a71e"
+    },
+    {
+      "path": "rifter.response.json",
+      "sha256": "6f4c1b376ab589be47801af5214fc7421f48a018a861c307ea8a6839858ce885"
+    },
+    {
+      "path": "step.response.json",
+      "sha256": "ec70c0bcd543a73b428852a38e76170321b42d86cd87fbd4881756f3d9bb0463"
+    },
+    {
+      "path": "unsupported.json",
+      "sha256": "9775c7d8cb5716ddfaee8cd8ec1f130ff7dcbf083ea151c1ee0c902156c5eb87"
+    }
+  ]
+}

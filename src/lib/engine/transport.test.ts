@@ -89,6 +89,35 @@ describe('Electron main stdio lifecycle', () => {
     expect(hostOptions({ FITLAB_ENGINE_EXECUTABLE: 'dotnet', FITLAB_ENGINE_DLL: 'C:/engine/Host.dll', FITLAB_ENGINE_CWD: 'C:/engine' }))
       .toMatchObject({ command: 'dotnet', args: ['C:/engine/Host.dll', 'serve', '--stdio'], cwd: 'C:/engine' })
   })
+  it('keeps an idempotent combat timeout on the same child, consumes its late reply and correlates the retry', async () => {
+    const h = harness(15), params = { sessionId: 'fixture', opId: 'fixed-operation', expectedRevision: 0 }
+    await expect(h.transport.request('scenario.step', params)).rejects.toMatchObject({ code: 'ENGINE_TIMEOUT' })
+    expect(h.child.kill).not.toHaveBeenCalled()
+    const retry = h.transport.request('scenario.step', params)
+    const calls = h.requests()
+    expect(calls[0].params).toEqual(calls[1].params)
+    expect(calls[0].id).not.toBe(calls[1].id)
+    h.reply(calls[0].id, { late: true })
+    h.reply(calls[1].id, { revision: 1 })
+    await expect(retry).resolves.toEqual({ revision: 1 })
+    const info = h.transport.request('engine.info'); h.reply(h.requests()[2].id, {})
+    await info
+    expect(h.spawn).toHaveBeenCalledTimes(1)
+    // A second response with that retired ID is still a protocol violation.
+    const check = h.transport.request('engine.info')
+    const rejected = expect(check).rejects.toMatchObject({ code: 'ENGINE_PROTOCOL' })
+    h.reply(calls[0].id, {})
+    await rejected
+  })
+  it('does not retry unsafe scenario.open timeouts and bounds late-reply bookkeeping', async () => {
+    const unsafe = harness(5)
+    await expect(unsafe.transport.request('scenario.open', {})).rejects.toMatchObject({ code: 'ENGINE_TIMEOUT' })
+    expect(unsafe.child.kill).toHaveBeenCalledTimes(1)
+    const h = harness(1)
+    for (let i = 0; i < 65; i++) await expect(h.transport.request('scenario.apply', {})).rejects.toMatchObject({ code: 'ENGINE_TIMEOUT' })
+    expect(h.child.kill).toHaveBeenCalledTimes(1)
+    expect(h.transport.timedOut.size).toBe(0)
+  })
 })
 
 describe('narrow main IPC boundary', () => {

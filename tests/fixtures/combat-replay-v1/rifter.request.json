@@ -1,0 +1,13 @@
+{
+  "seed": 17,
+  "durationSeconds": 30,
+  "teams": [{"id": "red", "name": "Red", "color": "#c44"}],
+  "ships": [{
+    "id": "r1", "team": "red", "name": "Rifter",
+    "fit": {
+      "schemaVersion": "fit-eval-v1", "hullTypeId": 587,
+      "modules": [], "drones": [], "implants": [], "boosters": [],
+      "skills": {"defaultLevel": 5, "levels": {}}
+    }
+  }]
+}

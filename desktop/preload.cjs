@@ -55,3 +55,22 @@ contextBridge.exposeInMainWorld('fitlabEngine', {
   catalogCharges: params => ipcRenderer.invoke('fitlab:engine', 'catalogCharges', params),
   engineInfo: () => ipcRenderer.invoke('fitlab:engine', 'engineInfo', {}),
 })
+
+// Combat authority stays in main: revisions/opIds, Host identity and native file dialogs.
+contextBridge.exposeInMainWorld('fitlabCombat', {
+  open: input => ipcRenderer.invoke('fitlab:combat', 'open', { input }),
+  step: (sourceId, options) => ipcRenderer.invoke('fitlab:combat', 'step', { sourceId, options }),
+  apply: (sourceId, input) => ipcRenderer.invoke('fitlab:combat', 'apply', { sourceId, input }),
+  retry: sourceId => ipcRenderer.invoke('fitlab:combat', 'retry', { sourceId }),
+  observe: (sourceId, owner) => ipcRenderer.invoke('fitlab:combat', 'observe', { sourceId, owner }),
+  frames: (sourceId, fromTick, toTick) => ipcRenderer.invoke('fitlab:combat', 'frames', { sourceId, fromTick, toTick }),
+  cancel: sourceId => ipcRenderer.invoke('fitlab:combat', 'cancel', { sourceId }),
+  export: sourceId => ipcRenderer.invoke('fitlab:combat', 'export', { sourceId }),
+  close: sourceId => ipcRenderer.invoke('fitlab:combat', 'close', { sourceId }),
+  openReplay: () => ipcRenderer.invoke('fitlab:combat', 'openReplay', {}),
+  status: sourceId => ipcRenderer.invoke('fitlab:combat', 'status', { sourceId }),
+  manifest: sourceId => ipcRenderer.invoke('fitlab:combat', 'manifest', { sourceId }),
+  frame: (sourceId, tick) => ipcRenderer.invoke('fitlab:combat', 'frame', { sourceId, tick }),
+  record: (sourceId, tick) => ipcRenderer.invoke('fitlab:combat', 'record', { sourceId, tick }),
+  entity: (sourceId, id, tick) => ipcRenderer.invoke('fitlab:combat', 'entity', { sourceId, id, tick }),
+})

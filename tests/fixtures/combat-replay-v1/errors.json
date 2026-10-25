@@ -1,0 +1,75 @@
+[
+  {
+    "method": "scenario.step",
+    "params": {
+      "sessionId": "__SESSION_ID__",
+      "opId": "00000000-0000-4000-8000-000000000003",
+      "expectedRevision": 0
+    },
+    "error": {
+      "code": -32001,
+      "message": "REVISION_MISMATCH",
+      "data": {
+        "code": "REVISION_MISMATCH",
+        "path": "expectedRevision",
+        "message": "REVISION_MISMATCH: expectedRevision",
+        "details": {
+          "revision": 2,
+          "tick": 2
+        }
+      }
+    }
+  },
+  {
+    "method": "scenario.apply",
+    "params": {
+      "sessionId": "__SESSION_ID__",
+      "opId": "00000000-0000-4000-8000-000000000004",
+      "expectedRevision": 2,
+      "owner": "red",
+      "source": {
+        "main.js": "bad("
+      }
+    },
+    "error": {
+      "code": -32602,
+      "message": "INVALID_INPUT",
+      "data": {
+        "code": "INVALID_INPUT",
+        "path": "source",
+        "message": "INVALID_INPUT: source",
+        "details": null
+      }
+    }
+  },
+  {
+    "method": "scenario.frames",
+    "params": {
+      "sessionId": "missing",
+      "fromTick": 0,
+      "toTick": 0
+    },
+    "error": {
+      "code": -32005,
+      "message": "SESSION_NOT_FOUND",
+      "data": {
+        "code": "SESSION_NOT_FOUND",
+        "path": "sessionId",
+        "message": "SESSION_NOT_FOUND: sessionId",
+        "details": null
+      }
+    }
+  },
+  {
+    "method": "scenario.step",
+    "params": {
+      "sessionId": "__SESSION_ID__",
+      "opId": "not-a-uuid",
+      "expectedRevision": 2
+    },
+    "error": {
+      "code": -32602,
+      "message": "opId must be a UUID and expectedRevision must be nonnegative."
+    }
+  }
+]

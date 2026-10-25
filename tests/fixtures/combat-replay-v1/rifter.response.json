@@ -1,0 +1,127 @@
+{
+  "sessionId": "__SESSION_ID__",
+  "manifest": {
+    "schemaVersion": "combat-replay-v1",
+    "engineVersion": "__ENGINE_VERSION__",
+    "dataBuild": 3503375,
+    "ruleSetId": "__RULE_SET_ID__",
+    "seed": 17,
+    "tickUs": 1000000,
+    "teams": [
+      {
+        "id": "red",
+        "name": "Red",
+        "color": "#c44"
+      }
+    ],
+    "entities": [
+      {
+        "id": "r1",
+        "kind": "ship",
+        "team": "red",
+        "ownerId": null,
+        "parentId": null,
+        "typeId": 587,
+        "groupId": 25,
+        "name": "Rifter",
+        "radius": 31,
+        "base": {
+          "shield": 562.5,
+          "armor": 562.5,
+          "hull": 437.5,
+          "capacitor": 312.5,
+          "maxSpeed": 456.25,
+          "signatureRadius": 35,
+          "lockRange": 28125,
+          "scanResolution": 825,
+          "shieldEmResonance": 1,
+          "shieldExResonance": 0.5,
+          "shieldKiResonance": 0.6,
+          "shieldThResonance": 0.8,
+          "armorEmResonance": 0.4,
+          "armorExResonance": 0.9,
+          "armorKiResonance": 0.75,
+          "armorThResonance": 0.65,
+          "hullEmResonance": 0.67,
+          "hullExResonance": 0.67,
+          "hullKiResonance": 0.67,
+          "hullThResonance": 0.67
+        },
+        "modules": []
+      }
+    ],
+    "missingFields": [
+      {
+        "field": "heat",
+        "scope": "r1",
+        "reason": "no admitted runtime heat source"
+      },
+      {
+        "field": "modules.damaged",
+        "scope": "r1",
+        "reason": "no admitted thermal mechanism"
+      },
+      {
+        "field": "modules.heat",
+        "scope": "r1",
+        "reason": "the thermal mechanism has no module temperature"
+      },
+      {
+        "field": "destroyed.killerId",
+        "scope": "r1",
+        "reason": "simultaneous damage batch has no killer attribution"
+      }
+    ],
+    "degraded": [],
+    "setupSourceHash": null
+  },
+  "tick": 0,
+  "frame": {
+    "tick": 0,
+    "timeUs": 0,
+    "hash": "E9CB19DB0D39722FF95162813B8506A7263B0E616924F428E693F2F1C8DC7FBF",
+    "entities": [
+      {
+        "id": "r1",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "vel": [
+          0,
+          0,
+          0
+        ],
+        "heading": [
+          1,
+          0,
+          0
+        ],
+        "hp": [
+          562.5,
+          562.5,
+          437.5
+        ],
+        "cap": 312.5,
+        "state": "alive",
+        "nav": {
+          "mode": "stop",
+          "targetId": null,
+          "distance": null,
+          "speedFraction": 0
+        },
+        "locks": [],
+        "modules": [],
+        "heat": {
+          "high": null,
+          "mid": null,
+          "low": null
+        },
+        "cur": {}
+      }
+    ],
+    "activeEffects": [],
+    "events": []
+  }
+}

@@ -18,5 +18,6 @@ interface Window {
   }
   fitlabExternal?: { open(destination: 'website' | 'email'): Promise<boolean> }
   fitlabEngine?: import('./lib/engine/host-contract').HostBridge
+  fitlabCombat?: import('./lib/combat/types').CombatBridge
   fitlabPersonalFits?: import('./lib/library/personal.svelte').PersonalFitBridge
 }

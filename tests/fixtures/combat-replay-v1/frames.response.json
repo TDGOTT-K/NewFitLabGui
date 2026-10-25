@@ -1,0 +1,163 @@
+{
+  "frames": [
+    {
+      "tick": 0,
+      "timeUs": 0,
+      "hash": "E9CB19DB0D39722FF95162813B8506A7263B0E616924F428E693F2F1C8DC7FBF",
+      "entities": [
+        {
+          "id": "r1",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "vel": [
+            0,
+            0,
+            0
+          ],
+          "heading": [
+            1,
+            0,
+            0
+          ],
+          "hp": [
+            562.5,
+            562.5,
+            437.5
+          ],
+          "cap": 312.5,
+          "state": "alive",
+          "nav": {
+            "mode": "stop",
+            "targetId": null,
+            "distance": null,
+            "speedFraction": 0
+          },
+          "locks": [],
+          "modules": [],
+          "heat": {
+            "high": null,
+            "mid": null,
+            "low": null
+          },
+          "cur": {}
+        }
+      ],
+      "activeEffects": [],
+      "events": []
+    },
+    {
+      "tick": 1,
+      "timeUs": 1000000,
+      "hash": "EBF11F39ABBB0E5A3A00C6B7405BAD4FFAD52F6C7D32ACDF81AD28681A8DB8B5",
+      "entities": [
+        {
+          "id": "r1",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "vel": [
+            0,
+            0,
+            0
+          ],
+          "heading": [
+            1,
+            0,
+            0
+          ],
+          "hp": [
+            562.5,
+            562.5,
+            437.5
+          ],
+          "cap": 312.5,
+          "state": "alive",
+          "nav": {
+            "mode": "stop",
+            "targetId": null,
+            "distance": null,
+            "speedFraction": 0
+          },
+          "locks": [],
+          "modules": [],
+          "heat": {
+            "high": null,
+            "mid": null,
+            "low": null
+          },
+          "cur": {}
+        }
+      ],
+      "activeEffects": [],
+      "events": []
+    },
+    {
+      "tick": 2,
+      "timeUs": 2000000,
+      "hash": "9685F548B19A4112747F18281A619B5212DB25134B56A999960912DFD24BE6E1",
+      "entities": [
+        {
+          "id": "r1",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "vel": [
+            0,
+            0,
+            0
+          ],
+          "heading": [
+            1,
+            0,
+            0
+          ],
+          "hp": [
+            562.5,
+            562.5,
+            437.5
+          ],
+          "cap": 312.5,
+          "state": "alive",
+          "nav": {
+            "mode": "stop",
+            "targetId": null,
+            "distance": null,
+            "speedFraction": 0
+          },
+          "locks": [],
+          "modules": [],
+          "heat": {
+            "high": null,
+            "mid": null,
+            "low": null
+          },
+          "cur": {}
+        }
+      ],
+      "activeEffects": [],
+      "events": []
+    }
+  ],
+  "records": [
+    null,
+    {
+      "tick": 1,
+      "commands": [],
+      "scripts": [],
+      "scriptReplaced": []
+    },
+    {
+      "tick": 2,
+      "commands": [],
+      "scripts": [],
+      "scriptReplaced": []
+    }
+  ]
+}

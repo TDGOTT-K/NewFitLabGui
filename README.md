@@ -82,6 +82,9 @@ Other regions
 are explicit pending entries in the visual manifest and are delivered through GitHub issues.
 Electron connects to the versioned NewFitlab `fit-eval-v1` stdio Host. Browser-only
 development retains an explicitly labelled unavailable mock; it is not a live calculation.
+Combat transport/replay infrastructure is documented in [the combat data boundary](docs/combat-source.md).
+It does not connect the sandbox demo or deliver #27–#30. Combat acceptance requires a
+reviewed combat-capable persistent Host; no runtime pin is automatically upgraded.
 
 Character management keeps all-five and no-skills profiles separate and read-only. New GUI
 characters can be created, copied, renamed, edited, deleted and organized in folders. Saved
