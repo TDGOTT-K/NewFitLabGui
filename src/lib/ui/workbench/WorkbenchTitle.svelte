@@ -9,6 +9,7 @@
   import PersonalFitActions from '../PersonalFitActions.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import PilotDialog from './PilotDialog.svelte'
+  import EquipmentPreview from './EquipmentPreview.svelte'
 
   let renaming = $state(false)
   let name = $state('')
@@ -148,6 +149,7 @@
       <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : t('workbenchTitle.scenarioHint')} onclick={() => explain('scenario')}>{personalLibrary.bridge ? t('fit.scenarioControls') : t('workbenchTitle.scenario')}</button>
     </div>
     {#if personalLibrary.bridge}<div class="personal-actions"><PersonalFitActions /></div>{/if}
+    <EquipmentPreview />
   </div>
 </div>
 
@@ -193,7 +195,7 @@
   .fit-notes-heading .edit-name-icon { width: 24px; height: 24px; padding: 3px; }
   #fit-notes-text { font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; scrollbar-width: thin; min-height: 0; }
   #fit-notes-text.is-empty { color: var(--muted); }
-  .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; position: relative; }
   .personal-actions { display: flex; width: 100%; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
   #save { width: 100%; text-align: right; font-size: 11px; color: var(--muted); }
   .pilot-identity { display: flex; align-items: center; gap: 10px; border: 0; padding: 5px 8px; text-align: left; background: transparent; max-width: 100%; min-width: 0; }

@@ -208,6 +208,11 @@ export interface MessageParams {
   'draftGuard.saveFailed': Record<string, never>
   'draftGuard.saveUnavailable': Record<string, never>
   'draftGuard.title': Record<string, never>
+  'equipmentPreview.calculating': Record<string, never>
+  'equipmentPreview.dragHint': Record<string, never>
+  'equipmentPreview.hoverHint': Record<string, never>
+  'equipmentPreview.unavailable': Record<string, never>
+  'equipmentPreview.waiting': Record<string, never>
   'fit.align': Record<string, never>
   'fit.armor': Record<string, never>
   'fit.available': Record<string, never>
