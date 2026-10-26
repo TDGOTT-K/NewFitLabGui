@@ -63,6 +63,52 @@ test('equipment menu installation remains a single undoable edit', async ({ page
   expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
 })
 
+test('current module state is marked and inert while another state remains one undoable edit', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.locator('#tree [data-id="42"]').press('Enter')
+  const module = slot(page).locator('.module'), menu = page.getByRole('menu')
+  await expect(module).toContainText('测试装备在线')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting,
+      past: workbench.past, future: workbench.future, dirty: workbench.dirty, revision: workbench.revision,
+      inputVersion: workbench.computation.inputVersion,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot()
+  await module.press('Shift+F10')
+  const current = menu.getByRole('menuitem', { name: '在线', exact: true })
+  await expect(current).toBeDisabled()
+  await expect(current).toHaveAttribute('aria-current', 'true')
+  await expect(current.locator('.menu-selected-icon')).toBeVisible()
+  // The disabled HTML button's click cannot enqueue even a no-op edit.
+  await current.evaluate(button => (button as HTMLButtonElement).click())
+  expect(await snapshot()).toEqual(before)
+  await expect(menu.getByRole('menuitem', { name: '筛选槽位装备', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible()
+  await expect(module).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+
+  await module.click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: '激活', exact: true }).click()
+  await expect(slot(page)).toHaveClass(/state-active/)
+  await expect(module).toBeFocused()
+  expect((await readState(page)).past).toBe(before.past.length + 1)
+  await module.press('Shift+F10')
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeDisabled()
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toHaveAttribute('aria-current', 'true')
+  await expect(menu.getByRole('menuitem', { name: '在线', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+})
+
 test('fixed layout, slot/bay selection, default unavailable capabilities and legacy isolation', async ({ page }) => {
   await expect(page.locator('.slot')).toHaveCount(13)
   await expect(page.locator('#fitting-source')).toContainText('固定视觉样例，非实时引擎')

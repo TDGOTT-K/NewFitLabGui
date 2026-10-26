@@ -253,8 +253,12 @@
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
       <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? t('slots.filterAmmo') : t('slots.filterModule')}</button>
       {#if module}
-        {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem"
-          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{renderMessage(stateLabels[state])}</button>{/each}{/if}
+        {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem" class="module-state-action"
+          disabled={module.state === state} aria-current={module.state === state ? 'true' : undefined}
+          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>
+          <span class="menu-action-label">{renderMessage(stateLabels[state])}</span>
+          {#if module.state === state}<svg class="menu-selected-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>{/if}
+        </button>{/each}{/if}
         <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? t('slots.removeAmmo') : t('slots.removeModule')}</button>
         {#if !target.ammo || module.chargeTypeId}
           <button role="menuitem" onclick={() => {
@@ -314,4 +318,7 @@
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }
   .fitting-menu { position: fixed; z-index: 10; min-width: 200px; max-width: min(360px, 100vw); padding: 6px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px var(--shadow); }
   .fitting-menu button { display: block; width: 100%; text-align: left; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .fitting-menu .module-state-action { display: flex; align-items: center; gap: 10px; }
+  .menu-action-label { flex: 1; }
+  .menu-selected-icon { width: 13px; height: 13px; flex-shrink: 0; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 </style>
