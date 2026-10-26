@@ -1,0 +1,200 @@
+[
+  {
+    "eft": "[Skua, Expedition strength]\nExpedition Command Burst I, Expedition Strength Charge\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Skua, Expedition reach]\nExpedition Command Burst II, Expedition Reach Charge\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Skua, Expedition pinpointing]\nSisters Expedition Command Burst, Expedition Pinpointing Charge\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, information]\nInformation Command Burst I, Sensor Optimization Charge\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, information]\nInformation Command Burst II, Electronic Superiority Charge\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, information]\nPresidential Information Command Burst, Electronic Hardening Charge\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, information]\nInformation Command Burst I\n",
+    "path": "high:0",
+    "effect": 6735,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Ferox, mining field]\nMining Foreman Burst I, Mining Laser Field Enhancement Charge\n",
+    "path": "high:0",
+    "effect": 6736,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Ferox, mining optimization]\nMining Foreman Burst II, Mining Laser Optimization Charge\n",
+    "path": "high:0",
+    "effect": 6736,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Ferox, mining preservation]\nPresidential Mining Foreman Burst, Mining Equipment Preservation Charge\n",
+    "path": "high:0",
+    "effect": 6736,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Ferox, mining efficiency]\nMining Foreman Burst II, Mining Laser Efficiency Charge\n",
+    "path": "high:0",
+    "effect": 6736,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Ferox, mining unloaded]\nMining Foreman Burst I\n",
+    "path": "high:0",
+    "effect": 6736,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Rorqual, panic]\nPulse Activated Nexus Invulnerability Core\n",
+    "path": "high:0",
+    "effect": 6719,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Phobos, interdiction]\n\n\nWarp Disruption Field Generator II\n",
+    "path": "high:0",
+    "effect": 3380,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Phobos, focused disruption]\n\n\nWarp Disruption Field Generator II, Focused Warp Disruption Script\n",
+    "path": "high:0",
+    "effect": 3380,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Phobos, focused scrambling]\n\n\nWarp Disruption Field Generator II, Focused Warp Scrambling Script\n",
+    "path": "high:0",
+    "effect": 3380,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Rifter, hull repair]\n\n\nSmall Remote Hull Repairer II\n",
+    "path": "high:0",
+    "effect": 6185,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Phoenix, entosis]\n\n\nEntosis Link I\n",
+    "path": "high:0",
+    "effect": 6063,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Prophecy, armor]\nArmor Command Burst I, Armor Energizing Charge\n",
+    "path": "high:0",
+    "effect": 6732,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Damnation, armor]\nArmor Command Burst II, Rapid Repair Charge\n",
+    "path": "high:0",
+    "effect": 6732,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Scorpion, burst]\n\nBurst Jammer II\n",
+    "path": "med:0",
+    "effect": 6714,
+    "setup": "setup.lock('a','c');setup.setModuleState('a','med:0','active');"
+  },
+  {
+    "eft": "[Maulus, damp]\n\nRemote Sensor Dampener II\n",
+    "path": "med:0",
+    "effect": 6422,
+    "setup": "setup.lock('a','c');setup.setModuleState('a','med:0','active');setup.setModuleTarget('a','med:0','c');setup.place('c',[300000,0,0],[0,0,0]);"
+  },
+  {
+    "eft": "[Avatar, phenomena]\n\n\nAmarr Phenomena Generator\n",
+    "path": "high:0",
+    "effect": 6753,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Leviathan, phenomena]\n\n\nCaldari Phenomena Generator\n",
+    "path": "high:0",
+    "effect": 6753,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Erebus, phenomena]\n\n\nGallente Phenomena Generator\n",
+    "path": "high:0",
+    "effect": 6753,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, shield burst]\n\n\nShield Command Burst I, Shield Extension Charge\n",
+    "path": "high:0",
+    "effect": 6733,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, shield burst]\n\n\nShield Command Burst II, Shield Harmonizing Charge\n",
+    "path": "high:0",
+    "effect": 6733,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Vulture, shield burst]\n\n\n‘Vigilant’ Shield Command Burst, Active Shielding Charge\n",
+    "path": "high:0",
+    "effect": 6733,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Ragnarok, phenomena]\n\n\nMinmatar Phenomena Generator\n",
+    "path": "high:0",
+    "effect": 6753,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Claymore, skirmish evasive]\n\n\nSkirmish Command Burst I, Evasive Maneuvers Charge\n",
+    "path": "high:0",
+    "effect": 6734,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Claymore, skirmish interdiction]\n\n\nSkirmish Command Burst II, Interdiction Maneuvers Charge\n",
+    "path": "high:0",
+    "effect": 6734,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Claymore, skirmish deployment]\n\n\nPresidential Skirmish Command Burst, Rapid Deployment Charge\n",
+    "path": "high:0",
+    "effect": 6734,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  },
+  {
+    "eft": "[Claymore, skirmish unloaded]\n\n\nSkirmish Command Burst I\n",
+    "path": "high:0",
+    "effect": 6734,
+    "setup": "setup.setModuleState('a','high:0','active');"
+  }
+]

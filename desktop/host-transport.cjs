@@ -1,6 +1,9 @@
 const { spawn } = require('node:child_process')
 
-const METHODS = new Set(['fit.evaluate', 'catalog.search', 'catalog.type', 'catalog.charges', 'engine.info'])
+const METHODS = new Set(['fit.evaluate', 'catalog.search', 'catalog.type', 'catalog.charges', 'engine.info',
+  'scenario.open', 'scenario.step', 'scenario.apply', 'scenario.observe', 'scenario.frames',
+  'scenario.cancel', 'scenario.export', 'scenario.close'])
+const RETRYABLE = new Set(['scenario.step', 'scenario.apply'])
 class HostError extends Error {
   constructor(code, message, data) {
     super(message)
@@ -16,6 +19,7 @@ class HostTransport {
     timeoutMs = 30000, spawnProcess = spawn } = {}) {
     this.options = { command, args, cwd, env, timeoutMs, spawnProcess }
     this.pending = new Map()
+    this.timedOut = new Set()
     this.sequence = 0
     this.buffer = ''
     this.stderr = ''
@@ -49,7 +53,15 @@ class HostTransport {
     try { line = JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n' }
     catch { return Promise.reject(new HostError('INVALID_REQUEST', 'Engine request is not JSON serializable.')) }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.fail(new HostError('ENGINE_TIMEOUT', `NewFitlab timed out during ${method}.`)), this.options.timeoutMs)
+      const timer = setTimeout(() => {
+        const error = new HostError('ENGINE_TIMEOUT', `NewFitlab timed out during ${method}.`)
+        // Only revisioned, idempotent combat operations may retry on this same stream.
+        // Consume a late original reply exactly once; all other unknown IDs still fail closed.
+        if (!RETRYABLE.has(method) || this.timedOut.size >= 64) return this.fail(error)
+        this.pending.delete(id)
+        this.timedOut.add(id)
+        reject(error)
+      }, this.options.timeoutMs)
       this.pending.set(id, { resolve, reject, timer })
       try {
         this.child.stdin.write(line, error => {
@@ -78,11 +90,12 @@ class HostTransport {
       const hasResult = reply && Object.hasOwn(reply, 'result')
       const hasError = reply && Object.hasOwn(reply, 'error')
       if (!reply || Array.isArray(reply) || reply.jsonrpc !== '2.0' || typeof reply.id !== 'string' ||
-        !this.pending.has(reply.id) || hasResult === hasError ||
+        (!this.pending.has(reply.id) && !this.timedOut.has(reply.id)) || hasResult === hasError ||
         hasError && (!reply.error || !Number.isInteger(reply.error.code) || typeof reply.error.message !== 'string')) {
         this.fail(new HostError('ENGINE_PROTOCOL', 'NewFitlab returned an invalid or uncorrelated JSON-RPC response.'))
         return
       }
+      if (this.timedOut.delete(reply.id)) continue
       const pending = this.pending.get(reply.id)
       this.pending.delete(reply.id)
       clearTimeout(pending.timer)
@@ -95,6 +108,7 @@ class HostTransport {
     this.failure = error
     for (const { reject, timer } of this.pending.values()) { clearTimeout(timer); reject(error) }
     this.pending.clear()
+    this.timedOut.clear()
     this.buffer = ''
     if (this.child && this.child.exitCode === null && this.child.signalCode === null) this.child.kill()
   }

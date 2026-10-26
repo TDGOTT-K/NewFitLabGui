@@ -1,0 +1,192 @@
+{
+  "owner": "red",
+  "tick": 2,
+  "revision": 2,
+  "observation": {
+    "time": 2,
+    "owner": "red",
+    "ships": [
+      {
+        "id": "r1",
+        "name": "Rifter",
+        "owner": "red",
+        "typeId": 587,
+        "kind": "ship",
+        "index": 0,
+        "state": "alive",
+        "pos": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "vel": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "relative": {
+          "r1": {
+            "distance": 0,
+            "transversal": null,
+            "angular": null,
+            "availability": {
+              "transversal": "notObserved",
+              "angular": "notObserved"
+            }
+          }
+        },
+        "hp": [
+          562.5,
+          562.5,
+          437.5
+        ],
+        "hpPercent": [
+          100,
+          100,
+          100
+        ],
+        "cap": 312.5,
+        "signatureRadius": 35,
+        "attributes": {
+          "shield": 562.5,
+          "armor": 562.5,
+          "hull": 437.5,
+          "capacitor": 312.5,
+          "maxSpeed": 456.25,
+          "signatureRadius": 35,
+          "lockRange": 28125,
+          "scanResolution": 825,
+          "shieldEmResonance": 1,
+          "shieldExResonance": 0.5,
+          "shieldKiResonance": 0.6,
+          "shieldThResonance": 0.8,
+          "armorEmResonance": 0.4,
+          "armorExResonance": 0.9,
+          "armorKiResonance": 0.75,
+          "armorThResonance": 0.65,
+          "hullEmResonance": 0.67,
+          "hullExResonance": 0.67,
+          "hullKiResonance": 0.67,
+          "hullThResonance": 0.67
+        },
+        "maneuver": {
+          "action": "stop",
+          "target": null,
+          "range": null
+        },
+        "locks": [],
+        "locking": [],
+        "maxLockedTargets": 4,
+        "lockSlotsUsed": 0,
+        "modules": {},
+        "heat": {
+          "high": null,
+          "mid": null,
+          "low": null
+        },
+        "weaponGroups": null,
+        "droneGroups": {},
+        "drones": [],
+        "availability": {
+          "heat": "unsupported",
+          "modules.damaged": "unsupported",
+          "weaponGroups": "unsupported",
+          "modules.heat": "unsupported"
+        }
+      }
+    ],
+    "events": []
+  },
+  "memory": "{}",
+  "entities": [
+    {
+      "id": "r1",
+      "name": "Rifter",
+      "owner": "red",
+      "typeId": 587,
+      "kind": "ship",
+      "index": 0,
+      "state": "alive",
+      "pos": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "vel": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "relative": {
+        "r1": {
+          "distance": 0,
+          "transversal": null,
+          "angular": null,
+          "availability": {
+            "transversal": "notObserved",
+            "angular": "notObserved"
+          }
+        }
+      },
+      "hp": [
+        562.5,
+        562.5,
+        437.5
+      ],
+      "hpPercent": [
+        100,
+        100,
+        100
+      ],
+      "cap": 312.5,
+      "signatureRadius": 35,
+      "attributes": {
+        "shield": 562.5,
+        "armor": 562.5,
+        "hull": 437.5,
+        "capacitor": 312.5,
+        "maxSpeed": 456.25,
+        "signatureRadius": 35,
+        "lockRange": 28125,
+        "scanResolution": 825,
+        "shieldEmResonance": 1,
+        "shieldExResonance": 0.5,
+        "shieldKiResonance": 0.6,
+        "shieldThResonance": 0.8,
+        "armorEmResonance": 0.4,
+        "armorExResonance": 0.9,
+        "armorKiResonance": 0.75,
+        "armorThResonance": 0.65,
+        "hullEmResonance": 0.67,
+        "hullExResonance": 0.67,
+        "hullKiResonance": 0.67,
+        "hullThResonance": 0.67
+      },
+      "maneuver": {
+        "action": "stop",
+        "target": null,
+        "range": null
+      },
+      "locks": [],
+      "locking": [],
+      "maxLockedTargets": 4,
+      "lockSlotsUsed": 0,
+      "modules": {},
+      "heat": {
+        "high": null,
+        "mid": null,
+        "low": null
+      },
+      "weaponGroups": null,
+      "droneGroups": {},
+      "drones": [],
+      "availability": {
+        "heat": "unsupported",
+        "modules.damaged": "unsupported",
+        "weaponGroups": "unsupported",
+        "modules.heat": "unsupported"
+      }
+    }
+  ],
+  "unsupported": []
+}
