@@ -1,0 +1,107 @@
+import { _electron, expect as ui } from '@playwright/test'
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
+import { CHARACTER_KEY, type GuiCharacter } from '../characters/model'
+import type { FitEvalRequest } from './host-contract'
+import lock from '../../../tools/host-artifact-lock.json'
+import { t } from '../i18n/keyed/messages'
+
+afterEach(cleanupActiveOwnedElectron)
+
+// Real production main/preload/IPC/fixed Host. Quiet is not a visible/focus test.
+it('real Host pilot picker cancellation does not calculate or save; explicit choice copies one undoable snapshot', async () => {
+  const output = resolve('output'); await mkdir(output, { recursive: true })
+  const directory = await mkdtemp(join(output, 'pilot-picker-native-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
+  env.FITLAB_GUI_DATA_ROOT = join(directory, 'synthetic-profile')
+  const records: TeardownRecord[] = [], actual: Record<string, unknown> = { directory, fixedHost: lock, quiet: true, records }
+  const person: GuiCharacter = { id: 'synthetic-picker-pilot', name: 'Synthetic picker pilot', folder: '',
+    profile: { defaultLevel: 5, levels: { 3300: 0, 3311: 3 } } }
+  const file = join(env.FITLAB_GUI_DATA_ROOT, 'newfitlab-gui/personal-fits.v1.json')
+  const disk = async () => readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  try {
+    await runOwnedElectron(() => _electron.launch({ args: [resolve('tests/fixtures/quiet-desktop.cjs')], env }), async app => {
+      const page = await app.firstWindow(), errors: string[] = []
+      page.on('pageerror', error => errors.push(error.message))
+      await page.route('https://images.evetech.net/**', route => route.abort())
+      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
+      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] })), { key: CHARACTER_KEY, person })
+      await page.locator('#new-personal-fit').click()
+      await page.getByRole('textbox', { name: t('zh-CN', 'personal.search') }).fill('Rifter')
+      await page.locator('[data-ship-id="587"]').click()
+      await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
+      const exchanges = () => app.evaluate(() => (globalThis as unknown as {
+        pilotExchanges: Array<{ request: FitEvalRequest; response: unknown }>
+      }).pilotExchanges)
+      const before = { exchanges: await exchanges(), disk: await disk(), storage: await page.evaluate(() => ({ ...localStorage })) }
+      const picker = page.locator('#pilot-dialog'), trigger = page.locator('#pilot')
+      for (const action of ['escape', 'toggle', 'outside', 'keyboard-outside']) {
+        await trigger.click(); await ui(picker).toBeVisible()
+        expect(await picker.evaluate(element => element.matches(':modal'))).toBe(false)
+        await picker.locator('input').fill('Synthetic')
+        if (action === 'escape') await page.keyboard.press('Escape')
+        else if (action === 'toggle') await trigger.click()
+        else if (action === 'outside') await page.locator('#fit-notes-text').click()
+        else {
+          await page.keyboard.press('Shift+Tab')
+          expect(await picker.evaluate(el => el.contains(document.activeElement))).toBe(false)
+          await page.keyboard.press('Escape')
+          await ui(trigger).toBeFocused()
+        }
+        await ui(picker).not.toBeVisible()
+      }
+      await page.waitForTimeout(250) // Include the computation debounce, not only immediate state.
+      expect(await exchanges()).toEqual(before.exchanges)
+      expect(await disk()).toBe(before.disk)
+      expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before.storage)
+      await ui(page.locator('#undo')).toBeDisabled()
+      actual.before = before; actual.cancelledWithoutSideEffects = true
+      await trigger.click(); await picker.locator(`[data-pilot-id="${person.id}"]`).click()
+      await ui(picker).not.toBeVisible()
+      await ui.poll(async () => (await exchanges()).at(-1)?.request.skills).toEqual(person.profile)
+      await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
+      actual.selected = (await exchanges()).at(-1)
+      expect(await disk()).toBe(before.disk)
+      await page.locator('#undo').click()
+      await ui.poll(async () => (await exchanges()).at(-1)?.request.skills).toEqual({ defaultLevel: 0, levels: {} })
+      await ui(page.locator('#undo')).toBeDisabled()
+      await page.locator('#redo').click()
+      await ui.poll(async () => (await exchanges()).at(-1)?.request.skills).toEqual(person.profile)
+      await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
+      await page.locator('#save-fit').click()
+      await ui(page.locator('#save')).toHaveText(t('zh-CN', 'personal.saved'))
+      const saved = JSON.parse((await disk())!)
+      expect(saved.fits).toHaveLength(1)
+      expect(saved.fits[0]).toMatchObject({ characterId: person.id, characterName: person.name, request: { skills: person.profile } })
+      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [
+        { ...person, name: 'Changed roster', profile: { defaultLevel: 0, levels: {} } }], folders: [] })), { key: CHARACTER_KEY, person })
+      const beforeReopen = await exchanges()
+      await trigger.click()
+      // The old picker retains its search. Reveal the renamed roster row explicitly.
+      await ui(picker.locator('input')).toHaveValue('Synthetic')
+      await picker.locator('input').fill('')
+      await ui(picker.locator(`[data-pilot-id="${person.id}"]`)).toHaveAttribute('aria-pressed', 'false')
+      await page.keyboard.press('Escape')
+      expect(await exchanges()).toEqual(beforeReopen)
+      expect(JSON.parse((await disk())!)).toEqual(saved)
+      await ui(trigger).toHaveAttribute('title', person.name)
+      expect(errors).toEqual([])
+      actual.exchanges = await exchanges(); actual.saved = saved; actual.errors = errors
+    }, { onRecord: record => { records.push(record) } })
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ forced: false, exitObserved: true, exitCode: 0, cleanupErrors: [] })
+    actual.error = null
+  } catch (error) { actual.error = String(error); throw error }
+  finally {
+    await cleanupActiveOwnedElectron()
+    await writeFile(join(directory, 'actual.json'), JSON.stringify(actual, null, 2), { flag: 'wx' })
+    console.info('Retained pilot picker actual Host causality:', directory)
+  }
+}, 60000)
