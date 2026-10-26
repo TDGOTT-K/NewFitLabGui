@@ -84,6 +84,7 @@
   "characters.deleteFolderPrompt": "角色将移到未分组。",
   "characters.skillsUnavailable": "尚未接入 NewFitlab 技能目录与前置需求服务",
   "characters.mockNotice": "开发演示目录：技能等级仅为 GUI 选择；前置需求和技能点尚不可用",
+  "characters.manualNotice": "仅为本地比较等级输入 · 不调整前置需求、不代表账号训练状态 · 技能点不可用",
   "characters.catalogFailed": "技能目录暂不可用",
   "characters.storageFailed": "角色保存失败，请检查浏览器存储；修改仍保留在当前页面",
   "characters.draftNotice": "设置技能后保存。自定义角色仅保存在新 GUI 中。",

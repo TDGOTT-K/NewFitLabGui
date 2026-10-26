@@ -84,6 +84,7 @@
   "characters.deleteFolderPrompt": "Les personnages seront déplacés vers Sans groupe.",
   "characters.skillsUnavailable": "Le catalogue de compétences et le service de prérequis NewFitlab ne sont pas connectés",
   "characters.mockNotice": "Catalogue de démonstration : les niveaux sont des choix GUI ; prérequis et points indisponibles",
+  "characters.manualNotice": "Niveaux de comparaison locale uniquement · Aucun ajustement des prérequis ni statut d’entraînement du compte · Points indisponibles",
   "characters.catalogFailed": "Le catalogue de compétences est indisponible",
   "characters.storageFailed": "Échec de l’enregistrement. Vérifiez le stockage du navigateur ; les modifications restent sur cette page",
   "characters.draftNotice": "Définissez les compétences puis enregistrez. Les personnages sont stockés uniquement dans le nouveau GUI.",
