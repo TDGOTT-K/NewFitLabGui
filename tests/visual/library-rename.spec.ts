@@ -172,6 +172,39 @@ test('quiet Library rename: never-saved personal draft is listed and saved only 
   expect(JSON.parse(await state(page)).writes).toHaveLength(1)
 })
 
+test('quiet Library rename: projected rows preserve saved-row consent and never-saved draft return without writing', async ({ page }) => {
+  test.skip(test.info().project.name !== 'new', 'New GUI regression only')
+  await setup(page)
+  for (const fresh of [false, true]) {
+    const id = await page.evaluate(async fresh => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      if (fresh) {
+        const creating = workbench.newPersonal(587, 'Never saved working row')
+        await workbench.resolveTransition('discard'); await creating
+      }
+      workbench.edit({ ...workbench.fit, notes: 'Keep current unsaved notes' }, { key: 'workbenchTitle.notesChanged', params: {} })
+      return workbench.fit.id
+    }, fresh)
+    await page.evaluate(() => { location.hash = '#library' })
+    const row = page.locator(`[data-fit-id="${id}"]`)
+    await expect(row).toContainText('草稿')
+    const before = await state(page)
+    await row.click()
+    const guard = page.locator('#draft-transition-dialog')
+    if (fresh) {
+      // A never-saved row has no older disk record to replace the draft with.
+      await expect(page).toHaveURL(/#fitting$/)
+      await expect(guard).not.toBeVisible()
+    } else {
+      await expect(guard).toBeVisible()
+      await expect(page).toHaveURL(/#library$/)
+      await page.keyboard.press('Escape')
+      await expect(guard).not.toBeVisible()
+    }
+    expect(await state(page)).toBe(before)
+  }
+})
+
 test('quiet Library rename: route/viewport dismissal and locale rendering never save or replace drafts', async ({ page }) => {
   test.skip(test.info().project.name !== 'new', 'New GUI regression only')
   await setup(page)
@@ -183,6 +216,9 @@ test('quiet Library rename: route/viewport dismissal and locale rendering never 
   await row.press('Shift+F10'); await expect(page.locator('.library-row-menu')).toBeVisible()
   await page.setViewportSize({ width: 1400, height: 900 }); await expect(page.locator('.library-row-menu')).not.toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
+  // Drain the final viewport resize before opening a new menu. That event is
+  // intentionally a dismissal and may be delivered after setViewportSize.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await row.press('ContextMenu')
   await page.evaluate(async () => {
     const path = '/src/lib/settings/language.svelte.ts', { language } = await import(/* @vite-ignore */ path)

@@ -13,6 +13,7 @@ import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
 import { WorkbenchComputation } from './computation.svelte'
+import { EquipmentPreview, type PreviewSource } from './equipment-preview.svelte'
 import { applyPlan, type LoadoutPlan } from '../loadouts/model'
 import { copyProfile, validProfile, type GuiCharacter } from '../characters/model'
 
@@ -83,7 +84,22 @@ export class WorkbenchStore {
   }
   engineClient = $state.raw<EngineClient>(defaultEngineClient)
   readonly computation = new WorkbenchComputation()
+  readonly equipmentPreview = new EquipmentPreview()
   get evaluation() { return this.computation.result }
+  get displayEvaluation() { return this.equipmentPreview.evaluation ?? this.computation.evaluation }
+  queueEquipmentPreview(typeId: number, source: PreviewSource, explicit?: EditTarget) {
+    const catalog = this.catalogClient, engine = this.engineClient, revision = this.revision
+    const version = this.computation.inputVersion, baseline = this.computation.evaluation
+    const fitting = structuredClone($state.snapshot(this.fitting))
+    const selection = JSON.stringify({ filter: this.catalogFilter, selected: this.selectedTarget })
+    const target = explicit ?? filterTarget($state.snapshot(this.catalogFilter), $state.snapshot(this.selectedTarget))
+    this.equipmentPreview.queue({ typeId, source, target, fitting, catalog, engine,
+      ready: this.pendingCount === 0 && this.computation.evaluation?.status === 'received',
+      isCurrent: () => revision === this.revision && version === this.computation.inputVersion && baseline === this.computation.evaluation &&
+        catalog === this.catalogClient && engine === this.engineClient &&
+        JSON.stringify(fitting) === JSON.stringify(this.fitting) &&
+        selection === JSON.stringify({ filter: this.catalogFilter, selected: this.selectedTarget }) })
+  }
   startComputation() {
     return this.computation.start(() => ({ input: this.input, client: this.engineClient,
       unavailable: this.fitting.share ? evaluationLimit(this.fitting.share) : undefined }))
@@ -198,6 +214,7 @@ export class WorkbenchStore {
   private pendingEdits = new Set<{ cancel: () => void }>()
   private pendingCargoRows = new Set<{ index: number }>()
   cancelPending(reason: CancellationReason = 'leave') {
+    this.equipmentPreview.cancel()
     const cancelled = this.pendingEdits.size > 0
     for (const edit of this.pendingEdits) edit.cancel()
     this.pendingEdits.clear()
@@ -216,6 +233,7 @@ export class WorkbenchStore {
     client = this.catalogClient,
     failure: (error: unknown) => WorkbenchNotice = fittingFailure,
     identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>): Promise<boolean> {
+    this.equipmentPreview.cancel()
     if (client !== this.catalogClient) {
       this.message = { kind: 'cancelled', notice: cancellation.catalog }
       return Promise.resolve(false)

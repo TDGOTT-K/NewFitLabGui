@@ -61,6 +61,23 @@ async function menuDelete(page: Page, id = first.id) {
 }
 test.beforeEach(() => { test.skip(test.info().project.name !== 'new', 'New GUI regression only') })
 
+test('quiet Library delete: keyboard menu navigation reaches Delete and wraps without writing', async ({ page }) => {
+  await setup(page)
+  const before = await state(page), row = page.locator(`[data-fit-id="${first.id}"]`)
+  await row.press('ContextMenu')
+  const rename = page.getByRole('menuitem', { name: '重命名', exact: true })
+  const remove = page.getByRole('menuitem', { name: '删除', exact: true })
+  await expect(rename).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(remove).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(rename).toBeFocused()
+  await page.keyboard.press('ArrowUp'); await expect(remove).toBeFocused()
+  await page.keyboard.press('Home'); await expect(rename).toBeFocused()
+  await page.keyboard.press('End'); await expect(remove).toBeFocused()
+  await page.keyboard.press('Enter'); await expect(page.locator('.library-delete-dialog')).toBeVisible()
+  await page.keyboard.press('Escape'); await expect(row).toBeFocused()
+  expect(await state(page)).toBe(before)
+})
+
 test('quiet Library delete: named confirmation and Escape/close are zero-write cancellations with row focus', async ({ page }) => {
   await setup(page)
   const before = await state(page), row = page.locator(`[data-fit-id="${first.id}"]`)

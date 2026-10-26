@@ -247,7 +247,12 @@
     const target = event.target
     if (!(target instanceof HTMLElement)) return
     if (menuFit && target.closest('.library-row-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault(); menu?.querySelector<HTMLButtonElement>('button')?.focus(); return
+      event.preventDefault()
+      const actions = [...menu!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = actions.indexOf(target as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? actions.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length
+      actions[next]?.focus(); return
     }
     if (target.closest('.library-tag-picker')) {
       const picker = target.closest('.library-tag-picker')!
