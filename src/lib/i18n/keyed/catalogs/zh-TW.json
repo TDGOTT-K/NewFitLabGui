@@ -1,4 +1,9 @@
 {
+  "equipmentPreview.waiting": "等待當前裝配計算完成，再懸停預覽",
+  "equipmentPreview.calculating": "預覽計算中…",
+  "equipmentPreview.unavailable": "預覽不可用；當前裝配未更改。",
+  "equipmentPreview.dragHint": "移開取消 · 鬆開安裝",
+  "equipmentPreview.hoverHint": "移開恢復 · 雙擊或 Enter 安裝",
   "pilotSelection.title": "選擇本地角色技能",
   "pilotSelection.snapshot": "明確選擇後，將已保存的本地技能快照複製到當前配裝。不會在線同步或自動更新；取消保留現有技能。",
   "pilotSelection.local": "本地技能快照 · 非在線同步",

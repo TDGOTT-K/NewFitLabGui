@@ -1,4 +1,9 @@
 {
+  "equipmentPreview.waiting": "Attendez la fin du calcul actuel, puis survolez à nouveau",
+  "equipmentPreview.calculating": "Calcul de l’aperçu…",
+  "equipmentPreview.unavailable": "Aperçu indisponible ; équipement inchangé.",
+  "equipmentPreview.dragHint": "Éloignez pour annuler · Déposez pour installer",
+  "equipmentPreview.hoverHint": "Éloignez pour rétablir · Double-clic ou Entrée pour installer",
   "pilotSelection.title": "Choisir les compétences locales du pilote",
   "pilotSelection.snapshot": "Le choix copie un instantané local enregistré dans cet équipement. Aucune synchronisation en ligne ni mise à jour automatique. Annuler conserve les compétences existantes.",
   "pilotSelection.local": "Instantané local des compétences · Non synchronisé en ligne",

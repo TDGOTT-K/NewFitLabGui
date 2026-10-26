@@ -11,10 +11,12 @@
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
   import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
+  import type { FitResult } from '../../engine/types'
 
   const input = $derived(workbench.input)
   const client = $derived(workbench.engineClient)
-  const evaluation = $derived(workbench.computation.evaluation)
+  const evaluation = $derived(workbench.displayEvaluation)
+  const previous = $derived(workbench.computation.result)
   const unavailable = $derived(workbench.computation.unavailable)
   let dialog: HTMLDialogElement
   let origin: HTMLElement | null = null
@@ -48,14 +50,25 @@
   const status = $derived(!evaluation ? t('inspector.calculating') : evaluation.status === 'received'
     ? t('fit.available') : t('inspector.unavailable'))
   const result = $derived(evaluation?.result)
-  const value = (key: string, unit: string | undefined, percent = false) => {
-    const number = stat(result, key)
+  const changed = (key: string) => !!workbench.equipmentPreview.result && stat(previous, key) !== stat(result, key)
+  const value = (key: string, unit: string | undefined, percent = false, source: FitResult | null | undefined = result) => {
+    const number = stat(source, key)
     if (number === undefined) return t('fit.unavailable')
     const formatted = language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) })
     // Missing display metadata must not erase a real direct-stat number or invent a label.
     // data-unit distinguishes absent metadata from an explicitly empty official unit.
     if (unit === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
     return t('fit.value', { value: formatted, unit })
+  }
+  const meterValue = (source: FitResult | null | undefined, key: string, unit: string | undefined) => {
+    const used = stat(source, key + '.used'), total = stat(source, key + '.total')
+    return used === undefined || total === undefined || unit === undefined ? t('fit.unavailable')
+      : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit })
+  }
+  const meterBefore = (key: string, unit: string | undefined) => {
+    const used = stat(previous, key + '.used'), total = stat(previous, key + '.total')
+    return used === undefined || total === undefined || unit === undefined ? t('fit.unavailable')
+      : language.number(used, { maximumFractionDigits: 2 })
   }
   $effect(() => { workbench.computation.inputVersion; imageFailed = false })
 
@@ -95,6 +108,10 @@
     }
   }
 </script>
+
+{#snippet previewValue(key: string, unit: string | undefined, percent = false)}
+  {#if changed(key)}<small class="preview-old">{value(key, unit, percent, previous)}{' → '}</small>{/if}{value(key, unit, percent)}
+{/snippet}
 
 <svelte:window onpointerdown={event => {
   if (event.target instanceof Element && !event.target.closest('.ship-menu')) closeShipMenu(false)
@@ -137,9 +154,8 @@
       {@const total = stat(result, resource.key + '.total')}
       {@const unit = resource.key === 'calibration' ? resource.unit
         : language.official(resourceUnit(officialHull, input.hullTypeId, resource.key))}
-      <div class="resource"><span>{renderMessage(resource.label)}</span>
-        <output data-stat={resource.key + '.used'} data-value={used}>{used === undefined || total === undefined || unit === undefined ? t('fit.unavailable')
-          : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit })}</output>
+      <div class="resource" class:preview-changed={changed(resource.key + '.used') || changed(resource.key + '.total')}><span>{renderMessage(resource.label)}</span>
+        <output data-stat={resource.key + '.used'} data-value={used}>{#if changed(resource.key + '.used') || changed(resource.key + '.total')}<small class="preview-old">{meterBefore(resource.key, unit)}{' → '}</small>{/if}{meterValue(result, resource.key, unit)}</output>
         {#if used !== undefined && total !== undefined && total > 0}
           <meter min="0" max={total} value={used} aria-label={renderMessage(resource.label)}></meter>
         {/if}
@@ -155,19 +171,19 @@
     {#each defenses as defense}
       {@const hitpoints = 'hp.' + defense.key}
       {@const hitpointUnit = language.official(directStatUnit(officialHull, input.hullTypeId, hitpoints))}
-      <section class="stat-block defense"><div class="stat-line"><span>{renderMessage(defense.label)}</span>
-        <output data-stat={hitpoints} data-value={stat(result, hitpoints)} data-unit={hitpointUnit}>{value(hitpoints, hitpointUnit)}</output></div>
+      <section class="stat-block defense"><div class="stat-line" class:preview-changed={changed(hitpoints)}><span>{renderMessage(defense.label)}</span>
+        <output data-stat={hitpoints} data-value={stat(result, hitpoints)} data-unit={hitpointUnit}>{@render previewValue(hitpoints, hitpointUnit)}</output></div>
         <div class="resists">{#each channels as channel}
           {@const resistance = `resist.${defense.key}.${channel.key}`}
-          <span>{renderMessage(channel.label)}<output data-stat={resistance}>{value(resistance, '', true)}</output></span>
+          <span class:preview-changed={changed(resistance)}>{renderMessage(channel.label)}<output data-stat={resistance}>{@render previewValue(resistance, '', true)}</output></span>
         {/each}</div>
       </section>
     {/each}
     <section class="stat-block">
       {#each shipStats as entry}
         {@const unit = entry.key === 'speed.max' ? speedUnit : entry.unit ?? language.official(directStatUnit(officialHull, input.hullTypeId, entry.key))}
-        <div class="stat-line"><span>{renderMessage(entry.label)}</span>
-          <output data-stat={entry.key} data-value={stat(result, entry.key)} data-unit={unit}>{value(entry.key, unit)}</output></div>{/each}
+        <div class="stat-line" class:preview-changed={changed(entry.key)}><span>{renderMessage(entry.label)}</span>
+          <output data-stat={entry.key} data-value={stat(result, entry.key)} data-unit={unit}>{@render previewValue(entry.key, unit)}</output></div>{/each}
     </section>
   {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
@@ -194,6 +210,9 @@
 </dialog>
 
 <style>
+  :global(.inspector.install-preview-active) #resources, :global(.inspector.install-preview-active) #ship-stats { border-left: 2px solid var(--hot); }
+  .preview-old { font-size: 10px; font-weight: normal; color: var(--muted); white-space: normal; }
+  .preview-changed { color: var(--hot); background: color-mix(in srgb, var(--hot) 7%, transparent); }
   .ship-menu { position: fixed; z-index: 100; width: 250px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 5px; background: var(--panel); border: 1px solid var(--floating-border); box-shadow: 0 14px 50px var(--shadow); }
   .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .ship-menu button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; padding: 9px; font-size: 12px; text-align: left; }

@@ -1,4 +1,9 @@
 {
+  "equipmentPreview.waiting": "Wait for the current fit calculation, then hover again",
+  "equipmentPreview.calculating": "Calculating preview…",
+  "equipmentPreview.unavailable": "Preview unavailable; the fitting was not changed.",
+  "equipmentPreview.dragHint": "Move away to cancel · Drop to install",
+  "equipmentPreview.hoverHint": "Move away to restore · Double-click or Enter to install",
   "pilotSelection.title": "Choose local pilot skills",
   "pilotSelection.snapshot": "Choosing copies a saved local skill snapshot into this fit. No online synchronization or automatic updates. Cancel keeps the existing skills.",
   "pilotSelection.local": "Local skill snapshot · Not synchronized online",
