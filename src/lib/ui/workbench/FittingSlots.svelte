@@ -133,7 +133,9 @@
 
 <svelte:window onpointerdown={event => {
   if (event.target instanceof Element && !event.target.closest('.fitting-menu, .rack-operations')) closeMenu(false)
-}} onblur={() => closeMenu(false)} />
+}} onwheel={event => {
+  if (event.target instanceof Element && !event.target.closest('.fitting-menu')) closeMenu(false)
+}} onresize={() => closeMenu(false)} onblur={() => closeMenu(false)} />
 
 <div class="panel-title">{t('slots.title')} <small>{t('slots.contextHint')}</small></div>
 <span class="sr-only" id="fitting-source">{layout?.source === 'display-fixture'

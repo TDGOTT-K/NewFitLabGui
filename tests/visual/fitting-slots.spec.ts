@@ -317,3 +317,50 @@ test('quick cargo adds retain requested order with deferred catalog replies and 
   await page.locator('#undo').click()
   expect((await readState(page)).fitting.cargo).toEqual([])
 })
+
+test('ammo menu outside wheel and resize cancel without edits or stealing focus', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.locator('#tree [data-id="42"]').press('Enter')
+  const ammo = slot(page).locator('.ammo'), menu = page.getByRole('menu'), search = page.locator('#search')
+  await ammo.click()
+  await page.locator('#tree [data-id="99"]').press('Enter')
+  await expect(ammo).toContainText('测试弹药')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting,
+      past: workbench.past, future: workbench.future, dirty: workbench.dirty, revision: workbench.revision,
+      selected: workbench.selectedTarget, filter: workbench.catalogFilter,
+      inputVersion: workbench.computation.inputVersion,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot()
+  await ammo.press('Shift+F10')
+  await menu.dispatchEvent('wheel', { deltaY: 120 })
+  await expect(menu).toBeVisible() // Scrolling inside the menu does not cancel it.
+  await search.focus()
+  await search.dispatchEvent('wheel', { deltaY: 120 })
+  await expect(menu).not.toBeVisible()
+  await expect(search).toBeFocused() // Outside dismissal must not restore the ammo origin.
+  expect(await snapshot()).toEqual(before)
+
+  await ammo.click({ button: 'right' })
+  await search.focus()
+  await page.setViewportSize({ width: 1420, height: 900 })
+  await expect(menu).not.toBeVisible()
+  await expect(search).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+
+  await ammo.press('Shift+F10')
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible()
+  await expect(ammo).toBeFocused() // Explicit keyboard cancellation still restores origin.
+  expect(await snapshot()).toEqual(before)
+  await ammo.press('Shift+F10')
+  await menu.getByRole('menuitem', { name: '卸载弹药', exact: true }).click()
+  await expect(ammo).toContainText('弹药槽 · 点击筛选')
+  expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
+  expect((await readState(page)).past).toBe(before.past.length + 1)
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+})
