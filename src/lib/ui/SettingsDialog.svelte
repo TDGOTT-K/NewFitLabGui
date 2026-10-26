@@ -33,6 +33,8 @@
   const updatesUnavailable = { key: 'settings.updates.unavailable', params: {} } satisfies Message
 </script>
 
+<svelte:window onhashchange={() => { if (dialog.open) dialog.close() }} />
+
 <dialog bind:this={dialog} id="flow-dialog" aria-labelledby="settings-title" onclose={restoreFocus} onkeydown={keepFocusInside}>
   <div class="flow-head">
     <b id="settings-title" lang={language.current}>{t('settings.title')}</b>
