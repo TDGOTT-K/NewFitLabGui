@@ -144,6 +144,17 @@ class PersonalFitLibrary {
       if (library.selectedId === id) library.selectedId = null
     })
   }
+  rename(value) {
+    if (!keys(value, ['id', 'name']) || !text(value.id, 120) || !text(value.name, 120) || !value.name.trim()) fail('LIBRARY_INVALID')
+    const { id, name } = value
+    return this.mutate(library => {
+      const fit = library.fits.find(fit => fit.id === id)
+      if (!fit) fail('LIBRARY_NOT_FOUND')
+      // Use the guarded disk record, not a stale renderer copy of its fitting.
+      // Unlike Save, renaming a different row must not select it on restart.
+      fit.name = name.trim()
+    })
+  }
   select(id) {
     return this.mutate(library => {
       if (!library.fits.some(fit => fit.id === id)) fail('LIBRARY_NOT_FOUND')
@@ -156,10 +167,10 @@ class PersonalFitLibrary {
 
 function registerPersonalFitIpc(ipcMain, library, isTrusted) {
   ipcMain.handle('fitlab:personal-fits', async (event, operation, value) => {
-    if (!isTrusted(event) || !['list', 'save', 'delete', 'select'].includes(operation)) return { ok: false, code: 'IPC_DENIED' }
+    if (!isTrusted(event) || !['list', 'save', 'delete', 'select', 'rename'].includes(operation)) return { ok: false, code: 'IPC_DENIED' }
     try {
       const result = operation === 'list' ? await library.list() : operation === 'save' ? await library.save(value)
-        : operation === 'select' ? await library.select(value) : await library.delete(value)
+        : operation === 'select' ? await library.select(value) : operation === 'rename' ? await library.rename(value) : await library.delete(value)
       return { ok: true, library: result }
     } catch (error) {
       return { ok: false, code: /^LIBRARY_[A-Z_]+$/.test(error.code ?? '') ? error.code : 'LIBRARY_IO' }
