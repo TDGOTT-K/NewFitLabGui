@@ -29,6 +29,54 @@ test('opens over the current page, traps focus and restores the opener on Escape
   await expect(settings).toBeFocused()
 })
 
+test('route navigation dismisses settings without reverting preferences or the unsaved fit', async ({ page }) => {
+  await page.locator('.library-row').click()
+  await page.getByRole('button', { name: '编辑装配名称', exact: true }).click()
+  const name = page.getByRole('textbox', { name: '装配名称', exact: true })
+  await name.fill('Independent settings route draft')
+  await name.press('Enter')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    // Browser-only metadata is retained automatically. A synthetic fitting edit
+    // creates the independent unsaved full draft without a Host or user save.
+    const next = workbench.snapshot()
+    next.fitting.cargo = [{ typeId: 34, count: 1 }]
+    workbench.commit(next, { key: 'fitting.initial', params: {} })
+  })
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.locator('#settings-language').selectOption('en')
+  await page.locator('#settings-theme').selectOption('light')
+  const dialog = page.locator('#flow-dialog')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting,
+      past: workbench.past, future: workbench.future, dirty: workbench.dirty, revision: workbench.revision,
+      inputVersion: workbench.computation.inputVersion,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot()
+  expect(before.dirty).toBe(true)
+  expect(before.local).toContainEqual(['fitlab-language', 'en'])
+  expect(before.local).toContainEqual(['fitlab.theme', 'light'])
+  await page.goBack() // Browser navigation remains possible while the modal is open.
+  await expect(page).toHaveURL(/#library$/)
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('html')).toHaveClass(/light/)
+  expect(await snapshot()).toEqual(before)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('#settings-language')).toHaveValue('en')
+  await expect(page.locator('#settings-theme')).toHaveValue('light')
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+})
+
 test('theme selector and header share a persisted preference in both directions', async ({ page }) => {
   await page.getByRole('link', { name: '设置', exact: true }).click()
   await page.locator('#settings-theme').selectOption('light')
