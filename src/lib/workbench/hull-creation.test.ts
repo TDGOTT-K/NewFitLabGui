@@ -68,6 +68,22 @@ it('hull creation aborted before submission or while awaiting consent cannot lat
   expect(state(store)).toBe(before); expect(personalLibrary.save).not.toHaveBeenCalled()
 })
 
+it('hull creation abort after the draft commit still acknowledges accepted creation', async () => {
+  const store = await dirty(), controller = new AbortController()
+  const creating = store.newPersonal(588, 'Accepted new', { tags: ['Captured'], signal: controller.signal })
+  const accepting = store.resolveTransition('discard')
+  // The working draft is already replaced; consent acknowledgement awaits a
+  // microtask. Retiring the form here cannot report that commit as cancelled.
+  expect(store.fit).toMatchObject({ shipId: 588, name: 'Accepted new', tags: ['Captured'] })
+  const accepted = state(store)
+  controller.abort()
+  expect(await creating).toBe(true)
+  await accepting
+  expect(state(store)).toBe(accepted)
+  expect(store.transition).toBeNull(); expect(store.transitionBusy).toBe(false)
+  expect(store.dirty).toBe(true); expect(personalLibrary.save).not.toHaveBeenCalled()
+})
+
 for (const success of [true, false]) it(`hull creation abort during Save ignores the late ${success ? 'success' : 'failure'} receipt`, async () => {
   const store = await dirty(), controller = new AbortController()
   let receipt!: (ok: boolean) => void
