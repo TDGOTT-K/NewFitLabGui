@@ -172,7 +172,7 @@ test('quiet Library rename: never-saved personal draft is listed and saved only 
   expect(JSON.parse(await state(page)).writes).toHaveLength(1)
 })
 
-test('quiet Library rename: projected working rows reopen their draft without a replacement or implicit save', async ({ page }) => {
+test('quiet Library rename: projected rows preserve saved-row consent and never-saved draft return without writing', async ({ page }) => {
   test.skip(test.info().project.name !== 'new', 'New GUI regression only')
   await setup(page)
   for (const fresh of [false, true]) {
@@ -190,8 +190,17 @@ test('quiet Library rename: projected working rows reopen their draft without a 
     await expect(row).toContainText('草稿')
     const before = await state(page)
     await row.click()
-    await expect(page).toHaveURL(/#fitting$/)
-    await expect(page.locator('#editor-page h1')).toBeVisible()
+    const guard = page.locator('#draft-transition-dialog')
+    if (fresh) {
+      // A never-saved row has no older disk record to replace the draft with.
+      await expect(page).toHaveURL(/#fitting$/)
+      await expect(guard).not.toBeVisible()
+    } else {
+      await expect(guard).toBeVisible()
+      await expect(page).toHaveURL(/#library$/)
+      await page.keyboard.press('Escape')
+      await expect(guard).not.toBeVisible()
+    }
     expect(await state(page)).toBe(before)
   }
 })
@@ -207,6 +216,9 @@ test('quiet Library rename: route/viewport dismissal and locale rendering never 
   await row.press('Shift+F10'); await expect(page.locator('.library-row-menu')).toBeVisible()
   await page.setViewportSize({ width: 1400, height: 900 }); await expect(page.locator('.library-row-menu')).not.toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
+  // Drain the final viewport resize before opening a new menu. That event is
+  // intentionally a dismissal and may be delivered after setViewportSize.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await row.press('ContextMenu')
   await page.evaluate(async () => {
     const path = '/src/lib/settings/language.svelte.ts', { language } = await import(/* @vite-ignore */ path)
