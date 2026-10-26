@@ -1,6 +1,11 @@
 import type { MarketQuote } from '../providers/types'
 import type { Message } from '../i18n/keyed/messages'
 
+/** Old ship-info.js labels only: never a skill calculation or pilot assessment. */
+export function requiredLevelLabel(level: number): string | null {
+  return Number.isInteger(level) ? ['0', 'I', 'II', 'III', 'IV', 'V'][level] ?? null : null
+}
+
 export function quoteLabel(value: MarketQuote, formattedValue: string, formattedMinimum: string): Message {
   if (value.status === 'available') {
     return value.value! > 0 && value.value! < 0.01
