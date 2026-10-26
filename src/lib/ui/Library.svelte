@@ -165,6 +165,13 @@
     if (event instanceof PointerEvent && event.target instanceof Element && event.target.closest('.library-row-menu')) return
     closeMenu(false)
   }
+  function openRow(fit: LibraryFit) {
+    // A projected row is the current working draft, not the older disk record.
+    // Return to it without replacing its input/history or implicitly saving it.
+    if (personalLibrary.bridge && fit.id === workbench.fit.id && workbench.dirty && !workbench.saving && !workbench.transition) {
+      location.hash = 'fitting'
+    } else void librarySelection.open(fit)
+  }
 
   function readExpanded(): Set<string> {
     try {
@@ -354,7 +361,7 @@
         {#if notice}<span class="library-notice" role="status">{t('library.renamed')}</span>{/if}</div>
       <div id="library-list">
         {#each visibleFits as fit (fit.id)}
-          <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}
+          <button class="library-row" data-fit-id={fit.id} onclick={() => openRow(fit)}
             disabled={renameBusy && renameTarget === fit.id} aria-busy={renameBusy && renameTarget === fit.id ? true : undefined}
             oncontextmenu={event => openRowMenu(event, fit)}
             onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openRowMenu(event, fit) }}>

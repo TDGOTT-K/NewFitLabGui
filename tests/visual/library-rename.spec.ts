@@ -172,6 +172,30 @@ test('quiet Library rename: never-saved personal draft is listed and saved only 
   expect(JSON.parse(await state(page)).writes).toHaveLength(1)
 })
 
+test('quiet Library rename: projected working rows reopen their draft without a replacement or implicit save', async ({ page }) => {
+  test.skip(test.info().project.name !== 'new', 'New GUI regression only')
+  await setup(page)
+  for (const fresh of [false, true]) {
+    const id = await page.evaluate(async fresh => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      if (fresh) {
+        const creating = workbench.newPersonal(587, 'Never saved working row')
+        await workbench.resolveTransition('discard'); await creating
+      }
+      workbench.edit({ ...workbench.fit, notes: 'Keep current unsaved notes' }, { key: 'workbenchTitle.notesChanged', params: {} })
+      return workbench.fit.id
+    }, fresh)
+    await page.evaluate(() => { location.hash = '#library' })
+    const row = page.locator(`[data-fit-id="${id}"]`)
+    await expect(row).toContainText('草稿')
+    const before = await state(page)
+    await row.click()
+    await expect(page).toHaveURL(/#fitting$/)
+    await expect(page.locator('#editor-page h1')).toBeVisible()
+    expect(await state(page)).toBe(before)
+  }
+})
+
 test('quiet Library rename: route/viewport dismissal and locale rendering never save or replace drafts', async ({ page }) => {
   test.skip(test.info().project.name !== 'new', 'New GUI regression only')
   await setup(page)
