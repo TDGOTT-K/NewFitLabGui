@@ -20,7 +20,6 @@
   let tagInput = $state<HTMLInputElement>()
   let renameButton = $state<HTMLButtonElement>()
   let addTagButton: HTMLButtonElement
-  let notesButton: HTMLButtonElement
   let notesDialog: HTMLDialogElement
   let notesInput: HTMLTextAreaElement
   let unavailableDialog: HTMLDialogElement
@@ -61,6 +60,8 @@
   }
   function editNotes() {
     notes = workbench.fit.notes
+    // Native dialog dismissal restores its opener synchronously. Its later
+    // close notification must not reclaim focus from a newer picker action.
     notesDialog.showModal(); notesInput.focus()
   }
   function applyNotes(event: SubmitEvent) {
@@ -125,7 +126,7 @@
     </div>
   </div>
   <section class="fit-notes" aria-label={t('workbenchTitle.notes')}>
-    <div class="fit-notes-heading"><span>{t('workbenchTitle.notesLabel')}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={t('workbenchTitle.editNotes')} title={t('workbenchTitle.editNotesHint')} bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
+    <div class="fit-notes-heading"><span>{t('workbenchTitle.notesLabel')}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={t('workbenchTitle.editNotes')} title={t('workbenchTitle.editNotesHint')} onclick={editNotes}>{@render pencil()}</button></div>
     <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || t('workbenchTitle.noNotes')}</div>
   </section>
   <div class="fit-actions">
@@ -155,7 +156,7 @@
   </div>
 </div>
 
-<dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title" onclose={() => notesButton.focus()}>
+<dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title">
   <div class="dialog-heading"><b id="notes-title">{t('workbenchTitle.notes')}</b><button aria-label={t('workbenchTitle.closeNotes')} onclick={() => notesDialog.close()}>×</button></div>
   <form id="fit-notes-form" onsubmit={applyNotes}>
     <label for="notes-input">{t('workbenchTitle.notesLabel')}</label>
