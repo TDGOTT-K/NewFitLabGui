@@ -75,13 +75,13 @@ it('renders actual fixed Host requiredSkills in production Item Info without nat
       await browserExpect(panel.locator('h2')).toHaveText(sample.type.name)
       await panel.getByRole('button', { name: t('en', 'itemInfo.tabRequirements'), exact: true }).click()
       await browserExpect(pane).toHaveAttribute('data-requirements-state', 'available')
-      await browserExpect(pane.locator('tbody tr')).toHaveCount(sample.requiredSkills.length)
+      await browserExpect(pane.locator('.ship-required-skill')).toHaveCount(sample.requiredSkills.length)
       for (const skill of sample.requiredSkills) {
         const metadata = decodeTypeInfo(await transport.request('catalog.type', { typeId: skill.skillTypeId }))
         const row = pane.locator(`[data-skill-id="${skill.skillTypeId}"]`)
         await browserExpect(row).toHaveAttribute('data-required-level', String(skill.level))
-        await browserExpect(row.locator('td').first()).toContainText(officialName(metadata.type.names, 'en', metadata.type.name)!)
-        await browserExpect(row.locator('td').last()).toHaveText(String(skill.level))
+        await browserExpect(row.locator('span')).toHaveText(officialName(metadata.type.names, 'en', metadata.type.name)!)
+        await browserExpect(row.locator('b')).toHaveText(['0', 'I', 'II', 'III', 'IV', 'V'][skill.level]!)
       }
       if (!sample.requiredSkills.length) await browserExpect(pane).toContainText(t('en', 'itemInfo.requirementsEmpty'))
       await browserExpect(pane).toContainText(t('en', 'itemInfo.requirementsCatalogNote'))
