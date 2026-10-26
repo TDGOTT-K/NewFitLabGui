@@ -19,8 +19,9 @@ test('fixture identity, navigation and pending engine/component boundaries', asy
   await expect(page.locator('#redo')).toBeDisabled()
   await page.locator('#pilot').click()
   const pilots = page.locator('#pilot-dialog')
-  await expect(pilots).toContainText('选择本地角色技能')
-  await expect(pilots).toContainText('不会在线同步或自动更新')
+  await expect(pilots).toHaveAttribute('aria-label', '选择本地角色技能')
+  await expect(pilots).toHaveAccessibleDescription(/不会在线同步或自动更新/)
+  await expect(pilots.locator('.pilot-picker-footer')).toContainText('非在线同步')
   await page.keyboard.press('Escape')
   await expect(page.locator('#pilot')).toBeFocused()
   for (const selector of ['#implant-config', '.scenario-context']) {

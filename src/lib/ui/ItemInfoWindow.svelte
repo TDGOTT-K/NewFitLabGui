@@ -5,7 +5,7 @@
   import { readItemInformation, type ItemInformation } from '../item-info/model'
   import { readItemRequirements, type ItemRequirements } from '../item-info/requirements'
   import type { ItemInfoRequest } from '../item-info/state.svelte'
-  import { infoSourceMessage, quoteLabel, quoteSourceMessage } from '../item-info/presentation'
+  import { infoSourceMessage, quoteLabel, quoteSourceMessage, requiredLevelLabel } from '../item-info/presentation'
   import { providerClient, unavailableQuote } from '../providers/client'
 
   let panel = $state<HTMLElement>()
@@ -129,23 +129,22 @@
           {:else if tab === 'requirements'}
             <section class="info-requirements" aria-label={t('itemInfo.tabRequirements')} aria-busy={!requirements}
               data-requirements-state={requirements?.status ?? 'loading'}>
+              <h3>{t('itemInfo.tabRequirements')}</h3>
               {#if !requirements}<p class="profile-note" role="status">{t('itemInfo.requirementsLoading')}</p>
               {:else if requirements.status === 'unavailable'}<p class="profile-note" role="status">{t('itemInfo.requirementsUnavailable')}</p>
               {:else if requirements.status === 'error'}<p class="profile-note" role="status">{renderMessage(requirements.diagnostic)}</p>
               {:else}
                 {#if requirements.rows.length}
-                  <table class="attribute-metadata requirements-table">
-                    <thead><tr><th>{t('itemInfo.requiredSkill')}</th><th>{t('itemInfo.requiredLevel')}</th></tr></thead>
-                    <tbody>{#each requirements.rows as skill (skill.typeId)}
-                      <tr data-skill-id={skill.typeId} data-required-level={skill.level}>
-                        <td>{skill.information.item ? language.item(skill.information.item) : t('catalog.itemIdentity', { typeId: skill.typeId })}
-                          <small>{t('catalog.itemIdentity', { typeId: skill.typeId })}</small>
-                          {#if !skill.information.item}<p class="profile-note">{renderMessage(skill.information.diagnostic)}</p>{/if}
-                        </td>
-                        <td>{language.number(skill.level)}</td>
-                      </tr>
-                    {/each}</tbody>
-                  </table>
+                  {#each requirements.rows as skill (skill.typeId)}
+                    <div class="ship-required-skill" role="group" aria-label={t('itemInfo.requiredSkill')}
+                      data-skill-id={skill.typeId} data-required-level={skill.level}>
+                      <span title={t('catalog.itemIdentity', { typeId: skill.typeId })}>
+                        {skill.information.item ? language.item(skill.information.item) : t('catalog.itemIdentity', { typeId: skill.typeId })}
+                        {#if !skill.information.item}<p class="profile-note">{renderMessage(skill.information.diagnostic)}</p>{/if}
+                      </span>
+                      <b title={t('itemInfo.requiredLevel')}>{requiredLevelLabel(skill.level) ?? t('catalog.metadataUnavailable')}</b>
+                    </div>
+                  {/each}
                 {:else}<p class="profile-note" role="status">{t('itemInfo.requirementsEmpty')}</p>{/if}
                 <p class="profile-note">{t('itemInfo.requirementsCatalogNote')}</p>
               {/if}
@@ -186,8 +185,10 @@
   .info-identity > div { min-width: 0; overflow-wrap: anywhere; }
   .attribute-metadata { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
   .attribute-metadata th, .attribute-metadata td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
-  .requirements-table th:first-child { width: 70%; }
-  .requirements-table small { display: block; color: var(--muted); margin-top: 4px; }
+  .info-requirements h3 { font-size: 12px; font-weight: 500; color: var(--accent); margin: 16px 0 8px; }
+  .ship-required-skill { display: flex; justify-content: space-between; gap: 18px; padding: 10px 4px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .ship-required-skill > span { min-width: 0; overflow-wrap: anywhere; }
+  .ship-required-skill b { color: var(--accent); flex-shrink: 0; }
   .info-identity small { color: var(--muted); font-size: 11px; }
   .info-description { margin: 18px 0 0; font-size: 12px; line-height: 1.9; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
   .info-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 18px; border-bottom: 1px solid var(--line); padding-bottom: 7px; }
