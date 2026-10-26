@@ -417,6 +417,8 @@ export interface MessageParams {
   'loadouts.deletePrompt': { name: string | number }
   'loadouts.deleted': Record<string, never>
   'loadouts.discardPrompt': Record<string, never>
+  'loadouts.discardUnsaved': Record<string, never>
+  'loadouts.discarded': Record<string, never>
   'loadouts.draft': Record<string, never>
   'loadouts.empty': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
@@ -425,9 +427,14 @@ export interface MessageParams {
   'loadouts.invalid': Record<string, never>
   'loadouts.libraryCorrupt': Record<string, never>
   'loadouts.libraryUnavailable': Record<string, never>
+  'loadouts.more': Record<string, never>
+  'loadouts.moreActions': Record<string, never>
   'loadouts.name': Record<string, never>
   'loadouts.new': Record<string, never>
   'loadouts.remove': { typeId: string | number }
+  'loadouts.restorePrompt': { name: string | number }
+  'loadouts.restoreSaved': Record<string, never>
+  'loadouts.restored': Record<string, never>
   'loadouts.saved': Record<string, never>
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
