@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
+import type { FitInput } from '../../src/lib/engine/types'
 
 async function prepare(page: Page) {
   await page.goto('/#library')
@@ -107,9 +108,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         await expect(pane).toHaveAttribute('data-requirements-state', 'available')
         await expect(pane.locator('[data-skill-id="3300"]')).toHaveAttribute('data-required-level', '5')
         await expect(pane.locator('[data-skill-id="3329"]')).toHaveAttribute('data-required-level', '0')
-        await expect(pane.locator('tbody tr')).toHaveCount(2)
+        await expect(pane.locator('.ship-required-skill')).toHaveCount(2)
         if (mode === 'name-error') await expect(pane).toContainText('ENGINE_TIMEOUT')
-        else await expect(pane.locator('tbody tr').first()).toContainText(locale === 'de' ? 'Offizieller Skill'
+        else await expect(pane.locator('.ship-required-skill').first()).toContainText(locale === 'de' ? 'Offizieller Skill'
           : locale === 'fr' ? 'Compétence officielle' : locale === 'ja' ? '公式スキル'
             : locale === 'ru' ? 'Официальный навык' : locale === 'zh-CN' ? '官方技能' : locale === 'zh-TW' ? '官方技能' : 'Official skill')
       } else {
@@ -117,7 +118,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
           : mode === 'error' ? 'itemInfo.diagnosticEngineTimeout' : 'itemInfo.requirementsUnavailable'
         await expect(pane.locator('[role="status"]')).toHaveText(key === 'itemInfo.diagnosticEngineTimeout'
           ? t(locale, key, { code: 'ENGINE_TIMEOUT' }) : catalogs[locale][key])
-        await expect(pane.locator('tbody tr')).toHaveCount(0)
+        await expect(pane.locator('.ship-required-skill')).toHaveCount(0)
         await expect(pane).toHaveAttribute('data-requirements-state', mode === 'empty' ? 'available' : mode === 'error' ? 'error' : 'unavailable')
       }
       await expect(pane).not.toContainText(/private|path|token|stderr/)
@@ -156,7 +157,7 @@ test('required skills ignore late replies after close or replacement, and retain
   await window.getByRole('button', { name: catalogs['zh-CN']['itemInfo.tabBase'], exact: true }).click()
   await page.evaluate(() => (window as unknown as { releaseRequirements: () => void }).releaseRequirements())
   await window.getByRole('button', { name: catalogs['zh-CN']['itemInfo.tabRequirements'], exact: true }).click()
-  await expect(pane.locator('tbody tr')).toHaveCount(2)
+  await expect(pane.locator('.ship-required-skill')).toHaveCount(2)
   expect(await counts(page)).toEqual({ requirements: 1, names: 2 })
   await open(page, 'delayed')
   await window.getByRole('button', { name: catalogs['zh-CN']['itemInfo.tabRequirements'], exact: true }).click()
@@ -167,7 +168,7 @@ test('required skills ignore late replies after close or replacement, and retain
   await page.evaluate(() => (window as unknown as { releaseRequirements: () => void }).releaseRequirements())
   await expect.poll(() => counts(page)).toEqual({ requirements: 3, names: 4 })
   await expect(pane).toContainText(catalogs['zh-CN']['itemInfo.requirementsEmpty'])
-  await expect(pane.locator('tbody tr')).toHaveCount(0)
+  await expect(pane.locator('.ship-required-skill')).toHaveCount(0)
   await open(page, 'name-delayed')
   await window.getByRole('button', { name: catalogs['zh-CN']['itemInfo.tabRequirements'], exact: true }).click()
   await expect.poll(() => counts(page)).toEqual({ requirements: 4, names: 5 })
@@ -177,4 +178,93 @@ test('required skills ignore late replies after close or replacement, and retain
   await expect.poll(() => counts(page)).toEqual({ requirements: 4, names: 6 })
   await page.evaluate(() => (window as unknown as { releaseNames: () => void }).releaseNames())
   await expect(window).toHaveCount(0)
+})
+
+test('required skill success restores the old compact row hierarchy and exact level labels', async ({ page }) => {
+  // Synthetic presentation evidence only; actual pinned-Host requirements have
+  // their own production integration and retained request/response originals.
+  await prepare(page)
+  await open(page, 'available')
+  const panel = page.locator('#info-window'), pane = panel.locator('.info-requirements')
+  await panel.getByRole('button', { name: t('zh-CN', 'itemInfo.tabRequirements'), exact: true }).click()
+  await expect(pane).toHaveAttribute('data-requirements-state', 'available')
+  await expect(pane.getByRole('heading', { name: t('zh-CN', 'itemInfo.tabRequirements'), exact: true })).toBeVisible()
+  await expect(pane.locator('table')).toHaveCount(0)
+  const rows = pane.locator('.ship-required-skill')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first().locator('span')).toHaveText('官方技能')
+  await expect(rows.first().locator('b')).toHaveText('V')
+  await expect(rows.last().locator('b')).toHaveText('0')
+  await expect(rows.first()).toHaveAttribute('data-required-level', '5')
+  await expect(rows.last()).toHaveAttribute('data-required-level', '0')
+  await expect(rows.first()).not.toContainText('3300')
+  expect(await rows.first().evaluate(row => {
+    const style = getComputedStyle(row), level = getComputedStyle(row.querySelector('b')!)
+    return { display: style.display, justify: style.justifyContent, gap: style.gap,
+      padding: style.padding, fontSize: style.fontSize, border: style.borderBottomWidth,
+      levelColor: level.color, accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() }
+  })).toMatchObject({ display: 'flex', justify: 'space-between', gap: '18px', padding: '10px 4px', fontSize: '12px', border: '1px' })
+  await noOverflow(panel)
+})
+
+test('required skill tab navigation and locale keep the fit, retained reads and explicit-save boundary', async ({ page }) => {
+  await prepare(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const state = window as unknown as { infoFitCalls: number }
+    state.infoFitCalls = 0
+    const evaluate = workbench.engineClient.evaluateFit.bind(workbench.engineClient)
+    workbench.engineClient.evaluateFit = async (input: FitInput) => { state.infoFitCalls++; return evaluate(input) }
+  })
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.stringify({ fitting: workbench.input, past: workbench.past,
+      future: workbench.future, dirty: workbench.dirty, revision: workbench.revision,
+      storage: Object.entries(localStorage), fitCalls: (window as unknown as { infoFitCalls: number }).infoFitCalls })
+  })
+  const before = await snapshot()
+  await open(page, 'name-error')
+  const panel = page.locator('#info-window'), pane = panel.locator('.info-requirements')
+  await panel.getByRole('button', { name: t('zh-CN', 'itemInfo.tabRequirements'), exact: true }).click()
+  await expect(pane).toHaveAttribute('data-requirements-state', 'available')
+  await expect(pane.locator('[data-skill-id="3300"]')).toContainText(t('zh-CN', 'catalog.itemIdentity', { typeId: 3300 }))
+  await expect(pane.locator('[data-skill-id="3300"] b')).toHaveText('V')
+  await expect(pane).toContainText('ENGINE_TIMEOUT')
+  const retained = await counts(page)
+  for (const key of ['itemInfo.tabBase', 'itemInfo.tabEffects', 'itemInfo.tabRequirements'] as const) {
+    await panel.getByRole('button', { name: t('zh-CN', key), exact: true }).click()
+  }
+  // Change reactive presentation without persisting a user language preference.
+  await page.evaluate(async () => {
+    const path = '/src/lib/settings/language.svelte.ts'
+    const { language } = await import(/* @vite-ignore */ path); language.current = 'en'
+  })
+  await expect(panel.getByRole('button', { name: t('en', 'itemInfo.tabRequirements'), exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(pane.locator('[data-skill-id="3300"] b')).toHaveText('V')
+  expect(await counts(page)).toEqual(retained)
+  expect(await snapshot()).toBe(before)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#ship')).toBeFocused()
+  expect(await snapshot()).toBe(before)
+})
+
+test('required skill compact pane keeps empty, missing and failed reads distinct', async ({ page }) => {
+  await prepare(page)
+  const panel = page.locator('#info-window'), pane = panel.locator('.info-requirements')
+  for (const mode of ['empty', 'missing', 'unavailable', 'error']) {
+    await open(page, mode)
+    await panel.getByRole('button', { name: t('zh-CN', 'itemInfo.tabRequirements'), exact: true }).click()
+    await expect(pane).toHaveAttribute('data-requirements-state', mode === 'empty' ? 'available' : mode === 'error' ? 'error' : 'unavailable')
+    await expect(pane.locator('.ship-required-skill')).toHaveCount(0)
+    await expect(pane.getByRole('status')).toHaveText(mode === 'empty' ? t('zh-CN', 'itemInfo.requirementsEmpty')
+      : mode === 'error' ? t('zh-CN', 'itemInfo.diagnosticEngineTimeout', { code: 'ENGINE_TIMEOUT' })
+        : t('zh-CN', 'itemInfo.requirementsUnavailable'))
+    await expect(pane).not.toContainText(/private|path|token|stderr/)
+    await noOverflow(panel)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#ship')).toBeFocused()
+  }
+  expect(await counts(page)).toEqual({ requirements: 3, names: 0 })
 })
