@@ -1,4 +1,9 @@
 {
+  "equipmentPreview.waiting": "現在の装備計算が完了してから、もう一度ホバーしてください",
+  "equipmentPreview.calculating": "プレビューを計算中…",
+  "equipmentPreview.unavailable": "プレビューを利用できません。装備は変更されていません。",
+  "equipmentPreview.dragHint": "離してキャンセル · ドロップで装備",
+  "equipmentPreview.hoverHint": "離して復元 · ダブルクリックまたは Enter で装備",
   "pilotSelection.title": "ローカルのパイロットスキルを選択",
   "pilotSelection.snapshot": "選択すると保存済みのローカルスキルをこの装備にコピーします。オンライン同期や自動更新は行いません。キャンセルすると既存のスキルを保持します。",
   "pilotSelection.local": "ローカルスキルのスナップショット · オンライン未同期",
@@ -79,6 +84,7 @@
   "characters.deleteFolderPrompt": "キャラクターは未分類へ移動します。",
   "characters.skillsUnavailable": "NewFitlab のスキル一覧と前提条件サービスは未接続です",
   "characters.mockNotice": "開発用デモ一覧：レベルは GUI の選択のみです。前提条件とスキルポイントは利用できません",
+  "characters.manualNotice": "ローカル比較用レベルの入力のみ · 前提条件の調整やアカウントの訓練状況ではありません · スキルポイントは利用不可",
   "characters.catalogFailed": "スキル一覧は現在利用できません",
   "characters.storageFailed": "保存に失敗しました。ブラウザーストレージを確認してください。変更はこのページに保持されます",
   "characters.draftNotice": "スキル設定後に保存してください。カスタムキャラクターは新 GUI のみに保存されます。",
