@@ -3,9 +3,14 @@ import { languages, type Language } from '../i18n/languages'
 import { renderMessage } from '../i18n/keyed/messages'
 import { unavailableQuote } from '../providers/client'
 import type { MarketQuote } from '../providers/types'
-import { infoSourceMessage, quoteLabel, quoteSourceMessage } from './presentation'
+import { infoSourceMessage, quoteLabel, quoteSourceMessage, requiredLevelLabel } from './presentation'
 
 describe('item information presentation messages', () => {
+  it('retains the old required-level labels including real zero without inventing invalid levels', () => {
+    expect([0, 1, 2, 3, 4, 5].map(requiredLevelLabel)).toEqual(['0', 'I', 'II', 'III', 'IV', 'V'])
+    for (const invalid of [-1, 6, 1.5, NaN, Infinity]) expect(requiredLevelLabel(invalid)).toBeNull()
+  })
+
   it('renders quote states and source provenance in all seven locales', () => {
     const disconnected = unavailableQuote(587)
     const quotes: MarketQuote[] = [
