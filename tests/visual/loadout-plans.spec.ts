@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { _electron, expect, test, type Page } from '@playwright/test'
@@ -261,6 +262,266 @@ test('quiet loadout dirty remount keeps its original revision and rejects a newe
   await expect(dialog.locator('.plan-editor [role="status"]')).toHaveText(t('en', 'loadouts.conflict'))
   expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBe(newer)
   await expect(dialog.locator('[data-installed-type="19540"]')).toHaveCount(1)
+})
+
+// #155: active loadout-manager.js:122-143 (not dormant implant-editor.js).
+// Rollback changes the editor only; app.js:598 applies a separate cloned fit.
+async function planSideEffects(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const state = window as unknown as { loadoutEvaluations: number; planWrites: string[] }
+    return JSON.parse(JSON.stringify({ input: workbench.input, past: workbench.past, future: workbench.future,
+      evaluations: state.loadoutEvaluations, writes: state.planWrites, storage: { ...localStorage } }))
+  })
+}
+async function trackPlanWrites(page: Page) {
+  await page.evaluate(() => {
+    const state = window as unknown as { planWrites: string[] }; state.planWrites = []
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function(key: string, value: string) { state.planWrites.push(key); set.call(this, key, value) }
+  })
+}
+
+test('quiet plan rollback restores saved content only after confirmation without fitting or persistence effects', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  const pageErrors: string[] = []; page.on('pageerror', error => pageErrors.push(error.message))
+  await prepare(page, 'en', 'dark')
+  const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
+  const name = editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
+  await dialog.locator('[data-type-id="19540"]').click()
+  await name.fill('Saved library plan')
+  await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
+  await dialog.locator('[data-type-id="9950"]').click()
+  await name.fill('Unsaved item and name edits')
+  await trackPlanWrites(page)
+  const before = await planSideEffects(page)
+  const more = editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true })
+  await expect(more).toBeVisible()
+  await more.click()
+  const menu = dialog.getByRole('menu', { name: t('en', 'loadouts.moreActions'), exact: true })
+  await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true })).toBeFocused()
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible(); await expect(more).toBeFocused()
+  await more.click()
+  await name.click()
+  await expect(menu).not.toBeVisible(); await expect(name).toBeFocused()
+  await more.click(); await page.keyboard.press('Shift+Tab')
+  await expect(more).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible(); await expect(more).toBeFocused()
+  await more.click()
+  await menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true }).click()
+  const confirmation = page.locator('.plan-confirm[open]')
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
+  await expect(name).toHaveValue('Unsaved item and name edits')
+  await expect(editor.locator('[data-installed-type]')).toHaveCount(2)
+  await expect(more).toBeFocused()
+  expect(await planSideEffects(page)).toEqual(before)
+  await more.click()
+  await menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true }).click()
+  await confirmation.getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+  await expect(name).toHaveValue('Saved library plan')
+  await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(1)
+  await expect(editor.locator('[data-installed-type="9950"]')).toHaveCount(0)
+  await expect(more).toHaveCount(0)
+  await expect(name).toBeFocused()
+  expect(await planSideEffects(page)).toEqual(before)
+  // The restored editor is a clone, not the library member itself.
+  await name.fill('Another local edit')
+  expect((await planSideEffects(page)).storage).toEqual(before.storage)
+  expect(pageErrors).toEqual([])
+  writeFileSync(info.outputPath('rollback-causality.json'), JSON.stringify({ synthetic: true, native: false, before,
+    after: await planSideEffects(page), pageErrors }, null, 2))
+})
+
+test('quiet plan rollback discards an applied unsaved Characters draft without discarding the fitting snapshot', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  const pageErrors: string[] = []; page.on('pageerror', error => pageErrors.push(error.message))
+  await prepare(page, 'en', 'dark')
+  await page.keyboard.press('Escape')
+  await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click()
+  const plans = page.locator('#plans-panel'), editor = plans.locator('.plan-editor')
+  await plans.locator('[data-type-id="19540"]').click()
+  await plans.locator('[data-type-id="9950"]').click()
+  await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Never saved, explicitly applied')
+  const beforeApply = await planSideEffects(page)
+  await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+  await expect(page).toHaveURL(/#fitting$/)
+  const applied = await planSideEffects(page)
+  expect(applied.input).toMatchObject({ implants: [19540], boosters: [9950] })
+  expect(applied.past.length).toBe(beforeApply.past.length + 1)
+  expect(applied.storage['newfitlab.gui.loadouts.v1']).toBeUndefined()
+  // Programmatic return preserves the same Characters draft without asking to
+  // throw it away merely because the fitting page was visited after Apply.
+  await page.evaluate(() => { location.hash = '#characters' })
+  await expect(editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Never saved, explicitly applied')
+  await trackPlanWrites(page)
+  const before = await planSideEffects(page)
+  const more = editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true })
+  await expect(more).toBeVisible(); await more.click()
+  const action = plans.getByRole('menuitem', { name: t('en', 'loadouts.discardUnsaved'), exact: true })
+  await action.click()
+  const confirmation = page.locator('.plan-confirm[open]')
+  await expect(confirmation).toBeVisible(); await page.keyboard.press('Escape')
+  await expect(editor.locator('[data-installed-type]')).toHaveCount(2)
+  expect(await planSideEffects(page)).toEqual(before)
+  await more.click(); await action.click()
+  await confirmation.getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+  await expect(editor.getByRole('textbox')).toHaveCount(0)
+  expect(await planSideEffects(page)).toEqual(before)
+  await page.evaluate(() => { location.hash = '#fitting' })
+  await page.locator('#undo').click()
+  expect((await planSideEffects(page)).input).toMatchObject({ implants: [], boosters: [] })
+  await page.locator('#redo').click()
+  expect((await planSideEffects(page)).input).toMatchObject({ implants: [19540], boosters: [9950] })
+  expect(pageErrors).toEqual([])
+  writeFileSync(info.outputPath('unsaved-apply-discard-causality.json'), JSON.stringify({ synthetic: true, native: false,
+    beforeApply, applied, beforeDiscard: before, afterUndoRedo: await planSideEffects(page), pageErrors }, null, 2))
+})
+
+for (const change of ['updated', 'deleted', 'corrupt', 'unavailable'] as const) {
+  test(`quiet plan rollback reads ${change} library without resurrecting or overwriting it`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new')
+    const pageErrors: string[] = []; page.on('pageerror', error => pageErrors.push(error.message))
+    await prepare(page, 'en', 'dark')
+    const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
+    const name = editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
+    await dialog.locator('[data-type-id="19540"]').click(); await name.fill('Saved original')
+    await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
+    await name.fill('Independent unsaved edit')
+    await page.evaluate(change => {
+      const key = 'newfitlab.gui.loadouts.v1', library = JSON.parse(localStorage.getItem(key)!)
+      if (change === 'unavailable') {
+        const get = Storage.prototype.getItem
+        Storage.prototype.getItem = function(k: string) { if (k === key) throw new Error('Synthetic denied read'); return get.call(this, k) }
+      } else if (change === 'corrupt') localStorage.setItem(key, '{synthetic-corrupt')
+      else {
+        library.revision++
+        if (change === 'deleted') library.plans = []
+        else { library.plans[0].name = 'Saved by another editor'; library.plans[0].items = [{ typeId: 9950, kind: 'booster', slot: 1 }] }
+        localStorage.setItem(key, JSON.stringify(library))
+      }
+    }, change)
+    await trackPlanWrites(page)
+    const before = await planSideEffects(page)
+    await editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true }).click()
+    await dialog.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true }).click()
+    await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+    if (change === 'updated') {
+      await expect(name).toHaveValue('Saved by another editor')
+      await expect(editor.locator('[data-installed-type="9950"]')).toHaveCount(1)
+      await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(0)
+    } else if (change === 'deleted') await expect(name).toHaveCount(0)
+    else {
+      await expect(name).toHaveValue('Independent unsaved edit')
+      await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(1)
+      await expect(dialog.getByRole('alert')).toContainText(t('en', change === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable'))
+    }
+    expect(await planSideEffects(page)).toEqual(before)
+    expect(pageErrors).toEqual([])
+    writeFileSync(info.outputPath('library-rollback-causality.json'), JSON.stringify({ synthetic: true, native: false, change,
+      before, after: await planSideEffects(page), pageErrors }, null, 2))
+  })
+}
+
+test('quiet plan rollback confirmation cannot discard a subsequently changed draft', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await prepare(page, 'en', 'dark')
+  const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
+  await dialog.locator('[data-type-id="19540"]').click()
+  await trackPlanWrites(page)
+  const before = await planSideEffects(page)
+  await editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true }).click()
+  await dialog.getByRole('menuitem', { name: t('en', 'loadouts.discardUnsaved'), exact: true }).click()
+  await expect(page.locator('.plan-confirm[open]')).toBeVisible()
+  await page.evaluate(async () => {
+    const path = '/src/lib/loadouts/draft.svelte.ts'
+    const { loadoutDrafts } = await import(/* @vite-ignore */ path)
+    loadoutDrafts.fitting.plan.name = 'Changed after confirmation opened'
+  })
+  await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+  await expect(editor.getByRole('textbox')).toHaveValue('Changed after confirmation opened')
+  await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(1)
+  expect(await planSideEffects(page)).toEqual(before)
+})
+
+test('quiet old active rollback callback and menu computed styles match the bounded new action', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'new' || process.env.FITLAB_COMPARE_OLD_PLANS !== '1', 'Explicit read-only old public source comparison')
+  const source = readFileSync('D:/AI/GPT6/EVE-FitLab/loadout-manager.js', 'utf8')
+  const sourceHash = createHash('sha256').update(source).digest('hex')
+  expect(sourceHash).toBe('f5c6f7dd32238bf6b475402fc299c3490873e80bc53bd881c35fd01eacbc81e2')
+  const menuSource = source.slice(source.indexOf(' function openPlanActions(){'), source.indexOf(' function rename(){'))
+  const confirmSource = source.match(/^ function confirm\(text\).*$/m)![0]
+  const css = readFileSync('D:/AI/GPT6/EVE-FitLab/style.css', 'utf8')
+  await prepare(page, 'zh-CN', 'dark')
+  const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
+  await dialog.locator('[data-type-id="19540"]').click()
+  await editor.getByRole('textbox', { name: t('zh-CN', 'loadouts.name'), exact: true }).fill('Saved fixture')
+  await editor.getByRole('button', { name: t('zh-CN', 'characters.save'), exact: true }).click()
+  await dialog.locator('[data-type-id="9950"]').click()
+  await editor.getByRole('textbox', { name: t('zh-CN', 'loadouts.name'), exact: true }).fill('Dirty fixture')
+  await editor.getByRole('button', { name: t('zh-CN', 'loadouts.moreActions'), exact: true }).click()
+  const newMenu = dialog.getByRole('menu', { name: t('zh-CN', 'loadouts.moreActions'), exact: true })
+  const style = (node: Element) => {
+    const menu = getComputedStyle(node), item = getComputedStyle(node.querySelector('button')!)
+    return { width: menu.width, padding: menu.padding, fontFamily: menu.fontFamily, fontSize: menu.fontSize,
+      lineHeight: menu.lineHeight, color: menu.color, background: menu.backgroundColor, border: menu.border,
+      shadow: menu.boxShadow, item: { padding: item.padding, fontSize: item.fontSize, lineHeight: item.lineHeight,
+        whiteSpace: item.whiteSpace, overflowWrap: item.overflowWrap, textAlign: item.textAlign } }
+  }
+  const currentStyle = await newMenu.evaluate(style)
+  const old = await context.newPage()
+  try {
+    // Execute ONLY the exact active menu/confirmation callbacks on isolated,
+    // synthetic records. draw is an observation stub, not the old app/runtime.
+    // No old storage/service/account or calculation workflow is loaded.
+    await old.route('**/*', route => route.abort())
+    await old.setContent('<button data-more>更多 ···</button>')
+    // Keep the exact CSS, including its external font declaration. Network is
+    // denied for this fixture; inserting the style directly does not mistake
+    // the blocked remote @import event for a local stylesheet failure.
+    await old.evaluate(css => { const style = document.createElement('style'); style.textContent = css; document.head.append(style) }, css)
+    await old.evaluate(({ menuSource, confirmSource }) => {
+      const init = new Function('state', `
+        let draft=structuredClone(state.draft),plans=[structuredClone(state.saved)],dirty=true,busy=false;
+        const $=s=>document.querySelector(s),esc=s=>s,message=s=>state.messages.push(s);
+        const draw=()=>{state.output={draft:structuredClone(draft),dirty}};
+        ${confirmSource}\n${menuSource}\nreturn openPlanActions;
+      `)
+      const saved = { id: 'synthetic', name: 'Saved fixture', implants: [{ typeId: 19540, slot: 1 }], boosters: [] }
+      const state = { saved, draft: { ...structuredClone(saved), name: 'Dirty fixture', boosters: [{ typeId: 9950, slot: 1 }] },
+        messages: [] as string[], output: null }
+      const fixture = window as unknown as { oldPlanState: typeof state; openOldActions: () => void }
+      fixture.oldPlanState = state; fixture.openOldActions = init(state); fixture.openOldActions()
+    }, { menuSource, confirmSource })
+    const oldMenu = old.locator('.plan-actions-menu')
+    await oldMenu.getByRole('menuitem', { name: '恢复已保存版本', exact: true }).focus()
+    const oldStyle = await oldMenu.evaluate(style)
+    expect(currentStyle).toEqual(oldStyle)
+    await oldMenu.getByRole('menuitem', { name: '恢复已保存版本', exact: true }).click()
+    await old.getByRole('button', { name: '取消', exact: true }).click()
+    expect(await old.evaluate(() => (window as unknown as { oldPlanState: { output: unknown } }).oldPlanState.output)).toBeNull()
+    await old.evaluate(() => (window as unknown as { openOldActions: () => void }).openOldActions())
+    await oldMenu.getByRole('menuitem', { name: '恢复已保存版本', exact: true }).click()
+    await old.getByRole('button', { name: '确定', exact: true }).click()
+    // The exact old confirm resolves on the asynchronous dialog close event.
+    await expect.poll(() => old.evaluate(() => (window as unknown as { oldPlanState: { output: unknown } }).oldPlanState.output)).not.toBeNull()
+    const oldAfter = await old.evaluate(() => (window as unknown as { oldPlanState: {
+      output: { draft: { name: string; implants: { typeId: number }[]; boosters: { typeId: number }[] }; dirty: boolean }
+    } }).oldPlanState.output)
+    expect(oldAfter).toMatchObject({ draft: { name: 'Saved fixture', implants: [{ typeId: 19540 }], boosters: [] }, dirty: false })
+    await newMenu.getByRole('menuitem', { name: t('zh-CN', 'loadouts.restoreSaved'), exact: true }).click()
+    await page.locator('.plan-confirm[open]').getByRole('button', { name: t('zh-CN', 'characters.confirm'), exact: true }).click()
+    await expect(editor.getByRole('textbox')).toHaveValue(oldAfter.draft.name)
+    await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(oldAfter.draft.implants.length)
+    await expect(editor.locator('[data-installed-type="9950"]')).toHaveCount(oldAfter.draft.boosters.length)
+    writeFileSync(info.outputPath('old-active-menu-comparison.json'), JSON.stringify({ sourceHash,
+      cssHash: createHash('sha256').update(css).digest('hex'), oldStyle, currentStyle, oldAfter,
+      scope: 'Exact old active menu/confirmation callbacks with observation-only draw stub; not full old application/native/Host acceptance' }, null, 2))
+  } finally { await old.close() }
 })
 
 async function closeFixture(page: Page) {
