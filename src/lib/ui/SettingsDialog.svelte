@@ -16,7 +16,15 @@
     providers = false
     dialog.showModal()
   }
-  function restoreFocus() { opener?.focus() }
+  function restoreFocus() {
+    // Native close already restores focus synchronously. Its queued notification
+    // must not reclaim focus from the destination or a newer Settings session.
+    if (dialog.open) return
+    const target = opener
+    opener = null
+    const active = document.activeElement
+    if (target?.isConnected && (active === document.body || dialog.contains(active))) target.focus()
+  }
   function keepFocusInside(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([hidden]), select:not(:disabled), input:not(:disabled)')]
