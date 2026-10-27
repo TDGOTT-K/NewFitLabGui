@@ -20,7 +20,11 @@ async function setup(page: Page) {
       h.notesWrites.push(structuredClone(record))
       if (h.pauseNotes) await new Promise<void>(resolve => { h.releaseNotes = resolve })
       if (h.failNotes) return { ok: false, code: 'LIBRARY_IO' }
-      library.fits = [structuredClone(record), ...library.fits.filter(fit => fit.id !== record.id)]
+      // Production persistence replaces in place; presentation promotion must
+      // come from the Library command, not accidentally from this test bridge.
+      const existing = library.fits.some(fit => fit.id === record.id)
+      library.fits = existing ? library.fits.map(fit => fit.id === record.id ? structuredClone(record) : fit)
+        : [...library.fits, structuredClone(record)]
       if (select) library.selectedId = record.id
       return { ok: true, library: structuredClone(library) }
     }

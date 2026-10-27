@@ -36,15 +36,18 @@
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
+  let notesFirstId = $state<string | null>(null)
   // Old navigateFitPage/drawFitLibrary merge the working draft without saving it.
   // Keep built-in examples immutable; a personal draft remains an independent row.
   const allFits = $derived.by(() => {
     const saved = personalLibrary.fits.map(personalRow)
     const draft = workbench.fit
-    if (personalLibrary.bridge && draft.id.startsWith('personal-') && workbench.dirty) {
-      return [{ ...draft }, ...saved.filter(fit => fit.id !== draft.id), ...exampleFits]
-    }
-    return [...saved, ...exampleFits]
+    const fits = personalLibrary.bridge && draft.id.startsWith('personal-') && workbench.dirty
+      ? [{ ...draft }, ...saved.filter(fit => fit.id !== draft.id), ...exampleFits] : [...saved, ...exampleFits]
+    // Within this Library visit, the explicit notes receipt comes before even
+    // the retained dirty-row projection, as old app.js:864's unshift does.
+    const first = fits.find(fit => fit.id === notesFirstId)
+    return first ? [first, ...fits.filter(fit => fit.id !== first.id)] : fits
   })
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
   const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!)
@@ -147,6 +150,7 @@
   const pixels = (value: number) => `${value}px`
   $effect(() => {
     if (hidden) {
+      notesFirstId = null
       viewVersion++
       tagPickerOpen = false; closeMenu(false)
       renameDialog?.close()
@@ -239,6 +243,7 @@
     notesBusy = true; notesError = null
     try {
       const saved = await workbench.saveLibraryNotes(target.id, notesText)
+      if (saved && !hidden) notesFirstId = target.id
       // Closing cannot revoke a submitted write, but retires its feedback/focus.
       if (hidden || version !== notesVersion) return
       if (saved) {
