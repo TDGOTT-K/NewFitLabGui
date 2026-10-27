@@ -99,7 +99,7 @@ test('hull and personal-row keyboard menus replace each other without changing t
   await row.press('ContextMenu')
   await expect(menu(page)).not.toBeVisible()
   await expect(page.locator('.library-row-menu')).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '重命名', exact: true })).toBeFocused()
+  await expect(page.getByRole('menuitem', { name: '编辑备注', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(row).toBeFocused()
   expect(await snapshot(page)).toBe(before)

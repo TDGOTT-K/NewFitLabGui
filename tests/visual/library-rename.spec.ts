@@ -59,7 +59,7 @@ test('quiet Library rename: keyboard menu and cancellation preserve the draft an
   await row.focus(); await row.press('Shift+F10')
   const menu = page.locator('.library-row-menu')
   await expect(menu, 'old active row opens a menu; current implementation has no handler').toBeVisible({ timeout: 2000 })
-  await expect(menu.getByRole('menuitem', { name: '重命名', exact: true })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: '编辑备注', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).not.toBeVisible(); await expect(row).toBeFocused()
   expect(await state(page)).toBe(before)

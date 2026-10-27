@@ -41,7 +41,42 @@ describe('main-process personal library', () => {
     const bridge = exposed.fitlabPersonalFits as { rename(id: string, name: string): Promise<unknown> }
     expect(await bridge.rename(fit().id, 'Opaque <b>{name} $&</b>')).toEqual({ ok: false, code: 'LIBRARY_IO' })
     expect(invoke).toHaveBeenCalledExactlyOnceWith('fitlab:personal-fits', 'rename', { id: fit().id, name: 'Opaque <b>{name} $&</b>' })
-    expect(Object.keys(bridge).sort()).toEqual(['delete', 'list', 'rename', 'save', 'select'])
+    expect(Object.keys(bridge).sort()).toEqual(['delete', 'list', 'notes', 'rename', 'save', 'select'])
+  })
+
+  it('routes notes through a fixed primitive operation without exposing arbitrary IPC', async () => {
+    const exposed: Record<string, unknown> = {}, invoke = vi.fn(async () => ({ ok: false, code: 'LIBRARY_IO' }))
+    runInNewContext(await readFile(new URL('../../../desktop/preload.cjs', import.meta.url), 'utf8'), {
+      require: () => ({ contextBridge: { exposeInMainWorld: (key: string, value: unknown) => { exposed[key] = value } }, ipcRenderer: { invoke } }),
+    })
+    const bridge = exposed.fitlabPersonalFits as { notes(id: string, notes: string): Promise<unknown> }
+    expect(await bridge.notes(fit().id, '<b>{notes} $&</b>')).toEqual({ ok: false, code: 'LIBRARY_IO' })
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('fitlab:personal-fits', 'notes', { id: fit().id, notes: '<b>{notes} $&</b>' })
+  })
+
+  it('atomically saves only other-row notes with full content/selection retained on restart and failure', async () => {
+    const { directory, store } = await library(), original = fit()
+    const share = await decodeFitCodes(codes.extended4)
+    const other = { ...fit(), id: 'personal-22345678-1234-1234-1234-123456789abc', share,
+      request: { ...engineInput(fittingFromShare(share)), schemaVersion: 'fit-eval-v1' as const } }
+    await store.save(original); await store.save(other); await store.select(original.id)
+    await store.notes({ id: other.id, notes: '  <b>{notes} $&</b>\nFull multiline  ' })
+    expect(await new PersonalFitLibrary(directory).list()).toEqual({ version: 1, selectedId: original.id,
+      fits: [original, { ...other, notes: '<b>{notes} $&</b>\nFull multiline' }] })
+    const before = await readFile(store.file, 'utf8')
+    for (const value of [{ id: other.id, notes: 'x'.repeat(4001) }, { id: other.id, notes: null }, { id: other.id, notes: 'Valid', request: {} }]) {
+      await expect(Promise.resolve().then(() => store.notes(value))).rejects.toMatchObject({ code: 'LIBRARY_INVALID' })
+    }
+    await expect(store.notes({ id: 'missing', notes: '' })).rejects.toMatchObject({ code: 'LIBRARY_NOT_FOUND' })
+    const fs = await import('node:fs/promises')
+    const failing = new PersonalFitLibrary(directory, { ...fs, rename: async () => { throw Object.assign(new Error('fixture failure'), { code: 'EACCES' }) } })
+    await expect(failing.notes({ id: other.id, notes: 'Must not commit' })).rejects.toMatchObject({ code: 'EACCES' })
+    expect(await readFile(store.file, 'utf8')).toBe(before)
+    await store.notes({ id: other.id, notes: '' }); expect((await store.list()).fits[1].notes).toBe('')
+    let handler!: (event: boolean, operation: string, value: unknown) => Promise<unknown>
+    registerPersonalFitIpc({ handle: (_channel: string, fn: typeof handler) => { handler = fn } }, store, (trusted: boolean) => trusted)
+    expect(await handler(false, 'notes', { id: other.id, notes: 'Denied' })).toEqual({ ok: false, code: 'IPC_DENIED' })
+    expect(await handler(true, 'notes', { id: other.id, notes: 'Saved' })).toMatchObject({ ok: true, library: { selectedId: original.id } })
   })
 
   it('keeps original bytes and selected identity after a failed rename atomic write', async () => {

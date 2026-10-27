@@ -36,15 +36,18 @@
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
+  let notesFirstId = $state<string | null>(null)
   // Old navigateFitPage/drawFitLibrary merge the working draft without saving it.
   // Keep built-in examples immutable; a personal draft remains an independent row.
   const allFits = $derived.by(() => {
     const saved = personalLibrary.fits.map(personalRow)
     const draft = workbench.fit
-    if (personalLibrary.bridge && draft.id.startsWith('personal-') && workbench.dirty) {
-      return [{ ...draft }, ...saved.filter(fit => fit.id !== draft.id), ...exampleFits]
-    }
-    return [...saved, ...exampleFits]
+    const fits = personalLibrary.bridge && draft.id.startsWith('personal-') && workbench.dirty
+      ? [{ ...draft }, ...saved.filter(fit => fit.id !== draft.id), ...exampleFits] : [...saved, ...exampleFits]
+    // Within this Library visit, the explicit notes receipt comes before even
+    // the retained dirty-row projection, as old app.js:864's unshift does.
+    const first = fits.find(fit => fit.id === notesFirstId)
+    return first ? [first, ...fits.filter(fit => fit.id !== first.id)] : fits
   })
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
   const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!)
@@ -129,6 +132,13 @@
   let renameName = $state('')
   let renameBusy = $state(false)
   let renameError = $state(false)
+  let notesDialog: HTMLDialogElement | undefined
+  let notesInput: HTMLTextAreaElement | undefined
+  let notesTarget = $state<Pick<LibraryFit, 'id' | 'name'> | null>(null)
+  let notesText = $state('')
+  let notesBusy = $state(false)
+  let notesError = $state<Message | null>(null)
+  let notesVersion = 0
   let notice = $state<'renamed' | 'deleted' | null>(null)
   let copyNotice = $state<Message | null>(null)
   let pasteBusy = $state(false)
@@ -140,9 +150,11 @@
   const pixels = (value: number) => `${value}px`
   $effect(() => {
     if (hidden) {
+      notesFirstId = null
       viewVersion++
       tagPickerOpen = false; closeMenu(false)
       renameDialog?.close()
+      notesVersion++; notesTarget = null; notesDialog?.close()
       deleteDialog?.close()
     }
   })
@@ -160,7 +172,7 @@
   async function openRowMenu(event: MouseEvent | KeyboardEvent, fit: LibraryFit | null = null) {
     if (fit && (!personalLibrary.bridge || !fit.id.startsWith('personal-'))) return
     event.preventDefault(); event.stopPropagation()
-    if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || deleteDialog?.open) return
+    if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || notesDialog?.open || deleteDialog?.open) return
     viewVersion++
     hullContext = null
     menuOrigin = event.currentTarget as HTMLElement
@@ -212,6 +224,32 @@
     closeMenu(false); await tick()
     if (hidden || !renameTarget) return
     renameDialog?.showModal(); renameInput?.focus(); renameInput?.select()
+  }
+  async function openNotes() {
+    if (!menuFit || notesBusy) return
+    const version = ++notesVersion
+    notesTarget = { id: menuFit.id, name: menuFit.name }; notesText = menuFit.notes; notesError = null
+    closeMenu(false); await tick()
+    if (hidden || !notesTarget || version !== notesVersion) return
+    notesDialog?.showModal(); notesInput?.focus()
+  }
+  function closeNotes() {
+    notesVersion++; notesTarget = null; notesDialog?.close()
+  }
+  async function saveNotes(event: SubmitEvent) {
+    event.preventDefault()
+    const target = notesTarget, version = notesVersion
+    if (!target || notesBusy) return
+    notesBusy = true; notesError = null
+    try {
+      const saved = await workbench.saveLibraryNotes(target.id, notesText)
+      if (saved && !hidden) notesFirstId = target.id
+      // Closing cannot revoke a submitted write, but retires its feedback/focus.
+      if (hidden || version !== notesVersion) return
+      if (saved) {
+        notice = null; copyNotice = { key: 'library.notesSaved', params: {} } satisfies Message; closeNotes()
+      } else notesError = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }
+    } finally { notesBusy = false }
   }
   async function saveRename(event: SubmitEvent) {
     event.preventDefault()
@@ -460,8 +498,8 @@
       <div id="library-list">
         {#each visibleFits as fit (fit.id)}
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}
-            disabled={renameBusy && renameTarget === fit.id || workbench.deletingId === fit.id}
-            aria-busy={renameBusy && renameTarget === fit.id || workbench.deletingId === fit.id ? true : undefined}
+            disabled={renameBusy && renameTarget === fit.id || notesBusy && notesTarget?.id === fit.id || workbench.deletingId === fit.id}
+            aria-busy={renameBusy && renameTarget === fit.id || notesBusy && notesTarget?.id === fit.id || workbench.deletingId === fit.id ? true : undefined}
             oncontextmenu={event => openRowMenu(event, fit)}
             onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openRowMenu(event, fit) }}>
             <img src={fit.shipId === 587 ? 'rifter.png' : `https://images.evetech.net/types/${fit.shipId}/icon?size=64`} alt="" />
@@ -488,6 +526,7 @@
     style:left={pixels(menuPosition.x)} style:top={pixels(menuPosition.y)}>
     <div class="menu-title" translate="no">{menuFit?.name ?? t('shell.library')}</div>
     {#if menuFit}
+    <button role="menuitem" onclick={openNotes}>{t('library.editNotes')}</button>
     <button role="menuitem" onclick={openRename}>{t('library.rename')}</button>
     <button role="menuitem" onclick={copyFit}>{t('library.copy')}</button>
     <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
@@ -496,6 +535,17 @@
     {/if}
   </div>
 {/if}
+<dialog class="library-notes-dialog" aria-label={t('library.notesTitle', { name: notesTarget?.name ?? '' })} bind:this={notesDialog}
+  oncancel={closeNotes} onclose={() => { if (!notesDialog?.open) { notesVersion++; notesTarget = null; if (!document.querySelector('dialog[open]')) focusRow() } }}>
+  <div class="flow-head"><b>{t('library.notesTitle', { name: notesTarget?.name ?? '' })}</b><button type="button" aria-label={t('workbenchTitle.close')}
+    onclick={closeNotes}>×</button></div>
+  <div class="flow-body"><form id="library-notes-form" onsubmit={saveNotes}>
+    <label>{t('workbenchTitle.notesLabel')}<textarea aria-label={t('workbenchTitle.notes')} maxlength="4000" rows="7"
+      placeholder={t('workbenchTitle.notesPlaceholder')} bind:value={notesText} bind:this={notesInput} disabled={notesBusy}></textarea></label>
+    <button type="submit" disabled={notesBusy}>{t('library.saveNotes')}</button>
+  </form></div>
+  <p class="notes-error" role={notesError ? 'alert' : undefined}>{#if notesError}{renderMessage(notesError)}{/if}</p>
+</dialog>
 <dialog class="library-rename-dialog" aria-label={t('library.renameTitle')} bind:this={renameDialog}
   onclose={() => { renameTarget = null; focusRow() }}>
   <div class="flow-head"><b>{t('library.renameTitle')}</b><button type="button" aria-label={t('workbenchTitle.close')}
@@ -599,6 +649,11 @@
   .flow-body { padding: 16px; max-height: 65vh; overflow: auto; scrollbar-width: thin; }
   .flow-body input { width: 100%; padding: 10px; margin: 0 0 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
   .rename-error, .delete-error { color: var(--danger); padding: 0 16px; overflow-wrap: anywhere; }
+  .library-notes-dialog, .library-notes-dialog :global(*) { box-sizing: border-box; }
+  .library-notes-dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 0; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 20px 90px var(--dialog-shadow); }
+  .library-notes-dialog::backdrop { background: var(--shadow); }
+  #library-notes-form textarea { display: block; width: 100%; resize: vertical; min-height: 130px; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 10px; font: inherit; margin: 8px 0 12px; }
+  .notes-error { color: var(--danger); padding: 0 16px; overflow-wrap: anywhere; }
   .library-notice { font-size: 11px; color: var(--accent); margin-left: 10px; max-width: 420px; }
   @keyframes library-menu-appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .library-row-menu { animation: none; } }
