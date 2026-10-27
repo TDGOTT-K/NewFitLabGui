@@ -7,6 +7,7 @@ import { CHARACTER_KEY, type GuiCharacter } from '../characters/model'
 import type { FitEvalRequest } from './host-contract'
 import lock from '../../../tools/host-artifact-lock.json'
 import { t } from '../i18n/keyed/messages'
+import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 
 afterEach(cleanupActiveOwnedElectron)
 
@@ -33,9 +34,7 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
       await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] })), { key: CHARACTER_KEY, person })
-      await page.locator('#new-personal-fit').click()
-      await page.getByRole('textbox', { name: t('zh-CN', 'personal.search') }).fill('Rifter')
-      await page.locator('[data-ship-id="587"]').click()
+      await createPersonalFit(page)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
         pilotExchanges: Array<{ request: FitEvalRequest; response: unknown }>
