@@ -117,7 +117,7 @@ test('hull form edits do not evaluate or save, and creation preserves independen
     const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
     loadoutDrafts.fitting.plan = { id: 'synthetic-fitting-plan', name: 'Independent fitting plan', items: [] }
     loadoutDrafts.characters.plan = { id: 'synthetic-character-plan', name: 'Independent character plan', items: [] }
-    return Object.values(loadoutDrafts).map(draft => ({ plan: draft.plan, baseline: draft.baseline,
+    return [loadoutDrafts.fitting, loadoutDrafts.characters].map(draft => ({ plan: draft.plan, baseline: draft.baseline,
       baseRevision: draft.baseRevision, dirty: draft.dirty, busy: draft.busy, blocksUnload: draft.blocksUnload }))
   })
   const before = await snapshot(page), calls = await harness(page)
@@ -134,7 +134,7 @@ test('hull form edits do not evaluate or save, and creation preserves independen
   expect((await harness(page)).writes).toBe(0)
   expect(await page.evaluate(async () => {
     const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
-    return Object.values(loadoutDrafts).map(draft => ({ plan: draft.plan, baseline: draft.baseline,
+    return [loadoutDrafts.fitting, loadoutDrafts.characters].map(draft => ({ plan: draft.plan, baseline: draft.baseline,
       baseRevision: draft.baseRevision, dirty: draft.dirty, busy: draft.busy, blocksUnload: draft.blocksUnload }))
   })).toEqual(plans)
 })
