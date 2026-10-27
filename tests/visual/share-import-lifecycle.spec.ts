@@ -288,3 +288,26 @@ test('unmount retires only its own pending consent and leaves a remounted dialog
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 })
+
+for (const completion of ['focus', 'native close'] as const) test('immediate unmount retires the queued dialog-' + completion + ' completion', async ({ page }) => {
+  await start(page)
+  const before = await snapshot(page)
+  await page.evaluate(async pending => {
+    const entry = await (await fetch('/src/main.ts')).text()
+    const sveltePath = /from ["']([^"']+\/svelte\.js[^"']*)["']/.exec(entry)?.[1]
+    if (!sveltePath) throw new Error('Application Svelte runtime not found')
+    const { mount, unmount, flushSync, tick } = await import(/* @vite-ignore */ sveltePath)
+    const componentPath = '/src/lib/ui/ShareDialog.svelte'
+    const { default: ShareDialog } = await import(/* @vite-ignore */ componentPath)
+    const target = document.createElement('div'); document.body.append(target)
+    const component = mount(ShareDialog, { target, props: { open: true } })
+    flushSync()
+    // Mount effects have shown the dialog, but its tick continuation has not run.
+    if (pending === 'native close') target.querySelector('dialog')!.close()
+    await unmount(component)
+    await tick()
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+  }, completion)
+  await expect(page.locator('.share-dialog[open]')).toHaveCount(0)
+  expect(await snapshot(page)).toBe(before)
+})

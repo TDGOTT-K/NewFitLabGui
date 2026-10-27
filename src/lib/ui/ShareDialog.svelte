@@ -28,8 +28,9 @@
       origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
       invalidate(); codes = ''; status = null
       dialog.showModal()
-      void tick().then(() => { if (open && dialog.open) textarea.focus() })
       if (mode === 'export') void generate()
+      const current = generation
+      void tick().then(() => { if (current === generation && open && dialog?.open) textarea?.focus() })
     } else if (!open && dialog.open) close()
   })
   function close(restoreFocus = true) {
@@ -38,7 +39,7 @@
     if (restoreFocus && origin?.isConnected) origin.focus()
   }
   // close events are queued: an old event must not cancel a newly opened dialog.
-  function closed() { if (open && !dialog.open) close() }
+  function closed() { if (open && dialog?.isConnected && !dialog.open) close() }
   function reset() { invalidate(); status = { key: 'share.changed', params: {} } satisfies Message }
   async function parse() {
     const current = ++generation; candidate = null; busy = true; status = { key: 'share.parsing', params: {} } satisfies Message
