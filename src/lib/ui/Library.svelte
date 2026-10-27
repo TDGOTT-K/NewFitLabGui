@@ -30,6 +30,7 @@
   let hullContext = $state.raw<HullContext | null>(null)
   let creationRequest = $state.raw<HullContext | null>(null)
   let pickerHulls = $state<number[]>([])
+  let creationHull = $state<number | null>(null)
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
@@ -50,19 +51,29 @@
       ...(libraryHullNames(id) ? { names: libraryHullNames(id) } : {}) }) : t('library.unknownHull')
   // Load visible hulls and example-fit identities only, not the whole SDE. Preference
   // changes read retained maps; they never reload, mutate user content, or reorder the tree.
-  $effect(() => {
-    if (!official) return
+  const hullLookupIds = $derived.by(() => {
+    if (!official) return ''
     const ids = new Set(allFits.map(fit => fit.shipId))
     pickerHulls.forEach(id => ids.add(id))
+    // Next replaces the picker, but the shared form still owns its selected hull.
+    if (creationHull !== null) ids.add(creationHull)
     const visit = (branch: LibraryBranch) => {
       if (branch.key && !expanded.has(branch.key)) return
       branch.hulls.forEach(hull => ids.add(hull.id))
       branch.children.forEach(visit)
     }
     visit(libraryTree)
+    // Ownership may move from picker to form without changing the requested hulls.
+    // Do not restart the same sweep (and retry unavailable names) for that handoff.
+    return JSON.stringify([...ids].sort((a, b) => a - b))
+  })
+  $effect(() => {
+    const key = hullLookupIds
+    if (!key) return
+    const ids: number[] = JSON.parse(key)
     let active = true
     let cancelDelay: (() => void) | undefined
-    // Only expansion/fit identity/picker visibility changes restart this sweep, never lookup state or
+    // Only the requested hull set restarts this sweep, never lookup state or
     // language changes. Re-expansion can retry failures; retain successful official maps.
     untrack(() => {
       const pending = [...ids].filter(id => !officialHulls[id])
@@ -452,7 +463,8 @@
   <p class="delete-error" role={deleteError ? 'alert' : undefined}>{#if deleteError}{personalLibrary.error ? renderMessage(personalLibrary.error) : t('library.deleteFailed')}{/if}</p>
 </dialog>
 <ShareDialog bind:open={shareOpen} />
-<LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimport={() => { shareOpen = true }} />
+<LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimport={() => { shareOpen = true }}
+  oncreationchange={id => { creationHull = id }} />
 
 <style>
   /* Layout and typography measured at 1440×900 in the isolated frozen UI. */

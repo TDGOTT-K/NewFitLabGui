@@ -159,6 +159,75 @@ test('grouped create helper exercises both steps and leaves a new draft unsaved'
   expect(await page.evaluate(() => (window as unknown as { pickerProof: Proof }).pickerProof.writes)).toBe(0)
 })
 
+test('picker naming submit starts a fresh lifetime after tombstone deletion and captures form tags', async ({ page }) => {
+  const deletedId = await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    await workbench.newPersonal(587, 'Synthetic deleted draft')
+    const id = workbench.fit.id
+    await workbench.deletePersonal(id)
+    return id
+  })
+  await expect(page.locator('#editor-page')).toHaveCount(0)
+  const before = await snapshot(page)
+  await page.locator('#new-personal-fit').click()
+  await pickCreationHull(page, 588)
+  await page.locator('#new-fit-hull-next').click()
+  const name = page.locator('#create-fit-name')
+  await expect(name).toBeFocused()
+  await name.fill('Fresh grouped draft')
+  await page.locator('#create-fit-tags .add-fit-tag').click()
+  await page.locator('#create-fit-tags input').fill('  Captured picker tag  ')
+  expect(await snapshot(page)).toBe(before)
+  await page.locator('#create-fit-form button[type="submit"]').click()
+  await expect(page).toHaveURL(/#fitting$/)
+  await expect(page.locator('#editor-page h1')).toHaveText('Fresh grouped draft')
+  const created = await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return { id: workbench.fit.id, hull: workbench.fit.shipId, tags: [...workbench.fit.tags], deleted: workbench.editorDeleted,
+      dirty: workbench.dirty, writes: (window as unknown as { pickerProof: Proof }).pickerProof.writes }
+  })
+  expect(created.id).not.toBe(deletedId)
+  expect(created).toMatchObject({ hull: 588, tags: ['Captured picker tag'], deleted: false, dirty: true, writes: 0 })
+})
+
+test('Next retains the pending selected-hull lookup without overwriting naming edits', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify([JSON.stringify(['舰船'])]))
+    const state = { requested: false, release: () => {} }
+    const item = { type: { typeId: 588, name: 'Synthetic picker hull', groupId: 25, categoryId: 6, published: true },
+      groupName: 'Frigate', rack: null, attributes: {}, requiredSkills: [] }
+    Object.assign(window, { pendingPickerName: state, fitlabEngine: {
+      engineInfo: async () => ({ ok: true, result: { schemaVersion: 'fit-eval-v1', engineVersion: 'synthetic-picker', dataBuild: 1,
+        dataSourceSha256: 'synthetic', unsupported: [], categories: [{ categoryId: 6, groups: [{ groupId: 25, name: 'Frigate', published: true }] }] } }),
+      catalogType: async ({ typeId }: { typeId: number }) => {
+        if (typeId !== 588) return { ok: false, error: { code: -32602, message: 'Synthetic unavailable boundary' } }
+        state.requested = true
+        await new Promise<void>(resolve => { state.release = resolve })
+        return { ok: true, result: item }
+      },
+      searchCatalog: async () => ({ ok: true, result: { total: 0, offset: 0, types: [] } }),
+      evaluateFit: async () => ({ ok: false, error: { code: 'ENGINE_UNAVAILABLE', message: 'Synthetic names only' } }),
+    } })
+  })
+  await page.reload()
+  const before = await snapshot(page)
+  await page.locator('#new-personal-fit').click()
+  await pickCreationHull(page, 588)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { pendingPickerName: { requested: boolean } }).pendingPickerName.requested)).toBe(true)
+  await expect(picker(page).locator('#new-fit-hull-name')).toHaveText('读取目录…')
+  await page.locator('#new-fit-hull-next').click()
+  const name = page.locator('#create-fit-name')
+  await expect(name).toBeFocused()
+  await name.fill('Opaque edited name')
+  await page.evaluate(() => (window as unknown as { pendingPickerName: { release: () => void } }).pendingPickerName.release())
+  await expect(page.locator('#create-fit-title')).toContainText('Synthetic picker hull')
+  await expect(name).toHaveValue('Opaque edited name')
+  expect(await snapshot(page)).toBe(before)
+  expect(await page.evaluate(() => (window as unknown as { pickerProof: Proof }).pickerProof.writes)).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#new-personal-fit')).toBeFocused()
+})
+
 test('late official catalog names cannot reopen a cancelled picker or synthesize unavailable hull metadata', async ({ page }) => {
   await page.addInitScript(items => {
     const pending: (() => void)[] = []

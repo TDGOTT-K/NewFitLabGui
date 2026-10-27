@@ -7,8 +7,9 @@
   import { itemInfo, type ItemInfoRequest } from '../item-info/state.svelte'
   import ItemInfoWindow from './ItemInfoWindow.svelte'
 
-  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport }: {
+  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport, oncreationchange = () => {} }: {
     context: HullContext | null; request?: HullContext | null; hidden: boolean; hullName: (id: number) => string; onimport: () => void
+    oncreationchange?: (typeId: number | null) => void
   } = $props()
   let menu = $state<HTMLDivElement>()
   let position = $state({ x: 8, y: 8 })
@@ -42,6 +43,7 @@
     return () => { active = false; observer.disconnect() }
   })
   $effect(() => { if (hidden) { closeMenu(false); closeCreation(false); closeInfo() } })
+  $effect(() => oncreationchange(creation?.typeId ?? null))
   $effect(() => {
     const current = request
     if (!current) return
