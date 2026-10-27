@@ -265,7 +265,7 @@
       {#if module}
         {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem" class="module-state-action"
           disabled={module.state === state} aria-current={module.state === state ? 'true' : undefined}
-          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>
+          onclick={() => { const selected = module; closeMenu(); void workbench.setModuleState(selected, state) }}>
           <span class="menu-action-label">{renderMessage(stateLabels[state])}</span>
           {#if module.state === state}<svg class="menu-selected-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>{/if}
         </button>{/each}{/if}
