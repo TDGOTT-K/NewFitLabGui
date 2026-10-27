@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { ModuleState } from '../../src/lib/engine/types'
+import type { FitInput, ModuleState } from '../../src/lib/engine/types'
+
+type PersonalFit = { id: string; name: string; notes: string; tags: string[]; characterName: string;
+  request: FitInput & { schemaVersion: 'fit-eval-v1' } }
+
+type StateMenuHarness = { evaluations: number; saves: PersonalFit[]; writes: string[][] }
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name !== 'new', 'GUI fitting interactions only')
@@ -61,6 +66,130 @@ test('equipment menu installation remains a single undoable edit', async ({ page
   expect((await readState(page)).input).toEqual(before.input)
   await page.locator('#redo').click()
   expect((await readState(page)).input.modules).toEqual([{ rack: 'high', index: 0, typeId: 42, state: 'online' }])
+})
+
+test('current module state is marked and inert while another state remains one undoable edit', async ({ page }) => {
+  const record: PersonalFit = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Synthetic state menu',
+    notes: '', tags: [], characterName: 'Synthetic pilot', request: { schemaVersion: 'fit-eval-v1', hullTypeId: 587,
+      modules: [{ rack: 'high', index: 0, typeId: 42, state: 'online' }], drones: [], cargo: null,
+      implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } } }
+  // Isolated synthetic IPC and counters, never a real library or live Host claim.
+  await page.addInitScript(record => {
+    const state: StateMenuHarness = { evaluations: 0, saves: [], writes: [] }
+    let saved = record
+    const reply = () => ({ ok: true, library: { version: 1, fits: [structuredClone(saved)], selectedId: saved.id } })
+    Object.assign(window, { moduleStateTest: state, fitlabPersonalFits: {
+      list: async () => reply(), select: async () => reply(),
+      save: async (fit: PersonalFit) => { state.saves.push(structuredClone(fit)); saved = structuredClone(fit); return reply() },
+      delete: async () => ({ ok: false, code: 'LIBRARY_NOT_FOUND' }),
+    } })
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      state.writes.push([this === localStorage ? 'local' : 'session', key, value])
+      setItem.call(this, key, value)
+    }
+  }, record)
+  await page.goto('/?module-state-test#library')
+  await expect(page.locator('#editor-page h1')).toHaveText(record.name)
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const state = (window as unknown as { moduleStateTest: StateMenuHarness }).moduleStateTest
+    workbench.engineClient = { evaluateFit: async () => { state.evaluations++; throw new Error('Synthetic unavailable engine') } }
+  })
+  const calls = () => page.evaluate(() => (window as unknown as { moduleStateTest: StateMenuHarness }).moduleStateTest)
+  await expect.poll(async () => (await calls()).evaluations).toBe(1)
+  const module = slot(page).locator('.module'), menu = page.getByRole('menu')
+  await expect(module).toContainText('测试装备在线')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting,
+      past: workbench.past, future: workbench.future, dirty: workbench.dirty, revision: workbench.revision,
+      inputVersion: workbench.computation.inputVersion,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage),
+      calls: (window as unknown as { moduleStateTest: StateMenuHarness }).moduleStateTest }))
+  })
+  const before = await snapshot()
+  await module.press('Shift+F10')
+  const current = menu.getByRole('menuitem', { name: '在线', exact: true })
+  await expect(current).toBeDisabled()
+  await expect(current).toHaveAttribute('aria-current', 'true')
+  await expect(current.locator('.menu-selected-icon')).toBeVisible()
+  // The disabled HTML button's click cannot enqueue even a no-op edit.
+  await current.evaluate(button => (button as HTMLButtonElement).click())
+  expect(await snapshot()).toEqual(before)
+  await expect(menu.getByRole('menuitem', { name: '筛选槽位装备', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible()
+  await expect(module).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+  await module.press('ContextMenu')
+  await expect(current).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(module).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+
+  await module.click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: '激活', exact: true }).click()
+  await expect(slot(page)).toHaveClass(/state-active/)
+  await expect(module).toBeFocused()
+  const changed = await readState(page)
+  expect(changed.past).toBe(before.past.length + 1)
+  expect(changed.future).toBe(0)
+  const { schemaVersion: _schema, ...input } = record.request
+  expect(changed.input).toEqual({ ...input, modules: [{ ...record.request.modules[0], state: 'active' }] })
+  await expect.poll(async () => (await calls()).evaluations).toBe(before.calls.evaluations + 1)
+  expect((await calls()).saves).toEqual([])
+  expect((await calls()).writes).toEqual(before.calls.writes)
+  expect((await snapshot()).dirty).toBe(true)
+  await module.press('Shift+F10')
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeDisabled()
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toHaveAttribute('aria-current', 'true')
+  await expect(menu.getByRole('menuitem', { name: '在线', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+  expect((await readState(page)).past).toBe(before.past.length)
+  expect((await readState(page)).future).toBe(1)
+  await page.locator('#redo').click()
+  expect((await readState(page)).input).toEqual(changed.input)
+  expect((await calls()).saves).toEqual([])
+  expect((await calls()).writes).toEqual(before.calls.writes)
+  await page.locator('#save-fit').click()
+  await expect.poll(async () => (await calls()).saves).toHaveLength(1)
+  expect((await calls()).saves[0]).toEqual({ ...record, request: { ...record.request, modules: changed.input.modules } })
+  expect((await snapshot()).dirty).toBe(false)
+})
+
+test('module state menu retains declared capabilities without inventing unsupported actions', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.locator('#tree [data-id="42"]').press('Enter')
+  await expect(slot(page).locator('.module')).toContainText('测试装备在线')
+  const before = await readState(page)
+  for (const declared of [['offline', 'online'], []] as ModuleState[][]) {
+    await page.evaluate(async declared => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      workbench.catalogClient = { ...workbench.catalogClient, states: async () => ({ status: 'available', value: declared }) }
+    }, declared)
+    await slot(page).locator('.module').press('Shift+F10')
+    const menu = page.getByRole('menu')
+    await expect(menu.locator('.module-state-action')).toHaveCount(declared.length)
+    await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: '超载', exact: true })).toHaveCount(0)
+    if (declared.length) {
+      await expect(menu.getByRole('menuitem', { name: '在线', exact: true })).toBeDisabled()
+      await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeEnabled()
+    }
+    await page.keyboard.press('Escape')
+    expect(await readState(page)).toEqual(before)
+  }
 })
 
 test('fixed layout, slot/bay selection, default unavailable capabilities and legacy isolation', async ({ page }) => {
