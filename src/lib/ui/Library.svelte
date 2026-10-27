@@ -578,7 +578,7 @@
   .library-fit-identity { min-width: 0; }
   .library-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
   .library-tags > span { font-size: 10px; border: 1px solid var(--line); padding: 1px 6px; color: var(--muted); }
-  .library-fit-notes { max-height: calc(1.7em * 3); overflow-y: auto; scrollbar-width: thin; font-size: 11px; line-height: 1.7; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .library-fit-notes { font-size: 11px; line-height: 1.7; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; line-clamp: 3; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .library-fit-notes.is-empty { opacity: .5; }
   .library-fit-price { text-align: right; white-space: nowrap; }
   .library-fit-price > b { font-size: 12px; font-weight: 500; color: var(--accent); }
