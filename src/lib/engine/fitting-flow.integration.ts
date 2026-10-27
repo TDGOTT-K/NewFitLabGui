@@ -102,9 +102,9 @@ it('real desktop acceptance: pick Rifter, fit each native rack, charge/drone/car
     await page.locator('.fit-name-input').press('Enter')
     await page.locator('#save-fit').click()
     await browserExpect(page.locator('#save')).toHaveText(t('zh-CN', 'personal.saved'))
-    const saved = await library(page)
+    let saved = await library(page)
     expect(saved.fits).toHaveLength(1)
-    const fit: PersonalFit = saved.fits[0]!
+    let fit: PersonalFit = saved.fits[0]!
     expect(fit.request.hullTypeId).toBe(hullId)
     expect(fit.request.modules).toEqual(modules.map(module => ({ rack: module.rack, index: 0, typeId: module.typeId,
       state: module.rack === 'high' ? 'active' : 'online', ...(module.rack === 'high' ? { chargeTypeId: 12608 } : {}) })))
@@ -112,6 +112,24 @@ it('real desktop acceptance: pick Rifter, fit each native rack, charge/drone/car
     expect(fit.request.cargo).toEqual([{ typeId: 34, quantity: 1 }])
     const evaluated = decodeFitResult(await transport.request('fit.evaluate', fit.request))
     await assertStats(page, evaluated)
+    // Library notes is an explicit full-row save through the real sandboxed
+    // preload/persistence path, not the title's draft-only Notes action.
+    await page.locator('#fit-library').click()
+    const row = page.locator(`.library-row[data-fit-id="${fit.id}"]`)
+    await row.focus(); await row.press('Shift+F10')
+    await page.getByRole('menuitem', { name: t('zh-CN', 'library.editNotes'), exact: true }).click()
+    const notesDialog = page.locator('.library-notes-dialog'), notesInput = notesDialog.getByRole('textbox')
+    await browserExpect(notesInput).toBeFocused(); await browserExpect(notesInput).toHaveAttribute('maxlength', '4000')
+    await notesInput.fill('Cancelled notes'); await notesInput.press('Escape')
+    expect(await library(page)).toEqual(saved)
+    await row.press('ContextMenu')
+    await page.getByRole('menuitem', { name: t('zh-CN', 'library.editNotes'), exact: true }).click()
+    await notesInput.fill('  Native library notes\n<b>{notes} $&</b>  ')
+    await notesDialog.getByRole('button', { name: t('zh-CN', 'library.saveNotes'), exact: true }).click()
+    await browserExpect(notesDialog).not.toBeVisible()
+    const noted = await library(page)
+    expect(noted).toEqual({ ...saved, fits: [{ ...fit, notes: 'Native library notes\n<b>{notes} $&</b>' }] })
+    saved = noted; fit = saved.fits[0]!
     const disk = JSON.parse(await readFile(join(directory, 'newfitlab-gui', 'personal-fits.v1.json'), 'utf8'))
     expect(disk).toEqual(saved)
     await app.close(); app = undefined

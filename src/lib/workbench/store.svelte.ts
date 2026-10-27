@@ -592,6 +592,36 @@ export class WorkbenchStore {
     } finally { this.saving = false }
   }
 
+  /** Library notes explicitly saves the full current draft, without replacing
+   * its history or cancelling newer work. Receipts own a generation/revision. */
+  async saveLibraryNotes(id: string, notes: string) {
+    if (!personalLibrary.bridge || this.saving || this.deletingId || this.intent || this.applying ||
+      (this.editorDeleted && this.fit.id === id) || typeof notes !== 'string' || notes.length > 4000) return false
+    notes = notes.trim()
+    const current = this.fit.id === id, generation = this.draftGeneration
+    if (!id.startsWith('personal-') || !current && !personalLibrary.fits.some(fit => fit.id === id)) return false
+    this.saving = true
+    try {
+      if (!current) return await personalLibrary.notes(id, notes)
+      while (this.pendingEdits.size && generation === this.draftGeneration) await this.editQueue
+      if (generation !== this.draftGeneration || this.fit.id !== id) return false
+      const snapshot = this.snapshot(), revision = this.revision
+      const record: PersonalFit = { id, ...metadata(snapshot.metadata), notes, characterName: this.fit.characterName,
+        ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
+        request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
+      if (!await personalLibrary.save(record)) return false
+      if (generation === this.draftGeneration && this.fit.id === id) {
+        this.markSaved({ ...snapshot, metadata: { ...snapshot.metadata, notes } })
+        const owned = revision === this.revision && sameDraftValue(this.snapshot(), snapshot)
+        if (owned && this.fit.notes !== notes) { this.fit.notes = notes; this.revision++; this.quitApproved = false }
+        const status = { key: owned ? 'personal.saved' : 'personal.unsaved', params: {} } satisfies Message
+        this.personalStatus = status; this.message = status
+      }
+      return true
+    } finally { this.saving = false }
+  }
+
   edit(next: FitMetadata, message: Message) {
     this.commit({ metadata: metadata(next), fitting: $state.snapshot(this.fitting) }, message)
   }

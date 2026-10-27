@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('fitlabPersonalFits', {
   list: () => ipcRenderer.invoke('fitlab:personal-fits', 'list'),
   save: fit => ipcRenderer.invoke('fitlab:personal-fits', 'save', fit),
   rename: (id, name) => ipcRenderer.invoke('fitlab:personal-fits', 'rename', { id, name }),
+  notes: (id, notes) => ipcRenderer.invoke('fitlab:personal-fits', 'notes', { id, notes }),
   delete: id => ipcRenderer.invoke('fitlab:personal-fits', 'delete', id),
   select: id => ipcRenderer.invoke('fitlab:personal-fits', 'select', id),
 })

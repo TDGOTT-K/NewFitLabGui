@@ -393,6 +393,7 @@ export interface MessageParams {
   'library.deletePrompt': { name: string | number }
   'library.deleteTitle': Record<string, never>
   'library.deleted': Record<string, never>
+  'library.editNotes': Record<string, never>
   'library.fitActions': Record<string, never>
   'library.fitCount': { count: number; visible: string | number }
   'library.fixtureLabel': Record<string, never>
@@ -402,6 +403,8 @@ export interface MessageParams {
   'library.noMatchingTags': Record<string, never>
   'library.noMoreTags': Record<string, never>
   'library.noNotes': Record<string, never>
+  'library.notesSaved': Record<string, never>
+  'library.notesTitle': { name: string | number }
   'library.paste': Record<string, never>
   'library.pasted': { name: string | number }
   'library.priceHint': Record<string, never>
@@ -412,6 +415,7 @@ export interface MessageParams {
   'library.renameTitle': Record<string, never>
   'library.renamed': Record<string, never>
   'library.resultsLabel': Record<string, never>
+  'library.saveNotes': Record<string, never>
   'library.scanHint': Record<string, never>
   'library.searchLabel': Record<string, never>
   'library.searchPlaceholder': Record<string, never>
