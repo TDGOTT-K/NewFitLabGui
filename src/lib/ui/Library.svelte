@@ -139,6 +139,7 @@
     if (!personalLibrary.bridge || !fit.id.startsWith('personal-')) return
     event.preventDefault(); event.stopPropagation()
     if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || deleteDialog?.open) return
+    hullContext = null
     menuOrigin = event.currentTarget as HTMLButtonElement
     const bounds = menuOrigin.getBoundingClientRect(), version = ++menuVersion
     const x = event instanceof KeyboardEvent ? bounds.left : event.clientX
@@ -218,6 +219,7 @@
 
   function openHullMenu(event: MouseEvent | KeyboardEvent, typeId: number) {
     event.preventDefault(); event.stopPropagation()
+    closeMenu(false); tagPickerOpen = false
     const origin = event.currentTarget as HTMLElement, bounds = origin.getBoundingClientRect()
     hullContext = { typeId, origin, x: event instanceof KeyboardEvent ? bounds.left : event.clientX,
       y: event instanceof KeyboardEvent ? bounds.bottom : event.clientY }
