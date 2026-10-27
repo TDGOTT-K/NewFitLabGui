@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { CLIPBOARD_KEY, LibraryClipboard, copyPayload, type FitCopy } from './clipboard.svelte'
 import { personalLibrary, type PersonalFit, type PersonalFitBridge } from './personal.svelte'
 import { WorkbenchStore } from '../workbench/store.svelte'
+import { evaluationLimit } from '../share/codec'
+import type { PortableFit } from '../share/types'
 import { createRequire } from 'node:module'
 const { validateFit } = createRequire(import.meta.url)('../../../desktop/personal-fits.cjs') as { validateFit(value: unknown): boolean }
 
@@ -84,6 +86,51 @@ it('retains all metadata already admitted by the fixed save contract across sess
   clipboard.copy(record)
   expect(new LibraryClipboard(storage).record([])!.tags).toEqual(record.tags)
   expect(validateFit(new LibraryClipboard(storage).record([]))).toBe(true)
+})
+
+it.each(['EVFL1', 'EVF2', 'EVF3', 'EVF4'] as const)('preserves every portable field and unavailable boundary for %s current and saved rows', async format => {
+  const mutation = { baseTypeId: 42, mutaplasmidTypeId: 43, ruleVersion: 'opaque {rule}', attributes: { 6: -0, 9: 2.5 } }
+  const share: PortableFit = { ...structuredClone(source.share!), format, sourceFingerprint: 'a'.repeat(64),
+    slots: [{ rack: 'high', index: 1, typeId: 42, chargeTypeId: 99, state: null, loadedCharges: 0, mutation, abyssalName: 'Opaque name' },
+      { rack: 'low', index: 0, typeId: null, chargeTypeId: null, state: null }],
+    drones: [{ typeId: 2456, count: 3, active: 0, mutation }], levels: { 3300: 0, 3301: 5 },
+    crystals: [{ typeId: 99, damage: -0, module: { rack: 'high', index: 1 } }],
+    fighters: { tubes: [null, { typeId: 100, quantity: 2, active: false, excludedAbilities: [1], includedSecondaryAbilities: [2] }], reserve: [null] },
+    plan: { name: 'Opaque plan', implants: [{ typeId: 10208, slot: 1 }],
+      boosters: [{ typeId: 9950, slot: 1, enabledSideEffects: [1, 3] }], pilot: { name: 'Plan pilot', levels: { 3300: 4 } } },
+    options: { outputMetric: 'loadedCycleDps', defenseMode: 'targeted', capacitorHorizon: -0,
+      damageProfile: [0, 1, 2, -0], tacticalModeTypeId: null } }
+  const saved = { ...structuredClone(source), share }, store = new WorkbenchStore()
+  await store.openPersonal(saved)
+  const before = store.snapshot(), clipboard = new LibraryClipboard(memory())
+  clipboard.copy(store.copyPersonal(saved.id)!)
+  const record = clipboard.record([])!
+  expect(validateFit(record)).toBe(true)
+  expect(record.request).toEqual(saved.request); expect(record.share).toEqual(share)
+  expect(record.characterId).toBe(source.characterId)
+  expect(Object.is(record.share!.slots[0]!.mutation!.attributes[6], -0)).toBe(true)
+  expect(evaluationLimit(record.share!)).toEqual(evaluationLimit(share))
+  await store.computation.update({ input: record.request, client: store.engineClient, unavailable: evaluationLimit(record.share!) })
+  expect(store.computation.result).toBeNull(); expect(store.computation.evaluation?.status).toBe('unavailable')
+  expect(store.snapshot()).toEqual(before)
+  personalLibrary.fits = [saved]
+  await store.newPersonal(588, 'Unrelated hull')
+  expect(store.copyPersonal(saved.id)).toEqual(copyPayload(saved))
+  expect(clipboard.record([])!.request).toEqual(saved.request)
+})
+
+it('copies a never-saved hull draft without saving it and cancelled imports cannot mutate its captured payload', async () => {
+  const store = new WorkbenchStore(), clipboard = new LibraryClipboard(undefined)
+  await store.newPersonal(588, 'New hull', { tags: ['Local'] })
+  clipboard.copy(store.copyPersonal(store.fit.id)!)
+  const before = store.snapshot(), copied = clipboard.record([])!
+  const controller = new AbortController()
+  const importing = store.importShare(source.share!, { signal: controller.signal })
+  controller.abort(); expect(await importing).toBe(false)
+  expect(store.snapshot()).toEqual(before)
+  expect(clipboard.record([])!.request).toEqual(copied.request)
+  expect(copied.request.hullTypeId).toBe(588); expect(copied.tags).toEqual(['Local'])
+  expect(copied.id).not.toBe(store.fit.id); expect(validateFit(copied)).toBe(true)
 })
 
 it('captures the current dirty accepted snapshot, another saved row independently, and rejects deleted identities without effects', async () => {

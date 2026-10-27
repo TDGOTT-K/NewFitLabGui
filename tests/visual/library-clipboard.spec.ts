@@ -92,6 +92,43 @@ test('blank-space keyboard menu is focusable and Paste is disabled without a loc
   expect(await page.evaluate(() => (window as unknown as { libraryClipboardTest: Harness }).libraryClipboardTest.saves)).toEqual([])
 })
 
+test('a retained local copy cannot Paste without persistence and the blank context menu remains cancellable', async ({ page }) => {
+  await page.addInitScript(first => {
+    const { id: _id, ...value } = first
+    sessionStorage.setItem('newfitlab.gui.library-clipboard.v1', JSON.stringify({ version: 1, value }))
+  }, first)
+  await page.goto('/#library')
+  const blank = page.locator('.library-paste-space')
+  await blank.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: '粘贴', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape'); await expect(blank).toBeFocused()
+})
+
+test('opening a row or blank menu retires the hull menu without saving or losing keyboard navigation', async ({ page }) => {
+  await page.addInitScript(() => {
+    const path = ['舰船', '护卫舰', '标准护卫舰', '米玛塔尔']
+    localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify(path.map((_, i) => JSON.stringify(path.slice(0, i + 1)))))
+  })
+  await setup(page)
+  const before = await draft(page), hull = page.locator('[data-library-filter="h:587"]')
+  // Paste selects the captured hull in the existing tree without changing expansion preferences.
+  await copy(page); await (await blankMenu(page)).click()
+  await expect(hull).toBeVisible()
+  const afterPaste = await draft(page)
+  expect(afterPaste).toBe(before)
+  await hull.press('Shift+F10')
+  await expect(page.locator('#library-hull-menu')).toBeVisible()
+  await page.locator(`[data-fit-id="${first.id}"]`).press('Shift+F10')
+  await expect(page.locator('#library-hull-menu')).toHaveCount(0)
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: '复制', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await hull.press('Shift+F10'); await blankMenu(page)
+  await expect(page.locator('#library-hull-menu')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  expect(await saves(page)).toHaveLength(1); expect(await draft(page)).toBe(afterPaste)
+})
+
 const saves = (page: Page) => page.evaluate(() => (window as unknown as { libraryClipboardTest: Harness }).libraryClipboardTest.saves)
 async function changeHarness(page: Page, values: Partial<Harness>) {
   await page.evaluate(values => Object.assign((window as unknown as { libraryClipboardTest: Harness }).libraryClipboardTest, values), values)

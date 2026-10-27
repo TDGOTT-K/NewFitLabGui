@@ -13,6 +13,8 @@
   import type { Message } from '../i18n/keyed/messages'
   import ShipPicker from './ShipPicker.svelte'
   import { libraryHullNames } from '../library/names'
+  import LibraryHullActions from './LibraryHullActions.svelte'
+  import type { HullContext } from '../library/hull-context'
   import { workbench } from '../workbench/store.svelte'
 
   let { hidden = false }: { hidden?: boolean } = $props()
@@ -27,6 +29,10 @@
   let tagSearch: HTMLInputElement
   let addTagButton: HTMLButtonElement
   let shareOpen = $state(false)
+  let hullContext = $state.raw<HullContext | null>(null)
+  let creationRequest = $state.raw<HullContext | null>(null)
+  let pickerHulls = $state<number[]>([])
+  let creationHull = $state<number | null>(null)
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
@@ -47,18 +53,29 @@
       ...(libraryHullNames(id) ? { names: libraryHullNames(id) } : {}) }) : t('library.unknownHull')
   // Load visible hulls and example-fit identities only, not the whole SDE. Preference
   // changes read retained maps; they never reload, mutate user content, or reorder the tree.
-  $effect(() => {
-    if (!official) return
+  const hullLookupIds = $derived.by(() => {
+    if (!official) return ''
     const ids = new Set(allFits.map(fit => fit.shipId))
+    pickerHulls.forEach(id => ids.add(id))
+    // Next replaces the picker, but the shared form still owns its selected hull.
+    if (creationHull !== null) ids.add(creationHull)
     const visit = (branch: LibraryBranch) => {
       if (branch.key && !expanded.has(branch.key)) return
       branch.hulls.forEach(hull => ids.add(hull.id))
       branch.children.forEach(visit)
     }
     visit(libraryTree)
+    // Ownership may move from picker to form without changing the requested hulls.
+    // Do not restart the same sweep (and retry unavailable names) for that handoff.
+    return JSON.stringify([...ids].sort((a, b) => a - b))
+  })
+  $effect(() => {
+    const key = hullLookupIds
+    if (!key) return
+    const ids: number[] = JSON.parse(key)
     let active = true
     let cancelDelay: (() => void) | undefined
-    // Only expansion/fit identity changes restart this sweep, never lookup state or
+    // Only the requested hull set restarts this sweep, never lookup state or
     // language changes. Re-expansion can retry failures; retain successful official maps.
     untrack(() => {
       const pending = [...ids].filter(id => !officialHulls[id])
@@ -141,10 +158,11 @@
     if (restore) focusRow()
   }
   async function openRowMenu(event: MouseEvent | KeyboardEvent, fit: LibraryFit | null = null) {
-    if (!personalLibrary.bridge || fit && !fit.id.startsWith('personal-')) return
+    if (fit && (!personalLibrary.bridge || !fit.id.startsWith('personal-'))) return
     event.preventDefault(); event.stopPropagation()
     if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || deleteDialog?.open) return
     viewVersion++
+    hullContext = null
     menuOrigin = event.currentTarget as HTMLElement
     const bounds = menuOrigin.getBoundingClientRect(), version = ++menuVersion
     const x = event instanceof KeyboardEvent ? bounds.left : event.clientX
@@ -250,6 +268,15 @@
     tagPickerOpen = false
   }
 
+  function openHullMenu(event: MouseEvent | KeyboardEvent, typeId: number) {
+    event.preventDefault(); event.stopPropagation()
+    viewVersion++
+    closeMenu(false); tagPickerOpen = false
+    const origin = event.currentTarget as HTMLElement, bounds = origin.getBoundingClientRect()
+    hullContext = { typeId, origin, x: event instanceof KeyboardEvent ? bounds.left : event.clientX,
+      y: event instanceof KeyboardEvent ? bounds.bottom : event.clientY }
+  }
+
   function selectBranch(event: MouseEvent, branch: LibraryBranch) {
     event.preventDefault()
     selectScope({ path: branch.path })
@@ -280,7 +307,7 @@
   }
 
   async function navigate(event: KeyboardEvent) {
-    if (hidden) return
+    if (hidden || hullContext) return
     if (menuOpen && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); return }
     const target = event.target
     if (!(target instanceof HTMLElement)) return
@@ -367,6 +394,9 @@
     <button type="button" data-library-filter={'h:' + hull.id}
       class:active={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
       aria-pressed={filter !== null && 'hullId' in filter && filter.hullId === hull.id}
+      aria-haspopup="menu" aria-expanded={hullContext?.typeId === hull.id}
+      oncontextmenu={event => openHullMenu(event, hull.id)}
+      onkeydown={event => { if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openHullMenu(event, hull.id) }}
       onclick={() => selectScope({ hullId: hull.id })}>
       <img src={hull.id === 587 ? 'rifter.png' : `https://images.evetech.net/types/${hull.id}/icon?size=32`} alt="" loading="lazy" />
       <span>{hullName(hull.id)}</span><small>{language.number(allFits.filter(fit => fit.shipId === hull.id).length)}</small>
@@ -377,7 +407,8 @@
 <main id="library-page" {hidden} aria-label={t('library.fixtureLabel')}>
   <div class="library-heading">
     <div><small>{t('library.kicker')}</small><h1>{t('shell.library')}</h1></div>
-    {#if personalLibrary.bridge}<ShipPicker />{/if}
+    {#if personalLibrary.bridge}<ShipPicker {hidden} {filter} {hullName}
+      oncreate={request => { creationRequest = request }} onreveal={ids => { pickerHulls = ids }} />{/if}
     <button id="import-fit-image" class="scan-fit-image" aria-label={t('library.importImage')} title={t('library.scanHint')}
       onclick={() => { shareOpen = true }}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -455,7 +486,7 @@
     <button role="menuitem" onclick={copyFit}>{t('library.copy')}</button>
     <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
     {:else}
-    <button role="menuitem" disabled={!libraryClipboard.available || pasteBusy || workbench.saving || !!workbench.deletingId} onclick={pasteFit}>{t('library.paste')}</button>
+    <button role="menuitem" disabled={!personalLibrary.bridge || !libraryClipboard.available || pasteBusy || workbench.saving || !!workbench.deletingId} onclick={pasteFit}>{t('library.paste')}</button>
     {/if}
   </div>
 {/if}
@@ -481,6 +512,8 @@
   <p class="delete-error" role={deleteError ? 'alert' : undefined}>{#if deleteError}{personalLibrary.error ? renderMessage(personalLibrary.error) : t('library.deleteFailed')}{/if}</p>
 </dialog>
 <ShareDialog bind:open={shareOpen} />
+<LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimport={() => { shareOpen = true }}
+  oncreationchange={id => { creationHull = id }} />
 
 <style>
   /* Layout and typography measured at 1440×900 in the isolated frozen UI. */

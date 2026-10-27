@@ -61,6 +61,25 @@ async function menuDelete(page: Page, id = first.id) {
 }
 test.beforeEach(() => { test.skip(test.info().project.name !== 'new', 'New GUI regression only') })
 
+test('quiet Library delete: keyboard menu navigation reaches Delete and wraps without writing', async ({ page }) => {
+  await setup(page)
+  const before = await state(page), row = page.locator(`[data-fit-id="${first.id}"]`)
+  await row.press('ContextMenu')
+  const rename = page.getByRole('menuitem', { name: '重命名', exact: true })
+  const copy = page.getByRole('menuitem', { name: '复制', exact: true })
+  const remove = page.getByRole('menuitem', { name: '删除', exact: true })
+  await expect(rename).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(copy).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(remove).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(rename).toBeFocused()
+  await page.keyboard.press('ArrowUp'); await expect(remove).toBeFocused()
+  await page.keyboard.press('Home'); await expect(rename).toBeFocused()
+  await page.keyboard.press('End'); await expect(remove).toBeFocused()
+  await page.keyboard.press('Enter'); await expect(page.locator('.library-delete-dialog')).toBeVisible()
+  await page.keyboard.press('Escape'); await expect(row).toBeFocused()
+  expect(await state(page)).toBe(before)
+})
+
 test('quiet Library delete: named confirmation and Escape/close are zero-write cancellations with row focus', async ({ page }) => {
   await setup(page)
   const before = await state(page), row = page.locator(`[data-fit-id="${first.id}"]`)
@@ -127,6 +146,20 @@ test('quiet Library delete: failed write retains error/dialog/row/draft; cancel 
   expect(JSON.parse(await state(page)).calls).toEqual([first.id])
 })
 
+test('quiet Library delete: a failed confirmation can retry successfully without saving the draft', async ({ page }) => {
+  await setup(page)
+  await page.evaluate(() => { (window as unknown as Harness).failDelete = true })
+  await menuDelete(page); await page.locator('#library-confirm-delete').click()
+  await expect(page.locator('.library-delete-dialog [role=alert]')).toContainText('LIBRARY_IO')
+  await page.evaluate(() => { (window as unknown as Harness).failDelete = false })
+  await page.locator('#library-confirm-delete').click()
+  await expect(page.locator('.library-delete-dialog')).not.toBeVisible()
+  await expect(page.locator(`[data-fit-id="${first.id}"]`)).toHaveCount(0)
+  const after = JSON.parse(await state(page))
+  expect(after.calls).toEqual([first.id, first.id]); expect(after.saves).toEqual([])
+  expect(after.deleted).toBe(true)
+})
+
 test('quiet Library delete: busy duplicate submit is refused and late receipt cannot close a new route flow or tombstone replacement', async ({ page }) => {
   await setup(page)
   await page.evaluate(() => { (window as unknown as Harness).holdDelete = true })
@@ -134,6 +167,8 @@ test('quiet Library delete: busy duplicate submit is refused and late receipt ca
   const row = page.locator(`[data-fit-id="${first.id}"]`)
   await expect(row).toBeDisabled(); await expect(row).toHaveAttribute('aria-busy', 'true')
   await expect(page.locator('#library-confirm-delete')).toBeDisabled()
+  const pending = JSON.parse(await state(page))
+  expect(pending.deleted).toBe(false); expect(pending.dirty).toBe(true)
   await page.locator('#library-confirm-delete').dispatchEvent('click')
   expect(JSON.parse(await state(page)).calls).toEqual([first.id])
   // Escape closes only the flow, not an already dispatched disk operation.
@@ -171,4 +206,21 @@ test('quiet Library delete: never-saved working row disappears locally without s
   await expect(page.locator(`[data-fit-id="${id}"]`)).toHaveCount(0)
   const after = JSON.parse(await state(page))
   expect(after.calls).toEqual([]); expect(after.saves).toEqual([]); expect(after.deleted).toBe(true)
+})
+
+test('quiet Library delete: the existing editor action uses the same deleted lifecycle and returns to Library', async ({ page }) => {
+  await setup(page)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.evaluate(() => { location.hash = '#fitting' })
+  await page.locator('#delete-personal-fit').click()
+  const dialog = page.getByRole('dialog', { name: '删除个人装配', exact: true })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '删除个人装配', exact: true }).click()
+  await expect(page).toHaveURL(/#library$/)
+  await expect(page.locator('#editor-page')).toHaveCount(0)
+  await expect(page.locator(`[data-fit-id="${first.id}"]`)).toHaveCount(0)
+  const after = JSON.parse(await state(page))
+  expect(after.calls).toEqual([first.id]); expect(after.saves).toEqual([])
+  expect(after.deleted).toBe(true); expect(errors).toEqual([])
 })

@@ -158,6 +158,7 @@ export interface MessageParams {
   'characters.libraryCorrupt': Record<string, never>
   'characters.libraryUnavailable': Record<string, never>
   'characters.list': Record<string, never>
+  'characters.manualNotice': Record<string, never>
   'characters.menu': Record<string, never>
   'characters.mockNotice': Record<string, never>
   'characters.moveFolder': { name: string | number }
@@ -208,6 +209,11 @@ export interface MessageParams {
   'draftGuard.saveFailed': Record<string, never>
   'draftGuard.saveUnavailable': Record<string, never>
   'draftGuard.title': Record<string, never>
+  'equipmentPreview.calculating': Record<string, never>
+  'equipmentPreview.dragHint': Record<string, never>
+  'equipmentPreview.hoverHint': Record<string, never>
+  'equipmentPreview.unavailable': Record<string, never>
+  'equipmentPreview.waiting': Record<string, never>
   'fit.align': Record<string, never>
   'fit.armor': Record<string, never>
   'fit.available': Record<string, never>
@@ -415,6 +421,15 @@ export interface MessageParams {
   'library.treeLabel': Record<string, never>
   'library.unknownHull': Record<string, never>
   'library.untagged': Record<string, never>
+  'libraryHull.create': Record<string, never>
+  'libraryHull.info': Record<string, never>
+  'libraryHull.nameLabel': Record<string, never>
+  'libraryHull.new': Record<string, never>
+  'libraryHull.next': Record<string, never>
+  'libraryHull.required': Record<string, never>
+  'libraryHull.select': Record<string, never>
+  'libraryHull.tags': Record<string, never>
+  'libraryHull.title': { hull: string | number }
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
@@ -466,7 +481,6 @@ export interface MessageParams {
   'personal.sample': Record<string, never>
   'personal.save': Record<string, never>
   'personal.saved': Record<string, never>
-  'personal.search': Record<string, never>
   'personal.selectionUnavailable': Record<string, never>
   'personal.unsaved': Record<string, never>
   'personal.workbench': Record<string, never>
