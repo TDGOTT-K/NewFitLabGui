@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
 import { t } from '../i18n/keyed/messages'
+import { createPersonalFit, pickCreationHull } from '../../../tests/helpers/create-personal-fit'
 import { languages, type Language } from '../i18n/languages'
 import codes from '../share/fixtures.json'
 import { decodeFitCodes } from '../share/codec'
@@ -72,9 +73,7 @@ it('real desktop acceptance: pick Rifter, fit each native rack, charge/drone/car
     let page = await app.firstWindow()
     await page.waitForURL('**/dist/index.html')
     await page.route('https://images.evetech.net/**', route => route.abort())
-    await page.locator('#new-personal-fit').click()
-    await page.getByRole('textbox', { name: t('zh-CN', 'personal.search') }).fill('Rifter')
-    await page.locator(`[data-ship-id="${hullId}"]`).click()
+    await createPersonalFit(page, hullId)
     await browserExpect(page.locator('#slots')).toHaveAttribute('data-source', 'engine')
     for (const module of modules) {
       await page.locator(`.slot[data-rack="${module.rack}"][data-index="0"] .module`).click()
@@ -165,13 +164,13 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await browserExpect(page.locator('#new-personal-fit')).toHaveText(t(locale, 'personal.new'))
       await page.locator('#new-personal-fit').click()
       const picker = page.getByRole('dialog', { name: t(locale, 'personal.pick') })
-      await picker.getByRole('textbox', { name: t(locale, 'personal.search') }).fill('Rifter')
-      await picker.locator('[data-ship-id="587"]').waitFor()
+      await pickCreationHull(page)
       await noOverflow(page, 'dialog[open]')
       const output = 'test-results/personal-fitting-localization'
       await mkdir(output, { recursive: true })
       await page.screenshot({ path: join(output, `${locale}-${theme}-picker.png`) })
-      await picker.locator('[data-ship-id="587"]').click()
+      await picker.locator('#new-fit-hull-next').click()
+      await page.locator('#create-fit-form button[type="submit"]').click()
       await page.locator('#engine-status').filter({ hasText: t(locale, 'fit.available') }).waitFor()
       await browserExpect(page.locator('[data-stat="cpu.used"]')).toHaveAttribute('data-value', '0')
       await page.locator('#save-fit').click()

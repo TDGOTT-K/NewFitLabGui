@@ -1,4 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function resizeViewport(page: Page, size: { width: number; height: number }) {
+  // setViewportSize can return before Chromium delivers window.resize. Arm the
+  // listener first, then cross that actual event (and its render) before opening
+  // another menu: resize intentionally dismisses even a newly opened menu.
+  const boundary = await page.evaluateHandle(() => ({
+    delivered: new Promise<{ width: number; height: number; trusted: boolean }>(resolve => {
+      window.addEventListener('resize', event => {
+        requestAnimationFrame(() => resolve({ width: innerWidth, height: innerHeight, trusted: event.isTrusted }))
+      }, { once: true })
+    }),
+  }))
+  try {
+    await page.setViewportSize(size)
+    expect(await boundary.evaluate(async state => state.delivered)).toEqual({ ...size, trusted: true })
+  } finally {
+    await boundary.dispose()
+  }
+}
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'GUI catalog interactions only')
@@ -187,9 +206,9 @@ test('equipment menu clamps viewport edges and distinguishes internal from outsi
   await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
   rect = (await menu.boundingBox())!
   expect(rect.x).toBe(8); expect(rect.y).toBe(8)
-  await page.setViewportSize({ width: 1440, height: 880 }); await expect(menu).not.toBeVisible()
+  await resizeViewport(page, { width: 1440, height: 880 }); await expect(menu).not.toBeVisible()
   // A smaller viewport scrolls INSIDE the menu, never beyond its 8px margins.
-  await page.setViewportSize({ width: 240, height: 200 })
+  await resizeViewport(page, { width: 240, height: 200 })
   await openAt(239, 199)
   await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
   rect = (await menu.boundingBox())!
@@ -198,6 +217,23 @@ test('equipment menu clamps viewport edges and distinguishes internal from outsi
   expect(await menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
   await menu.dispatchEvent('wheel', { deltaY: 50 }); await expect(menu).toBeVisible()
   await page.locator('#search').dispatchEvent('pointerdown'); await expect(menu).not.toBeVisible()
+})
+
+test('a late resize dismisses the new equipment menu rather than leaving an unfinished animation', async ({ page }) => {
+  await page.locator('#search').fill('碳铅弹 S')
+  const item = page.locator('#tree [data-id="178"]'), menu = page.getByRole('menu')
+  await item.press('Shift+F10')
+  await expect(menu).toBeVisible()
+  // Impose the observed open-then-resize ordering without racing the renderer's
+  // frame schedule. The clamp test above also verifies real, trusted resizes.
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+  await expect(menu).toHaveCount(0)
+  await item.press('Shift+F10')
+  await expect(menu).toBeVisible()
+  await expect.poll(() => menu.evaluate(el => getComputedStyle(el).transform)).toBe('none')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(item).toBeFocused()
 })
 
 test('rack/charge filters cannot invent compatibility; clearing restores the tree', async ({ page }) => {
