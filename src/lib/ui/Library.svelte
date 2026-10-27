@@ -9,6 +9,8 @@
   import { librarySelection } from '../library/selection.svelte'
   import ShareDialog from './ShareDialog.svelte'
   import { personalLibrary, personalRow } from '../library/personal.svelte'
+  import { libraryClipboard } from '../library/clipboard.svelte'
+  import type { Message } from '../i18n/keyed/messages'
   import ShipPicker from './ShipPicker.svelte'
   import { libraryHullNames } from '../library/names'
   import LibraryHullActions from './LibraryHullActions.svelte'
@@ -115,8 +117,10 @@
   const tagChoices = $derived(availableTags.filter(tag => !tags.includes(tag) &&
     tagLabel(tag).toLocaleLowerCase().includes(tagQuery.trim().toLocaleLowerCase())))
   let menuFit = $state<LibraryFit | null>(null)
+  let blankMenuOpen = $state(false)
+  const menuOpen = $derived(!!menuFit || blankMenuOpen)
   let menu = $state<HTMLDivElement>()
-  let menuOrigin: HTMLButtonElement | undefined
+  let menuOrigin: HTMLElement | undefined
   let menuPosition = $state({ x: 8, y: 8 })
   let menuVersion = 0
   let renameDialog: HTMLDialogElement | undefined
@@ -126,6 +130,9 @@
   let renameBusy = $state(false)
   let renameError = $state(false)
   let notice = $state<'renamed' | 'deleted' | null>(null)
+  let copyNotice = $state<Message | null>(null)
+  let pasteBusy = $state(false)
+  let viewVersion = 0
   let deleteDialog: HTMLDialogElement | undefined
   let deleteTarget = $state<Pick<LibraryFit, 'id' | 'name'> | null>(null)
   let deleteError = $state(false)
@@ -133,6 +140,7 @@
   const pixels = (value: number) => `${value}px`
   $effect(() => {
     if (hidden) {
+      viewVersion++
       tagPickerOpen = false; closeMenu(false)
       renameDialog?.close()
       deleteDialog?.close()
@@ -145,25 +153,58 @@
     else document.getElementById('library-search')?.focus()
   }
   function closeMenu(restore = true) {
-    if (!menuFit) return
-    menuVersion++; menuFit = null
+    if (!menuOpen) return
+    menuVersion++; menuFit = null; blankMenuOpen = false
     if (restore) focusRow()
   }
-  async function openRowMenu(event: MouseEvent | KeyboardEvent, fit: LibraryFit) {
-    if (!personalLibrary.bridge || !fit.id.startsWith('personal-')) return
+  async function openRowMenu(event: MouseEvent | KeyboardEvent, fit: LibraryFit | null = null) {
+    if (fit && (!personalLibrary.bridge || !fit.id.startsWith('personal-'))) return
     event.preventDefault(); event.stopPropagation()
     if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || deleteDialog?.open) return
+    viewVersion++
     hullContext = null
-    menuOrigin = event.currentTarget as HTMLButtonElement
+    menuOrigin = event.currentTarget as HTMLElement
     const bounds = menuOrigin.getBoundingClientRect(), version = ++menuVersion
     const x = event instanceof KeyboardEvent ? bounds.left : event.clientX
     const y = event instanceof KeyboardEvent ? bounds.bottom : event.clientY
-    menuFit = fit; tagPickerOpen = false
+    menuFit = fit; blankMenuOpen = !fit; tagPickerOpen = false
     await tick()
-    if (version !== menuVersion || !menuFit || !menu) return
+    if (version !== menuVersion || !menuOpen || !menu) return
     menuPosition = { x: Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)),
       y: Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) }
     menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+  }
+  function copyFit() {
+    const source = menuFit && workbench.copyPersonal(menuFit.id)
+    closeMenu(false)
+    if (!source) return
+    libraryClipboard.copy(source); notice = null
+    copyNotice = { key: 'library.copied', params: { name: source.name } } satisfies Message
+  }
+  async function pasteFit() {
+    if (pasteBusy || !personalLibrary.bridge || workbench.saving || workbench.deletingId) return
+    const record = libraryClipboard.record(allFits.map(fit => fit.name))
+    if (!record) return
+    closeMenu(false)
+    const version = ++viewVersion
+    pasteBusy = true
+    try {
+      const saved = await personalLibrary.save(record)
+      if (saved) {
+        // Save's storage contract appends/selects the new record. The Library
+        // command displays its returned row first, without rewriting storage.
+        const received = personalLibrary.fits.find(fit => fit.id === record.id)
+        if (received) personalLibrary.fits = [received, ...personalLibrary.fits.filter(fit => fit.id !== record.id)]
+      }
+      // A submitted save still updates the library, never a newer view/draft.
+      if (hidden || version !== viewVersion) return
+      notice = null
+      if (!saved) { copyNotice = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }; return }
+      query = ''; tags = []; filter = { hullId: record.request.hullTypeId }
+      copyNotice = { key: 'library.pasted', params: { name: record.name } } satisfies Message
+      await tick()
+      if (!hidden && version === viewVersion) document.getElementById('library-list')?.scrollTo({ top: 0 })
+    } finally { pasteBusy = false }
   }
   async function openRename() {
     if (!menuFit || renameBusy) return
@@ -180,7 +221,7 @@
     try {
       const saved = await workbench.renamePersonal(id, renameName)
       if (renameTarget !== id) return
-      if (saved) { notice = 'renamed'; renameDialog?.close() }
+      if (saved) { copyNotice = null; notice = 'renamed'; renameDialog?.close() }
       else renameError = true
     } finally { renameBusy = false }
   }
@@ -199,11 +240,12 @@
     // Closing/navigating while IPC is pending cannot revoke a submitted write,
     // but its receipt must not close another flow or steal its focus.
     if (deleteVersion !== version) return
-    if (removed) { notice = 'deleted'; deleteDialog?.close() }
+    if (removed) { copyNotice = null; notice = 'deleted'; deleteDialog?.close() }
     else deleteError = true
   }
   function dismissRowMenu(event: Event) {
     if (event instanceof PointerEvent && event.target instanceof Element && event.target.closest('.library-row-menu')) return
+    if (pasteBusy) viewVersion++
     closeMenu(false)
   }
 
@@ -226,6 +268,7 @@
   }
 
   function selectScope(next: LibraryFilter) {
+    viewVersion++
     filter = next
     tags = tags.filter(tag => scopedTags(allFits, next).includes(tag))
     tagPickerOpen = false
@@ -233,6 +276,7 @@
 
   function openHullMenu(event: MouseEvent | KeyboardEvent, typeId: number) {
     event.preventDefault(); event.stopPropagation()
+    viewVersion++
     closeMenu(false); tagPickerOpen = false
     const origin = event.currentTarget as HTMLElement, bounds = origin.getBoundingClientRect()
     hullContext = { typeId, origin, x: event instanceof KeyboardEvent ? bounds.left : event.clientX,
@@ -258,6 +302,7 @@
   }
 
   function addTag(tag: string) {
+    viewVersion++
     tags = tag === UNTAGGED ? [tag] : [...tags.filter(t => t !== UNTAGGED), tag]
     tagPickerOpen = false
     addTagButton.focus()
@@ -269,16 +314,17 @@
 
   async function navigate(event: KeyboardEvent) {
     if (hidden || hullContext) return
-    if (menuFit && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); return }
+    if (menuOpen && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); return }
     const target = event.target
     if (!(target instanceof HTMLElement)) return
-    if (menuFit && target.closest('.library-row-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    if (menuOpen && event.key === 'Tab') closeMenu(false)
+    if (menuOpen && target.closest('.library-row-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault()
-      const actions = [...menu!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
-      const index = actions.indexOf(target as HTMLButtonElement)
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? actions.length - 1
-        : (index + (event.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length
-      actions[next]?.focus(); return
+      const choices = [...menu!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = choices.indexOf(target as HTMLButtonElement)
+      choices[event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 :
+        (index + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length]?.focus()
+      return
     }
     if (target.closest('.library-tag-picker')) {
       const picker = target.closest('.library-tag-picker')!
@@ -298,7 +344,7 @@
       return
     }
     if (target.id === 'library-search') {
-      if (event.key === 'Escape') query = ''
+      if (event.key === 'Escape') { viewVersion++; query = '' }
       if (['ArrowDown', 'Enter'].includes(event.key)) {
         event.preventDefault()
         document.querySelector<HTMLButtonElement>('.library-row')?.focus()
@@ -380,13 +426,13 @@
   <div class="library-workspace">
     <aside id="library-nav" aria-label={t('library.categories')}>
       <div class="library-nav-heading">{t('library.categories')}</div>
-      <div class="library-nav-search"><input id="library-search" aria-label={t('library.searchLabel')} placeholder={t('library.searchPlaceholder')} bind:value={query} /></div>
+      <div class="library-nav-search"><input id="library-search" aria-label={t('library.searchLabel')} placeholder={t('library.searchPlaceholder')} bind:value={query} oninput={() => viewVersion++} /></div>
       <div class="library-tag-filter">
         <div class="library-tag-caption">{t('library.tagFilter')}</div>
         <div class="library-selected-tags">
           {#each tags as tag (tag)}
             <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={t('library.removeTag', { tag: tagLabel(tag) })}
-              onclick={() => { tags = tags.filter(t => t !== tag); addTagButton.focus() }}>×</button></span>
+              onclick={() => { viewVersion++; tags = tags.filter(t => t !== tag); addTagButton.focus() }}>×</button></span>
           {:else}<span class="filter-tag-placeholder">{t('library.anyTag')}</span>{/each}
           <button class="add-filter-tag" aria-label={t('library.addTag')} aria-haspopup="dialog" aria-expanded={tagPickerOpen}
             bind:this={addTagButton} onclick={openTagPicker}>＋</button>
@@ -409,7 +455,8 @@
     </aside>
     <section class="library-results" aria-label={t('library.resultsLabel')}>
       <div class="library-searchbar"><span id="library-count" role="status">{t('library.fitCount', { visible: visibleFits.length, count: allFits.length })}</span>
-        {#if notice}<span class="library-notice" role="status">{notice === 'renamed' ? t('library.renamed') : t('library.deleted')}</span>{/if}</div>
+        {#if notice}<span class="library-notice" role="status">{notice === 'renamed' ? t('library.renamed') : t('library.deleted')}</span>{/if}
+        {#if copyNotice}<span class="library-notice" role="status">{renderMessage(copyNotice)}</span>{/if}</div>
       <div id="library-list">
         {#each visibleFits as fit (fit.id)}
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}
@@ -427,18 +474,26 @@
             <span class="library-fit-price" title={t('library.priceHint')}><small>{t('library.referencePrice')}</small><b>{t('fit.unavailable')}</b></span>
           </button>
         {:else}<div class="library-empty" role="status">{t('library.noMatches')}</div>{/each}
-        <div class="library-paste-space"></div>
+        <div class="library-paste-space" role="button" tabindex="0" aria-label={t('library.fitActions')}
+          aria-haspopup="menu" aria-expanded={blankMenuOpen}
+          oncontextmenu={event => openRowMenu(event)}
+          onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openRowMenu(event) }}></div>
       </div>
     </section>
   </div>
 </main>
 
-{#if menuFit}
+{#if menuOpen}
   <div class="library-row-menu" role="menu" aria-label={t('library.fitActions')} bind:this={menu}
     style:left={pixels(menuPosition.x)} style:top={pixels(menuPosition.y)}>
-    <div class="menu-title" translate="no">{menuFit.name}</div>
+    <div class="menu-title" translate="no">{menuFit?.name ?? t('shell.library')}</div>
+    {#if menuFit}
     <button role="menuitem" onclick={openRename}>{t('library.rename')}</button>
+    <button role="menuitem" onclick={copyFit}>{t('library.copy')}</button>
     <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
+    {:else}
+    <button role="menuitem" disabled={!personalLibrary.bridge || !libraryClipboard.available || pasteBusy || workbench.saving || !!workbench.deletingId} onclick={pasteFit}>{t('library.paste')}</button>
+    {/if}
   </div>
 {/if}
 <dialog class="library-rename-dialog" aria-label={t('library.renameTitle')} bind:this={renameDialog}

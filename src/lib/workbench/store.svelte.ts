@@ -10,6 +10,7 @@ import type { PortableFit } from '../share/types'
 import { renderMessage, type Message } from '../i18n/keyed/messages'
 import type { Language } from '../i18n/languages'
 import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
+import { copyPayload, type FitCopy } from '../library/clipboard.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
 import { WorkbenchComputation } from './computation.svelte'
@@ -502,6 +503,22 @@ export class WorkbenchStore {
     this.personalStatus = { key: 'personal.unsaved', params: {} } satisfies Message
     this.revision++
     this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
+  }
+
+  /** Copy exactly the accepted visible snapshot now, not a later queued edit or
+   * the saved version of a dirty current row. No compute, save or history edit. */
+  copyPersonal(id: string): FitCopy | null {
+    if (!id.startsWith('personal-')) return null
+    if (id === this.fit.id) {
+      if (this.editorDeleted || this.deletingId === id) return null
+      const snapshot = this.snapshot()
+      return copyPayload({ ...snapshot.metadata, characterName: this.fit.characterName,
+        ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
+        request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.share ? { share: snapshot.fitting.share } : {}) })
+    }
+    const saved = personalLibrary.fits.find(fit => fit.id === id)
+    return saved && this.deletingId !== id ? copyPayload(saved) : null
   }
 
   async savePersonal(duplicate = false) {

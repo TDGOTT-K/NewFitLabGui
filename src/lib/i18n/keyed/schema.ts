@@ -385,6 +385,9 @@ export interface MessageParams {
   'library.allFits': Record<string, never>
   'library.anyTag': Record<string, never>
   'library.categories': Record<string, never>
+  'library.copied': { name: string | number }
+  'library.copy': Record<string, never>
+  'library.copySuffix': Record<string, never>
   'library.delete': Record<string, never>
   'library.deleteFailed': Record<string, never>
   'library.deletePrompt': { name: string | number }
@@ -399,6 +402,8 @@ export interface MessageParams {
   'library.noMatchingTags': Record<string, never>
   'library.noMoreTags': Record<string, never>
   'library.noNotes': Record<string, never>
+  'library.paste': Record<string, never>
+  'library.pasted': { name: string | number }
   'library.priceHint': Record<string, never>
   'library.referencePrice': Record<string, never>
   'library.removeTag': { tag: string | number }
