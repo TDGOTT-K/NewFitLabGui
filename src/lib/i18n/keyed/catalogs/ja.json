@@ -548,7 +548,6 @@
 "fit.issue": "{severity} · {path} · {code}: {message}",
 "personal.new": "個人装備を新規作成",
 "personal.pick": "艦船を選択",
-"personal.search": "艦船を検索",
 "personal.duplicate": "個人装備として複製",
 "personal.delete": "個人装備を削除",
 "personal.confirm": "「{name}」を削除しますか？元に戻せません。",
@@ -752,5 +751,7 @@
   "libraryHull.nameLabel": "名前",
   "libraryHull.tags": "タグ",
   "libraryHull.create": "装備構成を作成",
-  "libraryHull.required": "装備構成名を入力してください"
+  "libraryHull.required": "装備構成名を入力してください",
+  "libraryHull.select": "個別の艦船を選択してください",
+  "libraryHull.next": "次へ"
 }

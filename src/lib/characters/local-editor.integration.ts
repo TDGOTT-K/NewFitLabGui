@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { CHARACTER_KEY } from './model'
 import { t } from '../i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
+import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 
 afterEach(cleanupActiveOwnedElectron)
 it('real native local skill editing preserves exact comparison snapshots through undo and main restart', async () => {
@@ -55,9 +56,7 @@ it('real native local skill editing preserves exact comparison snapshots through
       person = JSON.parse(characterRaw!).characters[0]
       expect(person.profile).toEqual({ defaultLevel: 0, levels: { 3300: 3 } })
       await page.locator('a[href="#library"]').first().click()
-      await page.locator('#new-personal-fit').click()
-      await page.getByRole('textbox', { name: t('en', 'personal.search') }).fill('Rifter')
-      await page.locator('[data-ship-id="587"]').click()
+      await createPersonalFit(page)
       await page.locator('#pilot').click(); await page.locator(`[data-pilot-id="${person.id}"]`).click()
       await browserExpect(page.locator('#pilot')).toHaveAttribute('title', person.name)
       await page.locator('#undo').click(); await browserExpect(page.locator('#pilot')).not.toHaveAttribute('title', person.name)

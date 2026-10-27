@@ -8,6 +8,7 @@ import { expect, it } from 'vitest'
 import { decodeEngineInfo, decodeFitResult, type HostReply } from '../engine/host-contract'
 import type { PersonalFit, LibraryReply } from '../library/personal.svelte'
 import { t } from '../i18n/keyed/messages'
+import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 
 const require = createRequire(import.meta.url)
 const { HostTransport, hostOptions } = require('../../../desktop/host-transport.cjs')
@@ -79,9 +80,7 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     await page.route('https://images.evetech.net/**', route => route.abort())
     await page.goto('http://127.0.0.1:5399/#library')
     expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('function')
-    await page.locator('#new-personal-fit').click()
-    await page.getByRole('textbox', { name: t('en', 'personal.search') }).fill('Rifter')
-    await page.locator('[data-ship-id="587"]').click()
+    await createPersonalFit(page)
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(baseline.stats['hp.shield']))
     await page.locator('#implant-config').click()
     const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')

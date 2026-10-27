@@ -548,7 +548,6 @@
 "fit.issue": "{severity} · {path} · {code}：{message}",
 "personal.new": "新建个人装配",
 "personal.pick": "选择舰船",
-"personal.search": "搜索舰船",
 "personal.duplicate": "复制为个人装配",
 "personal.delete": "删除个人装配",
 "personal.confirm": "删除“{name}”？此操作无法撤销。",
@@ -752,5 +751,7 @@
   "libraryHull.nameLabel": "名称",
   "libraryHull.tags": "标签",
   "libraryHull.create": "创建装配",
-  "libraryHull.required": "请输入装配名称"
+  "libraryHull.required": "请输入装配名称",
+  "libraryHull.select": "请选择具体舰船",
+  "libraryHull.next": "下一步"
 }

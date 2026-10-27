@@ -548,7 +548,6 @@
 "fit.issue": "{severity} · {path} · {code}: {message}",
 "personal.new": "Новая личная конфигурация",
 "personal.pick": "Выбрать корабль",
-"personal.search": "Поиск кораблей",
 "personal.duplicate": "Создать личную копию",
 "personal.delete": "Удалить личную конфигурацию",
 "personal.confirm": "Удалить «{name}»? Это действие нельзя отменить.",
@@ -752,5 +751,7 @@
   "libraryHull.nameLabel": "Название",
   "libraryHull.tags": "Метки",
   "libraryHull.create": "Создать оснащение",
-  "libraryHull.required": "Введите название оснащения"
+  "libraryHull.required": "Введите название оснащения",
+  "libraryHull.select": "Выберите конкретный корабль",
+  "libraryHull.next": "Далее"
 }

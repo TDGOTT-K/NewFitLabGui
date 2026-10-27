@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { t } from '../settings/language.svelte'
   import { defaultCatalogClient } from '../catalog/adapter'
   import type { HullContext } from '../library/hull-context'
@@ -7,8 +7,9 @@
   import { itemInfo, type ItemInfoRequest } from '../item-info/state.svelte'
   import ItemInfoWindow from './ItemInfoWindow.svelte'
 
-  let { context = $bindable(null), hidden, hullName, onimport }: {
-    context: HullContext | null; hidden: boolean; hullName: (id: number) => string; onimport: () => void
+  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport, oncreationchange = () => {} }: {
+    context: HullContext | null; request?: HullContext | null; hidden: boolean; hullName: (id: number) => string; onimport: () => void
+    oncreationchange?: (typeId: number | null) => void
   } = $props()
   let menu = $state<HTMLDivElement>()
   let position = $state({ x: 8, y: 8 })
@@ -42,6 +43,13 @@
     return () => { active = false; observer.disconnect() }
   })
   $effect(() => { if (hidden) { closeMenu(false); closeCreation(false); closeInfo() } })
+  $effect(() => oncreationchange(creation?.typeId ?? null))
+  $effect(() => {
+    const current = request
+    if (!current) return
+    request = null
+    untrack(() => { if (!hidden) void create(current) })
+  })
   onDestroy(() => { pending?.abort(); closeInfo() })
 
   function focus(origin: HTMLElement | undefined) {
@@ -75,8 +83,7 @@
     itemInfo.open(current.typeId, defaultCatalogClient, current.origin, true)
     ownedInfo = itemInfo.request
   }
-  async function create() {
-    const current = context
+  async function create(current = context) {
     if (!current) return
     closeMenu(); closeInfo()
     creation = current; name = `${hullName(current.typeId)} · ${t('personal.defaultName')}`.slice(0, 120)
@@ -132,7 +139,7 @@
   <div id="library-hull-menu" role="menu" aria-label={hullName(context.typeId)} bind:this={menu}
     style:left={pixels(position.x)} style:top={pixels(position.y)}>
     <div class="menu-title">{hullName(context.typeId)}</div>
-    <button role="menuitem" onclick={create}>
+    <button role="menuitem" onclick={() => create()}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 3v12m-4-4 4 4 4-4" /></svg>
       <span>{t('libraryHull.new')}</span>
     </button>

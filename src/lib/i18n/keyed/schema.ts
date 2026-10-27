@@ -420,7 +420,9 @@ export interface MessageParams {
   'libraryHull.info': Record<string, never>
   'libraryHull.nameLabel': Record<string, never>
   'libraryHull.new': Record<string, never>
+  'libraryHull.next': Record<string, never>
   'libraryHull.required': Record<string, never>
+  'libraryHull.select': Record<string, never>
   'libraryHull.tags': Record<string, never>
   'libraryHull.title': { hull: string | number }
   'loadouts.applied': Record<string, never>
@@ -474,7 +476,6 @@ export interface MessageParams {
   'personal.sample': Record<string, never>
   'personal.save': Record<string, never>
   'personal.saved': Record<string, never>
-  'personal.search': Record<string, never>
   'personal.selectionUnavailable': Record<string, never>
   'personal.unsaved': Record<string, never>
   'personal.workbench': Record<string, never>
