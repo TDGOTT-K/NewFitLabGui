@@ -76,6 +76,25 @@ it('Save failure keeps the import consent recoverable and cancellation preserves
   expect(await importing).toBe(false); expect(state(store)).toBe(before)
 })
 
+it('retrying a failed old-draft Save accepts the import only after its own successful receipt', async () => {
+  const store = await dirty()
+  vi.mocked(personalLibrary.save).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const importing = store.importShare(portable())
+  await store.resolveTransition('save')
+  expect(store.fit.name).toBe('Synthetic old')
+  expect(store.transition?.kind).toBe('import')
+  expect(store.transitionError?.key).toBe('draftGuard.saveFailed')
+  await store.resolveTransition('save')
+  expect(await importing).toBe(true)
+  expect(store.fit.name).toBe('Synthetic import'); expect(store.dirty).toBe(true)
+  expect(store.transition).toBeNull(); expect(store.transitionError).toBeNull()
+  expect(personalLibrary.save).toHaveBeenCalledTimes(2)
+  for (const [saved] of vi.mocked(personalLibrary.save).mock.calls) {
+    expect(saved).toMatchObject({ name: 'Synthetic old', notes: 'Unsaved original' })
+    expect(saved.share).toBeUndefined()
+  }
+})
+
 it('abort after the consent commit cannot report an accepted import as cancelled', async () => {
   const store = await dirty(), controller = new AbortController()
   const importing = store.importShare(portable(), { signal: controller.signal })
