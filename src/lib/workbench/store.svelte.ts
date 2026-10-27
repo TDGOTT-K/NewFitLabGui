@@ -36,7 +36,7 @@ const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId
   ...(fit.characterId === undefined ? {} : { characterId: fit.characterId }) })
 interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName' | 'characterId'> }
 type DraftIntent = { kind: 'fixture'; source: LibraryFit } | { kind: 'personal'; source: PersonalFit }
-  | { kind: 'new'; hullTypeId: number; name: string } | { kind: 'import'; source: PortableFit }
+  | { kind: 'new'; hullTypeId: number; name: string; tags: string[]; signal?: AbortSignal; accepted?: boolean } | { kind: 'import'; source: PortableFit }
   | { kind: 'quit' }
 export type DraftChoice = 'save' | 'discard' | 'cancel'
 export type WorkbenchNotice = Message | { kind: 'cancelled'; notice: WorkbenchNotice }
@@ -133,7 +133,7 @@ export class WorkbenchStore {
   /** Every draft replacement and native close decision enters here. Preparing an
    * intent never resets history, cancels lookups or persists a new selection. */
   private requestTransition(intent: DraftIntent): Promise<boolean> {
-    if (this.intent || this.applying) return Promise.resolve(false)
+    if (this.intent || this.applying || this.transitionBusy) return Promise.resolve(false)
     const sameFixture = intent.kind === 'fixture' && intent.source.id === this.fit.id
     // Returning to the same in-memory fixture is not a replacement. In particular
     // it must not silently cancel pending work or reset selection/history.
@@ -154,14 +154,18 @@ export class WorkbenchStore {
     try {
       if (choice === 'save') {
         if (!this.canSaveFullDraft) { this.transitionError = { key: 'draftGuard.saveUnavailable', params: {} }; return }
-        if (!await this.savePersonal()) { this.transitionError = personalLibrary.error ?? ({ key: 'draftGuard.saveFailed', params: {} } satisfies Message); return }
+        const saved = await this.savePersonal()
+        // The creating form can close/leave while the old draft's Save is in
+        // flight. A receipt may acknowledge that write, not revive its intent.
+        if (this.intent !== intent) return
+        if (!saved) { this.transitionError = personalLibrary.error ?? ({ key: 'draftGuard.saveFailed', params: {} } satisfies Message); return }
         if (generation !== this.draftGeneration || this.dirty) { this.transitionError = { key: 'draftGuard.changedDuringSave', params: {} } satisfies Message; return }
         // Reopening the SAME saved record must not reload the stale row captured
         // before Save. Keep the acknowledged draft/history, not the old snapshot.
         if (intent.kind === 'personal' && intent.source.id === this.fit.id) { this.finishTransition(true); return }
       }
       this.finishTransition(await this.applyTransition(intent))
-    } catch { this.transitionError = { key: 'draftGuard.saveFailed', params: {} } satisfies Message }
+    } catch { if (this.intent === intent) this.transitionError = { key: 'draftGuard.saveFailed', params: {} } satisfies Message }
     finally { this.transitionBusy = false }
   }
   private finishTransition(approved: boolean) {
@@ -170,6 +174,7 @@ export class WorkbenchStore {
     answer?.(approved)
   }
   private async applyTransition(intent: DraftIntent): Promise<boolean> {
+    if (intent.kind === 'new' && intent.signal?.aborted) return false
     this.applying = true
     try {
       if (intent.kind === 'quit') {
@@ -181,8 +186,12 @@ export class WorkbenchStore {
       this.quitApproved = false
       if (intent.kind === 'fixture') this.replaceFixture(intent.source)
       else if (intent.kind === 'personal') this.replacePersonal(intent.source)
-      else if (intent.kind === 'new') this.replaceNew(intent.hullTypeId, intent.name)
-      else if (intent.kind === 'import') this.replaceImport(intent.source)
+      else if (intent.kind === 'new') {
+        this.replaceNew(intent.hullTypeId, intent.name, intent.tags)
+        // Creation commits before the awaiting consent acknowledgement resumes.
+        // Closing the form cannot cancel or misreport that accepted draft.
+        intent.accepted = true
+      } else if (intent.kind === 'import') this.replaceImport(intent.source)
       return true
     } finally { this.applying = false }
   }
@@ -463,12 +472,18 @@ export class WorkbenchStore {
     })
   }
 
-  newPersonal(hullTypeId: number, name = 'Fit') { return this.requestTransition({ kind: 'new', hullTypeId, name }) }
-  private replaceNew(hullTypeId: number, name: string) {
+  newPersonal(hullTypeId: number, name = 'Fit', options: { tags?: string[]; signal?: AbortSignal } = {}) {
+    if (options.signal?.aborted) return Promise.resolve(false)
+    const intent: DraftIntent = { kind: 'new', hullTypeId, name, tags: [...(options.tags ?? [])], signal: options.signal }
+    const cancel = () => { if (this.intent === intent && !intent.accepted) this.finishTransition(false) }
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    return this.requestTransition(intent).finally(() => options.signal?.removeEventListener('abort', cancel))
+  }
+  private replaceNew(hullTypeId: number, name: string, tags: string[]) {
     this.editorDeleted = false
     this.draftGeneration++
     const cancelled = this.cancelPending('switch')
-    this.fit = { id: 'personal-' + crypto.randomUUID(), shipId: hullTypeId, characterName: '', name, notes: '', tags: [] }
+    this.fit = { id: 'personal-' + crypto.randomUUID(), shipId: hullTypeId, characterName: '', name, notes: '', tags: [...tags] }
     this.fitting = emptyFitting(hullTypeId)
     this.past = []; this.future = []; this.computation.invalidate()
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null

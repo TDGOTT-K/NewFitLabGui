@@ -745,5 +745,12 @@
   "loadouts.installed": "已安裝 {count} 件",
   "loadouts.draft": "未保存的方案",
   "loadouts.implant": "植入體",
-  "loadouts.booster": "增效劑"
+  "loadouts.booster": "增效劑",
+  "libraryHull.new": "新建裝配",
+  "libraryHull.info": "艦船詳情",
+  "libraryHull.title": "新建裝配 · {hull}",
+  "libraryHull.nameLabel": "名稱",
+  "libraryHull.tags": "標籤",
+  "libraryHull.create": "創建裝配",
+  "libraryHull.required": "請輸入裝配名稱"
 }

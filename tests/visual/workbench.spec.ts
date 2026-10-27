@@ -1,10 +1,43 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const KEY = 'newfitlab.gui.fixture-drafts.v1'
+async function openFixture(page: Page) {
+  // The row is the readiness boundary; decorative artwork must not consume
+  // the hook's timeout before the first interaction can even begin.
+  await page.goto('/#library', { waitUntil: 'domcontentloaded' })
+  await page.locator('.library-row').click()
+}
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'GUI metadata interactions only')
-  await page.goto('/#library')
-  await page.locator('.library-row').click()
+  await openFixture(page)
+})
+
+test('fixture startup remains usable while decorative ship artwork is pending', async ({ page }) => {
+  await page.goto('about:blank')
+  let release!: () => void
+  let requested!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  const artwork = new Promise<void>(resolve => { requested = resolve })
+  await page.route('**/rifter.png', async route => {
+    requested()
+    await pending
+    await route.continue()
+  })
+  let loaded = false
+  page.once('load', () => { loaded = true })
+  try {
+    await openFixture(page)
+    await artwork
+    expect(loaded).toBe(false)
+    await expect(page.locator('#editor-page h1')).toHaveText('裂谷级 · 参考装配')
+    await page.getByRole('button', { name: '编辑装配名称' }).click()
+    const name = page.getByRole('textbox', { name: '装配名称', exact: true })
+    await name.fill('Artwork-independent fixture'); await name.press('Enter')
+    await expect(page.locator('#editor-page h1')).toHaveText('Artwork-independent fixture')
+  } finally {
+    release()
+  }
+  await page.waitForLoadState('load')
 })
 
 test('fixture identity, navigation and pending engine/component boundaries', async ({ page }) => {
@@ -98,6 +131,7 @@ test('notes apply/cancel, tags add/edit/remove and local undo/redo', async ({ pa
 })
 
 test('IME composition does not commit or cancel a metadata edit', async ({ page }) => {
+  const editor = page.locator('#editor-page')
   await page.locator('#rename-fit').click()
   const name = page.locator('.fit-name-input')
   await name.fill('組み立て中')
@@ -107,13 +141,13 @@ test('IME composition does not commit or cancel a metadata edit', async ({ page 
   await expect(name).toHaveValue('組み立て中')
   await name.press('Enter')
   await expect(page.locator('#editor-page h1')).toHaveText('組み立て中')
-  await page.locator('.add-fit-tag').click()
-  const tag = page.locator('.fit-tag-input')
+  await editor.locator('.add-fit-tag').click()
+  const tag = editor.locator('.fit-tag-input')
   await tag.fill('編集中')
   await tag.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
   await expect(tag).toBeVisible()
   await tag.press('Escape')
-  await expect(page.locator('.fit-tag')).toHaveText(['参考'])
+  await expect(editor.locator('.fit-tag')).toHaveText(['参考'])
 })
 
 test('new edits invalidate redo and textbox shortcuts stay native', async ({ page }) => {

@@ -745,5 +745,12 @@
   "loadouts.installed": "{count} Gegenstände installiert",
   "loadouts.draft": "Ungespeicherter Plan",
   "loadouts.implant": "Implantat",
-  "loadouts.booster": "Booster"
+  "loadouts.booster": "Booster",
+  "libraryHull.new": "Neue Ausrüstung",
+  "libraryHull.info": "Schiffsdetails",
+  "libraryHull.title": "Neue Ausrüstung · {hull}",
+  "libraryHull.nameLabel": "Name",
+  "libraryHull.tags": "Tags",
+  "libraryHull.create": "Ausrüstung erstellen",
+  "libraryHull.required": "Einen Ausrüstungsnamen eingeben"
 }

@@ -416,6 +416,13 @@ export interface MessageParams {
   'library.treeLabel': Record<string, never>
   'library.unknownHull': Record<string, never>
   'library.untagged': Record<string, never>
+  'libraryHull.create': Record<string, never>
+  'libraryHull.info': Record<string, never>
+  'libraryHull.nameLabel': Record<string, never>
+  'libraryHull.new': Record<string, never>
+  'libraryHull.required': Record<string, never>
+  'libraryHull.tags': Record<string, never>
+  'libraryHull.title': { hull: string | number }
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>

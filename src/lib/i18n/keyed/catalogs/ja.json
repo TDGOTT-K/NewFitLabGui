@@ -745,5 +745,12 @@
   "loadouts.installed": "{count} 個を装着中",
   "loadouts.draft": "未保存のプラン",
   "loadouts.implant": "インプラント",
-  "loadouts.booster": "ブースター"
+  "loadouts.booster": "ブースター",
+  "libraryHull.new": "新しい装備構成",
+  "libraryHull.info": "艦船の詳細",
+  "libraryHull.title": "新しい装備構成 · {hull}",
+  "libraryHull.nameLabel": "名前",
+  "libraryHull.tags": "タグ",
+  "libraryHull.create": "装備構成を作成",
+  "libraryHull.required": "装備構成名を入力してください"
 }

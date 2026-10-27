@@ -745,5 +745,12 @@
   "loadouts.installed": "{count} objets installés",
   "loadouts.draft": "Plan non enregistré",
   "loadouts.implant": "Implant",
-  "loadouts.booster": "Booster"
+  "loadouts.booster": "Booster",
+  "libraryHull.new": "Nouvel équipement",
+  "libraryHull.info": "Détails du vaisseau",
+  "libraryHull.title": "Nouvel équipement · {hull}",
+  "libraryHull.nameLabel": "Nom",
+  "libraryHull.tags": "Étiquettes",
+  "libraryHull.create": "Créer l’équipement",
+  "libraryHull.required": "Saisissez un nom d’équipement"
 }
