@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { resolve, join } from 'node:path'
+import { dirname, resolve, join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 
 const require = createRequire(import.meta.url)
@@ -14,7 +14,10 @@ const lock = require('./host-artifact-lock.json')
 const phase = process.argv[2]
 assert(['before', 'after'].includes(phase), 'Supply before or after')
 const directory = resolve(process.argv[3])
-mkdirSync(directory, { recursive: true })
+// Reject an existing destination before Host/browser startup or PNG capture.
+// The final JSON's exclusive write alone cannot protect earlier screenshots.
+mkdirSync(dirname(directory), { recursive: true })
+mkdirSync(directory)
 const oldRoot = 'D:/AI/GPT6/EVE-FitLab'
 const sources = Object.fromEntries(['app.js', 'item-info.js', 'ship-info.js', 'style.css'].map(file =>
   [file, readFileSync(join(oldRoot, file), 'utf8')]))
