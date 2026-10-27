@@ -80,6 +80,7 @@
   const name = (id: number) => items[id] ? language.item(items[id]!) : t('catalog.itemUnavailable', { typeId: id })
   function selected(target: EditTarget) { return JSON.stringify(workbench.selectedTarget) === JSON.stringify(target) }
   function select(target: EditTarget, toggle = true) {
+    workbench.equipmentPreview.cancel()
     closeMenu(false)
     const next = toggle && selected(target) ? null : target
     workbench.selectedTarget = next
@@ -125,6 +126,12 @@
     buttons[next]?.focus()
   }
   function drop(event: DragEvent, target: EditTarget) { workbench.dropEquipment(event, target) }
+  function previewDrop(event: DragEvent, target: EditTarget) {
+    if (workbench.equipmentDrag === null) return
+    event.preventDefault(); event.stopPropagation()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    workbench.queueEquipmentPreview(workbench.equipmentDrag, 'drag', target)
+  }
   async function rackState(rack: Rack, state: ModuleState) {
     closeMenu()
     await workbench.setRackState(rack, state)
@@ -181,7 +188,10 @@
         {@const module = workbench.fitting.input.modules.find(m => m.rack === rack && m.index === index)}
         {@const target = { rack, index }}
         <div class="slot" class:selected={selected(target)} class:offline={module?.state === 'offline'}
+          class:preview-target={workbench.equipmentPreview.current?.item && workbench.equipmentPreview.current.phase !== 'unavailable' && JSON.stringify(workbench.equipmentPreview.current.target) === JSON.stringify(target)}
           class:state-active={module?.state === 'active'} class:state-overload={module?.state === 'overload'} data-rack={rack} data-index={index}
+          ondragover={event => previewDrop(event, target)}
+          ondragleave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) workbench.equipmentPreview.cancel() }}
           ondrop={event => drop(event, target)} role="group" aria-label={t('slots.slotLabel', { rack: renderMessage(labels[rack]), index: index + 1 })}>
           <div class="module" role="button" tabindex="0" data-fitted-type-id={module?.typeId} aria-label={t('slots.moduleLabel', { rack: renderMessage(labels[rack]), index: index + 1, name: module ? name(module.typeId) : t('slots.empty') })}
             onclick={() => select(target)} onkeydown={event => keySelect(event, target)} oncontextmenu={event => openMenu(event, target)}>
@@ -192,7 +202,7 @@
             {@const ammoTarget = { rack, index, ammo: true }}
             <div class="ammo" class:selected={selected(ammoTarget)} data-fitted-type-id={module.chargeTypeId} tabindex="0" role="button" aria-label={t('slots.ammoLabel', { name: name(module.typeId) })}
               onclick={() => select(ammoTarget)} onkeydown={event => keySelect(event, ammoTarget)} oncontextmenu={event => openMenu(event, ammoTarget)}
-              ondrop={event => drop(event, ammoTarget)}>
+              ondragover={event => previewDrop(event, ammoTarget)} ondrop={event => drop(event, ammoTarget)}>
               {#if module.chargeTypeId}<img src={`https://images.evetech.net/types/${module.chargeTypeId}/icon?size=64`} alt="" /><span>{name(module.chargeTypeId)}</span>
               {:else}<span>↳</span><span>{t('slots.ammoHint')}</span>{/if}
             </div>
@@ -280,6 +290,7 @@
   .slot-heading { display: flex; justify-content: space-between; flex-wrap: wrap; color: var(--muted); font-size: 11px; letter-spacing: 2px; padding: 15px 0 7px; }
   .slot { background: var(--row); margin-bottom: 6px; border: 1px solid var(--line); position: relative; transition: border-color .12s, background .12s; }
   .slot.selected, .ammo.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+  .slot.preview-target { outline: 1px dashed var(--hot); outline-offset: 2px; }
   .module { display: flex; align-items: center; gap: 10px; min-height: 53px; padding: 6px 9px; cursor: pointer; }
   .module img { width: 36px; height: 36px; flex-shrink: 0; }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -299,6 +299,7 @@
         </div>
         {#if draft}<div class="character-edit-footer"><span>{t('characters.editing', { name: draft.name })}</span><button disabled={busy} onclick={guard}>{t('characters.endEdit')}</button><button id="character-save" disabled={busy} onclick={save}>{t('characters.saveChanges')}</button></div>{/if}
         {#if catalog?.source === 'display-fixture' && (draft || current.id !== 'none' || visibleSkills.length > 0)}<small class="source-note">{t('characters.sourceNote')}</small>{/if}
+        {#if catalog?.source === 'engine'}<small class="source-note">{t('characters.manualNotice')}</small>{/if}
       </div>
     </section>
   </div>

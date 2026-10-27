@@ -4,7 +4,8 @@ import groupCompanion from './skill-group-names.dev.json'
 import type { HostNames } from '../catalog/metadata'
 import type { Message } from '../i18n/keyed/messages'
 import type { SkillProfile } from '../engine/types'
-import { copyProfile } from './model'
+import { copyProfile, validProfile } from './model'
+import { decodeCatalogPage, decodeEngineInfo, desktopHost, unwrapHost, type HostBridge } from '../engine/host-contract'
 
 export interface SkillEntry { typeId: number; name: string; englishName: string; group: string; names?: HostNames }
 export interface SkillCatalog {
@@ -15,7 +16,7 @@ export interface SkillCatalog {
 /** GUI-only normalized seam, not shared catalog Availability or a Host DTO. */
 export type CharacterAvailability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: Message }
 export interface ProfileSelection { profile: SkillProfile; notice?: Message }
-/** Normalized engine boundary. Catalogs, prerequisite adjustments and SP come from a supplied adapter. */
+/** Local comparison inputs; catalogs, prerequisite adjustments and SP are separate capabilities. */
 export interface CharacterSkillClient {
   catalog(): Promise<CharacterAvailability<SkillCatalog>>
   select(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>>
@@ -24,6 +25,7 @@ export interface CharacterSkillClient {
 }
 export const SKILLS_UNAVAILABLE = { key: 'characters.skillsUnavailable', params: {} } satisfies Message
 export const MOCK_SKILLS_NOTICE = { key: 'characters.mockNotice', params: {} } satisfies Message
+export const LOCAL_SKILLS_NOTICE = { key: 'characters.manualNotice', params: {} } satisfies Message
 const unavailable = <T>(): CharacterAvailability<T> => ({ status: 'unavailable', reason: SKILLS_UNAVAILABLE })
 // Vite eliminates this data edge in production, along with the unused display client.
 const displayNames: Readonly<Record<string, HostNames>> = import.meta.env.DEV ? companion.namesByTypeId : {}
@@ -54,6 +56,70 @@ export class UnavailableCharacterSkillClient implements CharacterSkillClient {
   async preset(): Promise<CharacterAvailability<ProfileSelection>> { return unavailable() }
   async points(): Promise<CharacterAvailability<number>> { return unavailable() }
 }
-// No Host wire schema is invented. A real CharacterSkillClient can be injected when published.
-export const defaultCharacterSkillClient: CharacterSkillClient = import.meta.env.DEV
+/** Existing fit-eval-v1 raw comparison input, not prerequisite adjustment or account training. */
+export class HostCharacterSkillClient implements CharacterSkillClient {
+  private pending?: Promise<CharacterAvailability<SkillCatalog>>
+  private identities = new Set<number>()
+  constructor(private bridge: HostBridge) {}
+  catalog(): Promise<CharacterAvailability<SkillCatalog>> {
+    if (!this.pending) {
+      const pending = this.load().catch((): CharacterAvailability<SkillCatalog> => {
+        this.identities.clear()
+        if (this.pending === pending) this.pending = undefined
+        return { status: 'unavailable', reason: { key: 'characters.catalogFailed', params: {} } }
+      })
+      this.pending = pending
+    }
+    return this.pending
+  }
+  private async load(): Promise<CharacterAvailability<SkillCatalog>> {
+    // Actual pinned catalog.type responses identify category16 as Skill. Never infer from names/DEV buckets.
+    const categoryId = 16
+    const info = decodeEngineInfo(unwrapHost(await this.bridge.engineInfo()))
+    const category = info.categories.find(value => value.categoryId === categoryId)
+    if (!category) throw new Error('Skill category unavailable')
+    const groups = new Map(category.groups.map(group => [group.groupId, group]))
+    const identities = new Set<number>(), items: SkillEntry[] = [], groupNames: Record<string, HostNames> = {}
+    let total: number | undefined
+    while (total === undefined || items.length < total) {
+      const offset = items.length
+      const page = decodeCatalogPage(unwrapHost(await this.bridge.searchCatalog({
+        query: '', categoryId, publishedOnly: true, offset, limit: 500,
+      })))
+      if (page.offset !== offset || page.types.length > 500 || total !== undefined && page.total !== total ||
+        !page.types.length && offset < page.total) throw new Error('Invalid skill paging')
+      total = page.total
+      for (const type of page.types) {
+        const group = groups.get(type.groupId)
+        if (type.categoryId !== categoryId || !type.published || !group || type.typeId <= 0 ||
+          type.typeId > 2147483647 || identities.has(type.typeId)) throw new Error('Invalid skill identity')
+        identities.add(type.typeId)
+        // Group ID is identity; whole official group names are presentation only.
+        const bucket = String(type.groupId)
+        groupNames[bucket] = { en: group.name, ...type.groupNames }
+        items.push({ typeId: type.typeId, name: type.name, englishName: type.name, group: bucket,
+          ...(type.names ? { names: type.names } : {}) })
+      }
+    }
+    this.identities = identities
+    return { status: 'available', value: { source: 'engine', items, groupNames } }
+  }
+  async select(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>> {
+    if (!validProfile(profile) || !this.level(level) || !Number.isSafeInteger(typeId) ||
+      Object.keys(profile.levels).some(id => Number(id) > 2147483647)) return unavailable()
+    if ((await this.catalog()).status !== 'available' || !this.identities.has(typeId)) return unavailable()
+    const next = copyProfile(profile)
+    // An explicit zero must override defaultLevel; never complete prerequisites or derive SP here.
+    next.levels[typeId] = level
+    return validProfile(next) ? { status: 'available', value: { profile: next, notice: LOCAL_SKILLS_NOTICE } } : unavailable()
+  }
+  async preset(level: number): Promise<CharacterAvailability<ProfileSelection>> {
+    if (!this.level(level) || (await this.catalog()).status !== 'available') return unavailable()
+    return { status: 'available', value: { profile: { defaultLevel: level, levels: {} }, notice: LOCAL_SKILLS_NOTICE } }
+  }
+  async points(_profile?: SkillProfile, _typeIds?: number[]): Promise<CharacterAvailability<number>> { return unavailable() }
+  private level(level: number) { return Number.isInteger(level) && level >= 0 && level <= 5 }
+}
+const host = desktopHost()
+export const defaultCharacterSkillClient: CharacterSkillClient = host ? new HostCharacterSkillClient(host) : import.meta.env.DEV
   ? new DisplayCharacterSkillClient() : new UnavailableCharacterSkillClient()

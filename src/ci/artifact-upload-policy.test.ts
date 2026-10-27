@@ -149,9 +149,10 @@ describe('actual workflow failure policy', () => {
       include: ['src/**/*.test.ts'],
       poolOptions: { forks: { minForks: 1, maxForks: 2 } },
     })
-    // Separate Host/visual configs stay byte-identical after newline normalization.
+    // Exact normalized configs: Host includes issue 170's native-only scheduling fix;
+    // visual remains unchanged. Neither gate may silently drift.
     for (const [file, sha256] of [
-      ['vitest.host.config.ts', 'f8bfb8761218f26b06c796ba9da17baa77e227f7fe2896254f7d0a0627b77f15'],
+      ['vitest.host.config.ts', '72ecb734f047688ca08da49d6347ea0a843efd100e0d10020a6d8cacfcf3461f'],
       ['playwright.config.ts', '0f5f91b48fd49b5a5167a5b8fce0b50d2fe8142f795f101cce3694f56c9ad10e'],
     ] as const) {
       expect(createHash('sha256').update(readFileSync(resolve(file), 'utf8').replaceAll('\r\n', '\n')).digest('hex'), file).toBe(sha256)
