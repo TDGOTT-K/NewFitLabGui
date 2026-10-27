@@ -390,6 +390,17 @@ export class WorkbenchStore {
       return next
     }, { key: 'fitting.rackRemoved', params: {} } satisfies Message)
   }
+  removeRackAmmo(rack: Rack) {
+    if (this.importedEquipment()) return
+    // Use the latest queued fitting and commit once, like single-slot removal.
+    // Unloaded members (including explicit null) and every non-ammo field stay intact.
+    this.editFitting(next => {
+      for (const module of next.input.modules) {
+        if (module.rack === rack && module.chargeTypeId != null) delete module.chargeTypeId
+      }
+      return next
+    }, { key: 'fitting.removed', params: {} } satisfies Message)
+  }
   async setRackState(rack: Rack, state: ModuleState) {
     if (this.importedEquipment()) return
     const client = this.catalogClient

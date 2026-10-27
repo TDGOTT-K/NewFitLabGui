@@ -260,6 +260,8 @@
         !workbench.fitting.input.modules.some(m => m.rack === rack && m.state !== state && supportedStates[m.typeId]?.includes(state))}
         onclick={() => rackState(rack, state)}>{t('slots.rackState', { state: renderMessage(stateLabels[state]) })}</button>{/each}
       <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{t('slots.removeRack')}</button>
+      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack && m.chargeTypeId != null)}
+        onclick={() => { workbench.removeRackAmmo(rack); closeMenu() }}>{t('slots.removeAmmo')}</button>
     {:else if menuTarget && 'rack' in menuTarget}
       {@const target = menuTarget}
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
