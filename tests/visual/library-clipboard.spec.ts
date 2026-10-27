@@ -35,7 +35,8 @@ async function setup(page: Page) {
         state.saves.push(structuredClone(fit))
         if (state.hold) await new Promise<void>(resolve => { state.release = resolve })
         if (state.fail) return { ok: false, code: 'LIBRARY_IO' }
-        records = [structuredClone(fit), ...records.filter(row => row.id !== fit.id)]
+        // Match the real save contract: new records append and become selected.
+        records = [...records.filter(row => row.id !== fit.id), structuredClone(fit)]
         return { ok: true, library: { version: 1, fits: structuredClone(records), selectedId: fit.id } }
       },
       select: async (id: string) => ({ ok: true, library: { version: 1, fits: structuredClone(records), selectedId: id } }),
@@ -152,6 +153,8 @@ test('explicit Paste saves exactly one immutable current snapshot with a fresh i
   expect(saved.id).not.toBe(first.id); expect(saved.id).toMatch(/^personal-[\da-f-]{36}$/)
   expect(saved).toEqual({ ...first, id: saved.id, name: first.name + ' · 副本', notes: 'Current unsaved snapshot' })
   await expect(page.locator(`[data-fit-id="${saved.id}"]`)).toBeVisible()
+  // The dirty current row is projected first; the pasted saved row leads storage rows.
+  await expect(page.locator('.library-row').nth(1)).toHaveAttribute('data-fit-id', saved.id)
   await expect(page.locator('#library-search')).toHaveValue('')
   await expect(page.locator('[data-library-filter="h:587"]')).toHaveAttribute('aria-pressed', 'true')
   expect(await draft(page)).toBe(before)

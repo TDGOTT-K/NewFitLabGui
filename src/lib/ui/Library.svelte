@@ -190,6 +190,12 @@
     pasteBusy = true
     try {
       const saved = await personalLibrary.save(record)
+      if (saved) {
+        // Save's storage contract appends/selects the new record. The Library
+        // command displays its returned row first, without rewriting storage.
+        const received = personalLibrary.fits.find(fit => fit.id === record.id)
+        if (received) personalLibrary.fits = [received, ...personalLibrary.fits.filter(fit => fit.id !== record.id)]
+      }
       // A submitted save still updates the library, never a newer view/draft.
       if (hidden || version !== viewVersion) return
       notice = null
