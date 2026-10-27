@@ -242,7 +242,7 @@
       // Closing cannot revoke a submitted write, but retires its feedback/focus.
       if (hidden || version !== notesVersion) return
       if (saved) {
-        notice = null; copyNotice = { key: 'library.notesSaved', params: {} }; closeNotes()
+        notice = null; copyNotice = { key: 'library.notesSaved', params: {} } satisfies Message; closeNotes()
       } else notesError = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }
     } finally { notesBusy = false }
   }
