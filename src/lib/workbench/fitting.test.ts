@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DisplayCatalogAdapter } from '../catalog/adapter'
 import type { Availability, CatalogClient, FittingLayout } from '../catalog/types'
 import type { ModuleState, Rack } from '../engine/types'
-import { changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
+import { changeRackState, changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 // Intentionally synthetic: UI trusts supplied catalog metadata, not EVE IDs/names/rules.
@@ -82,6 +82,53 @@ describe('catalog-driven GUI fitting edits', () => {
     await expect(install(emptyFitting(587), { ...catalog, layout: undefined }, 42, null)).rejects.toMatchObject({ diagnostic: { key: 'fitting.catalogUnavailable', params: {} } })
     await expect(install(emptyFitting(587), { ...catalog, states: undefined }, 42, null)).rejects.toMatchObject({ diagnostic: { key: 'fitting.catalogUnavailable', params: {} } })
     await expect(install(emptyFitting(587), { ...catalog, layout: async () => available({ source: 'display-fixture', racks: { high: 1, med: 2, low: 0, rig: 0, sub: 0 } }) }, 42, null)).rejects.toMatchObject({ diagnostic: { key: 'fitting.catalogUnavailable', params: {} } })
+  })
+  it('changes only declared, differing rack members even when wire admission is broader', async () => {
+    const state = emptyFitting(587)
+    state.input.modules = [
+      { rack: 'med', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'med', index: 1, typeId: 43, state: 'online' },
+      { rack: 'med', index: 2, typeId: 42, state: 'active' },
+      { rack: 'high', index: 0, typeId: 42, state: 'online' },
+    ]
+    state.drones = [{ typeId: 123, index: 0, count: 2, active: 1 }]
+    state.cargo = [{ typeId: 99, count: 7 }, { typeId: 99, count: 8 }]
+    const before = structuredClone(state), admissions: number[] = []
+    const next = await changeRackState(state, { ...catalog,
+      states: async id => available(id === 42 ? ['offline', 'online', 'active'] : ['offline', 'online']),
+      acceptedStates: async id => { admissions.push(id); return available(['offline', 'online', 'active', 'overload']) },
+    }, 'med', 'active')
+    expect(next).toEqual({ ...before, input: { ...before.input, modules: before.input.modules.map((module, index) =>
+      index === 0 ? { ...module, state: 'active' } : module) } })
+    expect(admissions).toEqual([42])
+    expect(state).toEqual(before)
+  })
+  it('preserves a batch atomically when capability or admission is unknown, rejected, or fails', async () => {
+    const state = emptyFitting(587)
+    state.input.modules = [0, 1].map(index => ({ rack: 'med', index, typeId: 42 + index, state: 'online' }))
+    const before = structuredClone(state)
+    const unavailable = { status: 'unavailable' as const, reason: 'Synthetic missing capability' }
+    for (const client of [
+      { ...catalog, states: undefined },
+      { ...catalog, states: async (id: number) => id === 43 ? unavailable : available<ModuleState[]>(['online', 'active']) },
+      { ...catalog, acceptedStates: async (id: number) => id === 43 ? unavailable : available<ModuleState[]>(['online', 'active']) },
+      { ...catalog, acceptedStates: async (id: number) => available<ModuleState[]>(id === 43 ? ['online'] : ['online', 'active']) },
+      { ...catalog, acceptedStates: async (id: number) => { if (id === 43) throw new Error('Synthetic failed lookup'); return available<ModuleState[]>(['active']) } },
+    ]) {
+      await expect(changeRackState(state, client, 'med', 'active')).rejects.toThrow()
+      expect(state).toEqual(before)
+    }
+  })
+  it('does not admit empty, current or explicitly ineligible subsets or non-module racks', async () => {
+    const state = emptyFitting(587), calls: number[] = []
+    state.input.modules = [{ rack: 'med', index: 0, typeId: 42, state: 'online' },
+      { rack: 'rig', index: 0, typeId: 43, state: 'online' }]
+    const client = { ...catalog, states: async () => available<ModuleState[]>(['offline', 'online']),
+      acceptedStates: async (id: number) => { calls.push(id); return available<ModuleState[]>(['online', 'active']) } }
+    for (const [rack, value] of [['med', 'online'], ['med', 'active'], ['high', 'active'], ['rig', 'active'], ['sub', 'offline']] as const) {
+      expect(await changeRackState(state, client, rack, value)).toEqual(state)
+    }
+    expect(calls).toEqual([])
   })
   it('keeps GUI inventories separate and projects drones and ordered cargo into the Host fit', async () => {
     let state = await install(emptyFitting(587), catalog, 123, { bay: 'drone' })

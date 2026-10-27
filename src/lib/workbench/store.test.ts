@@ -403,7 +403,7 @@ describe('ordered workbench edits', () => {
     expect(store.fitting.input.modules).toEqual([])
   })
 
-  it('keeps rack changes atomic when one module lacks the requested state, then continues with the next edit', async () => {
+  it('changes the eligible rack subset atomically, then continues with the next edit', async () => {
     const store = new WorkbenchStore()
     store.catalogClient = catalog
     await store.requestEquipmentEdit(moduleRequest(41))
@@ -412,11 +412,55 @@ describe('ordered workbench edits', () => {
     const state = store.setRackState('med', 'active')
     const add = store.requestEquipmentEdit(cargo(99))
     await state
-    expect(renderWorkbenchNotice('zh-CN', store.message)).toContain('目录未声明')
-    expect(store.fitting.input.modules.map(module => module.state)).toEqual(['online', 'online'])
+    expect(store.fitting.input.modules.map(module => module.state)).toEqual(['active', 'online'])
     await add
-    expect(store.past).toHaveLength(3)
+    expect(store.past).toHaveLength(4)
     expect(store.fitting.cargo).toEqual([{ typeId: 99, count: 1 }])
+    store.undo(); store.undo()
+    expect(store.fitting.input.modules.map(module => module.state)).toEqual(['online', 'online'])
+    expect(store.fitting.cargo).toEqual([])
+    store.redo()
+    expect(store.fitting.input.modules.map(module => module.state)).toEqual(['active', 'online'])
+  })
+
+  it('keeps failed or no-op rack changes out of history and does not erase redo', async () => {
+    const store = new WorkbenchStore()
+    store.catalogClient = catalog
+    await store.requestEquipmentEdit(moduleRequest(41))
+    await store.requestEquipmentEdit(moduleRequest(42))
+    store.undo()
+    const before = structuredClone({ snapshot: store.snapshot(), past: store.past, future: store.future })
+    await store.setRackState('med', 'online')
+    await store.setRackState('high', 'active')
+    store.catalogClient = { ...catalog, states: async () => available<ModuleState[]>(['online']) }
+    await store.setRackState('med', 'active')
+    expect({ snapshot: store.snapshot(), past: store.past, future: store.future }).toEqual(before)
+    store.catalogClient = { ...catalog, states: async () => ({ status: 'unavailable', reason: 'Synthetic unavailable' }) }
+    await store.setRackState('med', 'active')
+    expect(store.message).toEqual({ key: 'fitting.catalogUnavailable', params: {} })
+    expect({ snapshot: store.snapshot(), past: store.past, future: store.future }).toEqual(before)
+  })
+
+  it.each(['undo', 'open', 'catalog'] as const)('retires a pending rack subset on %s and ignores late metadata', async action => {
+    const store = new WorkbenchStore()
+    store.catalogClient = catalog
+    await store.requestEquipmentEdit(moduleRequest(41))
+    const declared = deferred<Availability<ModuleState[]>>()
+    const lookup = vi.fn(() => declared.promise)
+    store.catalogClient = { ...catalog, states: lookup }
+    const pending = store.setRackState('med', 'active')
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled())
+    if (action === 'undo') store.undo()
+    if (action === 'catalog') store.catalogClient = catalog
+    if (action === 'open') {
+      void store.open({ ...exampleFits[0]!, id: 'new-rack-owner' })
+      await store.resolveTransition('discard')
+    }
+    await pending
+    const after = structuredClone({ snapshot: store.snapshot(), past: store.past, future: store.future, message: store.message })
+    declared.resolve(available(['online', 'active']))
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    expect({ snapshot: store.snapshot(), past: store.past, future: store.future, message: store.message }).toEqual(after)
   })
 
   it.each(['undo', 'open', 'catalog', 'leave'] as const)('explicit %s cancels active and queued edits, reports it, and does not wait for the old client', async action => {

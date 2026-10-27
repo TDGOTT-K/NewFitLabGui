@@ -100,6 +100,25 @@ export async function changeState(state: FittingState, client: CatalogClient, mo
   if (current) current.state = value
   return next
 }
+/** Rack actions use declared presentation capabilities, not the potentially
+ * broader wire admission. Prepare the whole eligible subset before committing. */
+export async function changeRackState(state: FittingState, client: CatalogClient, rack: Rack, value: ModuleState): Promise<FittingState> {
+  let next = structuredClone(state)
+  if (!['high', 'med', 'low'].includes(rack)) return next
+  const capabilities = new Map<number, ModuleState[]>()
+  const affected: FitModule[] = []
+  for (const module of state.input.modules.filter(module => module.rack === rack && module.state !== value)) {
+    if (!capabilities.has(module.typeId)) {
+      const declared = await client.states?.(module.typeId)
+      // An unknown capability is not an explicit declaration of ineligibility.
+      if (declared?.status !== 'available') return fail(missing)
+      capabilities.set(module.typeId, declared.value)
+    }
+    if (capabilities.get(module.typeId)!.includes(value)) affected.push(module)
+  }
+  for (const module of affected) next = await changeState(next, client, module, value)
+  return next
+}
 export function filterTarget(filter: CatalogFilter, selected: EditTarget | null): EditTarget | null {
   if (filter && 'bay' in filter) return filter
   if (filter && 'rack' in filter && filter.rack !== undefined && filter.index !== undefined) {
