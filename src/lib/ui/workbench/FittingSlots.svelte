@@ -18,6 +18,12 @@
     sub: { key: 'slots.sub', params: {} } satisfies Message,
   }
   const batchStates: ModuleState[] = ['active', 'online', 'offline', 'overload']
+  const batchLabels: Record<ModuleState, Message> = {
+    active: { key: 'slots.rackEnable', params: {} } satisfies Message,
+    online: { key: 'slots.rackDisable', params: {} } satisfies Message,
+    offline: { key: 'slots.offline', params: {} } satisfies Message,
+    overload: { key: 'slots.overload', params: {} } satisfies Message,
+  }
   const stateLabels: Record<ModuleState, Message> = {
     offline: { key: 'slots.offline', params: {} } satisfies Message,
     online: { key: 'slots.online', params: {} } satisfies Message,
@@ -99,13 +105,16 @@
     event.preventDefault(); event.stopPropagation()
     menuOrigin = event.currentTarget as HTMLElement
     const bounds = menuOrigin.getBoundingClientRect()
-    menuLeft = Math.max(0, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - 210))
-    menuTop = Math.max(0, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - 250))
+    menuLeft = rack ? (event instanceof MouseEvent && event.clientX || bounds.left) :
+      Math.max(0, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - 210))
+    menuTop = rack ? (event instanceof MouseEvent && event.clientY || bounds.bottom) :
+      Math.max(0, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - 250))
     menuTarget = target; menuRack = rack
     await tick()
     if (menu) {
-      menuLeft = Math.max(0, Math.min(menuLeft, innerWidth - menu.offsetWidth))
-      menuTop = Math.max(0, Math.min(menuTop, innerHeight - menu.offsetHeight))
+      const inset = rack ? 8 : 0
+      menuLeft = Math.max(inset, Math.min(menuLeft, innerWidth - menu.offsetWidth - inset))
+      menuTop = Math.max(inset, Math.min(menuTop, innerHeight - menu.offsetHeight - inset))
       menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
     }
   }
@@ -252,16 +261,26 @@
   {/each}
 </div>
 <div class="hint">{t('slots.selectionHint')}<br />{t('slots.keyboardHint')}</div>
+{#snippet rackIcon(action: ModuleState | 'remove')}
+  <svg class="menu-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+    {#if action === 'active'}<path d="m8 5 10 7-10 7Z" />
+    {:else if action === 'online'}<rect x="6" y="6" width="12" height="12" rx="1" />
+    {:else if action === 'offline'}<path d="M12 3v8M6.4 5.8a8 8 0 1 0 11.2 0" />
+    {:else if action === 'overload'}<path d="m13 2-8 12h6l-1 8 9-13h-6Z" />
+    {:else}<path d="M10 5H5v14h5M9 12h12m-4-4 4 4-4 4" />{/if}
+  </svg>
+{/snippet}
 {#if menuTarget || menuRack}
-  <div class="fitting-menu" role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
+  <div class="fitting-menu" class:rack-menu={menuRack !== null} role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
     {#if menuRack}
       {@const rack = menuRack}
-      {#each batchStates as state}<button role="menuitem" disabled={
+      <div class="menu-title">{t('slots.rackTitle', { rack: renderMessage(labels[rack]) })}</div>
+      {#each batchStates as state}<button role="menuitem" class:rack-overload={state === 'overload'} aria-label={t('slots.rackState', { state: renderMessage(batchLabels[state]) })} disabled={
         !workbench.fitting.input.modules.some(m => m.rack === rack && m.state !== state && supportedStates[m.typeId]?.includes(state))}
-        onclick={() => rackState(rack, state)}>{t('slots.rackState', { state: renderMessage(stateLabels[state]) })}</button>{/each}
-      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{t('slots.removeRack')}</button>
-      <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack && m.chargeTypeId != null)}
-        onclick={() => { workbench.removeRackAmmo(rack); closeMenu() }}>{t('slots.removeAmmo')}</button>
+        onclick={() => rackState(rack, state)}>{@render rackIcon(state)}<span>{t('slots.rackState', { state: renderMessage(batchLabels[state]) })}</span></button>{/each}
+      <button role="menuitem" aria-label={t('slots.removeRack')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{@render rackIcon('remove')}<span>{t('slots.removeRack')}</span></button>
+      <button role="menuitem" aria-label={t('slots.removeAmmo')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack && m.chargeTypeId != null)}
+        onclick={() => { workbench.removeRackAmmo(rack); closeMenu() }}>{@render rackIcon('remove')}<span>{t('slots.removeAmmo')}</span></button>
     {:else if menuTarget && 'rack' in menuTarget}
       {@const target = menuTarget}
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
@@ -336,4 +355,12 @@
   .fitting-menu .module-state-action { display: flex; align-items: center; gap: 10px; }
   .menu-action-label { flex: 1; }
   .menu-selected-icon { width: 13px; height: 13px; flex-shrink: 0; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .fitting-menu.rack-menu { z-index: 100; width: 250px; min-width: 0; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 5px; border-color: var(--floating-border); box-shadow: 0 14px 50px var(--shadow); animation: appear .1s ease-out; }
+  .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow-wrap: anywhere; }
+  .rack-menu button { display: flex; align-items: center; gap: 10px; padding: 9px; font-size: 12px; }
+  .rack-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
+  .rack-menu button.rack-overload { color: var(--rack-menu-overload); }
+  .menu-action-icon { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  @keyframes appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .fitting-menu.rack-menu { animation: none; } }
 </style>

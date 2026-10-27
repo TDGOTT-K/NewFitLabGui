@@ -695,8 +695,11 @@ export interface MessageParams {
   'slots.overload': Record<string, never>
   'slots.quantity': Record<string, never>
   'slots.rackActions': { rack: string | number }
+  'slots.rackDisable': Record<string, never>
+  'slots.rackEnable': Record<string, never>
   'slots.rackMenu': Record<string, never>
   'slots.rackState': { state: string | number }
+  'slots.rackTitle': { rack: string | number }
   'slots.removeAmmo': Record<string, never>
   'slots.removeItem': { name: string | number }
   'slots.removeModule': Record<string, never>
