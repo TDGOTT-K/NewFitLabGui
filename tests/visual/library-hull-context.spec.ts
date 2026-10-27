@@ -83,6 +83,62 @@ test('explicit hull context offers old two actions without selecting or committi
   })).toBe(before)
 })
 
+test('hull and personal-row keyboard menus replace each other without changing the working draft', async ({ page }) => {
+  await library(page, true)
+  const id = await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    await workbench.newPersonal(587, 'Synthetic menu draft')
+    return workbench.fit.id
+  })
+  const row = page.locator(`[data-fit-id="${id}"]`), before = await snapshot(page)
+  await row.press('Shift+F10')
+  await expect(page.locator('.library-row-menu')).toBeVisible()
+  await hull(page).press('ContextMenu')
+  await expect(menu(page)).toBeVisible()
+  await expect(page.locator('.library-row-menu')).not.toBeVisible()
+  await row.press('ContextMenu')
+  await expect(menu(page)).not.toBeVisible()
+  await expect(page.locator('.library-row-menu')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '重命名', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
+  expect(await snapshot(page)).toBe(before)
+  expect((await harness(page)).writes).toBe(0)
+})
+
+test('hull form edits do not evaluate or save, and creation preserves independent plan drafts', async ({ page }) => {
+  await library(page, true, true)
+  await expect(hull(page)).toContainText('裂谷级')
+  await expect.poll(() => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return workbench.computation.evaluation?.status
+  })).toBe('unavailable')
+  const plans = await page.evaluate(async () => {
+    const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
+    loadoutDrafts.fitting.plan = { id: 'synthetic-fitting-plan', name: 'Independent fitting plan', items: [] }
+    loadoutDrafts.characters.plan = { id: 'synthetic-character-plan', name: 'Independent character plan', items: [] }
+    return [loadoutDrafts.fitting, loadoutDrafts.characters].map(draft => ({ plan: draft.plan, baseline: draft.baseline,
+      baseRevision: draft.baseRevision, dirty: draft.dirty, busy: draft.busy, blocksUnload: draft.blocksUnload }))
+  })
+  const before = await snapshot(page), calls = await harness(page)
+  await createForm(page)
+  await form(page).locator('#create-fit-name').fill('Synthetic independent creation')
+  await form(page).getByRole('button', { name: '添加标签', exact: true }).click()
+  await form(page).locator('.fit-tag-input').fill('Local only')
+  await form(page).locator('.fit-tag-input').press('Enter')
+  expect(await snapshot(page)).toBe(before)
+  expect((await harness(page)).evaluations).toBe(calls.evaluations)
+  expect((await harness(page)).writes).toBe(0)
+  await form(page).getByRole('button', { name: '创建装配', exact: true }).click()
+  await expect(page).toHaveURL(/#fitting$/)
+  expect((await harness(page)).writes).toBe(0)
+  expect(await page.evaluate(async () => {
+    const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
+    return [loadoutDrafts.fitting, loadoutDrafts.characters].map(draft => ({ plan: draft.plan, baseline: draft.baseline,
+      baseRevision: draft.baseRevision, dirty: draft.dirty, busy: draft.busy, blocksUnload: draft.blocksUnload }))
+  })).toEqual(plans)
+})
+
 test('hull menu keyboard, viewport and outside/route cancellation preserve tree scope', async ({ page }) => {
   await library(page)
   const before = await snapshot(page)

@@ -38,7 +38,7 @@
   let pathNames = $state<Record<string, HostNames>>({})
   let activeSearch: { adapter: CatalogClient; request: CatalogQuery; controller: AbortController; current: number } | undefined
   let mounted = true
-  onDestroy(() => { mounted = false; workbench.equipmentDrag = null })
+  onDestroy(() => { mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
   const tree = $derived(buildCatalogTree(results.items))
   const q = $derived(query.trim().toLocaleLowerCase())
   const filter = $derived(workbench.catalogFilter)
@@ -69,6 +69,7 @@
     const request = { query, filter, signal: controller.signal }
     const adapter = client
     const current = ++sequence
+    workbench.equipmentPreview.cancel()
     activeSearch = { adapter, request, controller, current }
     loading = true
     loadingMore = false; pageError = null; searchError = null
@@ -132,6 +133,7 @@
     closeMenu()
   }
   function drag(event: DragEvent, item: CatalogItem) {
+    workbench.equipmentPreview.cancel()
     if (!event.dataTransfer) return
     selected = item.typeId
     workbench.equipmentDrag = item.typeId
@@ -141,6 +143,7 @@
     closeMenu(false)
   }
   async function openMenu(event: MouseEvent | KeyboardEvent, item: CatalogItem | null, path: string[] | null = null) {
+    workbench.equipmentPreview.cancel()
     event.preventDefault(); event.stopPropagation()
     menuOrigin = event.currentTarget as HTMLElement
     const origin = menuOrigin.getBoundingClientRect(), generation = ++menuGeneration
@@ -272,14 +275,20 @@
   {#each node.items as item (item.typeId)}
     <div class="item" class:selected={selected === item.typeId} draggable="true" tabindex="0" role="button"
       data-id={item.typeId} aria-label={language.item(item)} aria-pressed={selected === item.typeId}
-      onclick={() => selected = item.typeId} onfocus={() => selected = item.typeId}
+      onclick={() => selected = item.typeId} onfocus={() => {
+        selected = item.typeId
+        if (workbench.equipmentDrag === null) workbench.queueEquipmentPreview(item.typeId, 'hover')
+      }}
+      onpointerenter={() => { if (workbench.equipmentDrag === null) workbench.queueEquipmentPreview(item.typeId, 'hover') }}
+      onpointerleave={() => { if (workbench.equipmentDrag === null) workbench.equipmentPreview.cancel() }}
+      onblur={() => { if (workbench.equipmentDrag === null) workbench.equipmentPreview.cancel() }}
       ondblclick={() => requestEdit(item, 'double-click')}
       onkeydown={event => {
         if (event.key === 'Enter') { event.preventDefault(); requestEdit(item, 'keyboard') }
         else if (event.key === ' ') { event.preventDefault(); selected = item.typeId }
         else if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, item)
       }} oncontextmenu={event => openMenu(event, item)}
-      ondragstart={event => drag(event, item)} ondragend={() => workbench.equipmentDrag = null}>
+      ondragstart={event => drag(event, item)} ondragend={() => { workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() }}>
       <img src={`https://images.evetech.net/types/${item.typeId}/icon?size=64`} alt="" loading="lazy" draggable="false" />
       <span>{language.item(item)}</span><em>{tierBadge(item)}</em>
     </div>

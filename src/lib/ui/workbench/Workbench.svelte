@@ -16,8 +16,16 @@
   onMount(() => { if (!workbench.personalStatus) workbench.retain() })
   // Hiding this view does not discard its store-owned draft or queued edits.
   // Only an explicit guarded replacement/quit, undo or catalog switch cancels.
-  onDestroy(() => { workbench.equipmentDrag = null; itemInfo.close(false) })
+  onDestroy(() => { workbench.equipmentDrag = null; workbench.equipmentPreview.cancel(); itemInfo.close(false) })
 </script>
+
+<svelte:window onblur={() => workbench.equipmentPreview.cancel()} onhashchange={() => workbench.equipmentPreview.cancel()}
+  ondragend={() => workbench.equipmentPreview.cancel()}
+  onkeydown={event => { if (event.key === 'Escape') workbench.equipmentPreview.cancel() }}
+  ondragover={event => {
+    if (workbench.equipmentPreview.current?.source === 'drag' && !(event.target instanceof Element && event.target.closest('#slots .slot'))) workbench.equipmentPreview.cancel()
+  }}
+  ondragleave={event => { if (!event.relatedTarget && !event.clientX && !event.clientY) workbench.equipmentPreview.cancel() }} />
 
 <main id="editor-page" aria-label={personalLibrary.bridge ? t('personal.workbench') : t('workbench.fixtureLabel')}>
   <WorkbenchTitle />
@@ -29,7 +37,7 @@
       ondragover={event => { if (workbench.equipmentDrag !== null) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' } }}>
       {#if slots}{@render slots()}{:else}<FittingSlots />{/if}
     </section>
-    <aside class="inspector" aria-label={t('workbench.inspectorLabel')}>
+    <aside class="inspector" class:install-preview-active={!!workbench.equipmentPreview.result} aria-label={t('workbench.inspectorLabel')}>
       {#if inspector}{@render inspector()}{:else}<FittingInspector />{/if}
     </aside>
   </div>

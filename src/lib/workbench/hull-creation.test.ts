@@ -38,6 +38,19 @@ it('hull creation clones form tags into an unsaved empty draft without persisten
   expect(localStorage.setItem).not.toHaveBeenCalled(); expect(evaluate).not.toHaveBeenCalled()
 })
 
+it('hull creation after deletion starts a fresh editable lifetime without resurrecting or saving the deleted draft', async () => {
+  const store = await dirty()
+  expect(await store.deletePersonal(fit.id)).toBe(true)
+  expect(store.editorDeleted).toBe(true)
+  expect(await store.newPersonal(588, 'New after deletion', { tags: ['Local'] })).toBe(true)
+  expect(store.editorDeleted).toBe(false)
+  expect(store.fit.id).not.toBe(fit.id)
+  expect(store.fit).toMatchObject({ shipId: 588, name: 'New after deletion', tags: ['Local'] })
+  expect(store.dirty).toBe(true)
+  expect(store.transition).toBeNull()
+  expect(personalLibrary.save).not.toHaveBeenCalled()
+})
+
 it('hull creation dirty consent cancel leaves selection, fitting and history unchanged', async () => {
   const store = await dirty(), before = state(store)
   const creating = store.newPersonal(588, 'New', { tags: ['Local'] })

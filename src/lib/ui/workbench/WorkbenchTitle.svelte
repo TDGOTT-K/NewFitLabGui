@@ -9,6 +9,7 @@
   import PersonalFitActions from '../PersonalFitActions.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import PilotDialog from './PilotDialog.svelte'
+  import EquipmentPreview from './EquipmentPreview.svelte'
 
   let renaming = $state(false)
   let name = $state('')
@@ -19,7 +20,6 @@
   let tagInput = $state<HTMLInputElement>()
   let renameButton = $state<HTMLButtonElement>()
   let addTagButton: HTMLButtonElement
-  let notesButton: HTMLButtonElement
   let notesDialog: HTMLDialogElement
   let notesInput: HTMLTextAreaElement
   let unavailableDialog: HTMLDialogElement
@@ -60,6 +60,8 @@
   }
   function editNotes() {
     notes = workbench.fit.notes
+    // Native dialog dismissal restores its opener synchronously. Its later
+    // close notification must not reclaim focus from a newer picker action.
     notesDialog.showModal(); notesInput.focus()
   }
   function applyNotes(event: SubmitEvent) {
@@ -124,7 +126,7 @@
     </div>
   </div>
   <section class="fit-notes" aria-label={t('workbenchTitle.notes')}>
-    <div class="fit-notes-heading"><span>{t('workbenchTitle.notesLabel')}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={t('workbenchTitle.editNotes')} title={t('workbenchTitle.editNotesHint')} bind:this={notesButton} onclick={editNotes}>{@render pencil()}</button></div>
+    <div class="fit-notes-heading"><span>{t('workbenchTitle.notesLabel')}</span><button id="edit-fit-notes" class="edit-name-icon" aria-label={t('workbenchTitle.editNotes')} title={t('workbenchTitle.editNotesHint')} onclick={editNotes}>{@render pencil()}</button></div>
     <div id="fit-notes-text" class:is-empty={!workbench.fit.notes}>{workbench.fit.notes || t('workbenchTitle.noNotes')}</div>
   </section>
   <div class="fit-actions">
@@ -150,10 +152,11 @@
       <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : t('workbenchTitle.scenarioHint')} onclick={() => explain('scenario')}>{personalLibrary.bridge ? t('fit.scenarioControls') : t('workbenchTitle.scenario')}</button>
     </div>
     {#if personalLibrary.bridge}<div class="personal-actions"><PersonalFitActions /></div>{/if}
+    <EquipmentPreview />
   </div>
 </div>
 
-<dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title" onclose={() => notesButton.focus()}>
+<dialog class="notes-dialog" bind:this={notesDialog} aria-labelledby="notes-title">
   <div class="dialog-heading"><b id="notes-title">{t('workbenchTitle.notes')}</b><button aria-label={t('workbenchTitle.closeNotes')} onclick={() => notesDialog.close()}>×</button></div>
   <form id="fit-notes-form" onsubmit={applyNotes}>
     <label for="notes-input">{t('workbenchTitle.notesLabel')}</label>
@@ -195,7 +198,7 @@
   .fit-notes-heading .edit-name-icon { width: 24px; height: 24px; padding: 3px; }
   #fit-notes-text { font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; scrollbar-width: thin; min-height: 0; }
   #fit-notes-text.is-empty { color: var(--muted); }
-  .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .fit-actions { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; position: relative; }
   .personal-actions { display: flex; width: 100%; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
   #save { width: 100%; text-align: right; font-size: 11px; color: var(--muted); }
   .pilot-identity { display: flex; align-items: center; gap: 10px; border: 0; padding: 5px 8px; text-align: left; background: transparent; max-width: 100%; min-width: 0; }

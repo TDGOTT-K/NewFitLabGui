@@ -1,10 +1,11 @@
-import { _electron, expect, test } from '@playwright/test'
+import { _electron, expect, test, type Page } from '@playwright/test'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { catalogs } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
+import { expectedQuitClickInterruption, type QuitConsentProof } from '../helpers/quit-consent'
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'new', 'GUI interaction only') })
 
@@ -208,8 +209,41 @@ for (const choice of ['save', 'discard'] as const) {
   })
 }
 
-for (const action of ['window-close', 'app-quit'] as const) for (const choice of ['cancel', 'discard', 'save'] as const) {
-  test(`real Electron ${action}: draft ${choice} before close, synthetic disk/restart proof`, async ({ baseURL }) => {
+// Pinned Playwright 1.55 in-process driver instrumentation, not an application
+// delay. Deliver the real mouse release, but withhold its protocol acknowledgement
+// until target disposal rejects the pending command. All other traffic, including
+// trusted-click telemetry, close/exit events and the product IPC, flows normally.
+function holdClickCompletion(page: Page, order: string[]) {
+  type Message = { id?: number }
+  type Session = { send(method: string, params: { type?: string }): Promise<unknown>; _onMessage(message: Message): void;
+    _connection: { _lastId: number }; _callbacks: Map<number, unknown> }
+  const connection = (_electron as unknown as { _connection: {
+    toImpl(page: Page): { delegate: { rawMouse: { _client: Session } } }
+  } })._connection
+  const session = connection.toImpl(page).delegate.rawMouse._client
+  const send = session.send, onMessage = session._onMessage
+  let releaseId: number | undefined, held: Message | undefined
+  session.send = function (method, params) {
+    if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') {
+      releaseId = this._connection._lastId + 1; order.push('mouse-release-sent')
+    }
+    return send.call(this, method, params)
+  }
+  session._onMessage = function (message) {
+    if (message.id === releaseId && releaseId !== undefined) {
+      held = message; order.push('mouse-release-acknowledgement-held'); return
+    }
+    onMessage.call(this, message)
+  }
+  return () => {
+    session.send = send; session._onMessage = onMessage
+    if (held?.id && session._callbacks.has(held.id)) onMessage.call(session, held)
+  }
+}
+
+for (const action of ['window-close', 'app-quit'] as const) for (const choice of ['cancel', 'discard', 'save'] as const)
+for (const heldCompletion of action === 'app-quit' && choice === 'discard' ? [false, true] : [false]) {
+  test(`real Electron ${action}: draft ${choice} before close, synthetic disk/restart proof${heldCompletion ? ' with held mouse-release acknowledgement' : ''}`, async ({ baseURL }, info) => {
     const directory = await mkdtemp(join(tmpdir(), 'newfitlab-draft-quit-'))
     const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined))
     delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_ENGINE_DLL; delete env.FITLAB_MARKET_CONSENT
@@ -225,6 +259,21 @@ for (const action of ['window-close', 'app-quit'] as const) for (const choice of
       await page.reload(); await expect(page.locator('#editor-page h1')).toHaveText(first.name)
       await page.locator('#rename-fit').click(); await page.locator('.fit-name-input').fill('Quit synthetic edited')
       await page.locator('.fit-name-input').press('Enter')
+      // Observe only: retain the actual main guard and its sender/id checks.
+      // Stdout survives renderer disposal; it is not an alternative IPC route.
+      let mainOutput = ''
+      initialProcess.stdout!.on('data', data => { mainOutput += data.toString() })
+      await app.evaluate(({ BrowserWindow, ipcMain }) => {
+        const contents = BrowserWindow.getAllWindows()[0]!.webContents, send = contents.send
+        const record = (value: unknown) => process.stdout.write(`QUIT-CONSENT-PROOF ${JSON.stringify(value)}\n`)
+        contents.send = function (channel, ...args) {
+          if (channel === 'fitlab:draft-close-request') record({ request: args[0] })
+          send.call(this, channel, ...args)
+        }
+        ipcMain.on('fitlab:draft-close-reply', (event, reply) => {
+          if (event.sender === contents && reply?.approved === true) record({ approval: reply.id })
+        })
+      })
       if (action === 'window-close') await page.locator('.window-close').click()
       else await app.evaluate(({ app }) => { app.quit() })
       await expect(page.locator('#draft-transition-dialog')).toBeVisible()
@@ -235,8 +284,54 @@ for (const action of ['window-close', 'app-quit'] as const) for (const choice of
         await page.locator('#save-fit').click(); await expect(page.locator('#save')).toHaveText(catalogs['zh-CN']['personal.saved'])
         await app.close()
       } else {
+        const order: string[] = [], activations: { choice: string; trusted: boolean; active: boolean }[] = []
+        await page.exposeFunction('recordQuitConsent', (activation: typeof activations[number]) => {
+          activations.push(activation); order.push('trusted-consent-delivered')
+        })
+        await page.evaluate(() => document.addEventListener('click', event => {
+          const button = (event.target as Element).closest<HTMLButtonElement>('[data-draft-choice]')
+          if (button) void (window as unknown as { recordQuitConsent(value: unknown): Promise<void> }).recordQuitConsent({
+            choice: button.dataset.draftChoice, trusted: event.isTrusted, active: navigator.userActivation.isActive,
+          })
+        }, { capture: true }))
+        let crashed = false
+        page.once('crash', () => { crashed = true; order.push('renderer-crashed') })
+        page.once('close', () => order.push('page-closed'))
+        initialProcess.once('exit', (code, signal) => order.push(`process-exit:${code}:${signal}`))
         const closed = app.waitForEvent('close')
-        await page.locator(`[data-draft-choice="${choice}"]`).click(); await closed
+        void closed.then(() => order.push('application-closed'))
+        const restore = heldCompletion ? holdClickCompletion(page, order) : () => {}
+        let clickError: unknown
+        try {
+          await page.locator(`[data-draft-choice="${choice}"]`).click()
+          order.push('click-completed')
+        } catch (error) {
+          clickError = error; order.push('click-rejected')
+          if (!(error instanceof Error) || !/^locator\.click: Target page, context or browser has been closed(?:\r?\n|$)/.test(error.message)) throw error
+        } finally { restore() }
+        await closed
+        await expect.poll(() => initialProcess.exitCode).toBe(0)
+        const mainEvents = mainOutput.split(/\r?\n/).filter(line => line.startsWith('QUIT-CONSENT-PROOF '))
+          .map(line => JSON.parse(line.slice('QUIT-CONSENT-PROOF '.length)) as { request?: { id: string; kind: string }; approval?: string })
+        const proof: QuitConsentProof = { choice, activations, closed: true, crashed,
+          requests: mainEvents.flatMap(event => event.request ? [event.request] : []),
+          approvals: mainEvents.flatMap(event => event.approval ? [event.approval] : []),
+          exitCode: initialProcess.exitCode, signalCode: initialProcess.signalCode }
+        console.log('Consent close event order:', { action, heldCompletion, order, proof, clickError: clickError instanceof Error ? clickError.message : null })
+        await info.attach('consent-close-event-order', { body: JSON.stringify({ order, proof }), contentType: 'application/json' })
+        if (clickError && !expectedQuitClickInterruption(clickError, proof)) throw clickError
+        expect(activations).toEqual([{ choice, trusted: true, active: true }])
+        expect(proof.requests).toEqual([{ id: expect.any(String), kind: action === 'app-quit' ? 'quit' : 'close' }])
+        expect(proof.approvals).toEqual([proof.requests[0]!.id])
+        expect(proof.crashed).toBe(false); expect(proof.signalCode).toBeNull()
+        if (heldCompletion) {
+          // A response may already be lost on the wire when the target closes;
+          // either way this actual release remains unacknowledged until disposal.
+          expect(order).toContain('mouse-release-sent')
+          expect(order).toContain('click-rejected')
+          expect(order.indexOf('trusted-consent-delivered')).toBeLessThan(order.indexOf('page-closed'))
+          expect(order.indexOf('page-closed')).toBeLessThan(order.indexOf('click-rejected'))
+        }
       }
       await expect.poll(() => initialProcess.exitCode).toBe(0)
       app = await _electron.launch({ args: ['.'], env }); page = await app.firstWindow()
