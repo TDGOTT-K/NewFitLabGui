@@ -17,7 +17,7 @@
     rig: { key: 'slots.rig', params: {} } satisfies Message,
     sub: { key: 'slots.sub', params: {} } satisfies Message,
   }
-  const states: ModuleState[] = ['offline', 'online', 'active', 'overload']
+  const batchStates: ModuleState[] = ['active', 'online', 'offline', 'overload']
   const stateLabels: Record<ModuleState, Message> = {
     offline: { key: 'slots.offline', params: {} } satisfies Message,
     online: { key: 'slots.online', params: {} } satisfies Message,
@@ -256,8 +256,8 @@
   <div class="fitting-menu" role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
     {#if menuRack}
       {@const rack = menuRack}
-      {#each states.filter(state => workbench.fitting.input.modules.filter(m => m.rack === rack).some(m => supportedStates[m.typeId]?.includes(state))) as state}<button role="menuitem" disabled={
-        !workbench.fitting.input.modules.filter(m => m.rack === rack).every(m => supportedStates[m.typeId]?.includes(state))}
+      {#each batchStates as state}<button role="menuitem" disabled={
+        !workbench.fitting.input.modules.some(m => m.rack === rack && m.state !== state && supportedStates[m.typeId]?.includes(state))}
         onclick={() => rackState(rack, state)}>{t('slots.rackState', { state: renderMessage(stateLabels[state]) })}</button>{/each}
       <button role="menuitem" disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{t('slots.removeRack')}</button>
     {:else if menuTarget && 'rack' in menuTarget}

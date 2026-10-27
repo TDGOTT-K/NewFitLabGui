@@ -2,7 +2,7 @@ import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
-import { changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
+import { changeRackState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
 import { evaluationLimit, fittingFromShare } from '../share/codec'
@@ -393,10 +393,8 @@ export class WorkbenchStore {
   async setRackState(rack: Rack, state: ModuleState) {
     if (this.importedEquipment()) return
     const client = this.catalogClient
-    await this.enqueueEdit(async next => {
-      for (const module of next.input.modules.filter(m => m.rack === rack)) next = await changeState(next, client, module, state)
-      return next
-    }, { key: 'fitting.rackChanged', params: {} } satisfies Message, client)
+    await this.enqueueEdit(current => changeRackState(current, client, rack, state),
+      { key: 'fitting.rackChanged', params: {} } satisfies Message, client)
   }
   async setModuleState(module: FitModule, state: ModuleState) {
     if (this.importedEquipment()) return

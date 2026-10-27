@@ -192,6 +192,83 @@ test('module state menu retains declared capabilities without inventing unsuppor
   }
 })
 
+test('mixed rack state actions change only eligible modules and keep current choices inert', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogClient = { ...workbench.catalogClient,
+      states: async (id: number) => ({ status: 'available', value: id === 42 ? ['offline', 'online', 'active', 'overload'] : ['offline', 'online'] }),
+      // Wire admission may be broader than presentation capabilities; do not
+      // activate the passive type just because the wire accepts that value.
+      acceptedStates: async () => ({ status: 'available', value: ['offline', 'online', 'active', 'overload'] }),
+    }
+    workbench.fitting.input.modules = [
+      { rack: 'high', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'high', index: 1, typeId: 99, state: 'online' },
+      { rack: 'high', index: 2, typeId: 42, state: 'active' },
+      { rack: 'med', index: 0, typeId: 42, state: 'online' },
+    ]
+  })
+  await expect(slot(page, 1).locator('.module')).toContainText('测试弹药在线')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting, past: workbench.past,
+      future: workbench.future, revision: workbench.revision, inputVersion: workbench.computation.inputVersion,
+      selected: workbench.selectedTarget, filter: workbench.catalogFilter,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot(), trigger = page.getByRole('button', { name: '高槽批量操作' }), menu = page.getByRole('menu')
+  await trigger.click()
+  const activate = menu.getByRole('menuitem', { name: '整组激活', exact: true })
+  await expect(activate).toBeEnabled()
+  await expect(activate).toBeFocused() // Old order: Active, Online, Offline, Overload.
+  await expect(menu.getByRole('menuitem').first()).toHaveText('整组激活')
+  await expect(menu.getByRole('menuitem', { name: '整组超载', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+  await trigger.click()
+  await activate.click()
+  await expect(slot(page)).toHaveClass(/state-active/)
+  const changed = await readState(page)
+  expect(changed.input.modules).toEqual(before.fitting.input.modules.map((module: FitInput['modules'][number]) =>
+    module.rack === 'high' && module.index === 0 ? { ...module, state: 'active' } : module))
+  expect(changed.past).toBe(before.past.length + 1)
+  await expect(trigger).toBeFocused()
+  const after = await snapshot()
+  await trigger.click()
+  await expect(activate).toBeDisabled()
+  await activate.evaluate(button => (button as HTMLButtonElement).click())
+  await expect(menu.getByRole('menuitem', { name: '整组在线', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  expect(await snapshot()).toEqual(after)
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+  await page.locator('#redo').click()
+  expect((await readState(page)).input).toEqual(changed.input)
+  expect((await snapshot()).local).toEqual(before.local)
+  expect((await snapshot()).session).toEqual(before.session)
+})
+
+test('empty, passive-only and already-current racks retain four disabled or eligible state choices', async ({ page }) => {
+  await connectTestCatalog(page)
+  const trigger = page.getByRole('button', { name: '高槽批量操作' }), menu = page.getByRole('menu')
+  await trigger.click()
+  for (const state of ['激活', '在线', '离线', '超载']) await expect(menu.getByRole('menuitem', { name: `整组${state}`, exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogClient = { ...workbench.catalogClient, states: async () => ({ status: 'available', value: ['offline', 'online'] }) }
+    workbench.fitting.input.modules = [{ rack: 'high', index: 0, typeId: 42, state: 'online' }]
+  })
+  await expect(slot(page).locator('.module')).toContainText('测试装备在线')
+  await trigger.click()
+  for (const state of ['激活', '在线', '超载']) await expect(menu.getByRole('menuitem', { name: `整组${state}`, exact: true })).toBeDisabled()
+  await expect(menu.getByRole('menuitem', { name: '整组离线', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  expect((await readState(page)).past).toBe(0)
+})
+
 test('fixed layout, slot/bay selection, default unavailable capabilities and legacy isolation', async ({ page }) => {
   await expect(page.locator('.slot')).toHaveCount(13)
   await expect(page.locator('#fitting-source')).toContainText('固定视觉样例，非实时引擎')
