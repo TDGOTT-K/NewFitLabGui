@@ -36,7 +36,8 @@ const displayIdentity = (fit: WorkbenchFit) => ({ id: fit.id, shipId: fit.shipId
   ...(fit.characterId === undefined ? {} : { characterId: fit.characterId }) })
 interface Snapshot { metadata: FitMetadata; fitting: FittingState; identity?: Pick<WorkbenchFit, 'id' | 'shipId' | 'characterName' | 'characterId'> }
 type DraftIntent = { kind: 'fixture'; source: LibraryFit } | { kind: 'personal'; source: PersonalFit }
-  | { kind: 'new'; hullTypeId: number; name: string; tags: string[]; signal?: AbortSignal; accepted?: boolean } | { kind: 'import'; source: PortableFit }
+  | { kind: 'new'; hullTypeId: number; name: string; tags: string[]; signal?: AbortSignal; accepted?: boolean }
+  | { kind: 'import'; source: PortableFit; signal?: AbortSignal; accepted?: boolean }
   | { kind: 'quit' }
 export type DraftChoice = 'save' | 'discard' | 'cancel'
 export type WorkbenchNotice = Message | { kind: 'cancelled'; notice: WorkbenchNotice }
@@ -155,7 +156,7 @@ export class WorkbenchStore {
       if (choice === 'save') {
         if (!this.canSaveFullDraft) { this.transitionError = { key: 'draftGuard.saveUnavailable', params: {} }; return }
         const saved = await this.savePersonal()
-        // The creating form can close/leave while the old draft's Save is in
+        // The creating/importing form can close/leave while the old draft's Save is in
         // flight. A receipt may acknowledge that write, not revive its intent.
         if (this.intent !== intent) return
         if (!saved) { this.transitionError = personalLibrary.error ?? ({ key: 'draftGuard.saveFailed', params: {} } satisfies Message); return }
@@ -174,7 +175,7 @@ export class WorkbenchStore {
     answer?.(approved)
   }
   private async applyTransition(intent: DraftIntent): Promise<boolean> {
-    if (intent.kind === 'new' && intent.signal?.aborted) return false
+    if ((intent.kind === 'new' || intent.kind === 'import') && intent.signal?.aborted) return false
     this.applying = true
     try {
       if (intent.kind === 'quit') {
@@ -191,7 +192,12 @@ export class WorkbenchStore {
         // Creation commits before the awaiting consent acknowledgement resumes.
         // Closing the form cannot cancel or misreport that accepted draft.
         intent.accepted = true
-      } else if (intent.kind === 'import') this.replaceImport(intent.source)
+      } else if (intent.kind === 'import') {
+        this.replaceImport(intent.source)
+        // The commit precedes the awaiting consent acknowledgement. Abort may
+        // retire the dialog in that gap, but cannot unaccept its committed fit.
+        intent.accepted = true
+      }
       return true
     } finally { this.applying = false }
   }
@@ -296,7 +302,13 @@ export class WorkbenchStore {
       return next
     }, { key: 'loadouts.applied', params: {} } satisfies Message, client)
   }
-  importShare(fit: PortableFit) { return this.requestTransition({ kind: 'import', source: structuredClone($state.snapshot(fit)) }) }
+  importShare(fit: PortableFit, options: { signal?: AbortSignal } = {}) {
+    if (options.signal?.aborted) return Promise.resolve(false)
+    const intent: DraftIntent = { kind: 'import', source: structuredClone($state.snapshot(fit)), signal: options.signal }
+    const cancel = () => { if (this.intent === intent && !intent.accepted) this.finishTransition(false) }
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    return this.requestTransition(intent).finally(() => options.signal?.removeEventListener('abort', cancel))
+  }
   private replaceImport(fit: PortableFit) {
     const fitting = fittingFromShare(fit)
     const wasDeleted = this.editorDeleted
