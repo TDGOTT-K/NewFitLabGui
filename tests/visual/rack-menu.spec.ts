@@ -1,6 +1,79 @@
-import { expect, test, type Page } from '@playwright/test'
+import { writeFile } from 'node:fs/promises'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+
+async function resizeViewport(page: Page, size: { width: number; height: number }) {
+  const previous = page.viewportSize()
+  if (previous?.width === size.width && previous.height === size.height) return
+  // Geometry acknowledgement can precede native window.resize delivery. Arm
+  // first and cross that event/render before opening a menu that resize closes.
+  const boundary = await page.evaluateHandle(() => ({
+    delivered: new Promise<{ width: number; height: number; trusted: boolean }>(resolve => {
+      window.addEventListener('resize', event => {
+        requestAnimationFrame(() => resolve({ width: innerWidth, height: innerHeight, trusted: event.isTrusted }))
+      }, { once: true })
+    }),
+  }))
+  try {
+    await page.setViewportSize(size)
+    expect(await boundary.evaluate(async state => state.delivered)).toEqual({ ...size, trusted: true })
+  } finally {
+    await boundary.dispose()
+  }
+}
+
+type ResizeControl = {
+  hold: boolean
+  queued: (() => void)[]
+  events: { phase: string; trusted: boolean; width: number; height: number; rackMenu: boolean }[]
+}
+async function controlResizeDelivery(page: Page) {
+  await page.addInitScript(() => {
+    // Delay listener delivery, not viewport geometry or animation. The retained
+    // Event is Chromium's real trusted resize, not a dispatched synthetic event.
+    const state: ResizeControl = { hold: false, queued: [], events: [] }
+    ;(window as unknown as { rackResize: ResizeControl }).rackResize = state
+    const add = window.addEventListener.bind(window), remove = window.removeEventListener.bind(window)
+    const wrappers = new WeakMap<object, EventListener>()
+    window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) => {
+      if (!listener) return
+      if (type !== 'resize') return add(type, listener, options)
+      const wrapped: EventListener = event => {
+        const record = (phase: string) => state.events.push({ phase, trusted: event.isTrusted,
+          width: innerWidth, height: innerHeight, rackMenu: !!document.querySelector('.fitting-menu.rack-menu') })
+        const deliver = () => {
+          record('delivered')
+          if (typeof listener === 'function') listener.call(window, event)
+          else listener.handleEvent(event)
+        }
+        if (state.hold) { record('queued'); state.queued.push(deliver) }
+        else deliver()
+      }
+      wrappers.set(listener, wrapped); add(type, wrapped, options)
+    }) as typeof window.addEventListener
+    window.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) => {
+      if (listener) remove(type, type === 'resize' ? wrappers.get(listener) ?? listener : listener, options)
+    }) as typeof window.removeEventListener
+  })
+}
+const holdResize = (page: Page) => page.evaluate(() => {
+  const state = (window as unknown as { rackResize: ResizeControl }).rackResize
+  state.events = []; state.hold = true
+})
+const releaseResize = (page: Page) => page.evaluate(() => {
+  const state = (window as unknown as { rackResize: ResizeControl }).rackResize
+  state.hold = false; state.queued.splice(0).forEach(deliver => deliver())
+})
+const resizeTrace = (page: Page) => page.evaluate(() => (window as unknown as { rackResize: ResizeControl }).rackResize.events)
+const pendingResize = (page: Page) => page.evaluate(() => (window as unknown as { rackResize: ResizeControl }).rackResize.queued.length)
+async function retainResizeTrace(page: Page, info: TestInfo, name: string) {
+  const path = info.outputPath(`${name}.json`)
+  const trace = await resizeTrace(page)
+  await writeFile(path, JSON.stringify(trace, null, 2), { flag: 'wx' })
+  await info.attach(name, { path, contentType: 'application/json' })
+  console.info(name, JSON.stringify(trace))
+}
 
 async function connectRack(page: Page) {
   await page.goto('/#library')
@@ -80,7 +153,7 @@ test('rack menu clamps to eight-pixel edges and scrolls without affecting other 
   await connectRack(page)
   const trigger = page.getByRole('button', { name: '高槽批量操作' }), menu = page.getByRole('menu')
   for (const size of [{ width: 1440, height: 900 }, { width: 230, height: 220 }]) {
-    await page.setViewportSize(size)
+    await resizeViewport(page, size)
     await trigger.dispatchEvent('click', { clientX: size.width - 1, clientY: size.height - 1 })
     await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
     const rect = (await menu.boundingBox())!
@@ -97,9 +170,67 @@ test('rack menu clamps to eight-pixel edges and scrolls without affecting other 
     expect((await menu.boundingBox())!.x).toBe(8); expect((await menu.boundingBox())!.y).toBe(8)
     await page.keyboard.press('Escape')
   }
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await resizeViewport(page, { width: 1440, height: 900 })
   await page.locator('.slot[data-rack="high"][data-index="0"] .module').press('Shift+F10')
   await expect(menu).not.toHaveClass(/rack-menu/)
   await expect(menu.locator('.menu-title')).toHaveCount(0)
   await expect(menu).toHaveCSS('padding', '6px')
+})
+
+test('held native resize dismisses an already animated rack menu on delivery', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Current GUI only')
+  await controlResizeDelivery(page); await connectRack(page); await holdResize(page)
+  try {
+    await page.setViewportSize({ width: 230, height: 220 })
+    await expect.poll(() => pendingResize(page)).toBeGreaterThan(0)
+    expect(await resizeTrace(page)).toContainEqual({ phase: 'queued', trusted: true, width: 230, height: 220, rackMenu: false })
+    await page.getByRole('button', { name: '高槽批量操作' }).dispatchEvent('click', { clientX: 229, clientY: 219 })
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+    await expect(menu).toHaveCSS('transform', 'none')
+    await expect(menu).toBeVisible()
+    await releaseResize(page)
+    await expect(menu).toHaveCount(0)
+    expect(await resizeTrace(page)).toContainEqual({ phase: 'delivered', trusted: true, width: 230, height: 220, rackMenu: true })
+  } finally {
+    await releaseResize(page)
+    await retainResizeTrace(page, info, 'native-resize-dismissal')
+  }
+})
+
+test('rack viewport setup cannot open a menu before delayed native resize delivery', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Current GUI only')
+  await controlResizeDelivery(page); await connectRack(page); await holdResize(page)
+  const setViewportSize = page.setViewportSize.bind(page)
+  let acknowledged!: () => void
+  const acknowledgement = new Promise<void>(resolve => { acknowledged = resolve })
+  page.setViewportSize = async size => { await setViewportSize(size); acknowledged() }
+  let crossed = false
+  const opening = resizeViewport(page, { width: 230, height: 220 }).then(async () => {
+    crossed = true
+    await page.getByRole('button', { name: '高槽批量操作' }).dispatchEvent('click', { clientX: 229, clientY: 219 })
+  })
+  try {
+    await acknowledgement
+    await expect.poll(() => pendingResize(page)).toBeGreaterThan(0)
+    // Acknowledged geometry alone is not delivery. This assertion is red with
+    // the original setViewportSize-only setup, without relying on a race/sleep.
+    expect(crossed).toBe(false)
+    await releaseResize(page); await opening
+    expect(await resizeTrace(page)).toContainEqual({ phase: 'delivered', trusted: true, width: 230, height: 220, rackMenu: false })
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+    await expect(menu).toHaveCSS('transform', 'none')
+    await page.keyboard.press('End'); await expect(menu.getByRole('menuitem').last()).toBeFocused()
+    // The boundary must not remove the product's real resize dismissal.
+    await resizeViewport(page, { width: 240, height: 230 })
+    await expect(menu).toHaveCount(0)
+    expect((await resizeTrace(page)).filter(event => event.phase === 'delivered').every(event => event.trusted)).toBe(true)
+  } finally {
+    await releaseResize(page); await opening
+    page.setViewportSize = setViewportSize
+    await retainResizeTrace(page, info, 'native-resize-boundary')
+  }
 })
