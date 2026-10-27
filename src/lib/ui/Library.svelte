@@ -108,12 +108,17 @@
   let renameName = $state('')
   let renameBusy = $state(false)
   let renameError = $state(false)
-  let notice = $state(false)
+  let notice = $state<'renamed' | 'deleted' | null>(null)
+  let deleteDialog: HTMLDialogElement | undefined
+  let deleteTarget = $state<Pick<LibraryFit, 'id' | 'name'> | null>(null)
+  let deleteError = $state(false)
+  let deleteVersion = 0
   const pixels = (value: number) => `${value}px`
   $effect(() => {
     if (hidden) {
       tagPickerOpen = false; closeMenu(false)
       renameDialog?.close()
+      deleteDialog?.close()
     }
   })
 
@@ -130,7 +135,7 @@
   async function openRowMenu(event: MouseEvent | KeyboardEvent, fit: LibraryFit) {
     if (!personalLibrary.bridge || !fit.id.startsWith('personal-')) return
     event.preventDefault(); event.stopPropagation()
-    if (hidden || workbench.saving || renameDialog?.open) return
+    if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || deleteDialog?.open) return
     menuOrigin = event.currentTarget as HTMLButtonElement
     const bounds = menuOrigin.getBoundingClientRect(), version = ++menuVersion
     const x = event instanceof KeyboardEvent ? bounds.left : event.clientX
@@ -157,9 +162,27 @@
     try {
       const saved = await workbench.renamePersonal(id, renameName)
       if (renameTarget !== id) return
-      if (saved) { notice = true; renameDialog?.close() }
+      if (saved) { notice = 'renamed'; renameDialog?.close() }
       else renameError = true
     } finally { renameBusy = false }
+  }
+  async function openDelete() {
+    if (!menuFit || workbench.deletingId) return
+    const version = ++deleteVersion
+    deleteTarget = { id: menuFit.id, name: menuFit.name }; deleteError = false
+    closeMenu(false); await tick()
+    if (!hidden && deleteTarget && version === deleteVersion) deleteDialog?.showModal()
+  }
+  async function confirmDelete() {
+    const target = deleteTarget, version = deleteVersion
+    if (!target || workbench.deletingId) return
+    deleteError = false
+    const removed = await workbench.deletePersonal(target.id)
+    // Closing/navigating while IPC is pending cannot revoke a submitted write,
+    // but its receipt must not close another flow or steal its focus.
+    if (deleteVersion !== version) return
+    if (removed) { notice = 'deleted'; deleteDialog?.close() }
+    else deleteError = true
   }
   function dismissRowMenu(event: Event) {
     if (event instanceof PointerEvent && event.target instanceof Element && event.target.closest('.library-row-menu')) return
@@ -224,7 +247,12 @@
     const target = event.target
     if (!(target instanceof HTMLElement)) return
     if (menuFit && target.closest('.library-row-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault(); menu?.querySelector<HTMLButtonElement>('button')?.focus(); return
+      event.preventDefault()
+      const actions = [...menu!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = actions.indexOf(target as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? actions.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length
+      actions[next]?.focus(); return
     }
     if (target.closest('.library-tag-picker')) {
       const picker = target.closest('.library-tag-picker')!
@@ -351,11 +379,12 @@
     </aside>
     <section class="library-results" aria-label={t('library.resultsLabel')}>
       <div class="library-searchbar"><span id="library-count" role="status">{t('library.fitCount', { visible: visibleFits.length, count: allFits.length })}</span>
-        {#if notice}<span class="library-notice" role="status">{t('library.renamed')}</span>{/if}</div>
+        {#if notice}<span class="library-notice" role="status">{notice === 'renamed' ? t('library.renamed') : t('library.deleted')}</span>{/if}</div>
       <div id="library-list">
         {#each visibleFits as fit (fit.id)}
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}
-            disabled={renameBusy && renameTarget === fit.id} aria-busy={renameBusy && renameTarget === fit.id ? true : undefined}
+            disabled={renameBusy && renameTarget === fit.id || workbench.deletingId === fit.id}
+            aria-busy={renameBusy && renameTarget === fit.id || workbench.deletingId === fit.id ? true : undefined}
             oncontextmenu={event => openRowMenu(event, fit)}
             onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openRowMenu(event, fit) }}>
             <img src={fit.shipId === 587 ? 'rifter.png' : `https://images.evetech.net/types/${fit.shipId}/icon?size=64`} alt="" />
@@ -379,6 +408,7 @@
     style:left={pixels(menuPosition.x)} style:top={pixels(menuPosition.y)}>
     <div class="menu-title" translate="no">{menuFit.name}</div>
     <button role="menuitem" onclick={openRename}>{t('library.rename')}</button>
+    <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
   </div>
 {/if}
 <dialog class="library-rename-dialog" aria-label={t('library.renameTitle')} bind:this={renameDialog}
@@ -390,6 +420,17 @@
     <button type="submit" disabled={renameBusy || !renameName.trim()}>{t('draftGuard.save')}</button>
   </form></div>
   <p class="rename-error" role={renameError ? 'alert' : undefined}>{#if renameError}{personalLibrary.error ? renderMessage(personalLibrary.error) : t('draftGuard.saveFailed')}{/if}</p>
+</dialog>
+<dialog class="library-delete-dialog" aria-label={t('library.deleteTitle')} bind:this={deleteDialog}
+  aria-busy={!!workbench.deletingId}
+  onclose={() => { deleteVersion++; deleteTarget = null; focusRow() }}>
+  <div class="flow-head"><b>{t('library.deleteTitle')}</b><button type="button" aria-label={t('workbenchTitle.close')}
+    onclick={() => deleteDialog?.close()}>×</button></div>
+  <div class="flow-body">
+    <p>{t('library.deletePrompt', { name: deleteTarget?.name ?? '' })}</p>
+    <button id="library-confirm-delete" disabled={!!workbench.deletingId} onclick={confirmDelete}>{t('library.deleteTitle')}</button>
+  </div>
+  <p class="delete-error" role={deleteError ? 'alert' : undefined}>{#if deleteError}{personalLibrary.error ? renderMessage(personalLibrary.error) : t('library.deleteFailed')}{/if}</p>
 </dialog>
 <ShareDialog bind:open={shareOpen} />
 
@@ -457,18 +498,20 @@
   .library-fit-price > small { font-size: 10px; margin: 0 0 5px; }
   .library-empty { padding: 50px 20px; color: var(--muted); text-align: center; }
   .library-paste-space { min-height: 72px; flex: 1 0 72px; }
-  .library-row-menu, .library-row-menu :global(*), .library-rename-dialog, .library-rename-dialog :global(*) { box-sizing: border-box; }
+  .library-row-menu, .library-row-menu :global(*), .library-rename-dialog, .library-rename-dialog :global(*), .library-delete-dialog, .library-delete-dialog :global(*) { box-sizing: border-box; }
   .library-row-menu { position: fixed; z-index: 100; width: 250px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--floating-border); box-shadow: 0 14px 50px var(--shadow); padding: 5px; animation: library-menu-appear .1s ease-out; }
   .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow-wrap: anywhere; }
   .library-row-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; padding: 9px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
   .library-row-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
-  .library-rename-dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 0; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 20px 90px var(--dialog-shadow); }
-  .library-rename-dialog::backdrop { background: var(--shadow); }
+  .library-row-menu .danger { color: var(--danger); }
+  #library-confirm-delete { color: var(--danger); }
+  .library-rename-dialog, .library-delete-dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 0; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 20px 90px var(--dialog-shadow); }
+  .library-rename-dialog::backdrop, .library-delete-dialog::backdrop { background: var(--shadow); }
   .flow-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
   .flow-head b { min-width: 0; overflow-wrap: anywhere; }
   .flow-body { padding: 16px; max-height: 65vh; overflow: auto; scrollbar-width: thin; }
   .flow-body input { width: 100%; padding: 10px; margin: 0 0 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
-  .rename-error { color: var(--danger); padding: 0 16px; overflow-wrap: anywhere; }
+  .rename-error, .delete-error { color: var(--danger); padding: 0 16px; overflow-wrap: anywhere; }
   .library-notice { font-size: 11px; color: var(--accent); margin-left: 10px; max-width: 420px; }
   @keyframes library-menu-appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .library-row-menu { animation: none; } }
