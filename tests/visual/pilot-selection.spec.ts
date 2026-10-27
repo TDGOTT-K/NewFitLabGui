@@ -133,6 +133,74 @@ test('picker Escape respects composing input, handled editor keys and an active 
   expect(await state(page)).toBe(before)
 })
 
+test('a delayed Notes close notification cannot reclaim focus after picker Escape', async ({ page }, info) => {
+  await page.locator('#rename-fit').click()
+  await page.locator('.fit-name-input').fill('Synthetic metadata with history')
+  await page.locator('.fit-name-input').press('Enter')
+  await page.locator('#rename-fit').click()
+  await page.locator('.fit-name-input').fill('Synthetic redo entry')
+  await page.locator('.fit-name-input').press('Enter')
+  await page.keyboard.press('Control+z')
+  const before = await state(page)
+  expect(JSON.parse(before).past).toHaveLength(1)
+  expect(JSON.parse(before).future).toHaveLength(1)
+  const roster = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+  const trigger = page.locator('#pilot'), picker = page.locator('#pilot-dialog')
+  const notesButton = page.locator('#edit-fit-notes'), notes = page.locator('.notes-dialog')
+  await trigger.click()
+  await notesButton.focus(); await page.keyboard.press('Enter')
+  await expect(notes).toBeVisible()
+  await notes.locator('textarea').fill('Cancel without changing the fitting or history')
+  // Hold only the notification, not the browser's native dialog close/focus
+  // restoration. Deliver it explicitly after the next focus owner has acted.
+  await notes.evaluate(dialog => {
+    dialog.addEventListener('close', event => {
+      event.stopImmediatePropagation()
+      dialog.setAttribute('data-held-close-focus', document.activeElement?.id ?? '')
+    }, { capture: true, once: true })
+  })
+  await page.keyboard.press('Escape')
+  await expect(notes).not.toBeVisible()
+  await expect(notes).toHaveAttribute('data-held-close-focus', 'edit-fit-notes')
+  await expect(notesButton).toBeFocused()
+  await expect(picker).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(picker).not.toBeVisible(); await expect(trigger).toBeFocused()
+  const order = await notes.evaluate(dialog => {
+    const beforeDelivery = document.activeElement?.id
+    dialog.dispatchEvent(new Event('close'))
+    return { nativeCloseFocus: dialog.getAttribute('data-held-close-focus'),
+      beforeDelivery, afterDelivery: document.activeElement?.id }
+  })
+  console.log('Synthetic Notes close event order:', order)
+  await info.attach('notes-close-event-order', { body: JSON.stringify(order), contentType: 'application/json' })
+  await expect(trigger).toBeFocused()
+  expect(await state(page)).toBe(before)
+  expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(roster)
+})
+
+for (const action of ['Escape', 'Cancel', 'Close', 'Apply'] as const) {
+  test(`Notes ${action} retains native opener focus after its close notification`, async ({ page }) => {
+    const before = await state(page)
+    const roster = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+    const notesButton = page.locator('#edit-fit-notes'), notes = page.locator('.notes-dialog')
+    await notesButton.click()
+    await expect(notes.locator('textarea')).toBeFocused()
+    if (action !== 'Apply') await notes.locator('textarea').fill('Synthetic cancelled notes')
+    await notes.evaluate(dialog => {
+      dialog.addEventListener('close', () => dialog.setAttribute('data-close-delivered', 'true'), { once: true })
+    })
+    if (action === 'Escape') await page.keyboard.press('Escape')
+    else if (action === 'Close') await notes.locator('.dialog-heading button').click()
+    else await notes.getByRole('button', { name: action, exact: true }).click()
+    await expect(notes).not.toBeVisible()
+    await expect(notes).toHaveAttribute('data-close-delivered', 'true')
+    await expect(notesButton).toBeFocused()
+    expect(await state(page)).toBe(before)
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(roster)
+  })
+}
+
 test('pilot picker reads shared folders, searches names and keeps viewport bounds/scroll without changing snapshots', async ({ page }) => {
   await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({
     folders: [{ id: 'synthetic-folder', name: 'Synthetic folder' }],

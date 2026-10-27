@@ -80,6 +80,7 @@
   const name = (id: number) => items[id] ? language.item(items[id]!) : t('catalog.itemUnavailable', { typeId: id })
   function selected(target: EditTarget) { return JSON.stringify(workbench.selectedTarget) === JSON.stringify(target) }
   function select(target: EditTarget, toggle = true) {
+    workbench.equipmentPreview.cancel()
     closeMenu(false)
     const next = toggle && selected(target) ? null : target
     workbench.selectedTarget = next
@@ -125,6 +126,12 @@
     buttons[next]?.focus()
   }
   function drop(event: DragEvent, target: EditTarget) { workbench.dropEquipment(event, target) }
+  function previewDrop(event: DragEvent, target: EditTarget) {
+    if (workbench.equipmentDrag === null) return
+    event.preventDefault(); event.stopPropagation()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    workbench.queueEquipmentPreview(workbench.equipmentDrag, 'drag', target)
+  }
   async function rackState(rack: Rack, state: ModuleState) {
     closeMenu()
     await workbench.setRackState(rack, state)
@@ -133,7 +140,9 @@
 
 <svelte:window onpointerdown={event => {
   if (event.target instanceof Element && !event.target.closest('.fitting-menu, .rack-operations')) closeMenu(false)
-}} onblur={() => closeMenu(false)} />
+}} onwheel={event => {
+  if (event.target instanceof Element && !event.target.closest('.fitting-menu')) closeMenu(false)
+}} onresize={() => closeMenu(false)} onblur={() => closeMenu(false)} />
 
 <div class="panel-title">{t('slots.title')} <small>{t('slots.contextHint')}</small></div>
 <span class="sr-only" id="fitting-source">{layout?.source === 'display-fixture'
@@ -181,7 +190,10 @@
         {@const module = workbench.fitting.input.modules.find(m => m.rack === rack && m.index === index)}
         {@const target = { rack, index }}
         <div class="slot" class:selected={selected(target)} class:offline={module?.state === 'offline'}
+          class:preview-target={workbench.equipmentPreview.current?.item && workbench.equipmentPreview.current.phase !== 'unavailable' && JSON.stringify(workbench.equipmentPreview.current.target) === JSON.stringify(target)}
           class:state-active={module?.state === 'active'} class:state-overload={module?.state === 'overload'} data-rack={rack} data-index={index}
+          ondragover={event => previewDrop(event, target)}
+          ondragleave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) workbench.equipmentPreview.cancel() }}
           ondrop={event => drop(event, target)} role="group" aria-label={t('slots.slotLabel', { rack: renderMessage(labels[rack]), index: index + 1 })}>
           <div class="module" role="button" tabindex="0" data-fitted-type-id={module?.typeId} aria-label={t('slots.moduleLabel', { rack: renderMessage(labels[rack]), index: index + 1, name: module ? name(module.typeId) : t('slots.empty') })}
             onclick={() => select(target)} onkeydown={event => keySelect(event, target)} oncontextmenu={event => openMenu(event, target)}>
@@ -192,7 +204,7 @@
             {@const ammoTarget = { rack, index, ammo: true }}
             <div class="ammo" class:selected={selected(ammoTarget)} data-fitted-type-id={module.chargeTypeId} tabindex="0" role="button" aria-label={t('slots.ammoLabel', { name: name(module.typeId) })}
               onclick={() => select(ammoTarget)} onkeydown={event => keySelect(event, ammoTarget)} oncontextmenu={event => openMenu(event, ammoTarget)}
-              ondrop={event => drop(event, ammoTarget)}>
+              ondragover={event => previewDrop(event, ammoTarget)} ondrop={event => drop(event, ammoTarget)}>
               {#if module.chargeTypeId}<img src={`https://images.evetech.net/types/${module.chargeTypeId}/icon?size=64`} alt="" /><span>{name(module.chargeTypeId)}</span>
               {:else}<span>↳</span><span>{t('slots.ammoHint')}</span>{/if}
             </div>
@@ -253,8 +265,12 @@
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
       <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? t('slots.filterAmmo') : t('slots.filterModule')}</button>
       {#if module}
-        {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem"
-          onclick={() => { void workbench.setModuleState(module, state); closeMenu() }}>{renderMessage(stateLabels[state])}</button>{/each}{/if}
+        {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem" class="module-state-action"
+          disabled={module.state === state} aria-current={module.state === state ? 'true' : undefined}
+          onclick={() => { const selected = module; closeMenu(); void workbench.setModuleState(selected, state) }}>
+          <span class="menu-action-label">{renderMessage(stateLabels[state])}</span>
+          {#if module.state === state}<svg class="menu-selected-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>{/if}
+        </button>{/each}{/if}
         <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? t('slots.removeAmmo') : t('slots.removeModule')}</button>
         {#if !target.ammo || module.chargeTypeId}
           <button role="menuitem" onclick={() => {
@@ -276,6 +292,7 @@
   .slot-heading { display: flex; justify-content: space-between; flex-wrap: wrap; color: var(--muted); font-size: 11px; letter-spacing: 2px; padding: 15px 0 7px; }
   .slot { background: var(--row); margin-bottom: 6px; border: 1px solid var(--line); position: relative; transition: border-color .12s, background .12s; }
   .slot.selected, .ammo.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+  .slot.preview-target { outline: 1px dashed var(--hot); outline-offset: 2px; }
   .module { display: flex; align-items: center; gap: 10px; min-height: 53px; padding: 6px 9px; cursor: pointer; }
   .module img { width: 36px; height: 36px; flex-shrink: 0; }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -314,4 +331,7 @@
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }
   .fitting-menu { position: fixed; z-index: 10; min-width: 200px; max-width: min(360px, 100vw); padding: 6px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px var(--shadow); }
   .fitting-menu button { display: block; width: 100%; text-align: left; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .fitting-menu .module-state-action { display: flex; align-items: center; gap: 10px; }
+  .menu-action-label { flex: 1; }
+  .menu-selected-icon { width: 13px; height: 13px; flex-shrink: 0; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 </style>

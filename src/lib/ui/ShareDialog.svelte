@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, renderMessage } from '../settings/language.svelte'
   import type { Message } from '../i18n/keyed/messages'
-  import { tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { decodeFitCodes, parsedShareMessage, exportV2 } from '../share/codec'
   import { shareDiagnostic } from '../share/diagnostics'
   import { splitCodes } from '../share/frames'
@@ -18,17 +18,29 @@
   let candidate = $state.raw<PortableFit | null>(null)
   let busy = $state(false)
   let generation = 0
+  let importing: AbortController | null = null
+  function invalidate() {
+    generation++; importing?.abort(); importing = null; candidate = null; busy = false
+  }
+  onDestroy(invalidate)
   $effect(() => {
     if (open && !dialog.open) {
       origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      codes = ''; candidate = null; status = null; busy = false; generation++
+      invalidate(); codes = ''; status = null
       dialog.showModal()
-      void tick().then(() => textarea.focus())
       if (mode === 'export') void generate()
-    } else if (!open && dialog.open) dialog.close()
+      const current = generation
+      void tick().then(() => { if (current === generation && open && dialog?.open) textarea?.focus() })
+    } else if (!open && dialog.open) close()
   })
-  function close() { generation++; busy = false; candidate = null; open = false; origin?.focus() }
-  function reset() { generation++; candidate = null; busy = false; status = { key: 'share.changed', params: {} } satisfies Message }
+  function close(restoreFocus = true) {
+    invalidate(); open = false
+    if (dialog.open) dialog.close()
+    if (restoreFocus && origin?.isConnected) origin.focus()
+  }
+  // close events are queued: an old event must not cancel a newly opened dialog.
+  function closed() { if (open && dialog?.isConnected && !dialog.open) close() }
+  function reset() { invalidate(); status = { key: 'share.changed', params: {} } satisfies Message }
   async function parse() {
     const current = ++generation; candidate = null; busy = true; status = { key: 'share.parsing', params: {} } satisfies Message
     try {
@@ -47,26 +59,28 @@
     } catch (error) { if (current === generation) status = shareDiagnostic(error, { key: 'share.errorExport', params: {} } satisfies Message) }
     finally { if (current === generation) busy = false }
   }
-  async function apply() {
+  async function accept(save: boolean) {
     if (!candidate || busy) return
-    busy = true
-    const approved = await workbench.importShare(candidate)
-    busy = false
-    if (approved) { dialog.close(); open = false; window.location.hash = '#fitting' }
-  }
-  async function importPersonal() {
-    if (!candidate || busy) return
-    busy = true
-    if (!await workbench.importShare(candidate)) { busy = false; return }
-    const saved = await workbench.savePersonal()
-    busy = false
-    if (!saved) { status = personalLibrary.error; return }
-    dialog.close(); open = false; window.location.hash = '#fitting'
+    const current = ++generation, controller = new AbortController()
+    importing = controller; busy = true
+    const ownsDialog = () => current === generation && !controller.signal.aborted && open && dialog.open
+    try {
+      if (!await workbench.importShare(candidate, { signal: controller.signal }) || !ownsDialog()) return
+      if (save) {
+        const saved = await workbench.savePersonal()
+        if (!ownsDialog()) return
+        if (!saved) { status = personalLibrary.error; return }
+      }
+      close(); window.location.hash = '#fitting'
+    } finally { if (ownsDialog()) { busy = false; importing = null } }
   }
 </script>
 
-<dialog class="share-dialog" bind:this={dialog} aria-label={mode === 'import' ? t('share.importTitle') : t('share.exportTitle')} onclose={close}>
-  <div class="heading"><b>{mode === 'import' ? t('share.importTitle') : t('share.exportTitle')}</b><button aria-label={t('share.close')} onclick={() => dialog.close()}>×</button></div>
+<svelte:window onhashchange={() => { if (open) close(false) }} />
+
+<dialog class="share-dialog" bind:this={dialog} aria-label={mode === 'import' ? t('share.importTitle') : t('share.exportTitle')}
+  onclose={closed} oncancel={event => { event.preventDefault(); close() }}>
+  <div class="heading"><b>{mode === 'import' ? t('share.importTitle') : t('share.exportTitle')}</b><button aria-label={t('share.close')} onclick={() => close()}>×</button></div>
   {#if mode === 'import'}
     <p>{t('share.importNote')}</p>
     <p>{personalLibrary.bridge ? t('personal.importSafety') : t('share.importSafety')}</p>
@@ -80,8 +94,8 @@
     <section aria-label={t('share.previewTitle')}><h3 translate="no">{candidate.name}</h3><p data-share-counts>{candidate.cargo
       ? t('share.preview', { hull: candidate.hullTypeId, modules: candidate.slots.filter(s => s.typeId !== null).length, drones: candidate.drones.length, cargo: candidate.cargo.length })
       : t('share.previewMissingCargo', { hull: candidate.hullTypeId, modules: candidate.slots.filter(s => s.typeId !== null).length, drones: candidate.drones.length })}</p><p translate="no">{candidate.notes}</p></section>
-    <button disabled={busy} onclick={apply}>{t('share.apply')}</button>
-    {#if personalLibrary.bridge}<button disabled={busy} onclick={importPersonal}>{t('personal.import')}</button>{/if}
+    <button disabled={busy} onclick={() => accept(false)}>{t('share.apply')}</button>
+    {#if personalLibrary.bridge}<button disabled={busy} onclick={() => accept(true)}>{t('personal.import')}</button>{/if}
   {/if}
 </dialog>
 

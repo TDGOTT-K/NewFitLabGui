@@ -6,6 +6,7 @@ import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } fro
 import type { FitEvalRequest } from './host-contract'
 import lock from '../../../tools/host-artifact-lock.json'
 import { t } from '../i18n/keyed/messages'
+import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 
 afterEach(cleanupActiveOwnedElectron)
 
@@ -30,9 +31,7 @@ it('real Host equipment menu cancels without calculation or persistence; install
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
-      await page.locator('#new-personal-fit').click()
-      await page.getByRole('textbox', { name: t('zh-CN', 'personal.search') }).fill('Rifter')
-      await page.locator('[data-ship-id="587"]').click()
+      await createPersonalFit(page)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
       await page.locator('#search').fill('200mm AutoCannon II')
       const item = page.locator('#tree [data-id="2889"]')
