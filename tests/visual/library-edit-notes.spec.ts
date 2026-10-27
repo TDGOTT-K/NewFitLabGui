@@ -109,6 +109,7 @@ test('Library Edit notes on another row preserves dirty current editor, history 
   await dialog.getByRole('textbox').fill('  Other notes  ')
   await dialog.getByRole('button', { name: '保存备注', exact: true }).click(); await expect(dialog).not.toBeVisible()
   await expect(page.locator(`[data-fit-id="${id}"] .library-fit-notes`)).toHaveText('Other notes')
+  await expect(page.locator('.library-row').first()).toHaveAttribute('data-fit-id', id)
   expect(await state(page)).toEqual(before)
 })
 

@@ -601,8 +601,18 @@ export class WorkbenchStore {
     const current = this.fit.id === id, generation = this.draftGeneration
     if (!id.startsWith('personal-') || !current && !personalLibrary.fits.some(fit => fit.id === id)) return false
     this.saving = true
+    const promote = () => {
+      // Old Library notes prepends its returned row. Change only presentation
+      // order, not persisted selection/content or another editor's lifetime.
+      const saved = personalLibrary.fits.find(fit => fit.id === id)
+      if (saved) personalLibrary.fits = [saved, ...personalLibrary.fits.filter(fit => fit.id !== id)]
+    }
     try {
-      if (!current) return await personalLibrary.notes(id, notes)
+      if (!current) {
+        const saved = await personalLibrary.notes(id, notes)
+        if (saved) promote()
+        return saved
+      }
       while (this.pendingEdits.size && generation === this.draftGeneration) await this.editQueue
       if (generation !== this.draftGeneration || this.fit.id !== id) return false
       const snapshot = this.snapshot(), revision = this.revision
@@ -611,6 +621,7 @@ export class WorkbenchStore {
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       if (!await personalLibrary.save(record)) return false
+      promote()
       if (generation === this.draftGeneration && this.fit.id === id) {
         this.markSaved({ ...snapshot, metadata: { ...snapshot.metadata, notes } })
         const owned = revision === this.revision && sameDraftValue(this.snapshot(), snapshot)

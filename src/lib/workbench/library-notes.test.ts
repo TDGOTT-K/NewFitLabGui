@@ -67,6 +67,7 @@ describe('Library explicit notes receipt ownership (isolated synthetic persisten
     expect(await store.saveLibraryNotes(other.id, ' Other notes ')).toBe(true)
     expect(notes).toHaveBeenCalledExactlyOnceWith(other.id, 'Other notes')
     expect(save).not.toHaveBeenCalled(); expect(select).not.toHaveBeenCalled(); expect(state(store)).toBe(before)
+    expect(personalLibrary.fits[0]?.id).toBe(other.id)
   })
 
   it('saves a never-saved personal row only when explicitly requested', async () => {
