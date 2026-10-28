@@ -61,8 +61,7 @@ export function readCharacterDraft(storage: DraftStorage, library: CharacterStor
   const result = read(storage)
   if (result.status !== 'ok') return result
   if (!owned(result.value, library)) return { status: 'stale' }
-  // Returning to the original values is not a recoverable unsaved change. This
-  // also prevents resurrection if a no-op explicit Save could not retire storage.
+  // Returning to the original values is not a recoverable unsaved change.
   if (result.value.original && same(result.value.original, result.value.draft)) return { status: 'empty' }
   return result
 }
@@ -81,4 +80,15 @@ export function clearCharacterDraft(storage: DraftStorage): WriteResult {
   if (previous.status === 'empty') return { ok: true }
   try { storage.setItem(CHARACTER_DRAFT_KEY, 'null'); return { ok: true } }
   catch { return { ok: false, reason: 'write-failed' } }
+}
+/** Explicit Save transaction only. Session failure never authorizes a library write. */
+export function commitCharacterDraft(storage: DraftStorage, library: CharacterStorage, value: CharacterSessionDraft,
+  commit: () => boolean): { status: 'saved' | 'session-failed' } | { status: 'save-failed'; recovered: boolean } {
+  if (!valid(value) || !owned(value, library)) return { status: 'session-failed' }
+  const recovery = copy(value)
+  // Clearing must precede the library commit: a cached older edit could differ
+  // from both the current draft and a no-op Save of the original saved values.
+  if (!clearCharacterDraft(storage).ok) return { status: 'session-failed' }
+  try { if (commit()) return { status: 'saved' } } catch { /* Restore recovery below, never claim Save succeeded. */ }
+  return { status: 'save-failed', recovered: writeCharacterDraft(storage, library, recovery).ok }
 }

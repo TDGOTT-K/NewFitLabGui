@@ -12,7 +12,7 @@
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
-  import { readCharacterDraft, writeCharacterDraft, clearCharacterDraft } from '../../characters/session-draft'
+  import { readCharacterDraft, writeCharacterDraft, clearCharacterDraft, commitCharacterDraft } from '../../characters/session-draft'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -223,12 +223,15 @@
   }
   function save() {
     if (!draft || busy) return
+    if (storageProblem) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return }
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     const exists = data.characters.some(c => c.id === saved.id)
-    if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
-    // Save stays explicit and guarded by the library model. A failed session
-    // retirement cannot restore over its newly saved owner on the next document.
-    retireDraft()
+    const recovery = { version: 1 as const, selectedId, draft: saved, original: draftOriginal }
+    const result = commitCharacterDraft(session, data, recovery, () =>
+      persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] }))
+    sessionNotice = result.status === 'session-failed' || result.status === 'save-failed' && !result.recovered ? sessionFailed : null
+    if (result.status === 'save-failed') status = { key: 'characters.storageFailed', params: {} } satisfies Message
+    if (result.status !== 'saved') return
     selectedId = saved.id; draft = null; draftOriginal = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
   }
   async function rename(c: GuiCharacter) {

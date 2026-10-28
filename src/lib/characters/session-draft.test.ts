@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest'
 import assert from 'node:assert/strict'
-import { CHARACTER_DRAFT_KEY, clearCharacterDraft, readCharacterDraft, writeCharacterDraft, type CharacterSessionDraft } from './session-draft'
+import { CHARACTER_DRAFT_KEY, clearCharacterDraft, commitCharacterDraft, readCharacterDraft, writeCharacterDraft, type CharacterSessionDraft } from './session-draft'
 import { CHARACTER_KEY, readCharacters, writeCharacters, type CharacterStorage } from './model'
 
 const library = (): CharacterStorage => ({ folders: [{ id: 'folder', name: 'Synthetic Folder' }], characters: [
@@ -97,7 +97,7 @@ describe('strict independent GUI character session draft', () => {
     assert.deepEqual(clearCharacterDraft(quota), { ok: false, reason: 'write-failed' })
     assert.deepEqual(readCharacterDraft(quota, library()), { status: 'ok', value: copy() })
   })
-  it('does not resurrect an explicitly saved copy/edit if session retirement failed', () => {
+  it('rejects sessions whose new/existing identity no longer matches the saved owner', () => {
     const data = library(), draft = copy(), source = memory(JSON.stringify(draft))
     data.characters.push(structuredClone(draft.draft))
     assert.deepEqual(readCharacterDraft(source.storage, data), { status: 'stale' })
@@ -122,5 +122,40 @@ describe('strict independent GUI character session draft', () => {
     assert.equal(corrupt.writes.length, 0)
     assert.equal(session.raw, JSON.stringify(draft))
     assert.equal(session.writes.length, 0)
+  })
+  it('blocks the explicit library commit if session retirement fails, including stale-cache no-op Save', () => {
+    const data = library(), original = structuredClone(data.characters[0]!)
+    const current: CharacterSessionDraft = { version: 1, selectedId: original.id, original, draft: structuredClone(original) }
+    const older = structuredClone(current); older.draft.profile.levels[3300] = 4
+    const raw = JSON.stringify(older)
+    let commits = 0
+    const denied = { getItem: () => raw, setItem() { throw new Error('synthetic quota') } }
+    assert.deepEqual(commitCharacterDraft(denied, data, current, () => { commits++; return true }), { status: 'session-failed' })
+    assert.equal(commits, 0)
+    const source = memory(raw)
+    assert.deepEqual(commitCharacterDraft(source.storage, data, current, () => { commits++; return true }), { status: 'saved' })
+    assert.equal(commits, 1)
+    assert.equal(source.raw, 'null')
+    assert.deepEqual(readCharacterDraft(source.storage, data), { status: 'empty' })
+  })
+  it('restores exact session recovery on failed library commit without mutating saved originals', () => {
+    const value = copy(), data = library(), before = structuredClone(data), source = memory(JSON.stringify(value))
+    assert.deepEqual(commitCharacterDraft(source.storage, data, value, () => false), { status: 'save-failed', recovered: true })
+    assert.equal(source.writes.length, 2)
+    assert.equal(source.writes[0], 'null')
+    assert.deepEqual(JSON.parse(source.writes[1]!), value)
+    assert.deepEqual(readCharacterDraft(source.storage, data), { status: 'ok', value })
+    assert.deepEqual(data, before)
+  })
+  it('reports failed rollback rather than claiming recovery or Save succeeded', () => {
+    const value = copy(), source = memory(JSON.stringify(value))
+    let writes = 0
+    const quota = { getItem: source.storage.getItem, setItem(key: string, raw: string) {
+      if (++writes > 1) throw new Error('synthetic rollback quota')
+      source.storage.setItem(key, raw)
+    } }
+    assert.deepEqual(commitCharacterDraft(quota, library(), value, () => false), { status: 'save-failed', recovered: false })
+    assert.equal(source.raw, 'null')
+    assert.deepEqual(value, copy())
   })
 })
