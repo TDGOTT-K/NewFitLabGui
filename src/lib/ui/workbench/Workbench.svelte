@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../../settings/language.svelte"
   import { personalLibrary } from '../../library/personal.svelte'
-  import { onDestroy, onMount, type Snippet } from 'svelte'
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import WorkbenchTitle from './WorkbenchTitle.svelte'
   import WorkbenchStatus from './WorkbenchStatus.svelte'
@@ -17,6 +17,14 @@
   // Hiding this view does not discard its store-owned draft or queued edits.
   // Only an explicit guarded replacement/quit, undo or catalog switch cancels.
   onDestroy(() => { workbench.equipmentDrag = null; workbench.equipmentPreview.cancel(); itemInfo.close(false) })
+  const infoInputVersion = $derived(workbench.computation.inputVersion)
+  $effect(() => {
+    // Old scheduleAnalysis retires details when the editable calculation is
+    // invalidated, not when a reply arrives. Preview reads and view-only actions
+    // do not advance this store-owned input lifetime.
+    infoInputVersion
+    untrack(() => itemInfo.close())
+  })
 </script>
 
 <svelte:window onblur={() => workbench.equipmentPreview.cancel()} onhashchange={() => workbench.equipmentPreview.cancel()}
