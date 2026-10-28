@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, readCharacters, writeCharacters, validProfile, copyProfile, type CharacterStorage } from './model'
+import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, readCharacters, writeCharacters, validProfile, copyProfile, reorderCharacters, type CharacterStorage } from './model'
 import { ALL_FIVE, NO_SKILLS } from '../engine/types'
 
 const example = (): CharacterStorage => ({ folders: [{ id: 'folder', name: '测试' }], characters: [
@@ -14,6 +14,24 @@ function memory(raw: string | null) {
   } }
 }
 describe('independent GUI character storage', () => {
+  it('persists before/after row order without changing folders, profiles or the input', () => {
+    const data = example(), alpha = data.characters[0]!
+    data.characters.push({ ...alpha, id: 'beta', name: 'Beta', profile: { defaultLevel: 5, levels: { 3300: 0 } } },
+      { ...alpha, id: 'root', name: 'Root', folder: '' })
+    const original = structuredClone(data)
+    const before = reorderCharacters(data, 'beta', alpha.id, false)!
+    expect(before.characters.map(c => c.id)).toEqual(['beta', alpha.id, 'root'])
+    expect(before.folders).toEqual(data.folders)
+    expect(before.characters).toEqual([data.characters[1], alpha, data.characters[2]])
+    const source = memory(null)
+    expect(writeCharacters(source.storage, before)).toEqual({ ok: true })
+    expect(readCharacters(source.storage)).toEqual({ status: 'ok', data: before })
+    expect(reorderCharacters(before, 'beta', alpha.id, true)).toEqual(original)
+    expect(data).toEqual(original)
+    for (const [id, target, after] of [[alpha.id, alpha.id, false], ['missing', alpha.id, false],
+      ['all5', alpha.id, false], [alpha.id, 'missing', false], ['root', alpha.id, false],
+      ['beta', alpha.id, true]] as const) expect(reorderCharacters(data, id, target, after)).toBeNull()
+  })
   it('round-trips optional folder preferences without changing legacy records or independent profiles', () => {
     const data = example()
     data.folders.push({ id: 'open', name: 'Open' }, { id: 'legacy', name: 'Legacy' })
