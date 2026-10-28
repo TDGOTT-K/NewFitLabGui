@@ -69,6 +69,7 @@
   "characters.newFolder": "フォルダーを作成",
   "characters.import": "EVE 公式サイトからインポート",
   "characters.name": "キャラクター名",
+  "characters.copyName": "コピーの名前",
   "characters.confirm": "確認",
   "characters.discardTitle": "未保存の変更",
   "characters.discardPrompt": "未保存のキャラクター変更を破棄しますか？",

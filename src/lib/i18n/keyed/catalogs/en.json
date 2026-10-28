@@ -69,6 +69,7 @@
   "characters.newFolder": "New folder",
   "characters.import": "Import from EVE website",
   "characters.name": "Character name",
+  "characters.copyName": "Copy name",
   "characters.confirm": "Confirm",
   "characters.discardTitle": "Unsaved changes",
   "characters.discardPrompt": "Discard unsaved character changes?",

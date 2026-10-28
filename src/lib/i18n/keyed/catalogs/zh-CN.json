@@ -69,6 +69,7 @@
   "characters.newFolder": "新建文件夹",
   "characters.import": "从 EVE 官网导入",
   "characters.name": "角色名称",
+  "characters.copyName": "副本名称",
   "characters.confirm": "确定",
   "characters.discardTitle": "未保存的修改",
   "characters.discardPrompt": "尚有未保存的角色修改，是否放弃？",

@@ -69,6 +69,7 @@
   "characters.newFolder": "Nouveau dossier",
   "characters.import": "Importer depuis le site EVE",
   "characters.name": "Nom du personnage",
+  "characters.copyName": "Nom de la copie",
   "characters.confirm": "Confirmer",
   "characters.discardTitle": "Modifications non enregistrées",
   "characters.discardPrompt": "Abandonner les modifications du personnage ?",

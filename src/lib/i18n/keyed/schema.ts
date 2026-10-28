@@ -122,6 +122,7 @@ export interface MessageParams {
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
   'characters.copyAction': Record<string, never>
+  'characters.copyName': Record<string, never>
   'characters.copyTitle': Record<string, never>
   'characters.create': Record<string, never>
   'characters.custom': Record<string, never>

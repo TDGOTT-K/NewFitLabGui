@@ -17,7 +17,7 @@ it('native character name prompts accept direct typing; explicit saves and fresh
   delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
   const dataRoot = join(evidence, 'synthetic-profile')
   env.FITLAB_GUI_DATA_ROOT = dataRoot
-  const records: TeardownRecord[] = [], replies: unknown[] = []
+  const records: TeardownRecord[] = [], replies: unknown[] = [], promptMessages: string[] = []
   const launch = () => _electron.launch({ args: ['.'], env })
   const prompt = (page: Page) => page.locator('.character-action-dialog[open]')
   const stored = (page: Page) => page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
@@ -29,6 +29,11 @@ it('native character name prompts accept direct typing; explicit saves and fresh
     await browserExpect(input).toHaveValue(initial)
     expect(await input.evaluate((node: HTMLInputElement) => [node.selectionStart, node.selectionEnd])).toEqual([0, initial.length])
     await page.keyboard.type(replacement)
+  }
+  async function message(page: Page, expected: string) {
+    const text = prompt(page).locator('.flow-body > p')
+    await browserExpect(text).toHaveText(expected)
+    promptMessages.push((await text.textContent())!)
   }
   async function action(page: Page, person: GuiCharacter, key: 'characters.copyAction' | 'characters.rename') {
     await page.locator(`[data-id="${person.id}"]`).click({ button: 'right' })
@@ -58,6 +63,7 @@ it('native character name prompts accept direct typing; explicit saves and fresh
       await browserExpect(page.locator('#character-detail > .source-note')).toHaveText(t('en', 'characters.manualNotice'))
       await page.locator('#character-add').click()
       await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
+      await message(page, 'Character name')
       await typeName(page, '', 'Fixture Pilot')
       await page.keyboard.press('Enter')
       expect(await stored(page)).toBeNull()
@@ -69,6 +75,7 @@ it('native character name prompts accept direct typing; explicit saves and fresh
       const original: GuiCharacter = JSON.parse(originalRaw!).characters[0]
       expect(original.profile).toEqual(profile)
       await action(page, original, 'characters.copyAction')
+      await message(page, 'Copy name')
       await typeName(page, original.name + COPY_SUFFIX, 'Copied Pilot')
       await page.screenshot({ path: join(evidence, 'copy-direct-typing.png') })
       await page.keyboard.press('Enter')
@@ -87,6 +94,7 @@ it('native character name prompts accept direct typing; explicit saves and fresh
       await page.locator('a[href="#characters"]').first().click()
       const beforeRename = await stored(page)
       await action(page, copied, 'characters.rename')
+      await message(page, 'Character name')
       await typeName(page, copied.name, 'Cancelled Pilot')
       await page.keyboard.press('Escape')
       await browserExpect(prompt(page)).toHaveCount(0)
@@ -125,7 +133,7 @@ it('native character name prompts accept direct typing; explicit saves and fresh
   } catch (error) { failure = error; throw error }
   finally {
     writeFileSync(join(evidence, 'actual.json'), JSON.stringify({ fixedHost: JSON.parse(readFileSync('tools/host-artifact-lock.json', 'utf8')),
-      syntheticOnly: true, characterRaw, saved, replies, preferences, records, error: failure instanceof Error ? failure.stack : null }, null, 2), { flag: 'wx' })
+      syntheticOnly: true, promptMessages, characterRaw, saved, replies, preferences, records, error: failure instanceof Error ? failure.stack : null }, null, 2), { flag: 'wx' })
     console.log('Retained native character-name originals:', evidence)
   }
 })
