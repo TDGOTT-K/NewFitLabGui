@@ -90,6 +90,11 @@ export class WorkbenchStore {
   readonly derived = new DerivedComputation()
   /** Caller-entered comparison conditions, never account/game data or a fitting edit. */
   applicationTarget = $state.raw<TargetProfile | null>(null)
+  /** Applied conditions belong to the visible form, not the retained fitting draft. */
+  clearApplicationTarget() {
+    this.applicationTarget = null
+    this.derived.invalidateApplication()
+  }
   readonly equipmentPreview = new EquipmentPreview()
   get evaluation() { return this.computation.result }
   get displayEvaluation() { return this.equipmentPreview.evaluation ?? this.computation.evaluation }
@@ -111,9 +116,13 @@ export class WorkbenchStore {
       unavailable: this.fitting.share ? evaluationLimit(this.fitting.share) : undefined }))
     const request = () => ({ input: this.input, client: this.engineClient,
       blocked: !!(this.fitting.share && evaluationLimit(this.fitting.share)) })
-    const stopDerived = this.derived.start(request, () => ({ ...request(),
-      modulePath: this.selectedTarget && 'rack' in this.selectedTarget ? `${this.selectedTarget.rack}:${this.selectedTarget.index}` : null,
-      target: this.applicationTarget }))
+    const stopDerived = this.derived.start(request, () => {
+      const application = request()
+      return { ...application,
+        blocked: application.blocked || this.computation.evaluation?.status !== 'received',
+        modulePath: this.selectedTarget && 'rack' in this.selectedTarget ? `${this.selectedTarget.rack}:${this.selectedTarget.index}` : null,
+        target: this.applicationTarget }
+    })
     return () => { stopFit(); stopDerived() }
   }
   saving = $state(false)

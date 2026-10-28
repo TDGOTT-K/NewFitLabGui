@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { language, renderMessage, t } from '../../settings/language.svelte'
   import { workbench } from '../../workbench/store.svelte'
   import type { TargetProfile } from '../../workbench/derived.svelte'
@@ -10,6 +11,9 @@
   // Empty fields are genuinely unspecified; do not prefill a guessed target.
   let signature = $state<number>(), range = $state<number>(), angular = $state<number>(), speed = $state<number>()
   let invalid = $state(false)
+  // Recalculation, fit replacement and navigation can destroy these local fields.
+  // Retire their applied target and pending publications in the same lifetime.
+  onDestroy(() => workbench.clearApplicationTarget())
   function apply() {
     const target = { signatureRadiusMeters: signature, rangeMeters: range,
       angularSpeedRadPerSecond: angular, speedMetersPerSecond: speed }
@@ -26,13 +30,13 @@
   <div class="stat-block">
     <p class="profile-note">{t('derived.selectModule')}</p>
     {#if selected}<p class="profile-note" data-application-source>{selected}</p>{/if}
-    <form oninput={() => { workbench.applicationTarget = null; invalid = false }} onsubmit={event => { event.preventDefault(); apply() }}>
+    <form oninput={() => { workbench.clearApplicationTarget(); invalid = false }} onsubmit={event => { event.preventDefault(); apply() }}>
       <label>{t('derived.signature')}<input name="signatureRadiusMeters" type="number" min="0" step="any" required bind:value={signature} /></label>
       <label>{t('derived.range')}<input name="rangeMeters" type="number" min="0" step="any" required bind:value={range} /></label>
       <label>{t('derived.angular')}<input name="angularSpeedRadPerSecond" type="number" min="0" step="any" required bind:value={angular} /></label>
       <label>{t('derived.speed')}<input name="speedMetersPerSecond" type="number" min="0" step="any" required bind:value={speed} /></label>
       <div class="actions"><button type="submit">{t('derived.applyTarget')}</button><button type="button" onclick={() => {
-        workbench.applicationTarget = null; invalid = false
+        workbench.clearApplicationTarget(); invalid = false
       }}>{t('derived.clearTarget')}</button></div>
       {#if invalid}<p role="alert" class="profile-note">{t('derived.targetInvalid')}</p>{/if}
     </form>

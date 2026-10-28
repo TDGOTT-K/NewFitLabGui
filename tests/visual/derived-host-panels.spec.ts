@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { syntheticUsage, syntheticAverage, syntheticDiscrete, syntheticTurret, syntheticMissile } from '../../src/lib/engine/derived.synthetic'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import type { Language } from '../../src/lib/i18n/languages'
+import type { FitInput } from '../../src/lib/engine/types'
 
 // Explicit isolated protocol/display fixtures, never represented as real Host calculations.
 // Real endpoint/main/preload/save/restart acceptance is separate and requires the reviewed runtime.
@@ -16,8 +17,18 @@ async function prepare(page: Page, theme: string) {
   await page.route('https://images.evetech.net/**', route => route.abort())
   await page.goto('/#library')
   await page.locator('.library-row').click()
+  // Reuse the App's exact module identity, including any HMR version in a private
+  // source run. Importing an unversioned duplicate would mutate an unmounted store.
+  await page.evaluate(async () => {
+    const source = await (await fetch('/src/App.svelte')).text()
+    const path = /import\s*\{\s*workbench\s*\}\s*from\s*["']([^"']+)["']/.exec(source)?.[1]
+    const languagePath = /import\s*\{\s*language,\s*t\s*\}\s*from\s*["']([^"']+)["']/.exec(source)?.[1]
+    if (!path || !languagePath) throw new Error('Synthetic fixture cannot locate the mounted App modules')
+    ;(window as unknown as { derivedStorePath: string }).derivedStorePath = path
+    ;(window as unknown as { derivedLanguagePath: string }).derivedLanguagePath = languagePath
+  })
   await page.evaluate(async fixtures => {
-    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
     const control = window as unknown as { derivedCalls: Record<string, number>; releaseDerived: () => void }
     control.derivedCalls = {}
     const count = (key: string) => { control.derivedCalls[key] = (control.derivedCalls[key] ?? 0) + 1 }
@@ -43,11 +54,19 @@ async function prepare(page: Page, theme: string) {
       missileApplication: async (_fit: unknown, modulePath: string, target: unknown) => { count('missile'); return { ...fixtures.syntheticMissile, source: { ...fixtures.syntheticMissile.source, modulePath }, target } },
     }
   }, { syntheticUsage, syntheticAverage, syntheticDiscrete, syntheticTurret, syntheticMissile })
-  await expect(page.locator('[data-derived="usage"]')).toHaveText('0 GJ/s')
+  await expect(page.locator('[data-derived="usage"]')).toHaveText('0 GJ/s').catch(async error => {
+    console.error('Synthetic preparation state:', await page.evaluate(async () => {
+      const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
+      return { calls: (window as unknown as { derivedCalls: unknown }).derivedCalls, version: workbench.computation.inputVersion,
+        evaluation: workbench.computation.evaluation, applicationTarget: workbench.applicationTarget,
+        capacitor: workbench.derived.capacitor, input: workbench.input, status: document.querySelector('#engine-status')?.textContent }
+    }))
+    throw error
+  })
 }
 async function snapshot(page: Page) {
   return page.evaluate(async () => {
-    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
     return JSON.stringify({ input: workbench.input, fit: workbench.fit, revision: workbench.revision,
       past: workbench.past, future: workbench.future, dirty: workbench.dirty })
   })
@@ -77,7 +96,7 @@ for (const theme of ['dark', 'light']) test(`derived panels: scoped summary, exp
   const calls = await page.evaluate(() => ({ ...(window as unknown as { derivedCalls: Record<string, number> }).derivedCalls }))
   for (const locale of ['en', 'ja', 'de', 'ru', 'fr', 'zh-TW', 'zh-CN'] as Language[]) {
     await page.evaluate(async locale => {
-      const path = '/src/lib/settings/language.svelte.ts', { language } = await import(/* @vite-ignore */ path)
+      const path = (window as unknown as { derivedLanguagePath: string }).derivedLanguagePath, { language } = await import(/* @vite-ignore */ path)
       language.set(locale)
     }, locale)
     await expect(panel.getByRole('button', { name: t(locale, 'derived.applyTarget'), exact: true })).toBeVisible()
@@ -106,7 +125,7 @@ test('target edits, source deselection, client replacement and clearing reject l
   test.skip(info.project.name !== 'new', 'Synthetic reactive lifetime control only')
   await prepare(page, 'dark')
   await page.evaluate(async fixtures => {
-    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
     const control = window as unknown as { releaseApplication(): void; applicationRequests: { path: string; target: unknown }[] }
     const pending: (() => void)[] = []
     control.applicationRequests = []
@@ -156,7 +175,7 @@ test('target edits, source deselection, client replacement and clearing reject l
   await apply()
   await expect.poll(requests).toBe(4)
   await page.evaluate(async () => {
-    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
     workbench.engineClient = { ...workbench.engineClient, turretApplication: undefined, missileApplication: undefined }
   })
   await release()
@@ -165,3 +184,97 @@ test('target edits, source deselection, client replacement and clearing reject l
   await expect(page.locator('[data-stat="dps.total"]')).toHaveText('123 HP/s')
   expect(await snapshot(page)).toBe(before)
 })
+
+for (const transition of ['fit edit', 'Library reentry', 'fit switch', 'client replacement'] as const) {
+  test(`applied target retires with its visible form: ${transition}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'Synthetic delayed fit/application lifetime regression only')
+    await prepare(page, 'dark')
+    await page.evaluate(async fixtures => {
+      const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
+      const control = window as unknown as {
+        holdEvaluation: boolean; applicationRequests: unknown[]
+        releaseEvaluation(): void; releaseApplication(): void
+      }
+      const pendingFits: (() => void)[] = [], pendingApplications: (() => void)[] = []
+      control.holdEvaluation = false; control.applicationRequests = []
+      control.releaseEvaluation = () => pendingFits.splice(0).forEach(resolve => resolve())
+      control.releaseApplication = () => pendingApplications.splice(0).forEach(resolve => resolve())
+      const base = workbench.engineClient
+      workbench.engineClient = { ...base,
+        evaluateFit: async (input: FitInput) => {
+          if (control.holdEvaluation) await new Promise<void>(resolve => pendingFits.push(resolve))
+          return base.evaluateFit(input)
+        },
+        turretApplication: async (_input: FitInput, modulePath: string, target: { signatureRadiusMeters: number; rangeMeters: number; angularSpeedRadPerSecond: number }) => {
+          control.applicationRequests.push({ modulePath, target: structuredClone(target) })
+          await new Promise<void>(resolve => pendingApplications.push(resolve))
+          return { ...fixtures.syntheticTurret, modulePath, target }
+        },
+        missileApplication: undefined,
+      }
+    }, { syntheticTurret })
+    const panel = page.locator('#damage-application')
+    await expect(panel).toBeVisible()
+    const values = { signatureRadiusMeters: '10', rangeMeters: '7', angularSpeedRadPerSecond: '0', speedMetersPerSecond: '0' }
+    const fillAndApply = async () => {
+      for (const [name, value] of Object.entries(values)) await panel.locator(`input[name="${name}"]`).fill(value)
+      await panel.getByRole('button', { name: '应用目标条件', exact: true }).click()
+    }
+    const requests = () => page.evaluate(() => (window as unknown as { applicationRequests: unknown[] }).applicationRequests)
+    const target = () => page.evaluate(async () => {
+      const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
+      return workbench.applicationTarget
+    })
+    await page.locator('.slot[data-rack="high"][data-index="0"]').click()
+    await fillAndApply()
+    await expect.poll(async () => (await requests()).length).toBe(1)
+    const before = await snapshot(page)
+    await page.evaluate(() => { (window as unknown as { holdEvaluation: boolean }).holdEvaluation = true })
+    if (transition === 'Library reentry') {
+      await page.getByRole('link', { name: '装配库', exact: true }).click()
+      await expect(panel).toHaveCount(0)
+    } else {
+      await page.evaluate(async transition => {
+        const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
+        if (transition === 'fit edit') {
+          // The actual commit invalidates fit.evaluate before its delayed replacement resolves.
+          const next = workbench.snapshot(); next.fitting.input.modules[0]!.state = 'online'
+          workbench.commit(next, { key: 'fitting.rackChanged', params: {} })
+        } else if (transition === 'client replacement') workbench.engineClient = { ...workbench.engineClient }
+        else {
+          const pending = workbench.newPersonal(588, 'SYNTHETIC REPLACEMENT')
+          if (workbench.transition) await workbench.resolveTransition('discard')
+          await pending
+        }
+      }, transition)
+      await expect(panel).toHaveCount(0)
+    }
+    // The old pending application cannot publish behind an absent/blank form.
+    await expect.poll(target).toBeNull()
+    await page.evaluate(() => (window as unknown as { releaseApplication(): void }).releaseApplication())
+    await page.evaluate(() => (window as unknown as { releaseEvaluation(): void }).releaseEvaluation())
+    if (transition === 'Library reentry') {
+      await page.evaluate(() => { location.hash = '#fitting' })
+      expect(await snapshot(page)).toBe(before) // View-only conditions are not fit edits or saves.
+    }
+    await expect(panel).toBeVisible()
+    for (const name of Object.keys(values)) await expect(panel.locator(`input[name="${name}"]`)).toHaveValue('')
+    await expect(panel.locator('[data-application-status]')).toHaveCount(0)
+    await expect(panel.locator('[data-derived=turret-application]')).toHaveText('暂不可用')
+    // Supply a selected fitted source even after replacing the entire fit: old conditions stay retired.
+    await page.evaluate(async () => {
+      const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
+      ;(window as unknown as { holdEvaluation: boolean }).holdEvaluation = false
+      if (!workbench.fitting.input.modules.length) workbench.fitting.input.modules = [{ rack: 'high', index: 0, typeId: 1, state: 'active' }]
+      workbench.selectedTarget = { rack: 'high', index: 0 }
+    })
+    await expect(panel).toBeVisible()
+    expect(await requests()).toHaveLength(1)
+    await fillAndApply()
+    await expect.poll(async () => (await requests()).length).toBe(2)
+    expect(await target()).toEqual({ signatureRadiusMeters: 10, rangeMeters: 7, angularSpeedRadPerSecond: 0, speedMetersPerSecond: 0 })
+    expect((await requests())[1]).toEqual({ modulePath: 'high:0', target: { signatureRadiusMeters: 10, rangeMeters: 7, angularSpeedRadPerSecond: 0 } })
+    await page.evaluate(() => (window as unknown as { releaseApplication(): void }).releaseApplication())
+    await expect(panel.locator('[data-application-status=turret]')).toContainText('notAdmitted')
+  })
+}
