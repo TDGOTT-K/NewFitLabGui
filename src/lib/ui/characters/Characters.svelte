@@ -11,6 +11,7 @@
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
+  import { decodeCharacterClipboard } from '../../characters/clipboard'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
@@ -266,10 +267,13 @@
   async function paste(event: ClipboardEvent) {
     if ((event.target as Element).closest('input')) return
     event.preventDefault()
-    let value: { format?: string; version?: number; name?: unknown; profile?: unknown }
-    try { value = JSON.parse(event.clipboardData?.getData('text/plain') ?? '') }
-    catch { status = { key: 'characters.clipboardEmpty', params: {} } satisfies Message; return }
-    if (!value || value.format !== 'newfitlab-gui-character' || value.version !== 1 || typeof value.name !== 'string' || !value.name.trim() || !validProfile(value.profile)) { status = { key: 'characters.clipboardInvalid', params: {} } satisfies Message; return }
+    const value = decodeCharacterClipboard(event.clipboardData?.getData('text/plain') ?? '', catalog ? new Set(catalog.items.map(s => s.typeId)) : null)
+    if (value.status !== 'valid') {
+      status = value.status === 'catalog-unavailable' ? catalogNotice ?? ({ key: 'characters.skillsUnavailable', params: {} } satisfies Message)
+        : value.status === 'empty' ? { key: 'characters.clipboardEmpty', params: {} } satisfies Message
+          : { key: 'characters.clipboardInvalid', params: {} } satisfies Message
+      return
+    }
     if (!await guard()) return
     draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+COPY_SUFFIX), profile: copyProfile(value.profile), folder: '' }; dirty = true; learned = false; search = ''; status = { key: 'characters.pasteReady', params: {} } satisfies Message
   }
