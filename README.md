@@ -278,8 +278,13 @@ Numbers always come from `FitResult.stats`, never catalog base attributes. Missi
 unit metadata leaves the real number unlabelled; explicit empty labels remain distinct
 from missing metadata. Missing/unsupported/nonfinite numbers remain unavailable, and
 real zeros are preserved. Locale changes do not trigger RPCs, recomputation or writes.
-No `includeStatInfo`, new DTO/pin, conversion or compound-unit construction is used.
-Scaled/derived units, resistance and the speed37/Acceleration issue are outside this slice.
+That original slice did not use `includeStatInfo` or conversions. The current client requests
+the optional `statInfo` output (#222): whole-output official labels take priority; when no
+whole official unit exists, the engine's scale token describes the already-returned value.
+For example, recharge remains seconds and speed uses output m/s rather than the raw
+attribute's unit identity. Neither provenance attributes nor scale tokens trigger arithmetic.
+Missing metadata never hides a returned numeric value. This display-only request flag is
+not stored in personal fits or share formats; the original direct-unit fixture stays intact.
 
 The fixed example catalog is gated by
 `import.meta.env.DEV` and excluded from the production renderer bundle. Packaged Electron
@@ -341,8 +346,8 @@ Desktop development: set `FITLAB_DEV_URL=http://127.0.0.1:5310` before `npm run 
 Without that variable Electron opens the build in `dist/`.
 
 Electron main starts one long-lived `ne serve --stdio` child with JSON-RPC request IDs
-and correlated newline-delimited responses. The sandboxed renderer has only five fixed
-engine preload operations plus restricted external-link/provider operations; it cannot
+and correlated newline-delimited responses. The sandboxed renderer has only fixed,
+allowlisted engine preload operations plus restricted external-link/provider operations; it cannot
 select executables, IPC channels or Node APIs. Startup,
 process exit, timeout, protocol and RPC errors expose stable codes and sanitized messages;
 raw diagnostics and RPC error data stay in main. A broken stream is retired
@@ -403,12 +408,23 @@ The tested CLI DLL hash is
 the DLL alone is **not** a complete artifact.
 
 One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <isolated-checkout>
--RuntimeArchive <official-10.0.12-zip>`. It requires the exact clean commit and matching
+-RuntimeArchive <reviewed-official-runtime-zip> -CandidateLock <reviewed-candidate.json>
+-CliEvidence <independently-reproduced-cli.json> -RuntimeReviewDirectory <fresh-isolated-path>`.
+The candidate has the lock's exact commit/runtime/public-data identity fields plus
+`schemaFiles: [{path, bytes, sha256}]` for **every actual upstream fitting schema**, not
+only the contracts already consumed by the GUI. Its destination must be
+`D:/AI/ar-gui/host-runtimes/newfitlab-<full-40-character-commit>`. All values come from
+reviewed producer evidence; never derive a trusted pin from unchecked artifact bytes.
+The script requires the exact clean commit and matching
 independently rebuilt CLI/public-data hashes, copies the complete CLI output, checks the
 complete official runtime archive/compatibility before staging, and refuses an existing destination.
 It does not build or modify the source checkout. This is a provisioning tool, never a CI step.
 Before creating the destination or copying any CLI file, it authenticates the **complete**
-CLI inventory, sizes and SHA-256 hashes against `tools/host-cli-files.json`. Git's clean-tree
+CLI inventory, sizes and SHA-256 hashes against the independently reviewed CLI evidence.
+It also authenticates the complete source schema set and public data. Runtime review
+extraction must be fresh and outside upstream source/persistent artifacts; neither source
+nor old artifacts are written. Partial failures and review directories are retained, not cleaned.
+Git's clean-tree
 check does not authenticate ignored build output. This separate evidence was independently
 reproduced from an independent fresh isolated clone of the exact commit with SDK 10.0.401 and a fresh
 locked NuGet restore: all 29 Release files matched the first clean build byte-for-byte, including managed
@@ -419,6 +435,13 @@ checks this independent inventory. Stale/tampered or extra dependencies are reje
 if the source tree is clean; never create this evidence solely from unchecked staging bytes.
 For CLI upgrades, independently reproduce/review a complete build and update this evidence
 alongside the artifact lock and workflow; do not regenerate it to bless a mismatch.
+For each rotation the verifier requires exact schema inventory/bytes/hashes and checks
+every checked-in `src/lib/engine/contracts/` schema byte-for-byte against the candidate.
+A changed contract fails until its typed decoder/consumer is reviewed and rebound.
+Git preserves these reviewed schema bytes without platform newline conversion; do not
+normalize them to make a candidate comparison pass.
+The existing fe828641 lock retains its original one-schema compatibility boundary only;
+it does not authorize a new runtime or make new endpoints available.
 `tools/compare-host-builds.ps1` compares both complete outputs read-only and emits evidence
 only if every path/size/hash matches. `tools/host-artifact-manifest.json` separately exposes
 the complete reviewed manifest in Git. The manifest SHA-256 is

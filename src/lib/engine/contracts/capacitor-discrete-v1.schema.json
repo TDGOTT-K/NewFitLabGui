@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:capacitor-discrete-v1",
+  "title": "Uncharged own-load six-hour Pyfa profile, not perpetual/combat stability",
+  "$defs": {
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "fit"],
+      "properties": {
+        "schemaVersion": {"const": "capacitor-discrete-v1"},
+        "fit": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/request"}
+      }
+    },
+    "nullableNonnegative": {"type": ["number", "null"], "minimum": 0},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "typeId", "state", "source", "costGjPerActivation", "rawCycleMilliseconds",
+        "groupPeriodMilliseconds", "identicalModules"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^(high|med|low|rig|sub):[0-9]+$"},
+        "typeId": {"type": "integer", "minimum": 1},
+        "state": {"enum": ["active", "overload"]},
+        "source": {"allOf": [{"$ref": "urn:newfitlab:capacitor-usage-v1#/$defs/source"},
+          {"type": "object", "properties": {"effectId": {"enum": [4, 27, 6731]},
+            "dischargeAttributeId": {"const": 6}, "durationAttributeId": {"type": "integer", "minimum": 0}}}]},
+        "costGjPerActivation": {"type": "number", "exclusiveMinimum": 0},
+        "rawCycleMilliseconds": {"type": "number", "exclusiveMinimum": 0},
+        "groupPeriodMilliseconds": {"type": "number", "minimum": 0},
+        "identicalModules": {"type": "integer", "minimum": 1}
+      }
+    },
+    "outcome": {
+      "type": "object", "additionalProperties": false,
+      "required": ["termination", "modelStable", "modelStablePercent", "depletionTimeSeconds",
+        "firstUnaffordablePulseSeconds", "simulatedSeconds", "processedGroupPulses", "lowWatermarkGj",
+        "highWatermarkGj"],
+      "properties": {
+        "termination": {"enum": ["emptyLoad", "horizonReached", "periodicReferenceConvergence",
+          "unaffordablePulse", "unavailable", "operationLimit", "referenceZeroBoundaryUnavailable",
+          "nonFiniteOutcome"]},
+        "modelStable": {"type": ["boolean", "null"]},
+        "modelStablePercent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "depletionTimeSeconds": {"$ref": "#/$defs/nullableNonnegative"},
+        "firstUnaffordablePulseSeconds": {"$ref": "#/$defs/nullableNonnegative"},
+        "simulatedSeconds": {"type": "number", "minimum": 0, "exclusiveMaximum": 21600},
+        "processedGroupPulses": {"type": "integer", "minimum": 0, "maximum": 1000000},
+        "lowWatermarkGj": {"$ref": "#/$defs/nullableNonnegative"},
+        "highWatermarkGj": {"$ref": "#/$defs/nullableNonnegative"}
+      },
+      "allOf": [{
+        "if": {"properties": {"modelStable": {"const": true}}},
+        "then": {"properties": {"termination": {"enum": ["emptyLoad", "horizonReached",
+          "periodicReferenceConvergence"]}, "modelStablePercent": {"type": "number", "exclusiveMinimum": 0},
+          "depletionTimeSeconds": {"type": "null"}, "firstUnaffordablePulseSeconds": {"type": "null"}}}
+      }, {
+        "if": {"properties": {"modelStable": {"const": false}}},
+        "then": {"properties": {"termination": {"const": "unaffordablePulse"},
+          "modelStablePercent": {"type": "null"}, "depletionTimeSeconds": {"type": "number"},
+          "firstUnaffordablePulseSeconds": {"type": "number"}}}
+      }, {
+        "if": {"properties": {"modelStable": {"type": "null"}}},
+        "then": {"properties": {"termination": {"enum": ["unavailable", "operationLimit",
+          "referenceZeroBoundaryUnavailable", "nonFiniteOutcome"]}, "modelStablePercent": {"type": "null"},
+          "depletionTimeSeconds": {"type": "null"}, "firstUnaffordablePulseSeconds": {"type": "null"},
+          "lowWatermarkGj": {"type": "null"}, "highWatermarkGj": {"type": "null"}}}
+      }]
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "scope", "model",
+        "startingCapacityPolicy", "phasePolicy", "attributePolicy", "horizonSeconds", "maximumGroupPulses",
+        "repeatPrecisionGj", "units", "complete", "capacityGj", "rechargeSeconds", "outcome", "sources",
+        "issues", "unavailableReasons"],
+      "properties": {
+        "schemaVersion": {"const": "capacitor-discrete-v1"},
+        "engineVersion": {"type": "string"}, "dataBuild": {"type": "integer"},
+        "dataSourceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "scope": {"const": "unchargedOwnModuleLoad"}, "model": {"const": "pyfaOwnLoad6h"},
+        "startingCapacityPolicy": {"const": "full"},
+        "phasePolicy": {"const": "identicalNonTurretGroupsStaggered"},
+        "attributePolicy": {"const": "frozenFinalAttributesNoHeatEvolution"},
+        "horizonSeconds": {"const": 21600}, "maximumGroupPulses": {"const": 1000000},
+        "repeatPrecisionGj": {"const": 0.1},
+        "units": {
+          "type": "object", "additionalProperties": false,
+          "required": ["capacity", "recharge", "rawCycle", "groupPeriod", "cost", "time", "stableState"],
+          "properties": {"capacity": {"const": "GJ"}, "recharge": {"const": "s"},
+            "rawCycle": {"const": "ms"}, "groupPeriod": {"const": "ms"},
+            "cost": {"const": "GJ/activation"}, "time": {"const": "s"}, "stableState": {"const": "%"}}
+        },
+        "complete": {"type": "boolean"},
+        "capacityGj": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "rechargeSeconds": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "outcome": {"$ref": "#/$defs/outcome"},
+        "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+        "issues": {"type": "array", "items": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/issue"}},
+        "unavailableReasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      },
+      "allOf": [{
+        "if": {"properties": {"complete": {"const": true}}},
+        "then": {"properties": {"unavailableReasons": {"maxItems": 0},
+          "capacityGj": {"type": "number"}, "rechargeSeconds": {"type": "number"},
+          "outcome": {"properties": {"modelStable": {"type": "boolean"}}}}},
+        "else": {"properties": {"unavailableReasons": {"minItems": 1},
+          "outcome": {"properties": {"modelStable": {"type": "null"}}}}}
+      }]
+    }
+  }
+}

@@ -325,8 +325,9 @@
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
-          <span id="character-skill-points" title={t('characters.pointsHint')}><span>{t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
+          <span id="character-skill-points" title={client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
         </div>
+        {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
         <div class="character-skill-filters"><input id="skill-search" aria-label={t('characters.searchSkills')} placeholder={t('characters.searchSkills')} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{t('characters.learnedOnly')}</label></div>
         <div id="character-skills">
           {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}

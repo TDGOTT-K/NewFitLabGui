@@ -14,6 +14,7 @@ import { copyPayload, type FitCopy } from '../library/clipboard.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
 import { WorkbenchComputation } from './computation.svelte'
+import { DerivedComputation, type TargetProfile } from './derived.svelte'
 import { EquipmentPreview, type PreviewSource } from './equipment-preview.svelte'
 import { applyPlan, type LoadoutPlan } from '../loadouts/model'
 import { copyProfile, validProfile, type GuiCharacter } from '../characters/model'
@@ -86,6 +87,9 @@ export class WorkbenchStore {
   }
   engineClient = $state.raw<EngineClient>(defaultEngineClient)
   readonly computation = new WorkbenchComputation()
+  readonly derived = new DerivedComputation()
+  /** Caller-entered comparison conditions, never account/game data or a fitting edit. */
+  applicationTarget = $state.raw<TargetProfile | null>(null)
   readonly equipmentPreview = new EquipmentPreview()
   get evaluation() { return this.computation.result }
   get displayEvaluation() { return this.equipmentPreview.evaluation ?? this.computation.evaluation }
@@ -103,8 +107,14 @@ export class WorkbenchStore {
         selection === JSON.stringify({ filter: this.catalogFilter, selected: this.selectedTarget }) })
   }
   startComputation() {
-    return this.computation.start(() => ({ input: this.input, client: this.engineClient,
+    const stopFit = this.computation.start(() => ({ input: this.input, client: this.engineClient,
       unavailable: this.fitting.share ? evaluationLimit(this.fitting.share) : undefined }))
+    const request = () => ({ input: this.input, client: this.engineClient,
+      blocked: !!(this.fitting.share && evaluationLimit(this.fitting.share)) })
+    const stopDerived = this.derived.start(request, () => ({ ...request(),
+      modulePath: this.selectedTarget && 'rack' in this.selectedTarget ? `${this.selectedTarget.rack}:${this.selectedTarget.index}` : null,
+      target: this.applicationTarget }))
+    return () => { stopFit(); stopDerived() }
   }
   saving = $state(false)
   deletingId = $state<string | null>(null)
