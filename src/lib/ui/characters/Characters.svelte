@@ -67,7 +67,7 @@
     (!query || (s.names ? matchesOfficialName(s.names, s.englishName, query) : matchesName(s.name, s.englishName, query)) || String(s.typeId).includes(query)) &&
     (!learned || !!query || levelOf(current.profile, s.typeId) > 0)))
   const groups = $derived([...new Set(visibleSkills.map(s => s.group))])
-  const folders = $derived([{ id: 'default', name: DEFAULT_FOLDER_NAME }, ...data.folders])
+  const folders = $derived([{ id: 'default', name: DEFAULT_FOLDER_NAME, open: true }, ...data.folders])
   const matches = (c: GuiCharacter, folderName = '') => (c.name + ' ' + (characterName(c)) + ' ' + folderName + ' ' + (c.folder === 'default' ? t('characters.defaultFolder') : '')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   const characterName = (c: GuiCharacter) => c.id === 'all5' ? t('characters.allFive') : c.id === 'none' ? t('characters.none') : c.name
   const builtin = (c: GuiCharacter) => ['none','all5'].includes(c.id)
@@ -139,6 +139,13 @@
       status = { key: 'characters.storageFailed', params: {} } satisfies Message; return false
     }
     data = next; return true
+  }
+  function toggleFolder(id: string, element: HTMLDetailsElement) {
+    const folder = data.folders.find(f => f.id === id)
+    // Search opens a temporary result view, not the user's saved preference.
+    // Ignore initial/programmatic toggles and detached search results as in the old handler.
+    if (!folder || !element.isConnected || search.trim() || (folder.open !== false) === element.open) return
+    persist({ ...data, folders: data.folders.map(f => f.id === id ? { ...f, open: element.open } : f) })
   }
   async function select(c: GuiCharacter) {
     menu = null
@@ -269,11 +276,14 @@
       <div id="character-list" bind:this={roster} tabindex="0" role="listbox" aria-label={t('characters.list')} onkeydown={keys} oncontextmenu={(event) => context(event)}>
         {#each folders as f (f.id)}
           {#if people.some(c => c.folder === f.id && matches(c, f.name)) || f.name.includes(search)}
-            <details class="character-folder" open>
+            <!-- Old search redraws the result tree, restoring preferences after temporary search toggles. -->
+            {#key search}
+            <details class="character-folder" open={!!search.trim() || f.open !== false} ontoggle={(event) => toggleFolder(f.id, event.currentTarget)}>
               <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? t('characters.defaultFolder') : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
               {#each people.filter(c => c.folder === f.id && matches(c,f.name)) as c (c.id)}{@render row(c)}{/each}
               {#if f.id !== 'default'}<div class="folder-actions"><button onclick={() => editFolder(f.id)}>{t('characters.renameFolder')}</button><button onclick={() => editFolder(f.id,true)}>{t('characters.deleteFolder')}</button></div>{/if}
             </details>
+            {/key}
           {/if}
         {/each}
         <div class="character-root"><div class="character-root-label">{t('characters.ungrouped')}</div>{#each people.filter(c => !c.folder && matches(c)) as c (c.id)}{@render row(c)}{/each}</div>

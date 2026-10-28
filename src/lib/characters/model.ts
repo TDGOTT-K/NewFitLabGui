@@ -2,7 +2,7 @@ import type { SkillProfile } from '../engine/types'
 import type { DraftStorage } from '../workbench/drafts'
 
 export interface GuiCharacter { id: string; name: string; profile: SkillProfile; folder: string }
-export interface CharacterFolder { id: string; name: string }
+export interface CharacterFolder { id: string; name: string; open?: boolean }
 export interface CharacterStorage { characters: GuiCharacter[]; folders: CharacterFolder[] }
 export type CharacterReadProblem = 'corrupt' | 'unavailable'
 export type CharacterReadResult = { status: 'empty' | 'ok'; data: CharacterStorage } | { status: CharacterReadProblem }
@@ -26,7 +26,7 @@ function valid(value: unknown): value is CharacterStorage {
   if (!value || typeof value !== 'object') return false
   const s = value as CharacterStorage
   const name = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max
-  return Array.isArray(s.folders) && s.folders.length <= 100 && s.folders.every(f => f && name(f.id, 80) && f.id !== 'default' && name(f.name, 40)) &&
+  return Array.isArray(s.folders) && s.folders.length <= 100 && s.folders.every(f => f && name(f.id, 80) && f.id !== 'default' && name(f.name, 40) && (f.open === undefined || typeof f.open === 'boolean')) &&
     new Set(s.folders.map(f => f.id)).size === s.folders.length && Array.isArray(s.characters) && s.characters.length <= 500 &&
     s.characters.every(c => c && name(c.id, 80) && !['all5', 'none'].includes(c.id) && name(c.name, 80) && validProfile(c.profile) &&
       (c.folder === '' || s.folders.some(f => f.id === c.folder))) && new Set(s.characters.map(c => c.id)).size === s.characters.length
@@ -34,7 +34,7 @@ function valid(value: unknown): value is CharacterStorage {
 /** Allowlisted GUI data only; no legacy keys, accounts, portraits, tokens or saves. */
 function sanitize(s: CharacterStorage): CharacterStorage {
   return { characters: s.characters.map(c => ({ id: c.id, name: c.name.trim(), folder: c.folder, profile: copyProfile(c.profile) })),
-    folders: s.folders.map(f => ({ id: f.id, name: f.name.trim() })) }
+    folders: s.folders.map(f => ({ id: f.id, name: f.name.trim(), ...(f.open === undefined ? {} : { open: f.open }) })) }
 }
 export function readCharacters(storage: DraftStorage): CharacterReadResult {
   let raw: string | null
