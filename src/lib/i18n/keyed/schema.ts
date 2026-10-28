@@ -88,6 +88,8 @@ export interface MessageParams {
   'catalog.loadedItemCount': { count: number }
   'catalog.loading': Record<string, never>
   'catalog.loadingMore': Record<string, never>
+  'catalog.locateItem': Record<string, never>
+  'catalog.located': { name: string | number }
   'catalog.menuLabel': Record<string, never>
   'catalog.metadataReady': Record<string, never>
   'catalog.metadataUnavailable': Record<string, never>

@@ -1,4 +1,6 @@
 {
+  "catalog.locateItem": "Показать предмет в каталоге оборудования",
+  "catalog.located": "Найдено: {name}",
   "equipmentPreview.waiting": "Дождитесь расчёта текущей конфигурации и наведите снова",
   "equipmentPreview.calculating": "Расчёт предпросмотра…",
   "equipmentPreview.unavailable": "Предпросмотр недоступен; конфигурация не изменена.",
