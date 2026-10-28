@@ -119,3 +119,93 @@ test('failed local snapshot save retains both the prior saved profile and the ed
   await page.locator('#character-save').click()
   await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
 })
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`hovered skill square uses the theme glow without changing preview or draft ownership (${theme})`, async ({ page }) => {
+    await page.evaluate(theme => document.documentElement.classList.toggle('light', theme === 'light'), theme)
+    await create(page)
+    await page.getByRole('button', { name: t('en', 'characters.preset', { level: 'V' }), exact: true }).click()
+    await page.locator('#skill-search').fill('3300')
+    await level(page, 3300, 3).click()
+    await page.locator('#character-save').click()
+    await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+    const savedRaw = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+    const saved = JSON.parse(savedRaw!)
+    expect(saved.characters[0].profile).toEqual({ defaultLevel: 5, levels: { 3300: 3 } })
+    const row = page.locator('[data-skill-type-id="3300"]')
+
+    const expectHover = async () => {
+      await level(page, 3300, 4).hover()
+      await expect(row.locator('.preview-lit')).toHaveCount(4)
+      const styles = await row.evaluate(row => {
+        const boxes = row.querySelectorAll<HTMLButtonElement>('.skill-level-box')
+        // Resolve expected colors through the real theme tokens, not a fabricated
+        // skill result. Hidden controls have no geometry and do not alter the row.
+        const reference = document.createElement('span')
+        reference.hidden = true
+        reference.style.color = 'var(--text)'
+        reference.style.backgroundColor = 'var(--skill-preview)'
+        document.body.append(reference)
+        reference.style.boxShadow = '0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)'
+        const hoverShadow = getComputedStyle(reference).boxShadow
+        reference.style.boxShadow = '0 0 8px var(--skill-preview-glow)'
+        const expected = getComputedStyle(reference)
+        const snapshot = (box: HTMLButtonElement) => {
+          const style = getComputedStyle(box), bounds = box.getBoundingClientRect()
+          return { shadow: style.boxShadow, background: style.backgroundColor, border: style.borderColor,
+            transform: style.transform, width: bounds.width, height: bounds.height }
+        }
+        return { hovered: snapshot(boxes[3]!), neighbor: snapshot(boxes[2]!),
+          pressed: [...boxes].map(box => box.getAttribute('aria-pressed')),
+          expected: { hoverShadow, previewShadow: expected.boxShadow, text: expected.color, preview: expected.backgroundColor } }
+      })
+      expect(styles.hovered.shadow).toBe(styles.expected.hoverShadow)
+      expect(styles.neighbor.shadow).toBe(styles.expected.previewShadow)
+      expect(styles.hovered.shadow).not.toBe(styles.neighbor.shadow)
+      expect(styles.hovered.border).toBe(styles.expected.text)
+      for (const square of [styles.hovered, styles.neighbor]) {
+        expect(square).toMatchObject({ width: 16, height: 16, transform: 'matrix(1, 0, 0, 1, 0, -1)' })
+        expect(square.background).toBe(styles.expected.preview)
+      }
+      expect(styles.pressed).toEqual(['true', 'true', 'true', 'false', 'false'])
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(savedRaw)
+      await page.locator('#skill-search').hover()
+      await expect(row.locator('.preview-lit')).toHaveCount(0)
+    }
+
+    // Saved/read-only and editable rows retain the same visual-only hover.
+    await expect(level(page, 3300, 4)).toHaveAttribute('aria-disabled', 'true')
+    await expectHover()
+    await level(page, 3300, 4).press('Enter')
+    await expect(level(page, 3300, 4)).toHaveAttribute('aria-pressed', 'false')
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(savedRaw)
+    await page.locator(`[data-id="${saved.characters[0].id}"]`).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: t('en', 'characters.edit'), exact: true }).click()
+    await page.locator('#skill-search').fill('3300')
+    await expect(level(page, 3300, 4)).toHaveAttribute('aria-disabled', 'false')
+    await expectHover()
+
+    await level(page, 3300, 4).click()
+    await expect(level(page, 3300, 4)).toHaveAttribute('aria-pressed', 'true')
+    await level(page, 3300, 4).click() // Same level is explicit zero, even under default V.
+    await expect(level(page, 3300, 1)).toHaveAttribute('aria-pressed', 'false')
+    await level(page, 3300, 2).press('Space')
+    await expect(level(page, 3300, 2)).toHaveAttribute('aria-pressed', 'true')
+    await level(page, 3300, 2).press('Enter')
+    await expect(level(page, 3300, 1)).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('button', { name: t('en', 'characters.endEdit'), exact: true }).click()
+    const dialog = page.locator('dialog.character-action-dialog[open]')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.flow-head b')).toHaveText(t('en', 'characters.discardTitle'))
+    await dialog.getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
+    await expect(level(page, 3300, 1)).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('#character-save')).toBeVisible()
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(savedRaw)
+    await page.getByRole('button', { name: t('en', 'characters.endEdit'), exact: true }).click()
+    await dialog.getByRole('button', { name: t('en', 'characters.discard'), exact: true }).click()
+    await expect(page.locator('#character-save')).toHaveCount(0)
+    await expect(level(page, 3300, 3)).toHaveAttribute('aria-pressed', 'true')
+    await expect(level(page, 3300, 4)).toHaveAttribute('aria-pressed', 'false')
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(savedRaw)
+  })
+}
