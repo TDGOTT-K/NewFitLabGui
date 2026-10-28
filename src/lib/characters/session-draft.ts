@@ -1,0 +1,84 @@
+import { copyProfile, validProfile, type CharacterStorage, type GuiCharacter } from './model'
+import type { DraftStorage } from '../workbench/drafts'
+
+// New GUI sessionStorage only; never read/migrate the old application's draft key.
+export const CHARACTER_DRAFT_KEY = 'newfitlab.gui.character-session-draft.v1'
+export interface CharacterSessionDraft {
+  version: 1
+  selectedId: string
+  draft: GuiCharacter
+  /** null owns a new identity; otherwise the exact saved record being edited. */
+  original: GuiCharacter | null
+}
+type ReadResult = { status: 'ok'; value: CharacterSessionDraft } | { status: 'empty' | 'corrupt' | 'unavailable' | 'stale' }
+type WriteResult = { ok: true } | { ok: false; reason: 'invalid' | 'corrupt' | 'unavailable' | 'write-failed' }
+const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && value.length <= 80
+const customId = (value: unknown): value is string => text(value) && !['none', 'all5'].includes(value)
+function character(value: unknown): value is GuiCharacter {
+  return exact(value, ['id', 'name', 'folder', 'profile']) && customId(value.id) && text(value.name) &&
+    typeof value.folder === 'string' && value.folder.length <= 80 &&
+    exact(value.profile, ['defaultLevel', 'levels']) && validProfile(value.profile)
+}
+function valid(value: unknown): value is CharacterSessionDraft {
+  return exact(value, ['version', 'selectedId', 'draft', 'original']) && value.version === 1 && text(value.selectedId) &&
+    character(value.draft) && (value.original === null || character(value.original)) &&
+    (value.original === null || value.original.id === value.draft.id && value.selectedId === value.draft.id)
+}
+const copyCharacter = (value: GuiCharacter): GuiCharacter => ({
+  id: value.id, name: value.name, folder: value.folder, profile: copyProfile(value.profile),
+})
+function copy(value: CharacterSessionDraft): CharacterSessionDraft {
+  return { version: 1, selectedId: value.selectedId, draft: copyCharacter(value.draft),
+    original: value.original === null ? null : copyCharacter(value.original) }
+}
+function same(a: GuiCharacter, b: GuiCharacter): boolean {
+  return a.id === b.id && a.name === b.name && a.folder === b.folder && a.profile.defaultLevel === b.profile.defaultLevel &&
+    Object.keys(a.profile.levels).length === Object.keys(b.profile.levels).length &&
+    Object.entries(a.profile.levels).every(([id, level]) => b.profile.levels[Number(id)] === level)
+}
+function owned(value: CharacterSessionDraft, library: CharacterStorage): boolean {
+  if (!['none', 'all5'].includes(value.selectedId) && !library.characters.some(c => c.id === value.selectedId)) return false
+  if (value.draft.folder !== '' && !library.folders.some(f => f.id === value.draft.folder)) return false
+  const saved = library.characters.find(c => c.id === value.draft.id)
+  return value.original === null ? !saved : !!saved && same(saved, value.original)
+}
+function read(storage: DraftStorage): ReadResult {
+  let raw: string | null
+  try { raw = storage.getItem(CHARACTER_DRAFT_KEY) }
+  catch { return { status: 'unavailable' } }
+  if (raw === null) return { status: 'empty' }
+  try {
+    const value: unknown = JSON.parse(raw)
+    // Retirement is a tombstone write, not removeItem or filesystem cleanup.
+    if (value === null) return { status: 'empty' }
+    return valid(value) ? { status: 'ok', value: copy(value) } : { status: 'corrupt' }
+  } catch { return { status: 'corrupt' } }
+}
+export function readCharacterDraft(storage: DraftStorage, library: CharacterStorage): ReadResult {
+  const result = read(storage)
+  if (result.status !== 'ok') return result
+  if (!owned(result.value, library)) return { status: 'stale' }
+  // Returning to the original values is not a recoverable unsaved change. This
+  // also prevents resurrection if a no-op explicit Save could not retire storage.
+  if (result.value.original && same(result.value.original, result.value.draft)) return { status: 'empty' }
+  return result
+}
+export function writeCharacterDraft(storage: DraftStorage, library: CharacterStorage, value: CharacterSessionDraft): WriteResult {
+  try {
+    if (!valid(value) || !owned(value, library)) return { ok: false, reason: 'invalid' }
+    const previous = read(storage)
+    if (previous.status === 'corrupt' || previous.status === 'unavailable') return { ok: false, reason: previous.status }
+    storage.setItem(CHARACTER_DRAFT_KEY, JSON.stringify(copy(value)))
+    return { ok: true }
+  } catch { return { ok: false, reason: 'write-failed' } }
+}
+export function clearCharacterDraft(storage: DraftStorage): WriteResult {
+  const previous = read(storage)
+  if (previous.status === 'corrupt' || previous.status === 'unavailable') return { ok: false, reason: previous.status }
+  if (previous.status === 'empty') return { ok: true }
+  try { storage.setItem(CHARACTER_DRAFT_KEY, 'null'); return { ok: true } }
+  catch { return { ok: false, reason: 'write-failed' } }
+}

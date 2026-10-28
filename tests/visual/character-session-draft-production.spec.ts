@@ -1,0 +1,153 @@
+import { expect, test, type Page } from '@playwright/test'
+import { resolve, sep } from 'node:path'
+import { CHARACTER_KEY } from '../../src/lib/characters/model'
+import { CHARACTER_DRAFT_KEY } from '../../src/lib/characters/session-draft'
+import { t } from '../../src/lib/i18n/keyed/messages'
+import { characterLibraryRaw, characterSessionRaw, copySessionAlpha, exerciseCharacterSessionDraft, level,
+  reloadCharacterDocument, savedSession, sessionDraftLibrary } from '../helpers/character-session-draft'
+
+type Failure = 'none' | 'session-corrupt' | 'session-read' | 'session-write' | 'library-corrupt' | 'library-read'
+interface Controls { denyLibraryWrite: boolean; denySessionWrite: boolean; sessionReads: number; sessionRaw(): string | null; libraryRaw(): string | null }
+declare global { interface Window { characterSessionFixture: Controls } }
+async function setup(page: Page, failure: Failure = 'none', theme = 'dark') {
+  await page.addInitScript(({ libraryKey, sessionKey, library, failure, theme }) => {
+    const local = window.localStorage, session = window.sessionStorage, get = Storage.prototype.getItem, set = Storage.prototype.setItem
+    local.setItem('fitlab-language', 'en'); local.setItem('fitlab.theme', theme)
+    if (!session.getItem('character-session-fixture-seeded')) {
+      local.setItem(libraryKey, failure === 'library-corrupt' ? '{synthetic corrupt library' : JSON.stringify(library))
+      if (failure !== 'none') session.setItem(sessionKey, failure === 'session-corrupt' ? '{synthetic corrupt draft' : JSON.stringify({
+        version: 1, selectedId: 'session-alpha', original: null,
+        draft: { ...library.characters[0], id: 'synthetic-cached-copy', name: 'Cached synthetic copy' },
+      }))
+      session.setItem('character-session-fixture-seeded', 'yes')
+    }
+    const controls: Controls = { denyLibraryWrite: false, denySessionWrite: failure === 'session-write', sessionReads: 0,
+      sessionRaw: () => get.call(session, sessionKey), libraryRaw: () => get.call(local, libraryKey) }
+    window.characterSessionFixture = controls
+    Storage.prototype.getItem = function(key) {
+      if (this === session && key === sessionKey) {
+        controls.sessionReads++
+        if (failure === 'session-read') throw new Error('Synthetic session read denial')
+      }
+      if (this === local && key === libraryKey && failure === 'library-read') throw new Error('Synthetic library read denial')
+      return get.call(this, key)
+    }
+    Storage.prototype.setItem = function(key, value) {
+      if (this === local && key === libraryKey && controls.denyLibraryWrite ||
+        this === session && key === sessionKey && controls.denySessionWrite) throw new Error('Synthetic write quota')
+      return set.call(this, key, value)
+    }
+    // Explicit synthetic metadata transport only; computation always unavailable.
+    const ok = (result: unknown) => Promise.resolve({ ok: true as const, result })
+    const unavailable = () => Promise.resolve({ ok: false as const, error: { code: 'ENGINE_UNAVAILABLE', message: 'Synthetic unavailable computation' } })
+    Object.assign(window, { fitlabEngine: {
+      engineInfo: () => ok({ schemaVersion: 'fit-eval-v1', engineVersion: 'synthetic', dataBuild: 3503375,
+        dataSourceSha256: 'synthetic', unsupported: [], categories: [{ categoryId: 16,
+          groups: [{ groupId: 255, name: 'Synthetic group', published: true }] }] }),
+      searchCatalog: (params: { categoryId?: number; offset?: number }) => ok({ total: params.categoryId === 16 ? 2 : 0,
+        offset: params.offset ?? 0, types: params.categoryId === 16 ? [3300, 3302].map(typeId => ({
+          typeId, groupId: 255, categoryId: 16, published: true, name: `Synthetic skill ${typeId}`,
+          names: { en: `Synthetic skill ${typeId}` }, groupNames: { en: 'Synthetic group' }, categoryNames: { en: 'Synthetic category' },
+        })).slice(params.offset ?? 0) : [] }),
+      catalogType: unavailable, catalogCharges: unavailable, evaluateFit: unavailable,
+    } })
+  }, { libraryKey: CHARACTER_KEY, sessionKey: CHARACTER_DRAFT_KEY, library: sessionDraftLibrary, failure, theme })
+  const root = resolve('dist')
+  await page.route('https://images.evetech.net/**', route => route.abort())
+  await page.route('http://character-session.localhost/**', route => {
+    const pathname = new URL(route.request().url()).pathname
+    const file = resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname))
+    return file.startsWith(root + sep) ? route.fulfill({ path: file }) : route.abort()
+  })
+  await page.goto('http://character-session.localhost/#characters')
+  await expect(page.locator('#character-skill-count')).toBeVisible()
+}
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'new', 'Production character session lifecycle'))
+
+for (const theme of ['dark', 'light']) test(`${theme}: copy/edit document restoration, dirty Cancel, explicit Save and confirmed Discard`, async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await setup(page, 'none', theme)
+  await exerciseCharacterSessionDraft(page)
+  expect(errors).toEqual([])
+})
+
+test('failed explicit Save keeps the current session draft and originals; later explicit Save retires recovery', async ({ page }) => {
+  await setup(page)
+  await copySessionAlpha(page)
+  const cached = await characterSessionRaw(page), original = await characterLibraryRaw(page)
+  await page.evaluate(() => { window.characterSessionFixture.denyLibraryWrite = true })
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.storageFailed'))
+  expect(await characterSessionRaw(page)).toBe(cached)
+  expect(await characterLibraryRaw(page)).toBe(original)
+  await reloadCharacterDocument(page)
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.sessionRestored'))
+  expect(await characterSessionRaw(page)).toBe(cached)
+  expect(await characterLibraryRaw(page)).toBe(original)
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+  expect(await characterSessionRaw(page)).toBe('null')
+})
+
+for (const failure of ['session-corrupt', 'session-read'] as const) test(`${failure}: no restoration or session overwrite; saved library unchanged`, async ({ page }) => {
+  await setup(page, failure)
+  await expect(page.locator('#character-session-error')).toHaveText(t('en', 'characters.sessionFailed'))
+  await expect(page.locator('#character-save')).toHaveCount(0)
+  const before = await page.evaluate(() => ({ session: window.characterSessionFixture.sessionRaw(), library: window.characterSessionFixture.libraryRaw() }))
+  await copySessionAlpha(page)
+  await expect(page.locator('#character-session-error')).toBeVisible()
+  expect(await page.evaluate(() => ({ session: window.characterSessionFixture.sessionRaw(), library: window.characterSessionFixture.libraryRaw() }))).toEqual(before)
+})
+
+for (const failure of ['library-corrupt', 'library-read'] as const) test(`${failure}: session cannot restore or bypass the failed saved-library read`, async ({ page }) => {
+  await setup(page, failure)
+  await expect(page.locator('#character-storage-error')).toBeVisible()
+  await expect(page.locator('#character-save')).toHaveCount(0)
+  expect(await page.evaluate(() => window.characterSessionFixture.sessionReads)).toBe(0)
+  const before = await page.evaluate(() => ({ library: window.characterSessionFixture.libraryRaw(), session: window.characterSessionFixture.sessionRaw() }))
+  await page.locator('#character-add').click()
+  await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
+  const prompt = page.locator('dialog.character-action-dialog[open]')
+  await prompt.getByRole('textbox').fill('Synthetic unsaved')
+  await prompt.getByRole('button', { name: t('en', 'characters.create'), exact: true }).click()
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.storageFailed'))
+  expect(await page.evaluate(() => ({ library: window.characterSessionFixture.libraryRaw(), session: window.characterSessionFixture.sessionRaw() }))).toEqual(before)
+})
+
+test('session write failure keeps current edits and last recovery bytes distinct until a later successful update', async ({ page }) => {
+  await setup(page, 'session-write')
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.sessionRestored'))
+  const cached = await characterSessionRaw(page), library = await characterLibraryRaw(page)
+  await page.locator('#skill-search').fill('3300')
+  await level(page, 3300, 4).click()
+  await expect(level(page, 3300, 4)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#character-session-error')).toBeVisible()
+  expect(await characterSessionRaw(page)).toBe(cached)
+  expect(await characterLibraryRaw(page)).toBe(library)
+  await page.evaluate(() => { window.characterSessionFixture.denySessionWrite = false })
+  await level(page, 3300, 2).click()
+  await expect(page.locator('#character-session-error')).toHaveCount(0)
+  expect((await savedSession(page)).draft.profile).toEqual({ defaultLevel: 0, levels: { 3300: 2 } })
+  expect(await characterLibraryRaw(page)).toBe(library)
+})
+
+test('failed session retirement blocks confirmed Discard but successful explicit Save never resurrects the copy', async ({ page }) => {
+  await setup(page)
+  await copySessionAlpha(page)
+  const copy = await savedSession(page), cached = await characterSessionRaw(page)
+  await page.evaluate(() => { window.characterSessionFixture.denySessionWrite = true })
+  await page.getByRole('link', { name: t('en', 'shell.library'), exact: true }).click()
+  await page.locator('dialog.character-action-dialog[open]').getByRole('button', { name: t('en', 'characters.discard'), exact: true }).click()
+  await expect(page.locator('#characters-page')).toBeVisible()
+  await expect(page.locator('#character-save')).toBeVisible()
+  await expect(page.locator('#character-session-error')).toBeVisible()
+  expect(await characterSessionRaw(page)).toBe(cached)
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+  expect(await characterSessionRaw(page)).toBe(cached)
+  await reloadCharacterDocument(page)
+  await expect(page.locator('#character-save')).toHaveCount(0)
+  await expect(page.locator(`[data-id="${copy.draft.id}"]`)).toBeVisible()
+})
