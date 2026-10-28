@@ -2,7 +2,7 @@
   import { language, renderMessage, t } from "../../settings/language.svelte"
   import { accountDiagnostic } from '../../providers/accounts'
   import type { Message } from '../../i18n/keyed/messages'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import Portrait from './Portrait.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import { workbench } from '../../workbench/store.svelte'
@@ -112,11 +112,17 @@
     }
     return () => { cancelled = true }
   })
-  function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
+  async function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
     menu = null
     dialogTitle = title; dialogMessage = message; dialogValue = value; dialogAccept = accept
+    const result = new Promise<string | boolean | null>(resolve => { answer = resolve })
+    // Like the old ask handler, open only after the prompt exists, then put
+    // keyboard input on its fully selected name rather than the close button.
+    await tick()
     dialog.showModal()
-    return new Promise<string | boolean | null>(resolve => { answer = resolve })
+    const input = dialog.querySelector('input')
+    input?.focus(); input?.select()
+    return result
   }
   function finish(value: string | boolean | null) { dialog.close(); answer(value) }
   async function guard() {
@@ -418,11 +424,11 @@
   .character-context-menu { position:fixed; z-index:220; background:var(--panel); border:1px solid var(--line); box-shadow:0 8px 28px var(--shadow); padding:5px; min-width:175px; max-height:calc(100vh - 16px); overflow:auto; }
   .character-context-menu button { display:block; width:100%; border:0; text-align:left; font-size:12px; padding:8px 10px; }
   .character-action-dialog { padding:0; width:410px; max-width:calc(100vw - 30px); color:var(--text); background:var(--panel); border:1px solid var(--line); }
+  .character-action-dialog,.character-action-dialog :global(*) { box-sizing:border-box; }
   .character-action-dialog::backdrop { background:var(--dialog-backdrop); }
-  .character-action-dialog input { width:100%; padding:9px; }
-  .flow-head { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); }
-  .flow-head button { border:0; padding:0 5px; }
-  .flow-body { padding:16px; }
+  .character-action-dialog input { width:100%; padding:9px; margin:0 0 12px; }
+  .flow-head { display:flex; align-items:center; justify-content:space-between; padding:12px 18px; border-bottom:1px solid var(--line); }
+  .flow-body { padding:16px; max-height:65vh; overflow:auto; scrollbar-width:thin; }
   .character-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
   .loadout-management { flex:1; min-height:0; }
   .connected-plans { height:100%; }
