@@ -69,6 +69,7 @@
   "characters.newFolder": "Новая папка",
   "characters.import": "Импорт с сайта EVE",
   "characters.name": "Имя персонажа",
+  "characters.copyName": "Название копии",
   "characters.confirm": "Подтвердить",
   "characters.discardTitle": "Несохранённые изменения",
   "characters.discardPrompt": "Отменить несохранённые изменения персонажа?",

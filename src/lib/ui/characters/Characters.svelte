@@ -148,7 +148,7 @@
   }
   async function create(copy?: GuiCharacter) {
     if (!await guard()) return
-    const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
+    const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, copy ? { key: 'characters.copyName', params: {} } satisfies Message : { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name !== 'string') return
     draft = { id: crypto.randomUUID(), name, folder: copy && !builtin(copy) ? copy.folder : '', profile: copyProfile(copy?.profile ?? NO_SKILLS) }
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message

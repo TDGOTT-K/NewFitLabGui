@@ -7,6 +7,15 @@ import { languages, type Language } from '../translator'
 import identity from '../../ui/public-identity.json'
 
 describe('keyed seven-locale foundation', () => {
+  it('retains the public copy-name wording, distinct from character and folder name prompts', () => {
+    const expected = { 'zh-CN': '副本名称', 'zh-TW': '副本名稱', en: 'Copy name',
+      de: 'Name der Kopie', fr: 'Nom de la copie', ja: 'コピーの名前', ru: 'Название копии' }
+    for (const locale of Object.keys(expected) as Language[]) {
+      expect(t(locale, 'characters.copyName')).toBe(expected[locale])
+      expect(t(locale, 'characters.copyName')).not.toBe(t(locale, 'characters.name'))
+      expect(t(locale, 'characters.copyName')).not.toBe(t(locale, 'characters.folderName'))
+    }
+  })
   it('keeps shell/About templates complete and public identities opaque in every locale', () => {
     expect(identity).toEqual({ application: 'EVE FitLab', brandPrefix: 'EVE', brandName: 'FITLAB',
       developer: '深海的鱼', gameId: 'ImFishMan', website: 'https://imfishman.com/', domain: 'imfishman.com',

@@ -5,6 +5,11 @@
     "boundary": "Canonical builtin names, default folder and copy suffix remain unchanged model/clipboard constants. Skill identities, groups, Roman levels and SP retain existing data/fallback behavior through language.item/branch, not new official translations. Model/storage algorithms and #36 provider/account behavior are unchanged; authenticated import remains unavailable pending #39.",
     "diagnostics": "CharacterAvailability is a local normalized GUI Message seam, not shared catalog Availability or a Host DTO. Locale changes render retained descriptors without replaying catalog/selection/preset/points requests or modifying canonical data. Missing points remain unavailable. Development fixture stays development-only."
   },
+  "characterCopyName": {
+    "scope": "Issue #212: copy-specific character prompt message only; new/rename/folder prompts and accessible input name unchanged.",
+    "translations": "Reuse the old public ui.copyName wording in all six source locales under the existing license notices; zh-TW uses the unchanged pinned generator. Native-language review remains pending.",
+    "boundary": "No canonical names/suffixes, profiles, storage, Host contracts, focus, sizing or confirmation lifecycle changes."
+  },
   "draftGuard": {
     "scope": "Issue #82: central unsaved-draft Save/Discard/Cancel dialog and retained safe transition diagnostics.",
     "translations": "Machine-assisted repository-owned UI copy; native-language review pending. zh-TW uses unchanged pinned OpenCC. Fit names remain opaque interpolated text.",
