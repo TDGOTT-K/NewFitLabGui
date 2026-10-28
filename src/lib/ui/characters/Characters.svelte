@@ -11,7 +11,7 @@
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
-  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -47,6 +47,8 @@
   let dialogAccept = $state<Message>({ key: 'characters.confirm', params: {} })
   let answer: (value: string | boolean | null) => void = () => {}
   let roster: HTMLDivElement
+  let draggedId: string | null = null
+  let dropTarget = $state<{ id: string; after: boolean } | null>(null)
   const people = $derived([...builtins, ...data.characters])
   const current = $derived(draft ?? people.find(c => c.id === selectedId) ?? builtins[1]!)
   const levelOf = (profile: SkillProfile, id: number) => profile.levels[id] ?? profile.defaultLevel
@@ -147,6 +149,31 @@
     if (!folder || !element.isConnected || search.trim() || (folder.open !== false) === element.open) return
     persist({ ...data, folders: data.folders.map(f => f.id === id ? { ...f, open: element.open } : f) })
   }
+  function cancelDrag() { draggedId = null; dropTarget = null }
+  function startDrag(event: DragEvent, c: GuiCharacter) {
+    cancelDrag()
+    if (builtin(c) || busy || storageProblem || !event.dataTransfer) { event.preventDefault(); return }
+    draggedId = c.id
+    event.dataTransfer.setData('text/plain', c.id)
+    event.dataTransfer.effectAllowed = 'move'
+  }
+  function dragOver(event: DragEvent, c: GuiCharacter) {
+    const source = data.characters.find(p => p.id === draggedId)
+    if (!source || busy || source.id === c.id || source.folder !== c.folder || builtin(c)) { dropTarget = null; return }
+    event.preventDefault(); event.stopPropagation()
+    const row = event.currentTarget as HTMLButtonElement
+    dropTarget = { id: c.id, after: event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2 }
+  }
+  function drop(event: DragEvent, c: GuiCharacter) {
+    const id = draggedId
+    cancelDrag()
+    if (id === null || busy || !(event.currentTarget as HTMLElement).isConnected) return
+    event.preventDefault(); event.stopPropagation()
+    const row = event.currentTarget as HTMLButtonElement
+    const next = reorderCharacters(data, id, c.id, event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2)
+    // Ordering is roster metadata, not a character edit: never select/discard/save a draft.
+    if (next) persist(next)
+  }
   async function select(c: GuiCharacter) {
     menu = null
     if (!await guard()) return
@@ -167,7 +194,8 @@
   function save() {
     if (!draft || busy) return
     const saved = { ...draft, profile: copyProfile(draft.profile) }
-    if (!persist({ ...data, characters: [...data.characters.filter(c => c.id !== saved.id), saved] })) return
+    const exists = data.characters.some(c => c.id === saved.id)
+    if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
     selectedId = saved.id; draft = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
   }
   async function rename(c: GuiCharacter) {
@@ -261,7 +289,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') menu = null }} />
+<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') { menu = null; cancelDrag() } }} ondragend={cancelDrag} onblur={cancelDrag} onhashchange={cancelDrag} />
 <main id="characters-page" {hidden}>
   <div class="character-heading"><div><small>{t('characters.kicker')}</small>{#if !hidden}<h1>{t('shell.characters')}</h1>{/if}</div></div>
   {#if storageError}<p id="character-storage-error" role="alert">{renderMessage(storageError)}</p>{/if}
@@ -330,7 +358,10 @@
 </main>
 
 {#snippet row(c: GuiCharacter)}
-  <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
+  <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} draggable={!builtin(c) && !busy && !storageProblem}
+    class:drop-target={dropTarget?.id === c.id} class:drop-after={dropTarget?.id === c.id && dropTarget.after}
+    ondragstart={(event) => startDrag(event,c)} ondragend={cancelDrag} ondragover={(event) => dragOver(event,c)} ondragleave={() => dropTarget = null} ondrop={(event) => drop(event,c)}
+    onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
     <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}
@@ -381,6 +412,8 @@
   .character-folder .character-person { width:calc(100% - 18px); margin-left:18px; }
   .character-person { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border-color:transparent; margin:3px 0; padding:7px 6px; }
   .character-person[aria-pressed=true] { background:var(--row); border-color:var(--accent); }
+  .character-person.drop-target { box-shadow:inset 0 2px var(--accent); }
+  .character-person.drop-target.drop-after { box-shadow:inset 0 -2px var(--accent); }
   .portrait { width:26px; height:26px; flex-shrink:0; color:var(--accent); }
   .character-person span { overflow-wrap:anywhere; font-size:12px; }
   .character-person small { display:block; color:var(--muted); font-size:10px; margin-top:3px; }

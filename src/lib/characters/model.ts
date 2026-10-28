@@ -15,6 +15,15 @@ export const DEFAULT_FOLDER_NAME = '默认'
 export const COPY_SUFFIX = ' · 副本'
 const empty = (): CharacterStorage => ({ characters: [], folders: [] })
 export const copyProfile = (profile: SkillProfile): SkillProfile => ({ defaultLevel: profile.defaultLevel, levels: { ...profile.levels } })
+/** The stored array is the roster order. Limit this operation to saved same-folder rows. */
+export function reorderCharacters(data: CharacterStorage, id: string, targetId: string, after: boolean): CharacterStorage | null {
+  const source = data.characters.find(c => c.id === id), target = data.characters.find(c => c.id === targetId)
+  if (!source || !target || id === targetId || source.folder !== target.folder) return null
+  const characters = data.characters.filter(c => c.id !== id)
+  characters.splice(characters.findIndex(c => c.id === targetId) + (after ? 1 : 0), 0, source)
+  if (characters.every((c, i) => c.id === data.characters[i]!.id)) return null
+  return { ...data, characters }
+}
 export function validProfile(value: unknown): value is SkillProfile {
   if (!value || typeof value !== 'object') return false
   const p = value as SkillProfile
