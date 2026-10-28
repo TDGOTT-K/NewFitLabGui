@@ -3,6 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CHARACTER_KEY } from './model'
+import skillOrder from './skill-order.fixture.json'
 import { t } from '../i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
 import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
@@ -42,6 +43,13 @@ it('real native local skill editing preserves exact comparison snapshots through
       await page.locator('a[href="#characters"]').first().click()
       await browserExpect(page.locator('#character-skills .source-note')).toHaveCount(0)
       await browserExpect(page.locator('#character-detail > .source-note')).toHaveText(t('en', 'characters.manualNotice'))
+      // Real reviewed Host, not the metadata replay used by browser tests. Sorting
+      // stays Chinese-canonical even while labels are displayed in English.
+      await page.locator('#skills-learned').uncheck()
+      await browserExpect(page.locator('[data-skill-type-id]')).toHaveCount(511)
+      expect(await page.locator('[data-skill-group="255"] [data-skill-type-id]').evaluateAll(rows =>
+        rows.map(row => Number(row.getAttribute('data-skill-type-id'))))).toEqual(skillOrder.gunneryOrder)
+      await page.locator('#skills-learned').check()
       await page.locator('#character-add').click()
       await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
       await page.getByRole('textbox', { name: t('en', 'characters.name'), exact: true }).fill('Synthetic local level3')
