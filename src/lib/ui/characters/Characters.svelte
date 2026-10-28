@@ -26,6 +26,7 @@
       ? ({ key: 'characters.libraryUnavailable', params: {} } satisfies Message) : null)
   let catalog = $state<SkillCatalog | null>(null)
   let catalogNotice = $state<Message | null>(null)
+  let catalogPending = $state(true)
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
   let dirty = $state(false)
@@ -88,6 +89,7 @@
       if (result.status === 'available') catalog = result.value
       else catalogNotice = result.reason
     }).catch(() => { if (mounted) catalogNotice = { key: 'characters.catalogFailed', params: {} } satisfies Message })
+      .finally(() => { if (mounted) catalogPending = false })
     const navigate = (event: MouseEvent) => {
       if (hidden || !dirty || event.defaultPrevented || event.button !== 0) return
       const link = (event.target as Element).closest('a[href^="#"]') as HTMLAnchorElement | null
@@ -328,8 +330,10 @@
           <span id="character-skill-points" title={t('characters.pointsHint')}><span>{t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
         </div>
         <div class="character-skill-filters"><input id="skill-search" aria-label={t('characters.searchSkills')} placeholder={t('characters.searchSkills')} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{t('characters.learnedOnly')}</label></div>
-        <div id="character-skills">
-          {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}
+        <div id="character-skills" aria-busy={catalogPending}>
+          {#if catalogPending}<p class="pilot-empty" role="status">{t('catalog.loading')}</p>
+          {:else if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>
+          {:else}
           {#each groups as group (group)}
             <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
               <summary><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
@@ -339,7 +343,8 @@
                 </div></div>
               {/each}
             </details>
-          {:else}{#if !catalogNotice}<p class="pilot-empty">{t('characters.empty')}</p>{/if}{/each}
+          {:else}<p class="pilot-empty">{t('characters.empty')}</p>{/each}
+          {/if}
         </div>
         {#if draft}<div class="character-edit-footer"><span>{t('characters.editing', { name: draft.name })}</span><button disabled={busy} onclick={guard}>{t('characters.endEdit')}</button><button id="character-save" disabled={busy} onclick={save}>{t('characters.saveChanges')}</button></div>{/if}
         {#if catalog?.source === 'display-fixture' && (draft || current.id !== 'none' || visibleSkills.length > 0)}<small class="source-note">{t('characters.sourceNote')}</small>{/if}
