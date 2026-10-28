@@ -14,6 +14,33 @@ function memory(raw: string | null) {
   } }
 }
 describe('independent GUI character storage', () => {
+  it('round-trips optional folder preferences without changing legacy records or independent profiles', () => {
+    const data = example()
+    data.folders.push({ id: 'open', name: 'Open' }, { id: 'legacy', name: 'Legacy' })
+    Object.assign(data.folders[0]!, { open: false, token: 'discard-folder-field' })
+    Object.assign(data.folders[1]!, { open: true })
+    data.characters.push({ id: 'second', name: 'Independent', folder: 'open', profile: { defaultLevel: 5, levels: { 3300: 0 } } })
+    const source = memory(null)
+    expect(writeCharacters(source.storage, data)).toEqual({ ok: true })
+    const expected = structuredClone(data)
+    delete (expected.folders[0] as unknown as Record<string, unknown>).token
+    expect(readCharacters(source.storage)).toEqual({ status: 'ok', data: expected })
+    expect(source.raw).not.toContain('token')
+    const loaded = readCharacters(source.storage)
+    if (loaded.status !== 'ok') throw new Error('Expected synthetic library')
+    loaded.data.characters[0]!.profile.levels[3300] = 4
+    expect(readCharacters(source.storage)).toEqual({ status: 'ok', data: expected })
+  })
+  it.each([null, 0, 1, 'false', [], {}])('rejects a malformed folder preference without overwriting it: %j', open => {
+    const data = example()
+    Object.assign(data.folders[0]!, { open })
+    const raw = JSON.stringify(data), source = memory(raw)
+    expect(readCharacters(source.storage)).toEqual({ status: 'corrupt' })
+    expect(writeCharacters(source.storage, example())).toEqual({ ok: false, reason: 'corrupt' })
+    expect(source.raw).toBe(raw)
+    expect(source.writes).toEqual([])
+    expect(writeCharacters(memory(null).storage, data)).toEqual({ ok: false, reason: 'invalid' })
+  })
   it('keeps the canonical builtin/default/copy identities exact and opaque text unchanged', () => {
     expect([ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX]).toEqual(['全技能 V · 模拟角色', '无技能 · 基础对照', '默认', ' · 副本'])
     const data = example(), opaque = 'Opaque {name} <b>$&'
