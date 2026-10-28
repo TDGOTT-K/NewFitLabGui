@@ -78,6 +78,26 @@ it('real reviewed Host: five derived operations, whole-output metadata, declarat
     const missile = await engine.missileApplication(missileInput, 'high:0', { signatureRadiusMeters: 40, speedMetersPerSecond: 100 })
     expect(missile.status).toBe('available')
     expect(missile.values?.appliedDamagePerSecond).toBeGreaterThan(0)
+    // Same public physical-admission control as accepted issue941: low:99/1183
+    // is present in input but excluded from the compiled fitting, not a malformed RPC.
+    const remainderInput: FitInput = { ...input, modules: [...input.modules,
+      { rack: 'low', index: 99, typeId: 1183, state: 'active' }] }
+    const remainderFit = await engine.evaluateFit(remainderInput)
+    expect(remainderFit.issues.some(issue => issue.path === 'low:99' && issue.severity === 'error')).toBe(true)
+    const remainderUsage = await engine.capacitorUsage(remainderInput)
+    const remainderAverage = await engine.capacitorAverage(remainderInput)
+    const remainderDiscrete = await engine.capacitorDiscrete(remainderInput)
+    expect(remainderUsage.issues).toEqual(remainderFit.issues)
+    expect(remainderAverage.usage.issues).toEqual(remainderFit.issues)
+    expect(remainderDiscrete.issues).toEqual(remainderFit.issues)
+    expect({ ...remainderUsage, issues: [] }).toEqual({ ...usage, issues: [] })
+    expect({ ...remainderAverage, usage: { ...remainderAverage.usage, issues: [] } })
+      .toEqual({ ...average, usage: { ...average.usage, issues: [] } })
+    expect({ ...remainderDiscrete, issues: [] }).toEqual({ ...discrete, issues: [] })
+    const excluded = await engine.missileApplication(remainderInput, 'low:99', { signatureRadiusMeters: 40, speedMetersPerSecond: 100 })
+    expect(excluded).toMatchObject({ status: 'unavailable', reason: 'notAdmitted', source: null, values: null,
+      issues: remainderFit.issues })
+    expect((await engine.turretApplication(remainderInput, 'high:0', target)).issues).toEqual(remainderFit.issues)
     for (const read of ['description', 'traits', 'effects'] as const) {
       const result = await catalog[read](fixture.fits[0]!.shipId)
       expect(result.status).toBe('available')

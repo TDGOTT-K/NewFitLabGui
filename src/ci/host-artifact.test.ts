@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import reviewedLock from '../../tools/host-artifact-lock.json'
 
 type SchemaFile = { path: string; bytes: number; sha256: string }
-type Pin = typeof reviewedLock & { schemaFiles?: SchemaFile[] }
+type Pin = Omit<typeof reviewedLock, 'schemaFiles'> & { schemaFiles?: SchemaFile[] }
 const require = createRequire(import.meta.url)
 const { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles, schemaEntries, verifySchemaFiles, verifyConsumerSchemas } = require('../../tools/verify-host-artifact.cjs') as {
   verifyArtifact(root: string, pin: Pin): Promise<number>
@@ -32,6 +32,8 @@ function artifact(omit: string[] = []) {
     writeFileSync(join(root, path), typeof value === 'string' ? value : JSON.stringify(value))
   }
   for (const path of requiredFiles(pin)) put(path, 'inert preflight fixture')
+  for (const file of pin.schemaFiles ?? []) put('schema/' + file.path,
+    { $id: `urn:newfitlab:${file.path.slice(0, -'.schema.json'.length)}` })
   pin.cliSha256 = pin.dataSha256 = digest('inert preflight fixture')
   pin.dataBytes = Buffer.byteLength('inert preflight fixture')
   const provenance = { format: 1, repository: 'https://github.com/TDGOTT-K/NewFitlab', commit: pin.commit,
@@ -48,6 +50,14 @@ function artifact(omit: string[] = []) {
     response: { properties: { schemaVersion: { const: pin.schemaVersion } } },
     catalogTypeInfo: { required: ['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'] } } })
   put('cli/NEngine.Cli.runtimeconfig.json', { runtimeOptions: { tfm: 'net10.0', framework: { name: 'Microsoft.NETCore.App', version: '10.0.0' } } })
+  // Bind the synthetic pin to its own inert schema bytes, never to real candidate hashes.
+  const reviewFixtureSchemas = () => {
+    if (pin.schemaFiles) pin.schemaFiles = pin.schemaFiles.map(file => {
+      const bytes = readFileSync(join(root, 'schema', file.path))
+      return { path: file.path, bytes: bytes.length, sha256: digest(bytes) }
+    })
+  }
+  reviewFixtureSchemas()
   const seal = () => {
     const files = (prefix = ''): { path: string; bytes: number; sha256: string }[] => readdirSync(join(root, prefix), { withFileTypes: true })
       .flatMap(entry => {
@@ -63,7 +73,7 @@ function artifact(omit: string[] = []) {
     return manifest
   }
   seal()
-  return { root, pin, put, seal, provenance }
+  return { root, pin, put, seal, provenance, reviewFixtureSchemas }
 }
 
 describe('reviewed persistent Host artifact preflight (no engine substitution)', () => {
@@ -107,8 +117,8 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
     await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible artifact/)
   })
   it('fails for an incompatible schema even if its manifest is valid', async () => {
-    const { root, pin, put, seal } = artifact()
-    put('schema/fit-eval-v1.schema.json', { $id: 'urn:newfitlab:fit-eval-v2' }); seal()
+    const { root, pin, put, seal, reviewFixtureSchemas } = artifact()
+    put('schema/fit-eval-v1.schema.json', { $id: 'urn:newfitlab:fit-eval-v2' }); reviewFixtureSchemas(); seal()
     await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible schema identity/)
   })
   it('rejects directory links/junctions instead of following them', async () => {
@@ -118,10 +128,10 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
     await expect(verifyArtifact(join(root, 'linked-cli'), pin)).rejects.toThrow(/Linked\/invalid artifact directory/)
   })
   it.each(['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'])('rejects an old fitting capability schema missing %s even with a valid manifest', async field => {
-    const { root, pin, put, seal } = artifact()
+    const { root, pin, put, seal, reviewFixtureSchemas } = artifact()
     const schema = JSON.parse(readFileSync(join(root, 'schema/fit-eval-v1.schema.json'), 'utf8'))
     schema.$defs.catalogTypeInfo.required = schema.$defs.catalogTypeInfo.required.filter((name: string) => name !== field)
-    put('schema/fit-eval-v1.schema.json', schema); seal()
+    put('schema/fit-eval-v1.schema.json', schema); reviewFixtureSchemas(); seal()
     await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible artifact/)
   })
   it('rejects unmanifested files', async () => {
@@ -181,7 +191,8 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
     await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible artifact/)
   })
   it('requires a full schema inventory on every new commit, with no unsafe/duplicate entries', () => {
-    const pin = { ...reviewedLock, commit: '1'.repeat(40) }
+    const { schemaFiles: _reviewedSchemas, ...identity } = reviewedLock
+    const pin = { ...identity, commit: '1'.repeat(40) }
     expect(() => requiredFiles(pin)).toThrow(/Missing reviewed full schema inventory/)
     const file = { path: 'fit-eval-v1.schema.json', bytes: 1, sha256: 'a'.repeat(64) }
     expect(schemaEntries({ ...pin, schemaFiles: [file] })).toEqual([file])
@@ -192,21 +203,20 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
   })
   it('checks the exact complete schema set independently from a rehashed artifact manifest', async () => {
     const { root, pin, put } = artifact()
-    const bytes = readFileSync(join(root, 'schema/fit-eval-v1.schema.json'))
     pin.commit = '1'.repeat(40)
-    pin.schemaFiles = [{ path: 'fit-eval-v1.schema.json', bytes: bytes.length, sha256: digest(bytes) }]
-    expect(await verifySchemaFiles(join(root, 'schema'), pin)).toBe(1)
+    const initial = pin.schemaFiles!.length
+    expect(await verifySchemaFiles(join(root, 'schema'), pin)).toBe(initial)
     put('schema/extra-v1.schema.json', { $id: 'urn:newfitlab:extra-v1' })
     await expect(verifySchemaFiles(join(root, 'schema'), pin)).rejects.toThrow(/full schema inventory/)
     const extra = readFileSync(join(root, 'schema/extra-v1.schema.json'))
-    pin.schemaFiles.push({ path: 'extra-v1.schema.json', bytes: extra.length, sha256: digest(extra) })
-    expect(await verifySchemaFiles(join(root, 'schema'), pin)).toBe(2)
+    pin.schemaFiles!.push({ path: 'extra-v1.schema.json', bytes: extra.length, sha256: digest(extra) })
+    expect(await verifySchemaFiles(join(root, 'schema'), pin)).toBe(initial + 1)
     put('schema/extra-v1.schema.json', { $id: 'urn:newfitlab:wrong-v1' })
     await expect(verifySchemaFiles(join(root, 'schema'), pin)).rejects.toThrow(/Unauthenticated schema/)
     const wrong = readFileSync(join(root, 'schema/extra-v1.schema.json'))
-    pin.schemaFiles[1] = { path: 'extra-v1.schema.json', bytes: wrong.length, sha256: digest(wrong) }
+    pin.schemaFiles![initial] = { path: 'extra-v1.schema.json', bytes: wrong.length, sha256: digest(wrong) }
     await expect(verifySchemaFiles(join(root, 'schema'), pin)).rejects.toThrow(/Incompatible schema identity/)
-    pin.schemaFiles.push({ path: 'missing-v1.schema.json', bytes: 1, sha256: digest('x') })
+    pin.schemaFiles!.push({ path: 'missing-v1.schema.json', bytes: 1, sha256: digest('x') })
     await expect(verifySchemaFiles(join(root, 'schema'), pin)).rejects.toThrow(/full schema inventory/)
   })
   it('blocks a new runtime until all GUI-consumed contracts match actual candidate schema bytes', async () => {

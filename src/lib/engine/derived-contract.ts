@@ -59,8 +59,8 @@ export interface TurretApplication extends Identity {
 export interface MissileApplication extends Identity {
   schemaVersion: 'missile-application-v1'; scope: 'selectedLightMissileSource'
   assumption: 'successfulImpactBeforeResistances'; cyclePolicy: 'initialCycleIgnoreReload'
-  // Baseline v1, not the prospective issue941 notAdmitted extension. Rebind to final actual schema before rotation.
-  source: { modulePath: string; moduleTypeId: number; state: ModuleState; chargePath: string | null; chargeTypeId: number | null }
+  // Accepted post941 v1: a selected input excluded by physical admission has no source.
+  source: { modulePath: string; moduleTypeId: number; state: ModuleState; chargePath: string | null; chargeTypeId: number | null } | null
   target: MissileTarget
   units: { radius: 'm'; speed: 'm/s'; baseVolley: 'HP/launch'; appliedVolley: 'HP/impact'; cycle: 's/launch'; appliedRate: 'HP/s' }
   status: 'available' | 'unsupported' | 'unavailable'; reason: string | null

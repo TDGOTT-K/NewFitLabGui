@@ -31,3 +31,6 @@ export const syntheticMissile = { ...identity, schemaVersion: 'missile-applicati
   source: { modulePath: 'high:0', moduleTypeId: 1, state: 'active', chargePath: null, chargeTypeId: null }, target: missileTarget,
   units: { radius: 'm', speed: 'm/s', baseVolley: 'HP/launch', appliedVolley: 'HP/impact', cycle: 's/launch', appliedRate: 'HP/s' },
   status: 'unsupported', reason: 'unsupportedSourceFamily', values: null, issues: [] }
+export const syntheticMissileNotAdmitted = { ...syntheticMissile, source: null,
+  status: 'unavailable', reason: 'notAdmitted', values: null,
+  issues: [{ severity: 'error', path: 'high:0', code: 'SYNTHETIC_EXCLUDED_SOURCE', message: 'Isolated protocol control only.' }] }

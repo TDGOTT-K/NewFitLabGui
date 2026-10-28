@@ -10,8 +10,8 @@ import effects from './contracts/type-effects-v1.schema.json'
 import points from './contracts/skill-points-v1.schema.json'
 import { HostClientError } from './host-contract'
 
-/** Exact public schemas @013cde485d059c2be2c0ca8a6410d54e3154ccdf.
- * Contract preparation only: final artifact schemas must be rebound/reviewed before rotation.
+/** Exact public schemas @3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f.
+ * All ten consumed documents are byte-bound to the reviewed immutable artifact.
  * No remote resolution, coercion, defaults or value mutation. This intentionally supports
  * only the vocabulary used by these checked-in contracts, not arbitrary JSON Schema. */
 interface Schema {

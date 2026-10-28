@@ -74,9 +74,12 @@ export class HostEngineClient implements EngineClient {
   async missileApplication(input: FitInput, modulePath: string, target: MissileTarget) {
     const params = { schemaVersion: 'missile-application-v1' as const, fit: this.fit(input), modulePath, target: structuredClone(target) }
     assertContract(params.schemaVersion, 'request', params)
+    // A null post941 source cannot echo a path. Bind it to an actual selected
+    // input module before sending; the response schema restricts null to notAdmitted.
+    if (!params.fit.modules.some(module => `${module.rack}:${module.index}` === modulePath)) throw this.mismatch()
     if (!this.bridge.missileApplication) throw this.unavailable()
     const result = decodeMissileApplication(unwrapHost(await this.bridge.missileApplication(params)))
-    if (result.source.modulePath !== modulePath || result.target.signatureRadiusMeters !== params.target.signatureRadiusMeters ||
+    if ((result.source !== null && result.source.modulePath !== modulePath) || result.target.signatureRadiusMeters !== params.target.signatureRadiusMeters ||
       result.target.speedMetersPerSecond !== params.target.speedMetersPerSecond) throw this.mismatch()
     return result
   }

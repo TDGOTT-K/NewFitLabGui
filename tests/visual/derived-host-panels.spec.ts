@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { syntheticUsage, syntheticAverage, syntheticDiscrete, syntheticTurret, syntheticMissile } from '../../src/lib/engine/derived.synthetic'
+import { syntheticUsage, syntheticAverage, syntheticDiscrete, syntheticTurret, syntheticMissile, syntheticMissileNotAdmitted } from '../../src/lib/engine/derived.synthetic'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import type { Language } from '../../src/lib/i18n/languages'
 import type { FitInput } from '../../src/lib/engine/types'
@@ -71,6 +71,29 @@ async function snapshot(page: Page) {
       past: workbench.past, future: workbench.future, dirty: workbench.dirty })
   })
 }
+for (const theme of ['dark', 'light']) test(`post941 excluded selected missile stays unavailable with issues and no invented source (${theme})`, async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Isolated synthetic protocol/display control, not a Host result')
+  await prepare(page, theme)
+  await page.evaluate(async value => {
+    const path = (window as unknown as { derivedStorePath: string }).derivedStorePath, { workbench } = await import(/* @vite-ignore */ path)
+    workbench.engineClient = { ...workbench.engineClient, missileApplication: async (_fit: unknown, _modulePath: string, target: unknown) => ({ ...value, target }) }
+  }, syntheticMissileNotAdmitted)
+  const before = await snapshot(page), panel = page.locator('#damage-application')
+  await page.locator('.slot[data-rack="high"][data-index="0"]').click()
+  for (const [name, value] of Object.entries({ signatureRadiusMeters: '10', rangeMeters: '0', angularSpeedRadPerSecond: '0', speedMetersPerSecond: '0' })) {
+    await panel.locator(`input[name="${name}"]`).fill(value)
+  }
+  await panel.getByRole('button', { name: '应用目标条件', exact: true }).click()
+  await expect(panel.locator('[data-application-source]')).toHaveText('high:0') // Input selection, not an admitted source claim.
+  await expect(panel.locator('[data-application-status="missile"]')).toHaveText('unavailable · notAdmitted')
+  await expect(panel.locator('[data-application-status="missile"]')).toHaveAttribute('data-source-admitted', 'false')
+  await expect(panel.locator('[data-application-status="missile"]')).not.toHaveAttribute('data-source-path')
+  await expect(panel.locator('[data-derived="missile-application"]')).toHaveText('暂不可用')
+  await expect(panel.locator('[data-derived="missile-application"]')).not.toHaveAttribute('data-value')
+  await expect(panel).toContainText('SYNTHETIC_EXCLUDED_SOURCE')
+  await expect(page.locator('[data-derived="curve-unavailable"]')).toContainText('#943')
+  expect(await snapshot(page)).toBe(before)
+})
 for (const theme of ['dark', 'light']) test(`derived panels: scoped summary, explicit targets and locale invariance (${theme})`, async ({ page }, info) => {
   test.skip(info.project.name !== 'new', 'New GUI behavior only, not reference capture')
   await prepare(page, theme)

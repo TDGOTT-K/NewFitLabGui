@@ -74,7 +74,8 @@
         "scope": {"const": "selectedLightMissileSource"},
         "assumption": {"const": "successfulImpactBeforeResistances"},
         "cyclePolicy": {"const": "initialCycleIgnoreReload"},
-        "source": {"$ref": "#/$defs/source"}, "target": {"$ref": "#/$defs/target"},
+        "source": {"oneOf": [{"$ref": "#/$defs/source"}, {"type": "null"}]},
+        "target": {"$ref": "#/$defs/target"},
         "units": {
           "type": "object", "additionalProperties": false,
           "required": ["radius", "speed", "baseVolley", "appliedVolley", "cycle", "appliedRate"],
@@ -85,7 +86,7 @@
         },
         "status": {"enum": ["available", "unsupported", "unavailable"]},
         "reason": {"enum": [null, "unsupportedSourceFamily", "inactiveSource", "unloadedSource",
-          "unsupportedFitAttributes", "missingFinalSourceAttribute", "invalidFinalSourceValue"]},
+          "unsupportedFitAttributes", "missingFinalSourceAttribute", "invalidFinalSourceValue", "notAdmitted"]},
         "values": {"oneOf": [{"$ref": "#/$defs/values"}, {"type": "null"}]},
         "issues": {"type": "array", "items": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/issue"}}
       },
@@ -101,6 +102,10 @@
       }, {
         "if": {"properties": {"status": {"const": "unavailable"}}},
         "then": {"properties": {"reason": {"not": {"const": "unsupportedSourceFamily"}}}}
+      }, {
+        "if": {"properties": {"reason": {"const": "notAdmitted"}}},
+        "then": {"properties": {"source": {"type": "null"}, "status": {"const": "unavailable"}}},
+        "else": {"properties": {"source": {"type": "object"}}}
       }]
     }
   }

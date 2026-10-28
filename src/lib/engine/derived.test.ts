@@ -5,7 +5,7 @@ import { decodeCapacitorUsage, decodeCapacitorAverage, decodeCapacitorDiscrete,
 import type { HostBridge } from './host-contract'
 import { ALL_FIVE } from './types'
 
-import { syntheticUsage, syntheticAverage, syntheticDiscrete, syntheticTurret, syntheticMissile, turretTarget, missileTarget } from './derived.synthetic'
+import { syntheticUsage, syntheticAverage, syntheticDiscrete, syntheticTurret, syntheticMissile, syntheticMissileNotAdmitted, turretTarget, missileTarget } from './derived.synthetic'
 const controls = [
   [decodeCapacitorUsage, syntheticUsage], [decodeCapacitorAverage, syntheticAverage],
   [decodeCapacitorDiscrete, syntheticDiscrete], [decodeTurretApplication, syntheticTurret],
@@ -45,6 +45,48 @@ describe('derived v1 source-bound contracts', () => {
     expect(decodeMissileApplication(syntheticMissile).values).toBeNull()
     expect(() => decodeMissileApplication({ ...syntheticMissile, status: 'available' })).toThrow()
     expect(() => decodeTurretApplication({ ...syntheticTurret, expectedHpPerSecond: { total: 0 } })).toThrow()
+  })
+  it('accepts only the post941 unavailable/notAdmitted null-source shape and retains its issues', () => {
+    expect(decodeMissileApplication(syntheticMissileNotAdmitted)).toBe(syntheticMissileNotAdmitted)
+    expect(decodeMissileApplication(syntheticMissileNotAdmitted).source).toBeNull()
+    expect(decodeMissileApplication(syntheticMissileNotAdmitted).values).toBeNull()
+    for (const change of [{ status: 'available' }, { status: 'unsupported' }, { reason: 'inactiveSource' },
+      { reason: null }, { source: syntheticMissile.source }, { values: { appliedDamagePerSecond: 0 } }]) {
+      expect(() => decodeMissileApplication({ ...syntheticMissileNotAdmitted, ...change })).toThrow()
+    }
+    expect(() => decodeMissileApplication({ ...syntheticMissile, source: null })).toThrow()
+  })
+  it('retains physically admitted capacitor results with errors, including nested average usage issues', () => {
+    const issues = syntheticMissileNotAdmitted.issues
+    const usage = { ...syntheticUsage, issues }
+    const average = { ...syntheticAverage, usage }
+    const discrete = { ...syntheticDiscrete, issues }
+    expect(decodeCapacitorUsage(usage)).toBe(usage)
+    expect(decodeCapacitorAverage(average).usage.issues).toBe(issues)
+    expect(decodeCapacitorDiscrete(discrete)).toBe(discrete)
+    expect(usage.complete).toBe(true)
+    expect(average.complete).toBe(true)
+    expect(discrete.complete).toBe(true)
+  })
+  it('binds a nullable missile response to an existing input selection and exact target without inventing a source', async () => {
+    const missileApplication = vi.fn(async () => ({ ok: true, result: structuredClone(syntheticMissileNotAdmitted) }))
+    const client = new HostEngineClient({ missileApplication } as unknown as HostBridge)
+    const fit = { hullTypeId: 587, modules: [{ rack: 'high' as const, index: 0, typeId: 1, state: 'active' as const }],
+      drones: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } }
+    const before = structuredClone(fit)
+    const result = await client.missileApplication(fit, 'high:0', missileTarget)
+    expect(result).toEqual(syntheticMissileNotAdmitted)
+    expect(result.source).toBeNull(); expect(result.values).toBeNull()
+    expect(fit).toEqual(before)
+    await expect(client.missileApplication(fit, 'high:1', missileTarget)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    expect(missileApplication).toHaveBeenCalledTimes(1)
+    missileApplication.mockResolvedValueOnce({ ok: true, result: { ...syntheticMissileNotAdmitted,
+      target: { ...missileTarget, speedMetersPerSecond: 1 } } })
+    await expect(client.missileApplication(fit, 'high:0', missileTarget)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    const presentSource = vi.fn(async () => ({ ok: true, result: { ...syntheticMissile,
+      source: { ...syntheticMissile.source, modulePath: 'high:1' } } }))
+    await expect(new HostEngineClient({ missileApplication: presentSource } as unknown as HostBridge)
+      .missileApplication(fit, 'high:0', missileTarget)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
   })
   it('clones the full fit, sends only accepted explicit versions and independent target units', async () => {
     const entries = [
