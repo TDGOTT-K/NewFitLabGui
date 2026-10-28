@@ -86,6 +86,22 @@ test('locate waits through authoritative paging, but superseding search/close ne
   await expect(page.locator('#info-window')).toHaveCount(0)
 })
 
+test('locate clears compatibility filter but retains independent rack selection for the next install', async ({ page }) => {
+  await details(page)
+  const slot = page.locator('.slot[data-rack="high"][data-index="2"]')
+  await slot.locator('.module').click()
+  await expect(slot).toHaveClass(/selected/); await expect(page.locator('#filter button')).toBeVisible()
+  const before = await state(page)
+  await page.locator('#info-title').click()
+  await expect(page.locator('#tree [data-id="2889"]')).toBeFocused()
+  await expect(slot).toHaveClass(/selected/); await expect(page.locator('#filter button')).toHaveCount(0)
+  expect(await state(page)).toBe(before)
+  expect(await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return workbench.selectedTarget
+  })).toEqual({ rack: 'high', index: 2 })
+})
+
 test('locate owns paged success; missing and failed catalog do not fabricate the item', async ({ page }) => {
   await details(page)
   await page.evaluate(async () => {

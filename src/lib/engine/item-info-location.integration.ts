@@ -78,6 +78,14 @@ it('real Host equipment Details locates without editing/evaluating/writing, pres
         await page.screenshot({ path: join(directory, `native-located-${theme}.png`) })
         await page.locator('#info-title').focus(); await page.locator('#info-title').press('Enter'); await ui(row).toBeFocused()
         expect(await evaluations()).toEqual(beforeFits)
+        const selectedSlot = page.locator('.slot[data-rack="high"][data-index="2"]')
+        // The non-modal Details window may cover this slot; use its real keyboard handler.
+        await selectedSlot.locator('.module').focus(); await selectedSlot.locator('.module').press('Enter')
+        await ui(selectedSlot).toHaveClass(/selected/)
+        await page.locator('#info-title').click(); await ui(row).toBeFocused()
+        await ui(selectedSlot).toHaveClass(/selected/); await ui(page.locator('#filter button')).toHaveCount(0)
+        expect(await evaluations()).toEqual(beforeFits)
+        expect(await readFile(file, 'utf8')).toBe(saved)
         stages.push({ theme, title: await page.locator('#info-title').innerText(), evaluations: beforeFits.length, diskUnchanged: true })
         await page.keyboard.press('Escape'); await ui(module).toBeFocused()
       }

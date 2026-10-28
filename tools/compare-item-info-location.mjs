@@ -37,6 +37,7 @@ try {
     await page.route('https://images.evetech.net/**', route => route.abort())
     await page.goto(`${process.env.FITLAB_COMPARE_URL ?? 'http://127.0.0.1:5369'}/#library`)
     await page.locator('.library-row').click()
+    await page.locator('.slot[data-rack="high"][data-index="2"] .module').click()
     await page.locator('#search').fill('200mm AutoCannon II')
     await page.locator('#tree [data-id="2889"]').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Show info', exact: true }).click()
@@ -49,6 +50,7 @@ try {
     const measure = () => page.evaluate(() => {
       const title = document.querySelector('#info-title'), row = document.querySelector('#tree [data-id="2889"]'), css = getComputedStyle(title)
       return { query: document.querySelector('#search').value, focused: document.activeElement?.getAttribute('data-id'),
+        rackSelected: document.querySelector('.slot[data-rack="high"][data-index="2"]').classList.contains('selected'),
         visible: Boolean(row?.checkVisibility()), located: Boolean(row?.classList.contains('located')), open: Boolean(document.querySelector('#info-window')),
         row: row ? { border: getComputedStyle(row).borderColor, background: getComputedStyle(row).backgroundColor } : null,
         title: { tag: title.tagName, cursor: css.cursor, color: css.color, fontSize: css.fontSize, lineHeight: css.lineHeight, decoration: css.textDecorationLine } }
@@ -71,7 +73,7 @@ try {
       const t = { id: 2889, kind: 'module', name: '200mm AutoCannon II', path: ['舰船装备', '炮台'], meta: 'Tech II' }
       window.locationEvents = []
       new Function('t', 'events', `const $=s=>document.querySelector(s), catalog=[], fighterBrowserItems=()=>[], abyssalLibrary={active:false};
-        let filter={rack:'high'}, treeOpen=new Set(); const cancelInstallPreview=()=>events.push('cancel-preview'), say=text=>events.push(text), renderSlots=()=>events.push('render-slots');
+        let filter={key:'high-2'}, selectedSlots=new Set(['high-2']), treeOpen=new Set(); window.oldSelected=selectedSlots; const cancelInstallPreview=()=>events.push('cancel-preview'), say=text=>events.push(text), renderSlots=()=>events.push('render-slots');
         const renderTree=()=>{events.push({query:$('#search').value,filter,expanded:[...treeOpen]}); $('#tree').innerHTML='<details open><summary>舰船装备</summary><div class="item" data-id="2889" tabindex="0">200mm AutoCannon II</div></details>'};
         ${active}\n${wiring}`)(t, window.locationEvents)
       return { titleWiring: wiring, activeHandler: active }
@@ -81,10 +83,12 @@ try {
     await old.screenshot({ path: join(directory, `old-${theme}-before.png`) })
     await old.locator('#info-title').click()
     previous.after = await old.evaluate(() => ({ query: document.querySelector('#search').value, focused: document.activeElement?.getAttribute('data-id'),
+      selectedSlots: [...window.oldSelected],
       located: document.querySelector('.item').classList.contains('located'), open: !document.querySelector('#info-window').hidden, events: window.locationEvents,
       row: { border: getComputedStyle(document.querySelector('.item')).borderColor, background: getComputedStyle(document.querySelector('.item')).backgroundColor } }))
     assert.equal(previous.after.query, ''); assert.equal(previous.after.focused, '2889'); assert(previous.after.located)
-    if (phase === 'after') { assert.deepEqual(current.after.title, previous.title); assert.deepEqual(current.after.row, previous.after.row) }
+    assert.deepEqual(previous.after.selectedSlots, ['high-2'])
+    if (phase === 'after') { assert(current.after.rackSelected); assert.deepEqual(current.after.title, previous.title); assert.deepEqual(current.after.row, previous.after.row) }
     await old.screenshot({ path: join(directory, `old-${theme}-after.png`) })
     evidence.comparison.push({ theme, previous, current })
     await old.close(); await page.close()

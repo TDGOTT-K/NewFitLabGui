@@ -46,7 +46,11 @@
   const removeLocator = itemInfo.registerLocator(request => {
     if (request.client !== client || request !== itemInfo.request) return
     closeMenu(false); workbench.equipmentPreview.cancel()
-    query = ''; workbench.catalogFilter = null; workbench.selectedTarget = null
+    query = ''; workbench.catalogFilter = null
+    // Old locateItem clears filter, not selectedSlots. Preserve an independent
+    // rack selection; bay/charge targets exist only as the cleared filter.
+    const target = workbench.selectedTarget
+    if (target && ('bay' in target || target.ammo)) workbench.selectedTarget = null
     pendingLocation = request; locateVersion++
   })
   onDestroy(() => { removeLocator(); mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
