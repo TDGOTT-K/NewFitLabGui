@@ -277,7 +277,7 @@
         {#each folders as f (f.id)}
           {#if people.some(c => c.folder === f.id && matches(c, f.name)) || f.name.includes(search)}
             <!-- Old search redraws the result tree, restoring preferences after temporary search toggles. -->
-            {#key search.trim()}
+            {#key search}
             <details class="character-folder" open={!!search.trim() || f.open !== false} ontoggle={(event) => toggleFolder(f.id, event.currentTarget)}>
               <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? t('characters.defaultFolder') : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
               {#each people.filter(c => c.folder === f.id && matches(c,f.name)) as c (c.id)}{@render row(c)}{/each}

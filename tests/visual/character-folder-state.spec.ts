@@ -84,6 +84,9 @@ for (const theme of ['dark', 'light']) {
       // Flush the asynchronous details toggle before clearing search.
       await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)))
       expect(await raw(page)).toBe(initial)
+      await page.locator('#character-search').fill(query + ' ')
+      await expect(folder(page, name)).toHaveJSProperty('open', true)
+      expect(await raw(page)).toBe(initial)
       await page.locator('#character-search').fill('')
       await expect(folder(page, name)).toHaveJSProperty('open', preferred)
       expect(await raw(page)).toBe(initial)
