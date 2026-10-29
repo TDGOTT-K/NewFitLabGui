@@ -34,6 +34,74 @@ describe('bounded preflight observations (no fixtures, process launch or real ti
     ])
   })
 
+  it('aggregates synchronous counts, totals, maxima and thrown calls without changing return/error identity', () => {
+    const { timing, sample, write } = control(), result = {}, error = new Error('not diagnostic payload')
+    expect(timing.operation('write', () => { sample.wallMs += 2; return result })).toBe(result)
+    let caught: unknown
+    try { timing.operation('write', () => { sample.wallMs += 7; throw error }) } catch (failure) { caught = failure }
+    expect(caught).toBe(error)
+    expect(timing.operation('write', () => { sample.wallMs += 3; return result })).toBe(result)
+    expect(timing.stop().operations).toEqual([{ name: 'write', count: 3, threw: 1, totalMs: 12, maxMs: 7 }])
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('reports nested operation totals as inclusive rather than a setup-time partition', () => {
+    const { timing, sample } = control()
+    timing.operation('outer', () => {
+      sample.wallMs += 2
+      timing.operation('inner', () => { sample.wallMs += 3 })
+      sample.wallMs += 5
+    })
+    expect(timing.stop()).toMatchObject({ wallMs: 10,
+      operationScope: 'Synchronous calls; inclusive totals, not a setup-time partition',
+      operations: [{ name: 'outer', count: 1, totalMs: 10, maxMs: 10 },
+        { name: 'inner', count: 1, totalMs: 3, maxMs: 3 }] })
+  })
+
+  it('bounds operation labels/categories while executing every call and retaining known categories at the cap', () => {
+    const { timing, sample, write } = control(), calls = vi.fn(() => { sample.wallMs++; return 7 })
+    for (let index = 0; index < 48; index++) {
+      expect(timing.operation(index + '-'.repeat(1000), calls)).toBe(7)
+    }
+    timing.operation('0' + '-'.repeat(1000), calls)
+    const report = timing.failure()
+    expect(calls).toHaveBeenCalledTimes(49)
+    expect(report.operations).toHaveLength(16)
+    expect(report.operations.every(operation => operation.name.length === 80)).toBe(true)
+    expect(report.operations[0]).toMatchObject({ count: 2, totalMs: 2, maxMs: 1 })
+    expect(report.droppedOperations).toBe(32)
+    expect(write).toHaveBeenCalledOnce()
+    expect(write.mock.calls[0]?.[0].length).toBeLessThan(6000)
+  })
+
+  it('freezes operation observations while still executing late calls and preserving an independent owner', () => {
+    const first = control('first'), second = control('second')
+    first.timing.operation('write', () => { first.sample.wallMs += 2 })
+    const before = JSON.stringify(first.timing.failure()), result = {}, late = vi.fn(() => result)
+    expect(first.timing.operation('late', late)).toBe(result)
+    expect(late).toHaveBeenCalledOnce()
+    second.timing.operation('write', () => { second.sample.wallMs += 4 })
+    expect(JSON.stringify(first.timing.stop())).toBe(before)
+    expect(second.timing.stop().operations).toEqual([{ name: 'write', count: 1, threw: 0, totalMs: 4, maxMs: 4 }])
+    expect(first.write).toHaveBeenCalledOnce()
+    expect(second.write).not.toHaveBeenCalled()
+  })
+
+  it('rounds only emitted aggregates rather than summing rounded call durations', () => {
+    const { timing, sample } = control()
+    for (let index = 0; index < 3; index++) timing.operation('hash', () => { sample.wallMs += 0.0004 })
+    expect(timing.stop().operations[0]).toEqual({ name: 'hash', count: 3, threw: 0, totalMs: 0.001, maxMs: 0 })
+  })
+
+  it('emits only one bounded failure record without copying synchronous thrown payloads', () => {
+    const { timing, write } = control(), error = new Error('private synthetic payload must not be copied')
+    expect(() => timing.operation('write', () => { throw error })).toThrow(error)
+    timing.failure(); timing.failure()
+    expect(write).toHaveBeenCalledOnce()
+    expect(write.mock.calls[0]?.[0]).not.toContain(error.message)
+    expect(timing.stop().operations).toEqual([{ name: 'write', count: 1, threw: 1, totalMs: 0, maxMs: 0 }])
+  })
+
   it('records process CPU and event-loop deltas without classifying their cause', () => {
     const { timing, sample } = control()
     timing.sync('setup', () => {
