@@ -448,6 +448,7 @@ export interface MessageParams {
   'loadouts.discardUnsaved': Record<string, never>
   'loadouts.discarded': Record<string, never>
   'loadouts.draft': Record<string, never>
+  'loadouts.editName': Record<string, never>
   'loadouts.empty': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
   'loadouts.implant': Record<string, never>

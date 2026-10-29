@@ -727,6 +727,7 @@
   "catalog.itemCount": "{count, plural, one {# Gegenstand} other {# Gegenstände}}",
   "loadouts.new": "Neuer Plan",
   "loadouts.name": "Planname",
+  "loadouts.editName": "Plannamen bearbeiten",
   "loadouts.searchItems": "Implantate und Booster suchen",
   "loadouts.useCurrent": "Aktuelle Ausrüstung einlesen",
   "loadouts.clear": "Plan leeren",

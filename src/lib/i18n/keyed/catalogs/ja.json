@@ -727,6 +727,7 @@
   "catalog.itemCount": "{count, plural, other {# 件}}",
   "loadouts.new": "新しいプラン",
   "loadouts.name": "プラン名",
+  "loadouts.editName": "プラン名を編集",
   "loadouts.searchItems": "インプラントとブースターを検索",
   "loadouts.useCurrent": "現在の装備を読み込む",
   "loadouts.clear": "プランを空にする",

@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { beginPlanName, finishPlanName, type PlanNameEdit } from '../../loadouts/name-edit'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -25,6 +26,9 @@
   let actionsMenu: HTMLDivElement
   let moreButton = $state<HTMLButtonElement>()
   let nameInput = $state<HTMLInputElement>()
+  let renameButton = $state<HTMLButtonElement>()
+  let name = $state('')
+  let naming = $state.raw<{ owner: typeof editor; edit: PlanNameEdit } | null>(null)
   let newButton: HTMLButtonElement
   let actionsOpen = $state(false)
   let actionsX = $state(8), actionsY = $state(8)
@@ -59,6 +63,11 @@
   })
   $effect(() => {
     if (!active || editor.busy || !dirty) closeActions(false)
+  })
+  $effect(() => {
+    const current = naming
+    if (current && (!active || editor.busy || current.owner !== editor || editor.plan !== current.edit.plan ||
+      editor.plan.name !== current.edit.original)) naming = null
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
@@ -100,6 +109,22 @@
     return new Promise<boolean>(resolve => { answer = resolve })
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
+  async function rename() {
+    if (!active || editor.busy || !editor.plan || naming) return
+    const current = { owner: editor, edit: beginPlanName(editor.plan) }
+    name = current.edit.original; naming = current
+    await tick()
+    if (naming === current && active && !editor.busy && current.owner === editor && editor.plan === current.edit.plan) {
+      nameInput?.focus(); nameInput?.select()
+    }
+  }
+  async function finishName(current: NonNullable<typeof naming>, commit: boolean, restoreFocus = false) {
+    if (naming !== current) return
+    naming = null
+    if (active && !editor.busy && current.owner === editor) finishPlanName(current.edit, editor.plan, name, commit)
+    await tick()
+    if (restoreFocus && !naming && active && !editor.busy && current.owner === editor && editor.plan === current.edit.plan) renameButton?.focus()
+  }
   function closeActions(restoreFocus = true) {
     if (actionsMenu?.matches(':popover-open')) actionsMenu.hidePopover()
     if (restoreFocus) moreButton?.focus()
@@ -142,11 +167,11 @@
       else { clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message }
     } else { clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message }
     await tick()
-    if (editor.plan) nameInput?.focus()
+    if (editor.plan) renameButton?.focus()
     else newButton?.focus()
   }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
-  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
+  function clearDraft() { naming = null; editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
   function refresh(data: LoadoutLibrary) {
     library = data
     // A clean selection follows the same saved ID, including deletion. Dirty
@@ -163,6 +188,7 @@
     }
   }
   function select(plan: LoadoutPlan, saved = true) {
+    naming = null
     editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
     editor.baseRevision = library.revision; status = null
     // Name lookups are presentation only. Missing names retain the exact type ID.
@@ -174,7 +200,9 @@
   }
   async function choose(plan: LoadoutPlan) { if (await guard()) select(plan) }
   async function create() {
-    if (await guard()) select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+    if (!await guard()) return
+    select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+    await rename()
   }
   async function useCurrent() {
     if (workbench.fitting.share) { status = { key: 'fitting.importImmutable', params: {} } satisfies Message; return }
@@ -252,7 +280,24 @@
   </section>
   <section class="plan-editor" aria-label={t('loadouts.name')}>
     {#if editor.plan}
-      <label>{t('loadouts.name')}<input bind:this={nameInput} maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
+      <div class="plan-name-row">
+        {#if naming}
+          {@const current = naming}
+          <input class="plan-name-input" bind:this={nameInput} aria-label={t('loadouts.name')} maxlength="80" bind:value={name} disabled={editor.busy}
+            onblur={() => finishName(current, true)} onkeydown={event => {
+              if (event.isComposing) return
+              if (event.key === 'Enter' || event.key === 'Escape') {
+                event.preventDefault(); event.stopPropagation()
+                void finishName(current, event.key === 'Enter', true)
+              }
+            }} />
+        {:else}
+          <h2 translate="no"><button type="button" class="plan-name-heading" disabled={editor.busy} onclick={rename}>{editor.plan.name}</button></h2>
+          <button type="button" class="edit-name-icon" disabled={editor.busy} bind:this={renameButton} aria-label={t('loadouts.editName')} title={t('loadouts.editName')} onclick={rename}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
+          </button>
+        {/if}
+      </div>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
       <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId}>
@@ -289,7 +334,7 @@
   .loadout-plans { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(200px, 1fr) minmax(250px, 1.3fr); height: 100%; min-height: 350px; background: var(--panel); color: var(--text); }
   aside, section { min-width: 0; padding: 12px; overflow: auto; }
   aside, .plan-browser { border-right: 1px solid var(--line); }
-  b, label { display: block; margin-bottom: 10px; }
+  b { display: block; margin-bottom: 10px; }
   input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
   button { white-space: normal; overflow-wrap: anywhere; }
   .plan-library > button { margin: 0 4px 6px 0; }
@@ -302,6 +347,16 @@
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
+  .plan-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; min-width: 0; }
+  .plan-name-row h2 { box-sizing: border-box; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  .plan-name-heading { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; }
+  .plan-name-heading:hover { background: transparent; }
+  .edit-name-icon { box-sizing: border-box; display: grid; place-items: center; width: 25px; height: 25px; padding: 4px; border-color: transparent; color: var(--muted); font-size: 11px; flex-shrink: 0; }
+  .edit-name-icon svg { width: 16px; height: 16px; }
+  .edit-name-icon:hover { color: var(--accent); border-color: var(--line); }
+  /* The later old plan-editor input rule (536) wins border/padding/radius. */
+  .plan-name-input { box-sizing: border-box; font: inherit; font-size: 18px; min-width: 0; max-width: 100%; width: 340px; margin: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 8px; border-radius: 3px; }
   /* Active old style.css:437-440,565; this slice restores only rollback. */
   .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
   .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }

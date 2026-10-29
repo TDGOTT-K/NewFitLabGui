@@ -727,6 +727,7 @@
   "catalog.itemCount": "{count, plural, other {# 件}}",
   "loadouts.new": "新建方案",
   "loadouts.name": "方案名称",
+  "loadouts.editName": "编辑方案名称",
   "loadouts.searchItems": "搜索植入体和增效剂",
   "loadouts.useCurrent": "读取当前配装",
   "loadouts.clear": "清空方案",
