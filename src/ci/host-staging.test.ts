@@ -18,7 +18,7 @@ const preflight = require('../../tools/verify-host-artifact.cjs') as {
 }
 const { requiredFiles } = preflight
 const timings = usePreflightTiming()
-const parent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'E:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
+const parent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'D:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
 mkdirSync(parent, { recursive: true })
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
 const incompatibleIdentityFields = ['root', 'commit', 'sdk', 'dotnetVersion', 'dotnetArchiveSha512',

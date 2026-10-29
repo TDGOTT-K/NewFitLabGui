@@ -24,7 +24,7 @@ const { verifyEnvironment, requiredFiles, schemaEntries } = preflight
 const timings = usePreflightTiming()
 // Retain fresh isolated controls as evidence. Only an invocation's own freshly
 // created link is unlinked in finally; its target, evidence and real artifacts remain untouched.
-const fixtureParent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'E:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
+const fixtureParent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'D:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
 mkdirSync(fixtureParent, { recursive: true })
 const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 
