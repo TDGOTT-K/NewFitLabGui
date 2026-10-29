@@ -36,13 +36,20 @@ function artifact(omit: string[] = []) {
 
 function buildArtifact(omit: string[], timing: PreflightTiming) {
   const root = mkdtempSync(join(fixtureParent, 'artifact-')), pin: Pin = structuredClone(reviewedLock)
+  const directories = new Set([root])
   const put = (path: string, value: unknown) => {
     if (omit.includes(path)) return
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), typeof value === 'string' ? value : JSON.stringify(value))
+    const file = join(root, path), directory = dirname(file)
+    if (!directories.has(directory)) {
+      mkdirSync(directory, { recursive: true })
+      directories.add(directory)
+    }
+    writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
   }
-  for (const path of requiredFiles(pin)) put(path, 'inert preflight fixture')
-  for (const file of pin.schemaFiles ?? []) put('schema/' + file.path,
+  // Write each file's final initial bytes once, in the same required-file order.
+  // This map is setup-only: later negative-control put calls still write immediately.
+  const initial = new Map<string, unknown>(requiredFiles(pin).map(path => [path, 'inert preflight fixture']))
+  for (const file of pin.schemaFiles ?? []) initial.set('schema/' + file.path,
     { $id: `urn:newfitlab:${file.path.slice(0, -'.schema.json'.length)}` })
   pin.cliSha256 = pin.dataSha256 = digest('inert preflight fixture')
   pin.dataBytes = Buffer.byteLength('inert preflight fixture')
@@ -52,14 +59,15 @@ function buildArtifact(omit: string[], timing: PreflightTiming) {
     dotnet: { version: pin.dotnetVersion, rid: 'win-x64', sha512: pin.dotnetArchiveSha512 },
     data: { build: pin.dataBuild, sourceSha256: pin.dataSourceSha256, sourceBytes: pin.dataSourceBytes,
       sha256: pin.dataSha256, bytes: pin.dataBytes, importerCommit: pin.commit } }
-  put('provenance.json', provenance)
-  put('provenance/source-lock.json', { buildNumber: pin.dataBuild, sha256: pin.dataSourceSha256, bytes: pin.dataSourceBytes })
-  put('provenance/global.json', { sdk: { version: pin.sdk } })
-  put('schema/fit-eval-v1.schema.json', { $id: `urn:newfitlab:${pin.schemaVersion}`, $defs: {
+  initial.set('provenance.json', provenance)
+  initial.set('provenance/source-lock.json', { buildNumber: pin.dataBuild, sha256: pin.dataSourceSha256, bytes: pin.dataSourceBytes })
+  initial.set('provenance/global.json', { sdk: { version: pin.sdk } })
+  initial.set('schema/fit-eval-v1.schema.json', { $id: `urn:newfitlab:${pin.schemaVersion}`, $defs: {
     request: { properties: { schemaVersion: { const: pin.schemaVersion } } },
     response: { properties: { schemaVersion: { const: pin.schemaVersion } } },
     catalogTypeInfo: { required: ['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'] } } })
-  put('cli/NEngine.Cli.runtimeconfig.json', { runtimeOptions: { tfm: 'net10.0', framework: { name: 'Microsoft.NETCore.App', version: '10.0.0' } } })
+  initial.set('cli/NEngine.Cli.runtimeconfig.json', { runtimeOptions: { tfm: 'net10.0', framework: { name: 'Microsoft.NETCore.App', version: '10.0.0' } } })
+  for (const [path, value] of initial) put(path, value)
   // Bind the synthetic pin to its own inert schema bytes, never to real candidate hashes.
   const reviewFixtureSchemas = () => {
     if (pin.schemaFiles) pin.schemaFiles = pin.schemaFiles.map(file => {

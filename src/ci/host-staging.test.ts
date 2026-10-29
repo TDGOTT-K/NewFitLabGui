@@ -33,10 +33,15 @@ function buildStaging(timing: PreflightTiming) {
   const source = mkdtempSync(join(parent, 'staging-inputs-'))
   const pin: Candidate = { ...structuredClone(reviewedLock), commit: '1'.repeat(40), schemaFiles: [] }
   pin.root = `D:/AI/ar-gui/host-runtimes/newfitlab-${pin.commit}`
+  const directories = new Set([source])
   const put = (path: string, value: string | object) => {
     const bytes = typeof value === 'string' ? value : JSON.stringify(value)
-    mkdirSync(dirname(join(source, path)), { recursive: true })
-    writeFileSync(join(source, path), bytes)
+    const file = join(source, path), directory = dirname(file)
+    if (!directories.has(directory)) {
+      mkdirSync(directory, { recursive: true })
+      directories.add(directory)
+    }
+    writeFileSync(file, bytes)
     return { path, bytes: Buffer.byteLength(bytes), sha256: hash(bytes) }
   }
   put('global.json', { sdk: { version: pin.sdk } })
