@@ -93,6 +93,15 @@ describe('skill inspector display-only lifecycle', () => {
     await inspector.show(reader, 3300, null); inspector.hide(); await inspector.show(reader, 3300, 2)
     expect(calls).toBe(2); expect(events.at(-1)).toMatchObject({ status: 'available', description: { en: 'recovered source' } })
   })
+  it('handles a throwing optional capability getter as a retryable error, not an unhandled rejection', async () => {
+    const { inspector, events } = setup(), reader = client()
+    Object.defineProperty(reader, 'description', { configurable: true, get() { throw new Error('isolated denied getter') } })
+    await inspector.show(reader, 3300, null)
+    expect(events.at(-1)).toEqual({ typeId: 3300, level: null, status: 'error' })
+    Object.defineProperty(reader, 'description', { value: async () => available(description()) })
+    await inspector.show(reader, 3300, 3)
+    expect(events.at(-1)?.status).toBe('available')
+  })
   it('rejects malformed and mismatched responses, then admits a corrected retry', async () => {
     for (const bad of [{ ...description(), typeId: 3311 }, { ...description(), textFormat: 'html' },
       { ...description(), description: { en: 5 } }, { ...description(), bonusTotal: 123 }]) {
