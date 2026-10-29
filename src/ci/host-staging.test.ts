@@ -4,15 +4,19 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import reviewedLock from '../../tools/host-artifact-lock.json'
+import type { PreflightTiming } from './preflight-timing'
+import { usePreflightTiming } from './preflight-test-timing'
 
 type FileIdentity = { path: string; bytes: number; sha256: string }
 type Candidate = typeof reviewedLock & { schemaFiles: FileIdentity[] }
 type CliEvidence = { format: number; commit: string; sdk: string; buildCommand: string; evidence: string; files: FileIdentity[] }
 const require = createRequire(import.meta.url)
-const { requiredFiles, verifyStagingInputs } = require('../../tools/verify-host-artifact.cjs') as {
+const preflight = require('../../tools/verify-host-artifact.cjs') as {
   requiredFiles(pin: typeof reviewedLock): string[]
   verifyStagingInputs(source: string, pin: Candidate, evidence: CliEvidence): Promise<number>
 }
+const { requiredFiles } = preflight
+const timings = usePreflightTiming()
 const parent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'E:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
 mkdirSync(parent, { recursive: true })
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
@@ -21,6 +25,11 @@ const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).dige
 // public ZIP is intentionally absent: even valid preceding inputs MUST NOT stage successfully.
 // Preserve every fresh control, including failures; no cleanup, source checkout or engine run.
 function staging() {
+  const timing = timings.current()
+  return timing.sync('setup.staging', () => buildStaging(timing))
+}
+
+function buildStaging(timing: PreflightTiming) {
   const source = mkdtempSync(join(parent, 'staging-inputs-'))
   const pin: Candidate = { ...structuredClone(reviewedLock), commit: '1'.repeat(40), schemaFiles: [] }
   pin.root = `D:/AI/ar-gui/host-runtimes/newfitlab-${pin.commit}`
@@ -46,25 +55,26 @@ function staging() {
   pin.cliSha256 = evidence.files.find(file => file.path === 'NEngine.Cli.dll')!.sha256
   const data = put('.cache/static/3503375.bin', 'INERT BINARY CONTROL - NOT ENGINE DATA')
   pin.dataBytes = data.bytes; pin.dataSha256 = data.sha256
-  return { source, pin, evidence, put }
+  return { source, pin, evidence, put,
+    verifyStagingInputs: timing.verifier('verifyStagingInputs', preflight.verifyStagingInputs) }
 }
 
 describe('full-schema staging input negative controls (no real artifact or staging)', () => {
   it('authenticates the preceding inert inputs but still fails on the absent official public source', async () => {
-    const { source, pin, evidence } = staging()
+    const { source, pin, evidence, verifyStagingInputs } = staging()
     await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow(/ENOENT.*eve-online-static-data/)
   })
 
   it.each(['root', 'commit', 'sdk', 'dotnetVersion', 'dotnetArchiveSha512', 'dataSourceSha256', 'dataSourceBytes', 'dataBuild'] as const)
   ('rejects incompatible candidate identity before source intake: %s', async field => {
-    const { source, pin, evidence } = staging()
+    const { source, pin, evidence, verifyStagingInputs } = staging()
     const value = typeof pin[field] === 'number' ? 0 : 'incompatible'
     await expect(verifyStagingInputs(source, { ...pin, [field]: value }, evidence)).rejects.toThrow(/Invalid reviewed staging candidate/)
   })
 
   it.each(['sdk', 'publicSource', 'independentCommand', 'independentEvidence'] as const)
   ('requires exact source/SDK and independent build provenance: %s', async field => {
-    const { source, pin, evidence, put } = staging()
+    const { source, pin, evidence, put, verifyStagingInputs } = staging()
     if (field === 'sdk') put('global.json', { sdk: { version: '9.0.310' } })
     if (field === 'publicSource') put('data/source-lock.json', { buildNumber: pin.dataBuild, sha256: pin.dataSourceSha256, bytes: 1 })
     if (field === 'independentCommand') evidence.buildCommand = ''
@@ -73,27 +83,27 @@ describe('full-schema staging input negative controls (no real artifact or stagi
   })
 
   it.each(['unreviewedSource', 'missingSource'] as const)('requires the exact complete source schema set: %s', async field => {
-    const { source, pin, evidence, put } = staging()
+    const { source, pin, evidence, put, verifyStagingInputs } = staging()
     if (field === 'unreviewedSource') put('src/NEngine.Host/Fitting/unreviewed-v1.schema.json', {})
     else pin.schemaFiles.push({ path: 'missing-v1.schema.json', bytes: 1, sha256: hash('x') })
     await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow(/Incomplete\/unreviewed source schema inventory/)
   })
 
   it('rejects changed source schema bytes independently of an otherwise matching CLI inventory', async () => {
-    const { source, pin, evidence, put } = staging()
+    const { source, pin, evidence, put, verifyStagingInputs } = staging()
     put('src/NEngine.Host/Fitting/inert-extra-v1.schema.json', { $id: 'urn:newfitlab:inert-extra-v1', changed: true })
     await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow(/Unauthenticated source schema/)
   })
 
   it('rejects a rehashed schema with the wrong version identity before copying any files', async () => {
-    const { source, pin, evidence, put } = staging()
+    const { source, pin, evidence, put, verifyStagingInputs } = staging()
     const file = put('src/NEngine.Host/Fitting/inert-extra-v1.schema.json', { $id: 'urn:newfitlab:wrong-v1' })
     pin.schemaFiles[1] = { ...file, path: 'inert-extra-v1.schema.json' }
     await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow(/Incompatible source schema identity/)
   })
 
   it.each(['commit', 'sdk', 'bytes', 'dllIdentity'] as const)('requires independent complete CLI evidence matching the candidate: %s', async field => {
-    const { source, pin, evidence, put } = staging()
+    const { source, pin, evidence, put, verifyStagingInputs } = staging()
     if (field === 'commit') evidence.commit = '2'.repeat(40)
     if (field === 'sdk') evidence.sdk = '9.0.310'
     if (field === 'bytes') put('src/NEngine.Cli/bin/Release/net10.0/NEngine.Host.dll', 'different inert bytes')
@@ -102,7 +112,7 @@ describe('full-schema staging input negative controls (no real artifact or stagi
   })
 
   it.each(['binary', 'publicZip'] as const)('rejects unauthenticated public inputs without importing or substituting data: %s', async field => {
-    const { source, pin, evidence, put } = staging()
+    const { source, pin, evidence, put, verifyStagingInputs } = staging()
     if (field === 'binary') put('.cache/static/3503375.bin', 'changed inert binary')
     else put('.cache/sde/eve-online-static-data-3503375-jsonl.zip', 'NOT THE OFFICIAL PUBLIC ZIP')
     await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow(/Unauthenticated public data input/)
