@@ -10,7 +10,7 @@
   import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, outputStatUnit, directStatUnit } from '../../workbench/stats'
+  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, outputStatUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
   import type { FitResult } from '../../engine/types'
   import CapacitorPanel from './CapacitorPanel.svelte'
   import ApplicationPanel from './ApplicationPanel.svelte'
@@ -62,17 +62,19 @@
     // Missing display metadata must not erase a real direct-stat number or invent a label.
     // data-unit distinguishes absent metadata from an explicitly empty official unit.
     const label = outputStatUnit(source, key, officialUnit, unit)
-    return label === undefined ? formatted : t('fit.value', { value: formatted, unit: label })
+    if (label === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
+    return t('fit.value', { value: formatted, unit: label })
   }
   const meterValue = (source: FitResult | null | undefined, key: string, unit: string | undefined) => {
     const used = stat(source, key + '.used'), total = stat(source, key + '.total')
     const label = outputStatUnit(source, key + '.used', officialUnit, unit)
-    return used === undefined || total === undefined ? t('fit.unavailable')
-      : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: label ?? '' })
+    return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
+      : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: label })
   }
   const meterBefore = (key: string, unit: string | undefined) => {
     const used = stat(previous, key + '.used'), total = stat(previous, key + '.total')
-    return used === undefined || total === undefined ? t('fit.unavailable')
+    const label = outputStatUnit(previous, key + '.used', officialUnit, unit)
+    return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
       : language.number(used, { maximumFractionDigits: 2 })
   }
   $effect(() => { workbench.computation.inputVersion; imageFailed = false })
