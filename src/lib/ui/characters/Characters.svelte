@@ -12,6 +12,7 @@
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
+  import { readCharacterDraft, writeCharacterDraft, clearCharacterDraft, commitCharacterDraft } from '../../characters/session-draft'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -28,6 +29,9 @@
   let catalogNotice = $state<Message | null>(null)
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
+  let draftOriginal = $state<GuiCharacter | null>(null)
+  let sessionNotice = $state<Message | null>(null)
+  let sessionBlocked = $state(false)
   let dirty = $state(false)
   let busy = $state(false)
   let status = $state<Message | null>(null)
@@ -77,10 +81,33 @@
   const pixels = (value: number) => value + 'px'
   // Acquire storage lazily inside the model's guarded read/write, including denied getters.
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key,value) }
+  const session = { getItem: (key: string) => sessionStorage.getItem(key), setItem: (key: string, value: string) => sessionStorage.setItem(key,value),
+    removeItem: (key: string) => sessionStorage.removeItem(key) }
+  const sessionFailed = { key: 'characters.sessionFailed', params: {} } satisfies Message
+  function cacheDraft() {
+    if (!draft || !dirty) return
+    if (storageProblem || sessionBlocked) { sessionNotice = sessionFailed; return }
+    const result = writeCharacterDraft(session, data, { version: 1, selectedId, draft, original: draftOriginal })
+    sessionNotice = result.ok ? null : sessionFailed
+  }
+  function retireDraft() {
+    // An unreadable library or unowned recovery never grants retirement authority.
+    if (storageProblem || sessionBlocked) { sessionNotice = sessionFailed; return false }
+    const result = clearCharacterDraft(session)
+    sessionNotice = result.ok ? null : sessionFailed
+    return result.ok
+  }
 
   onMount(() => {
     const loaded = readCharacters(storage)
-    if (loaded.status === 'empty' || loaded.status === 'ok') data = loaded.data
+    if (loaded.status === 'empty' || loaded.status === 'ok') {
+      data = loaded.data
+      const restored = readCharacterDraft(session, data)
+      if (restored.status === 'ok') {
+        selectedId = restored.value.selectedId; draft = restored.value.draft; draftOriginal = restored.value.original
+        dirty = true; learned = false; status = { key: 'characters.sessionRestored', params: {} } satisfies Message
+      } else if (restored.status !== 'empty') { sessionBlocked = true; sessionNotice = sessionFailed }
+    }
     else storageProblem = loaded.status
     let mounted = true
     void client.catalog().then(result => {
@@ -128,9 +155,18 @@
   }
   function finish(value: string | boolean | null) { dialog.close(); answer(value) }
   async function guard() {
-    if (busy) return false
-    if (dirty && !await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
-    draft = null; dirty = false; status = null; return true
+    if (busy || dialog?.open) return false
+    if (dirty) {
+      const owner = draft, selection = selectedId, content = JSON.stringify(draft)
+      busy = true
+      try {
+        if (!await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
+        if (draft !== owner || selectedId !== selection || JSON.stringify(draft) !== content) return false
+        // A failed retirement must not let a supposedly discarded draft reappear.
+        if (!retireDraft()) return false
+      } finally { busy = false }
+    }
+    draft = null; draftOriginal = null; dirty = false; status = null; return true
   }
   function persist(next: CharacterStorage) {
     // Keep a failed initial read blocked for this page lifetime. Navigation and
@@ -185,18 +221,37 @@
     const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, copy ? { key: 'characters.copyName', params: {} } satisfies Message : { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name !== 'string') return
     draft = { id: crypto.randomUUID(), name, folder: copy && !builtin(copy) ? copy.folder : '', profile: copyProfile(copy?.profile ?? NO_SKILLS) }
+    draftOriginal = null
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
+    cacheDraft()
   }
   async function edit(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
     selectedId = c.id; draft = { ...c, profile: copyProfile(c.profile) }; learned = false; skillSearch = ''
+    draftOriginal = { ...c, profile: copyProfile(c.profile) }
   }
   function save() {
     if (!draft || busy) return
+    if (storageProblem) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return }
+    if (sessionBlocked) { sessionNotice = sessionFailed; return }
+    // Recheck the actual saved owner before retiring recovery, not just the mount-time roster.
+    const stored = readCharacters(storage)
+    if (!('data' in stored)) {
+      storageProblem = stored.status; status = { key: 'characters.storageFailed', params: {} } satisfies Message; return
+    }
+    const memory = readCharacters({ getItem: () => JSON.stringify(data), setItem: () => { throw new Error('Read only') } })
+    if (!('data' in memory) || JSON.stringify(stored.data) !== JSON.stringify(memory.data)) {
+      status = { key: 'characters.storageFailed', params: {} } satisfies Message; return
+    }
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     const exists = data.characters.some(c => c.id === saved.id)
-    if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
-    selectedId = saved.id; draft = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
+    const recovery = { version: 1 as const, selectedId, draft: saved, original: draftOriginal }
+    const result = commitCharacterDraft(session, data, recovery, () =>
+      persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] }))
+    sessionNotice = result.status === 'session-failed' || result.status === 'save-failed' && !result.recovered ? sessionFailed : null
+    if (result.status === 'save-failed') status = { key: 'characters.storageFailed', params: {} } satisfies Message
+    if (result.status !== 'saved') return
+    selectedId = saved.id; draft = null; draftOriginal = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
   }
   async function rename(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
@@ -228,7 +283,7 @@
     busy = true
     try {
       const result = await client.select(copyProfile(draft.profile), typeId, levelOf(draft.profile,typeId) === level ? 0 : level)
-      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message) }
+      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message); cacheDraft() }
       else status = result.status === 'unavailable' ? result.reason : ({ key: 'characters.invalidSelection', params: {} } satisfies Message)
     } catch { status = { key: 'characters.selectionFailed', params: {} } satisfies Message }
     finally { busy = false }
@@ -236,16 +291,17 @@
   async function preset(level: number) {
     if (!draft || busy) return
     // Clearing is an explicit GUI selection, not a calculated engine result.
-    if (level === 0) { draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; return }
+    if (level === 0) { draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; cacheDraft(); return }
     busy = true
     try {
       const result = await client.preset(level)
-      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message) }
+      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message); cacheDraft() }
       else status = result.status === 'unavailable' ? result.reason : ({ key: 'characters.invalidPreset', params: {} } satisfies Message)
     } catch { status = { key: 'characters.presetFailed', params: {} } satisfies Message }
     finally { busy = false }
   }
   function context(event: MouseEvent, character?: GuiCharacter) {
+    if (busy || dialog?.open) return
     event.preventDefault(); menu = { character, x: Math.max(8,Math.min(event.clientX, innerWidth-220)), y: Math.max(8,Math.min(event.clientY,innerHeight-350)) }
   }
   function keys(event: KeyboardEvent) {
@@ -272,6 +328,7 @@
     if (!value || value.format !== 'newfitlab-gui-character' || value.version !== 1 || typeof value.name !== 'string' || !value.name.trim() || !validProfile(value.profile)) { status = { key: 'characters.clipboardInvalid', params: {} } satisfies Message; return }
     if (!await guard()) return
     draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+COPY_SUFFIX), profile: copyProfile(value.profile), folder: '' }; dirty = true; learned = false; search = ''; status = { key: 'characters.pasteReady', params: {} } satisfies Message
+    draftOriginal = null; cacheDraft()
   }
   async function switchView(next: 'skills' | 'plans') { if (!busy && await guard()) view = next }
   async function importFromEve() {
@@ -320,6 +377,7 @@
     </aside>
     <section class="character-editor" aria-label={t('characters.editor')}>
       <div id="character-status" role="status">{status ? renderMessage(status) : ''}</div>
+      {#if sessionNotice}<p id="character-session-error" role="alert">{renderMessage(sessionNotice)}</p>{/if}
       <div id="character-detail">
         <div class="character-skill-toolbar">
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
@@ -362,7 +420,7 @@
   <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} draggable={!builtin(c) && !busy && !storageProblem}
     class:drop-target={dropTarget?.id === c.id} class:drop-after={dropTarget?.id === c.id && dropTarget.after}
     ondragstart={(event) => startDrag(event,c)} ondragend={cancelDrag} ondragover={(event) => dragOver(event,c)} ondragleave={() => dropTarget = null} ondrop={(event) => drop(event,c)}
-    onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
+    onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (busy || dialog?.open) return; if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
     <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}
@@ -424,7 +482,7 @@
   .character-editor { min-width:0; min-height:0; display:flex; flex-direction:column; padding:18px 22px; }
   #character-status { color:var(--hot); font-size:12px; }
   #character-status:not(:empty) { padding-bottom:12px; }
-  #character-storage-error { color:var(--hot); font-size:12px; margin:0 0 12px; overflow-wrap:anywhere; }
+  #character-storage-error,#character-session-error { color:var(--hot); font-size:12px; margin:0 0 12px; overflow-wrap:anywhere; }
   #character-detail { display:flex; flex-direction:column; min-height:0; flex:1; }
   .character-skill-toolbar { display:flex; align-items:center; gap:8px; margin:12px 0; flex-wrap:wrap; }
   .character-skill-toolbar b { font-weight:400; color:var(--muted); font-size:12px; margin-right:auto; }
