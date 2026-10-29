@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import pointSchema from '../../src/lib/engine/contracts/skill-points-v1.schema.json' with { type: 'json' }
 import { CHARACTER_KEY } from '../../src/lib/characters/model'
+import { t } from '../../src/lib/i18n/keyed/messages'
 
 // Isolated SYNTHETIC protocol/display fixtures only; not real Host or numerical parity evidence.
 if (process.env.FITLAB_DERIVED_BASE_URL) test.use({ baseURL: process.env.FITLAB_DERIVED_BASE_URL })
@@ -215,6 +216,14 @@ for (const mode of ['unavailable', 'partial', 'failed'] as const) {
     await expect(page.locator('[data-skill-type-id="3300"] .skill-level-box')).toHaveCount(5)
     await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
     await expect(page.locator('#character-skill-points strong')).toHaveText('—')
+    const explanation = t('zh-CN', 'characters.pointsStateHint', {
+      semantics: mode === 'unavailable' ? t('zh-CN', 'characters.pointsHint') : t('zh-CN', 'catalog.minimumPointsNote'),
+      state: mode === 'failed' ? t('zh-CN', 'characters.pointsFailed') : t('zh-CN', 'characters.pointsUnavailable'),
+    })
+    await expect(page.locator('#character-skill-points')).toHaveAttribute('title', explanation)
+    await expect(page.locator('#character-skill-points')).toHaveAccessibleDescription(explanation)
+    await expect(page.locator('#character-skill-points')).toHaveAttribute('aria-busy', 'false')
+    await expect(page.locator('.character-skill-group > summary')).toHaveAccessibleDescription(explanation)
     if (mode !== 'unavailable') {
       await expect(page.locator('#character-skill-points > span')).toHaveText('选定等级最低技能点')
       await expect.poll(() => page.evaluate(() => (window as unknown as { negativeMinimumCalls: unknown[] }).negativeMinimumCalls))

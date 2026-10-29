@@ -189,7 +189,11 @@ export interface MessageParams {
   'characters.plansBoundary': Record<string, never>
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
+  'characters.pointsFailed': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.pointsPending': Record<string, never>
+  'characters.pointsStateHint': { semantics: string | number; state: string | number }
+  'characters.pointsUnavailable': Record<string, never>
   'characters.preset': { level: string | number }
   'characters.presetFailed': Record<string, never>
   'characters.rename': Record<string, never>

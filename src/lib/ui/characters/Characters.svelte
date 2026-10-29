@@ -2,7 +2,7 @@
   import { language, renderMessage, t } from "../../settings/language.svelte"
   import { accountDiagnostic } from '../../providers/accounts'
   import type { Message } from '../../i18n/keyed/messages'
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import Portrait from './Portrait.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import { workbench } from '../../workbench/store.svelte'
@@ -11,6 +11,7 @@
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
+  import { pendingSkillPoints, skillPointNotice, startSkillPointRequest, type SkillPointState } from '../../characters/point-state'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
@@ -35,8 +36,8 @@
   let skillSearch = $state('')
   let learned = $state(true)
   let view = $state<'skills' | 'plans'>('skills')
-  let points = $state<number | null>(null)
-  let groupPoints = $state<Record<string, number | null>>({})
+  let points = $state<SkillPointState>(pendingSkillPoints())
+  let groupPoints = $state<Record<string, SkillPointState>>({})
   let preview = $state<{ typeId: number; level: number } | null>(null)
   let openGroups = $state<string[]>([])
   let menu = $state<{ character?: GuiCharacter; x: number; y: number } | null>(null)
@@ -74,6 +75,11 @@
   const characterName = (c: GuiCharacter) => c.id === 'all5' ? t('characters.allFive') : c.id === 'none' ? t('characters.none') : c.name
   const builtin = (c: GuiCharacter) => ['none','all5'].includes(c.id)
   const sp = (value: number | null) => value === null ? '—' : language.number(value)
+  function pointTitle(state: SkillPointState) {
+    const semantics = client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')
+    const notice = skillPointNotice(state)
+    return notice ? t('characters.pointsStateHint', { semantics, state: renderMessage(notice) }) : semantics
+  }
   const pixels = (value: number) => value + 'px'
   // Acquire storage lazily inside the model's guarded read/write, including denied getters.
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key,value) }
@@ -103,16 +109,19 @@
   $effect(() => {
     const profile = copyProfile(current.profile)
     const entries = catalog?.items ?? []
-    let cancelled = false
-    points = null
+    const pointClient = client
     groupPoints = {}
-    void client.points(profile).then(r => { if (!cancelled) points = r.status === 'available' && Number.isFinite(r.value) && r.value >= 0 ? r.value : null }).catch(() => {})
-    for (const group of new Set(entries.map(s => s.group))) {
-      void client.points(profile, entries.filter(s => s.group === group).map(s => s.typeId)).then(r => {
-        if (!cancelled) groupPoints[group] = r.status === 'available' && Number.isFinite(r.value) && r.value >= 0 ? r.value : null
-      }).catch(() => {})
-    }
-    return () => { cancelled = true }
+    // Pending callbacks write the group proxy synchronously. They must not make
+    // presentation state a dependency that would start another request batch.
+    const cancel = untrack(() => {
+      const stops = [startSkillPointRequest(pointClient, profile, state => { points = state })]
+      for (const group of new Set(entries.map(s => s.group))) {
+        stops.push(startSkillPointRequest(pointClient, profile, state => { groupPoints[group] = state },
+          entries.filter(s => s.group === group).map(s => s.typeId)))
+      }
+      return stops
+    })
+    return () => { for (const stop of cancel) stop() }
   })
   async function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
     menu = null
@@ -325,15 +334,18 @@
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
-          <span id="character-skill-points" title={client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
+          <span id="character-skill-points" role="status" aria-atomic="true" title={pointTitle(points)} aria-describedby="character-points-state" aria-busy={points.status === 'pending'}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points.value)}</strong><small>{t('characters.sp')}</small></span>
         </div>
+        <span id="character-points-state" hidden>{pointTitle(points)}</span>
         {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
         <div class="character-skill-filters"><input id="skill-search" aria-label={t('characters.searchSkills')} placeholder={t('characters.searchSkills')} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{t('characters.learnedOnly')}</label></div>
         <div id="character-skills">
           {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}
-          {#each groups as group (group)}
+          {#each groups as group, index (group)}
+            {@const groupState = groupPoints[group] ?? pendingSkillPoints()}
             <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
-              <summary><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
+              <summary title={pointTitle(groupState)} aria-describedby={'character-group-points-state-' + index} aria-busy={groupState.status === 'pending'}><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupState.value) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
+              <span id={'character-group-points-state-' + index} hidden>{pointTitle(groupState)}</span>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
                 <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
                   {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy} onmouseenter={() => preview = {typeId:skill.typeId,level:n}} onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
