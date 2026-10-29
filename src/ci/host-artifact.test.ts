@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import reviewedLock from '../../tools/host-artifact-lock.json'
@@ -18,7 +18,8 @@ const { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles, schem
   verifySchemaFiles(root: string, pin: Pin): Promise<number>
   verifyConsumerSchemas(root: string, pin: Pin): Promise<void>
 }
-// Lossless evidence: fresh isolated controls, no deletes/cleanup or edits to a real artifact.
+// Retain fresh isolated controls as evidence. Only an invocation's own freshly
+// created link is unlinked in finally; its target, evidence and real artifacts remain untouched.
 const fixtureParent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'E:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
 mkdirSync(fixtureParent, { recursive: true })
 const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -73,7 +74,30 @@ function artifact(omit: string[] = []) {
     return manifest
   }
   seal()
-  return { root, pin, put, seal, provenance, reviewFixtureSchemas }
+  // This closure owns only the link under the mkdtemp root allocated above. It
+  // cannot accept an old fixture path, and a pre-existing link makes creation fail.
+  async function withOwnedCliLink(operation: (link: string) => Promise<void>) {
+    const link = join(root, 'linked-cli')
+    symlinkSync(join(root, 'cli'), link, process.platform === 'win32' ? 'junction' : 'dir')
+    const owned = lstatSync(link), destination = readlinkSync(link)
+    const event = { path: link, run: process.env.GITHUB_RUN_ID ?? null, job: process.env.GITHUB_JOB ?? null }
+    console.info('Owned preflight link created', JSON.stringify(event))
+    try {
+      await operation(link)
+    } finally {
+      // lstat/readlink do not traverse the link. Refuse a replacement rather than
+      // deleting anything whose identity this invocation did not just create.
+      const current = lstatSync(link)
+      if (!current.isSymbolicLink() || current.dev !== owned.dev || current.ino !== owned.ino ||
+        current.birthtimeMs !== owned.birthtimeMs || readlinkSync(link) !== destination) {
+        throw new Error(`Refusing to unlink replaced preflight link: ${link}`)
+      }
+      unlinkSync(link) // Unlink this entry only; never recursively remove its target/root.
+      expect(() => lstatSync(link)).toThrow(/ENOENT/)
+      console.info('Owned preflight link absent after teardown', JSON.stringify(event))
+    }
+  }
+  return { root, pin, put, seal, provenance, reviewFixtureSchemas, withOwnedCliLink }
 }
 
 describe('reviewed persistent Host artifact preflight (no engine substitution)', () => {
@@ -122,10 +146,24 @@ describe('reviewed persistent Host artifact preflight (no engine substitution)',
     await expect(verifyArtifact(root, pin)).rejects.toThrow(/Incompatible schema identity/)
   })
   it('rejects directory links/junctions instead of following them', async () => {
-    const { root, pin } = artifact()
-    symlinkSync(join(root, 'cli'), join(root, 'linked-cli'), process.platform === 'win32' ? 'junction' : 'dir')
-    await expect(verifyArtifact(root, pin)).rejects.toThrow(/Linked artifact file/)
-    await expect(verifyArtifact(join(root, 'linked-cli'), pin)).rejects.toThrow(/Linked\/invalid artifact directory/)
+    const { root, pin, withOwnedCliLink } = artifact()
+    await withOwnedCliLink(async link => {
+      await expect(verifyArtifact(root, pin)).rejects.toThrow(/Linked artifact file/)
+      await expect(verifyArtifact(link, pin)).rejects.toThrow(/Linked\/invalid artifact directory/)
+    })
+    expect(readFileSync(join(root, 'cli/NEngine.Cli.dll'), 'utf8')).toBe('inert preflight fixture')
+    expect(await verifyArtifact(root, pin)).toBe(requiredFiles(pin).length)
+  })
+  it('retires its own link on a rejected test body without removing target or diagnostic evidence', async () => {
+    const { root, pin, withOwnedCliLink } = artifact()
+    const manifest = readFileSync(join(root, 'manifest.json'))
+    await expect(withOwnedCliLink(async () => {
+      throw new Error('Isolated fixture assertion-failure control')
+    })).rejects.toThrow('Isolated fixture assertion-failure control')
+    expect(() => lstatSync(join(root, 'linked-cli'))).toThrow(/ENOENT/)
+    expect(readFileSync(join(root, 'manifest.json'))).toEqual(manifest)
+    expect(readFileSync(join(root, 'cli/NEngine.Cli.dll'), 'utf8')).toBe('inert preflight fixture')
+    expect(await verifyArtifact(root, pin)).toBe(requiredFiles(pin).length)
   })
   it.each(['slots', 'hardpoints', 'metadataStates', 'acceptedStates', 'unsupported'])('rejects an old fitting capability schema missing %s even with a valid manifest', async field => {
     const { root, pin, put, seal, reviewFixtureSchemas } = artifact()
