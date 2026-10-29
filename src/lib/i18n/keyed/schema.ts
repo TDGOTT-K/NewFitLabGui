@@ -440,6 +440,15 @@ export interface MessageParams {
   'loadouts.basicBoundary': Record<string, never>
   'loadouts.booster': Record<string, never>
   'loadouts.clear': Record<string, never>
+  'loadouts.clipboardActions': Record<string, never>
+  'loadouts.clipboardCopied': Record<string, never>
+  'loadouts.clipboardCopy': Record<string, never>
+  'loadouts.clipboardInvalid': Record<string, never>
+  'loadouts.clipboardPaste': Record<string, never>
+  'loadouts.clipboardReadFailed': Record<string, never>
+  'loadouts.clipboardUnavailable': Record<string, never>
+  'loadouts.clipboardUnsaved': Record<string, never>
+  'loadouts.clipboardWriteFailed': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }

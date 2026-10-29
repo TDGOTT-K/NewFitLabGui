@@ -7,6 +7,8 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { admitPlanClipboard, encodePlanClipboard, pastedPlan } from '../../loadouts/clipboard'
+  import { planClipboardScope } from '../../loadouts/clipboard-scope'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -29,6 +31,15 @@
   let actionsOpen = $state(false)
   let actionsX = $state(8), actionsY = $state(8)
   const actionsPosition = $derived({ left: `${actionsX}px`, top: `${actionsY}px` })
+  let planLibrary: HTMLElement
+  let clipboardMenu: HTMLDivElement
+  let clipboardOpen = $state(false)
+  let clipboardBusy = $state(false)
+  let clipboardTarget = $state<{ origin: HTMLElement; id?: string; source?: string } | null>(null)
+  let clipboardX = $state(8), clipboardY = $state(8)
+  const clipboardPosition = $derived({ left: `${clipboardX}px`, top: `${clipboardY}px` })
+  let mounted = false
+  let pendingClipboard: object | null = null
   function liftConfirmation(node: HTMLDialogElement) {
     // Drafts outlive the editor's tab/modal. A confirmation must not inherit a
     // hidden ancestor or a closed dialog when navigation asks about that draft.
@@ -43,6 +54,7 @@
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
   onMount(() => {
+    mounted = true
     const read = readPlans(storage)
     if (read.status === 'ok') refresh(read.data)
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
@@ -55,10 +67,17 @@
       void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
     document.addEventListener('click', navigate, true)
-    return () => { controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
+    return () => { mounted = false; pendingClipboard = null; controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
     if (!active || editor.busy || !dirty) closeActions(false)
+  })
+  $effect(() => {
+    // Retire pending permissions/metadata on hide, another owner operation, or
+    // adapter replacement. A late result must never revive a retired request.
+    void workbench.catalogClient
+    pendingClipboard = null; clipboardBusy = false
+    if (!active || editor.busy) closeClipboard(false)
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
@@ -117,6 +136,125 @@
     else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault(); actionsMenu.querySelector('button')?.focus()
     }
+  }
+  function clipboardScope(target: EventTarget | null) { return planClipboardScope(planLibrary, target, active, editor.busy) }
+  function closeClipboard(focus = true) {
+    if (clipboardMenu?.matches(':popover-open')) clipboardMenu.hidePopover()
+    if (focus && mounted && clipboardTarget && clipboardScope(clipboardTarget.origin)) clipboardTarget.origin.focus()
+  }
+  async function openClipboard(event: MouseEvent | KeyboardEvent, plan?: LoadoutPlan) {
+    if (!clipboardScope(event.target) || clipboardBusy) return
+    event.preventDefault(); event.stopPropagation(); closeActions(false)
+    const origin = event.currentTarget as HTMLElement, bounds = origin.getBoundingClientRect()
+    clipboardTarget = { origin, ...(plan ? { id: plan.id, source: JSON.stringify(plan) } : {}) }
+    const target = clipboardTarget
+    await tick()
+    if (clipboardTarget !== target || !clipboardScope(origin) || clipboardBusy) return
+    clipboardMenu.showPopover()
+    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+    clipboardX = Math.max(8, Math.min(pointer ? event.clientX : bounds.left, innerWidth - clipboardMenu.offsetWidth - 8))
+    clipboardY = Math.max(8, Math.min(pointer ? event.clientY : bounds.bottom, innerHeight - clipboardMenu.offsetHeight - 8))
+    clipboardMenu.querySelector('button')?.focus()
+  }
+  function clipboardKeys(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeClipboard() }
+    else if (event.key === 'Tab') closeClipboard(false)
+    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault()
+      const buttons = [...clipboardMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = buttons.indexOf(event.target as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+        (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next]?.focus()
+    }
+  }
+  function copyEvent(event: ClipboardEvent) {
+    if (!clipboardScope(event.target) || clipboardBusy || !event.clipboardData || !editor.plan) return
+    const raw = encodePlanClipboard($state.snapshot(editor.plan))
+    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; return }
+    try { event.clipboardData.setData('text/plain', raw); event.preventDefault(); status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message }
+    catch { status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message }
+  }
+  function pasteEvent(event: ClipboardEvent) {
+    if (!clipboardScope(event.target) || clipboardBusy || !event.clipboardData) return
+    event.preventDefault()
+    try { const raw = event.clipboardData.getData('text/plain'); void pasteClipboard(() => Promise.resolve(raw), event.target as HTMLElement) }
+    catch { status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message }
+  }
+  function clipboardRequest(origin: HTMLElement) {
+    const owner = editor, plan = editor.plan, content = JSON.stringify(plan), baseline = editor.baseline,
+      revision = editor.baseRevision, client = workbench.catalogClient, request = {}
+    pendingClipboard = request; clipboardBusy = true
+    return { client, current: () => mounted && pendingClipboard === request && editor === owner && editor.plan === plan &&
+      JSON.stringify(editor.plan) === content && editor.baseline === baseline && editor.baseRevision === revision &&
+      workbench.catalogClient === client && clipboardScope(origin),
+      finish: () => { if (pendingClipboard === request) { pendingClipboard = null; clipboardBusy = false } },
+      focus: () => { void tick().then(() => {
+        // Paste is disabled until finish() settles the request. Restore focus
+        // after that DOM update, never onto a changed or newly occupied owner.
+        if (mounted && !pendingClipboard && editor === owner && editor.plan === plan &&
+          JSON.stringify(editor.plan) === content && editor.baseline === baseline && editor.baseRevision === revision &&
+          clipboardScope(origin)) origin.focus()
+      }) } }
+  }
+  async function copySaved() {
+    const target = clipboardTarget
+    closeClipboard(false)
+    if (!target?.id || !clipboardScope(target.origin) || clipboardBusy) return
+    const read = readPlans(storage)
+    if (read.status !== 'ok') {
+      blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
+      target.origin.focus(); return
+    }
+    const source = read.data.plans.find(plan => plan.id === target.id)
+    if (!source || JSON.stringify(source) !== target.source) { status = { key: 'loadouts.conflict', params: {} }; target.origin.focus(); return }
+    const raw = encodePlanClipboard(source)
+    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; target.origin.focus(); return }
+    const request = clipboardRequest(target.origin)
+    try {
+      await navigator.clipboard.writeText(raw)
+      if (request.current()) status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message
+    } catch { if (request.current()) status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message }
+    finally { if (request.current()) request.focus(); request.finish() }
+  }
+  function pasteSaved() {
+    const target = clipboardTarget
+    closeClipboard(false)
+    if (!target || !clipboardScope(target.origin) || clipboardBusy) return
+    // Call from the explicit menu activation, not from startup or a polling loop.
+    void pasteClipboard(() => navigator.clipboard.readText(), target.origin)
+  }
+  async function pasteClipboard(text: () => Promise<string>, origin: HTMLElement) {
+    if (!clipboardScope(origin) || clipboardBusy || blocked) return
+    const request = clipboardRequest(origin)
+    try {
+      const raw = await text()
+      if (!request.current()) return
+      const result = await admitPlanClipboard(raw, request.client)
+      if (!request.current()) return
+      if (result.status !== 'available') {
+        status = result.status === 'invalid' ? { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message
+          : { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message
+        request.focus(); return
+      }
+      if (!await guard()) { if (request.current()) request.focus(); return }
+      if (!request.current()) return
+      const read = readPlans(storage)
+      if (read.status !== 'ok') {
+        blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
+        request.focus(); return
+      }
+      const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
+      const copy = pastedPlan(result.value, [...read.data.plans, ...drafts])
+      if (!copy) { status = { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message; request.focus(); return }
+      library = read.data; select(copy, false); editor.revokeQuitApproval()
+      status = { key: 'loadouts.clipboardUnsaved', params: {} } satisfies Message
+      const owner = editor, selected = editor.plan
+      await tick()
+      if (mounted && active && !editor.busy && editor === owner && editor.plan === selected) nameInput?.focus()
+    } catch { if (request.current()) { status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message; request.focus() } }
+    finally { request.finish() }
   }
   async function rollback() {
     closeActions(false)
@@ -228,14 +366,20 @@
 </script>
 
 <div class="loadout-plans" aria-busy={editor.busy}>
-  <aside class="plan-library" aria-label={t('characters.planLibrary')}>
+  <aside class="plan-library" bind:this={planLibrary} aria-label={t('characters.planLibrary')} oncopy={copyEvent} onpaste={pasteEvent}>
     <b>{t('characters.planLibrary')}</b>
     <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
     <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
+      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy}
+        data-plan-id={plan.id} aria-haspopup="menu" aria-expanded={clipboardOpen && clipboardTarget?.id === plan.id}
+        oncontextmenu={event => openClipboard(event, plan)} onkeydown={event => {
+          if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openClipboard(event, plan)
+        }} onclick={() => choose(plan)}>{plan.name}</button>
     {/each}</div>
+    <button class="plan-paste" disabled={editor.busy || clipboardBusy || !!blocked}
+      onclick={event => { void pasteClipboard(() => navigator.clipboard.readText(), event.currentTarget) }}>{t('loadouts.clipboardPaste')}</button>
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
   <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
@@ -276,6 +420,12 @@
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
+<div class="plan-clipboard-menu" bind:this={clipboardMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.clipboardActions')} style:left={clipboardPosition.left} style:top={clipboardPosition.top}
+  ontoggle={event => { clipboardOpen = event.newState === 'open' }} onkeydown={clipboardKeys}>
+  {#if clipboardTarget?.id}<button role="menuitem" disabled={editor.busy || clipboardBusy || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>{/if}
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !active || !!blocked} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
+</div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
@@ -306,6 +456,10 @@
   .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
   .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
   .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
+  /* Public old folderMenu uses scenario-quick-menu (style.css:437-440). */
+  .plan-clipboard-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 240px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
+  .plan-clipboard-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .plan-clipboard-menu > button:hover, .plan-clipboard-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
   @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
