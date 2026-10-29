@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -58,7 +59,7 @@
     return () => { controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
-    if (!active || editor.busy || !dirty) closeActions(false)
+    if (!active || editor.busy || !editor.plan) closeActions(false)
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
@@ -105,17 +106,23 @@
     if (restoreFocus) moreButton?.focus()
   }
   function openActions() {
-    if (editor.busy || !dirty || !moreButton) return
+    if (!active || editor.busy || !editor.plan || !moreButton) return
     actionsMenu.showPopover()
     const anchor = moreButton.getBoundingClientRect()
     actionsX = Math.max(8, Math.min(anchor.left, innerWidth - actionsMenu.offsetWidth - 8))
     actionsY = Math.max(8, Math.min(anchor.bottom + 4, innerHeight - actionsMenu.offsetHeight - 8))
-    actionsMenu.querySelector('button')?.focus()
+    actionsMenu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }
   function actionsKey(event: KeyboardEvent) {
+    if (event.isComposing) return
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeActions() }
-    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault(); actionsMenu.querySelector('button')?.focus()
+    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault()
+      const buttons = [...actionsMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = buttons.indexOf(event.target as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+        (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next]?.focus()
     }
   }
   async function rollback() {
@@ -210,6 +217,30 @@
     const plans = library.plans.some(p => p.id === plan.id) ? library.plans.map(p => p.id === plan.id ? plan : $state.snapshot(p)) : [...$state.snapshot(library.plans), plan]
     if (persist(plans)) { select(plan); status = { key: 'loadouts.saved', params: {} } satisfies Message }
   }
+  async function saveAsNew() {
+    closeActions(false)
+    if (!active || editor.busy || !editor.plan || blocked) { moreButton?.focus(); return }
+    let result: SaveAsNewResult
+    try {
+      const reserved = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
+      result = savePlanAsNew(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision },
+        $state.snapshot(editor.plan), reserved)
+    } catch { status = { key: 'loadouts.storageFailed', params: {} } satisfies Message; moreButton?.focus(); return }
+    if (!result.ok) {
+      status = result.reason === 'invalid' ? { key: 'loadouts.saveAsNewInvalid', params: {} } satisfies Message
+        : result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
+        : { key: 'loadouts.storageFailed', params: {} } satisfies Message
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') blocked = result.reason === 'corrupt'
+        ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
+      moreButton?.focus(); return
+    }
+    // No selection/baseline/revision/quit change before acknowledged storage.
+    library = result.data; select(result.plan); editor.revokeQuitApproval()
+    status = { key: 'loadouts.savedAsNew', params: { name: result.plan.name } } satisfies Message
+    const owner = editor, selected = editor.plan
+    await tick()
+    if (active && !editor.busy && editor === owner && editor.plan === selected && nameInput?.isConnected) nameInput.focus()
+  }
   async function removePlan() {
     if (!editor.plan || editor.busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: editor.plan.name } } satisfies Message)) return
     if (persist($state.snapshot(library.plans).filter(p => p.id !== editor.plan!.id))) {
@@ -267,8 +298,8 @@
         <button disabled={editor.busy || !!blocked || !library.plans.some(p => p.id === editor.plan?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
         <button disabled={editor.busy || !editor.plan.items.length} onclick={() => { if (editor.plan) editor.plan.items = [] }}>{t('loadouts.clear')}</button>
         <button disabled={editor.busy || !validPlan(editor.plan) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
-        {#if dirty}<button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
-          aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>{/if}
+        <button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
+          aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
     {:else}<p>{t('loadouts.empty')}</p>{/if}
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
@@ -279,7 +310,8 @@
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
-  <button role="menuitem" onclick={rollback}>{hasSavedVersion ? t('loadouts.restoreSaved') : t('loadouts.discardUnsaved')}</button>
+  <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={saveAsNew}>{t('loadouts.saveAsNew')}</button>
+  {#if dirty}<button role="menuitem" onclick={rollback}>{hasSavedVersion ? t('loadouts.restoreSaved') : t('loadouts.discardUnsaved')}</button>{/if}
 </div>
 <dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>

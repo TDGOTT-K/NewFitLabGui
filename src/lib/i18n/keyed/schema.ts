@@ -463,7 +463,10 @@ export interface MessageParams {
   'loadouts.restorePrompt': { name: string | number }
   'loadouts.restoreSaved': Record<string, never>
   'loadouts.restored': Record<string, never>
+  'loadouts.saveAsNew': Record<string, never>
+  'loadouts.saveAsNewInvalid': Record<string, never>
   'loadouts.saved': Record<string, never>
+  'loadouts.savedAsNew': { name: string | number }
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
   'loadouts.storageFailed': Record<string, never>
