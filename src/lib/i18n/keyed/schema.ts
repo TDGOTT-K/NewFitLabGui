@@ -530,6 +530,7 @@ export interface MessageParams {
   'personal.workbench': Record<string, never>
   'pilotSelection.changed': Record<string, never>
   'pilotSelection.empty': Record<string, never>
+  'pilotSelection.folderEmpty': Record<string, never>
   'pilotSelection.invalid': Record<string, never>
   'pilotSelection.local': Record<string, never>
   'pilotSelection.snapshot': Record<string, never>
