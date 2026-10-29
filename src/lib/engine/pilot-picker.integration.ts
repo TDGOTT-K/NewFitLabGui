@@ -21,6 +21,10 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
   const records: TeardownRecord[] = [], actual: Record<string, unknown> = { directory, fixedHost: lock, quiet: true, records }
   const person: GuiCharacter = { id: 'synthetic-picker-pilot', name: 'Synthetic picker pilot', folder: '',
     profile: { defaultLevel: 5, levels: { 3300: 0, 3311: 3 } } }
+  const counted: GuiCharacter = { ...person, id: 'synthetic-counted', name: 'Synthetic counted pilot',
+    profile: { defaultLevel: 0, levels: { 3300: 3, 3311: 4, 3320: 0 } } }
+  const zero: GuiCharacter = { ...person, id: 'synthetic-zero', name: 'Synthetic zero pilot',
+    profile: { defaultLevel: 0, levels: { 3300: 0 } } }
   const file = join(env.FITLAB_GUI_DATA_ROOT, 'newfitlab-gui/personal-fits.v1.json')
   const disk = async () => readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return null
@@ -33,7 +37,7 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
-      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] })), { key: CHARACTER_KEY, person })
+      await page.evaluate(({ key, people }) => localStorage.setItem(key, JSON.stringify({ characters: people, folders: [] })), { key: CHARACTER_KEY, people: [person, counted, zero] })
       await createPersonalFit(page)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
@@ -44,6 +48,17 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       for (const action of ['escape', 'toggle', 'outside', 'keyboard-outside']) {
         await trigger.click(); await ui(picker).toBeVisible()
         expect(await picker.evaluate(element => element.matches(':modal'))).toBe(false)
+        if (action === 'escape') {
+          // Renderer-local entry counts, not Host/SP/admission or an assumed catalog size.
+          for (const [id, count] of [[counted.id, 2], [zero.id, 0]] as const) {
+            const row = picker.locator(`[data-pilot-id="${id}"]`)
+            await ui(row.locator('.pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.customSummary', { count }))
+            await ui(row.locator('.pilot-person-sp')).toHaveText(t('zh-CN', 'characters.groupPoints', { points: '—' }))
+          }
+          await ui(picker.locator(`[data-pilot-id="${person.id}"] .pilot-person-copy > small`).first()).toHaveText(t('zh-CN', 'characters.customUnknown'))
+          await ui(picker.locator('[data-pilot-id="all5"] .pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.builtinUnknown'))
+          await ui(picker.locator('[data-pilot-id="none"] .pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.builtinSummary', { count: 0 }))
+        }
         await picker.locator('input').fill('Synthetic')
         if (action === 'escape') await page.keyboard.press('Escape')
         else if (action === 'toggle') await trigger.click()
@@ -87,6 +102,7 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       await ui(picker.locator('input')).toHaveValue('Synthetic')
       await picker.locator('input').fill('')
       await ui(picker.locator(`[data-pilot-id="${person.id}"]`)).toHaveAttribute('aria-pressed', 'false')
+      await ui(picker.locator(`[data-pilot-id="${person.id}"] .pilot-person-copy > small`).first()).toHaveText(t('zh-CN', 'characters.customSummary', { count: 0 }))
       await page.keyboard.press('Escape')
       expect(await exchanges()).toEqual(beforeReopen)
       expect(JSON.parse((await disk())!)).toEqual(saved)
