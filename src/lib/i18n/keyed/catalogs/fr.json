@@ -758,6 +758,7 @@
   "loadouts.draft": "Plan non enregistré",
   "loadouts.implant": "Implant",
   "loadouts.booster": "Booster",
+  "loadouts.createPlan": "Créer un nouveau plan",
   "libraryHull.new": "Nouvel équipement",
   "libraryHull.info": "Détails du vaisseau",
   "libraryHull.title": "Nouvel équipement · {hull}",

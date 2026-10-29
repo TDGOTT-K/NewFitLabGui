@@ -176,6 +176,14 @@
   async function create() {
     if (await guard()) select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
   }
+  async function createFromEmpty() {
+    const previous = editor.plan
+    await create()
+    const created = editor.plan
+    if (!created || created === previous) return
+    await tick()
+    if (active && !editor.busy && editor.plan === created) nameInput?.focus()
+  }
   async function useCurrent() {
     if (workbench.fitting.share) { status = { key: 'fitting.importImmutable', params: {} } satisfies Message; return }
     if (!await guard()) return
@@ -270,7 +278,9 @@
         {#if dirty}<button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>{/if}
       </div>
-    {:else}<p>{t('loadouts.empty')}</p>{/if}
+    {:else}<button type="button" class="plan-create-slot" disabled={editor.busy} onclick={createFromEmpty}>
+      <span class="plan-create-plus" aria-hidden="true">＋</span><span class="plan-create-label">{t('loadouts.createPlan')}</span>
+    </button>{/if}
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
@@ -302,6 +312,15 @@
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  /* Frozen public style.css:674-679; only the empty-editor create affordance. */
+  .plan-create-slot { box-sizing: border-box; width: 100%; min-width: 0; min-height: 132px; display: flex; align-items: center; justify-content: center; gap: 22px; padding: 28px 24px; border: 1px dashed color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 5px; background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 3%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)); color: var(--muted); font: inherit; font-size: 17px; letter-spacing: .08em; text-align: left; cursor: pointer; transition: background .2s, border-color .2s, color .2s, box-shadow .2s; }
+  .plan-create-plus { display: grid; place-items: center; flex: 0 0 60px; width: 60px; height: 60px; font-size: 48px; line-height: 1; font-weight: 200; color: var(--accent); opacity: .7; transition: opacity .2s, transform .2s; }
+  .plan-create-label { min-width: 0; overflow-wrap: anywhere; }
+  .plan-create-slot:not(:disabled):hover, .plan-create-slot:focus-visible { border-color: var(--accent); color: var(--text); background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 13%, transparent)); box-shadow: inset 0 0 28px color-mix(in srgb, var(--accent) 5%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 5%, transparent); }
+  .plan-create-slot:not(:disabled):hover .plan-create-plus, .plan-create-slot:focus-visible .plan-create-plus { opacity: 1; transform: scale(1.08); }
+  .plan-create-slot:not(:disabled):active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .plan-create-slot:disabled { cursor: default; }
+  @media (prefers-reduced-motion: reduce) { .plan-create-slot, .plan-create-plus { transition: none; } .plan-create-slot:hover .plan-create-plus, .plan-create-slot:focus-visible .plan-create-plus { transform: none; } }
   /* Active old style.css:437-440,565; this slice restores only rollback. */
   .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
   .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }

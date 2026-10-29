@@ -758,6 +758,7 @@
   "loadouts.draft": "未保存的方案",
   "loadouts.implant": "植入體",
   "loadouts.booster": "增效劑",
+  "loadouts.createPlan": "創建新方案",
   "libraryHull.new": "新建裝配",
   "libraryHull.info": "艦船詳情",
   "libraryHull.title": "新建裝配 · {hull}",
