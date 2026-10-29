@@ -16,6 +16,11 @@ const { registerHostIpc } = require('../../../desktop/host-ipc.cjs')
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('../../../desktop/personal-fits.cjs')
 const lock = require('../../../tools/host-artifact-lock.json')
 
+async function openPlanManager(page: Page) {
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
+}
+
 // Actual pinned stdio and production persistence/UI under headless Chromium.
 // The test bridge is not native preload/security/focus/pack acceptance.
 it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs', async () => {
@@ -82,7 +87,7 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('function')
     await createPersonalFit(page)
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(baseline.stats['hp.shield']))
-    await page.locator('#implant-config').click()
+    await openPlanManager(page)
     const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
     for (const [typeId, name] of [[19540, 'High-grade Snake Alpha'], [9950, 'Standard Blue Pill Booster']] as const) {
       await dialog.getByRole('textbox', { name: t('en', 'loadouts.searchItems') }).fill(name)
@@ -117,7 +122,7 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     expect(reloaded).toEqual(savedReply)
     const after = decodeFitResult(await transport.request('fit.evaluate', saved.request))
     expect(after).toEqual(actual)
-    await page.locator('#implant-config').click()
+    await openPlanManager(page)
     await dialog.locator('.plan-list button').click()
     await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(2)
     await page.screenshot({ path: resolve(output, 'loadout-real-reopened.png') })

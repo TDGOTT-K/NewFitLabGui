@@ -29,6 +29,40 @@ beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem:
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
 
 describe('ordered loadout application', () => {
+  it('does not enqueue a picker action whose owner is already disconnected', async () => {
+    const s = store(), controller = new AbortController(), before = s.snapshot(), revision = s.revision
+    controller.abort()
+    expect(await s.applyLoadout(plan, { signal: controller.signal })).toBe(false)
+    expect(s.revision).toBe(revision); expect(s.snapshot()).toEqual(before)
+    expect(s.engineClient.evaluateFit).not.toHaveBeenCalled()
+  })
+  it('picker cancellation releases only its own metadata request and leaves later queued work usable', async () => {
+    const s = store(), pending = deferred<Availability<LoadoutSlot>>(), controller = new AbortController()
+    s.catalogClient = { ...catalog, loadout: vi.fn(() => pending.promise) }
+    const before = s.snapshot(), first = s.applyLoadout(plan, { signal: controller.signal })
+    await vi.waitFor(() => expect(s.catalogClient.loadout).toHaveBeenCalledTimes(1))
+    const second = s.applyLoadout({ ...plan, items: [] })
+    controller.abort(); expect(await first).toBe(false); expect(await second).toBe(true)
+    expect(s.engineClient.evaluateFit).toHaveBeenCalledTimes(1)
+    pending.resolve({ status: 'available', value: { kind: 'implant', slot: 1 } })
+    await Promise.resolve(); await Promise.resolve()
+    expect(s.input.implants).toEqual([]); expect(s.input.boosters).toEqual([])
+    expect(s.snapshot().fitting).toEqual(before.fitting)
+    expect(s.engineClient.evaluateFit).toHaveBeenCalledTimes(1)
+  })
+  it('picker cancellation during evaluation prevents late commit and releases the next queued action', async () => {
+    const s = store(), pending = deferred<FitResult>(), controller = new AbortController(), before = s.snapshot()
+    let calls = 0
+    s.engineClient = { evaluateFit: vi.fn(() => ++calls === 1 ? pending.promise : Promise.resolve(result)) }
+    const first = s.applyLoadout(plan, { signal: controller.signal })
+    await vi.waitFor(() => expect(s.engineClient.evaluateFit).toHaveBeenCalledTimes(1))
+    const second = s.applyLoadout({ ...plan, items: [] })
+    controller.abort(); expect(await first).toBe(false); expect(await second).toBe(true)
+    const after = s.snapshot(), history = JSON.parse(JSON.stringify(s.past))
+    pending.resolve(result); await Promise.resolve(); await Promise.resolve()
+    expect(s.snapshot()).toEqual(after); expect(s.past).toEqual(history)
+    expect(s.snapshot().fitting).toEqual(before.fitting)
+  })
   it.each(['pilot-first', 'loadout-first'] as const)('preserves queued local pilot identity and loadout snapshots through undo/redo: %s', async order => {
     const s = store(), pending = deferred<FitResult>()
     const pilot = { id: 'synthetic-local-pilot', name: 'Local pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } }

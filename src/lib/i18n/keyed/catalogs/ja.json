@@ -1,4 +1,10 @@
 {
+  "planPicker.loading": "プランを読み込み中…",
+  "planPicker.searchLabel": "利用可能なプランを検索",
+  "planPicker.search": "プランを検索",
+  "planPicker.clear": "プランなし",
+  "planPicker.saved": "保存済みプラン",
+  "planPicker.manage": "プランを管理…",
   "equipmentPreview.waiting": "現在の装備計算が完了してから、もう一度ホバーしてください",
   "equipmentPreview.calculating": "プレビューを計算中…",
   "equipmentPreview.unavailable": "プレビューを利用できません。装備は変更されていません。",
