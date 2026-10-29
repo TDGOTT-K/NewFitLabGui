@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
@@ -171,6 +172,13 @@ test('Characters missing catalog capability retains query-only navigation and un
 for (const owner of ['fitting', 'characters'] as const) for (const theme of ['dark', 'light']) {
   test(`plan browser equivalent-shell navigation computed styles ${owner}/${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
+    const oldCss = readFileSync('D:/AI/GPT6/EVE-FitLab/style.css', 'utf8')
+    // Independent public CSS, not the new --plan-slot-* tokens. Preserve actual
+    // selector specificity and source order, especially the late light override.
+    const oldRoot = oldCss.match(/:root\{[^{}]*--line:[^{}]*\}/)![0]
+    const oldLight = oldCss.match(/body\.light\{[^{}]*--line:[^{}]*\}/)![0]
+    const oldSlots = [...oldCss.matchAll(/(?:\.light \.plan-slot|\.plan-slot:hover|\.plan-slot)\{[^{}]*\}/g)].map(match => match[0])
+    expect(oldSlots.map(rule => rule.slice(0, rule.indexOf('{')))).toEqual(['.plan-slot', '.plan-slot:hover', '.light .plan-slot'])
     const root = await prepare(page, 'en', theme, owner)
     // Only the public active rules (style.css:534,537,539–540), in the same
     // measured current shell. Historical dimensions are not golden geometry.
@@ -198,6 +206,38 @@ for (const owner of ['fitting', 'characters'] as const) for (const theme of ['da
     })
     expect(result.actualTab).toEqual(result.equivalentTab); expect(result.actualSlot).toEqual(result.equivalentSlot)
     expect(result.plus).toEqual(result.equivalentPlus); expect(result.widths[0]).toBeCloseTo(result.widths[1]!, 1)
+    await root.evaluate((root, { oldRoot, oldLight, oldSlots, theme }) => {
+      const host = document.createElement('div'); host.dataset.oldSlotProbe = ''
+      host.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:1'
+      const shadow = host.attachShadow({ mode: 'open' }), style = document.createElement('style')
+      // Confine the three original slot rules and old palette; no import/font,
+      // saved state, old app execution, or new-token expectation dependency.
+      style.textContent = oldRoot.replace(':root', ':host') + oldLight.replace('body.light', '.light') + oldSlots.join('\n')
+      const wrapper = document.createElement('div'); wrapper.className = theme === 'light' ? 'light' : ''
+      const slot = document.createElement('div'); slot.className = 'plan-slot'; slot.dataset.oldEmptySelector = ''
+      slot.style.cssText = 'width:80px;height:48px'; slot.textContent = '01 ＋'
+      wrapper.append(slot); shadow.append(style, wrapper); root.append(host)
+    }, { oldRoot, oldLight, oldSlots, theme })
+    const probe = root.locator('[data-old-empty-selector]')
+    await probe.hover()
+    const expectedHover = await probe.evaluate(el => getComputedStyle(el).borderColor)
+    const sourceAccent = await probe.evaluate(el => {
+      const accent = document.createElement('span'); accent.style.color = 'var(--accent)'; el.append(accent)
+      const color = getComputedStyle(accent).color; accent.remove(); return color
+    })
+    const unselected = root.locator('[data-empty-kind="implant"][data-empty-slot="1"]')
+    await expect(unselected).toHaveAttribute('aria-pressed', 'false')
+    await unselected.hover()
+    expect(await unselected.evaluate(el => getComputedStyle(el).borderColor)).toBe(expectedHover)
+    // Pressed/focus accents are intentional navigation indicators, not the old
+    // unselected hover cascade. Keep them visible in either theme.
+    await unselected.press('Enter'); await expect(unselected).toHaveAttribute('aria-pressed', 'true')
+    await expect(root.locator('.plan-item-search')).toBeFocused()
+    await unselected.hover()
+    expect(await unselected.evaluate(el => getComputedStyle(el).borderColor)).toBe(sourceAccent)
+    await unselected.focus(); await expect(unselected).toBeFocused()
+    expect(await unselected.evaluate(el => { const style = getComputedStyle(el); return [style.outlineStyle, style.outlineWidth, style.outlineColor] })).toEqual(['solid', '1px', sourceAccent])
+    await root.locator('[data-old-slot-probe]').evaluate(el => el.remove())
     await root.locator('[data-empty-kind="implant"][data-empty-slot="2"]').press('Enter')
     await expect(root.locator('.plan-item-search')).toBeFocused()
     const filter = await root.locator('.plan-browser-filter button').evaluate(button => { const s = getComputedStyle(button); return [s.fontSize, s.paddingTop, s.paddingRight, s.color, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()] })

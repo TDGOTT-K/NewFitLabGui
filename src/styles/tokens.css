@@ -208,6 +208,8 @@
   --muted: #566e7b;
   --plan-slot-bg: var(--bg);
   --plan-slot-line: var(--line);
+  /* style.css:536 follows the equal-specificity dark hover rule at :534. */
+  --plan-slot-hover: var(--line);
   --plan-slot-text: var(--text);
   --line: #becdd3;
   --accent: #176d78;
