@@ -766,5 +766,11 @@
   "libraryHull.create": "Créer l’équipement",
   "libraryHull.required": "Saisissez un nom d’équipement",
   "libraryHull.select": "Choisissez un vaisseau précis",
-  "libraryHull.next": "Suivant"
+  "libraryHull.next": "Suivant",
+  "loadouts.expandBenefits": "Développer les bonus du plan",
+  "loadouts.collapseBenefits": "Réduire les bonus du plan",
+  "loadouts.benefitsShort": "Bonus",
+  "loadouts.benefitsTitle": "Bonus du plan",
+  "loadouts.benefitsSummary": "Résumé des effets du plan",
+  "loadouts.benefitsUnavailable": "Bonus du plan indisponibles : aucun résultat de calcul ni couverture de référence vérifiés ne sont connectés ici. Aucune valeur ni probabilité n’est déduite."
 }

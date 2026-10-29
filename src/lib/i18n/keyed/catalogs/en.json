@@ -766,5 +766,11 @@
   "libraryHull.create": "Create fit",
   "libraryHull.required": "Enter a fit name",
   "libraryHull.select": "Select a specific ship",
-  "libraryHull.next": "Next"
+  "libraryHull.next": "Next",
+  "loadouts.expandBenefits": "Expand plan benefits",
+  "loadouts.collapseBenefits": "Collapse plan benefits",
+  "loadouts.benefitsShort": "Benefits",
+  "loadouts.benefitsTitle": "Plan benefits",
+  "loadouts.benefitsSummary": "Plan effects summary",
+  "loadouts.benefitsUnavailable": "Plan benefits are unavailable: no verified calculation result or reference coverage is connected here. No values or probabilities are inferred."
 }

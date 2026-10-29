@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import PlanBenefitFloat from './PlanBenefitFloat.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -276,6 +277,7 @@
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
+<PlanBenefitFloat visible={active && !!editor.plan} />
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>

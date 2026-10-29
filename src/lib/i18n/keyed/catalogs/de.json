@@ -766,5 +766,11 @@
   "libraryHull.create": "Ausrüstung erstellen",
   "libraryHull.required": "Einen Ausrüstungsnamen eingeben",
   "libraryHull.select": "Ein bestimmtes Schiff auswählen",
-  "libraryHull.next": "Weiter"
+  "libraryHull.next": "Weiter",
+  "loadouts.expandBenefits": "Planboni ausklappen",
+  "loadouts.collapseBenefits": "Planboni einklappen",
+  "loadouts.benefitsShort": "Boni",
+  "loadouts.benefitsTitle": "Planboni",
+  "loadouts.benefitsSummary": "Planeffekte im Überblick",
+  "loadouts.benefitsUnavailable": "Planboni sind nicht verfügbar: Hier sind keine verifizierten Berechnungsergebnisse oder Referenzabdeckungen angebunden. Werte oder Wahrscheinlichkeiten werden nicht abgeleitet."
 }

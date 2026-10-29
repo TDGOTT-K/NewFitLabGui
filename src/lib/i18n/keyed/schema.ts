@@ -438,8 +438,13 @@ export interface MessageParams {
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
+  'loadouts.benefitsShort': Record<string, never>
+  'loadouts.benefitsSummary': Record<string, never>
+  'loadouts.benefitsTitle': Record<string, never>
+  'loadouts.benefitsUnavailable': Record<string, never>
   'loadouts.booster': Record<string, never>
   'loadouts.clear': Record<string, never>
+  'loadouts.collapseBenefits': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }
@@ -450,6 +455,7 @@ export interface MessageParams {
   'loadouts.draft': Record<string, never>
   'loadouts.empty': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.expandBenefits': Record<string, never>
   'loadouts.implant': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
