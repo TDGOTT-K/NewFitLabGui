@@ -1,4 +1,9 @@
 {
+  "characters.closeSkillDetails": "关闭技能说明",
+  "characters.skillDetailsLoading": "正在读取官方技能说明…",
+  "characters.skillDetailsFailed": "官方技能说明读取失败。关闭后重新打开可重试。",
+  "characters.skillDetailsAbsent": "未提供官方技能说明。不推算未提供的加成。",
+  "characters.skillDetailsNote": "官方技能说明仅供展示。实际装配效果由引擎计算，此处不推算加成。",
   "equipmentPreview.waiting": "等待当前装配计算完成，再悬停预览",
   "equipmentPreview.calculating": "预览计算中…",
   "equipmentPreview.unavailable": "预览不可用；当前装配未更改。",
@@ -102,7 +107,7 @@
   "characters.clipboardInvalid": "角色剪贴板内容无效",
   "characters.pasteReady": "副本已准备，保存后加入角色列表。",
   "characters.avatarNotice": "内置头像仅作角色标识，不读取或上传个人头像",
-  "characters.infoUnavailable": "官方技能说明尚未接入，不推算未提供的加成。",
+  "characters.infoUnavailable": "官方技能说明不可用，不推算未提供的加成。",
   "draftGuard.title": "未保存的装配更改",
   "draftGuard.message": "“{name}”有未保存的更改。要保存、放弃更改，还是取消本次操作？",
   "draftGuard.save": "保存",

@@ -132,6 +132,7 @@ export interface MessageParams {
   'characters.clear': Record<string, never>
   'characters.clipboardEmpty': Record<string, never>
   'characters.clipboardInvalid': Record<string, never>
+  'characters.closeSkillDetails': Record<string, never>
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
@@ -207,6 +208,10 @@ export interface MessageParams {
   'characters.searchSkills': Record<string, never>
   'characters.selectionFailed': Record<string, never>
   'characters.shortcuts': Record<string, never>
+  'characters.skillDetailsAbsent': Record<string, never>
+  'characters.skillDetailsFailed': Record<string, never>
+  'characters.skillDetailsLoading': Record<string, never>
+  'characters.skillDetailsNote': Record<string, never>
   'characters.skillsTab': Record<string, never>
   'characters.skillsUnavailable': Record<string, never>
   'characters.sourceNote': Record<string, never>

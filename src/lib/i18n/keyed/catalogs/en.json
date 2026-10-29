@@ -1,4 +1,9 @@
 {
+  "characters.closeSkillDetails": "Close skill details",
+  "characters.skillDetailsLoading": "Reading official skill description…",
+  "characters.skillDetailsFailed": "Could not read the official skill description. Close and reopen to retry.",
+  "characters.skillDetailsAbsent": "No official skill description was supplied. Missing bonuses are not inferred.",
+  "characters.skillDetailsNote": "Official description is display-only. Fitting effects are calculated by the engine; no bonuses are inferred here.",
   "equipmentPreview.waiting": "Wait for the current fit calculation, then hover again",
   "equipmentPreview.calculating": "Calculating preview…",
   "equipmentPreview.unavailable": "Preview unavailable; the fitting was not changed.",
@@ -102,7 +107,7 @@
   "characters.clipboardInvalid": "Invalid character clipboard content",
   "characters.pasteReady": "Copy ready; save to add it to the roster.",
   "characters.avatarNotice": "Built-in portraits identify characters only; personal portraits are neither read nor uploaded",
-  "characters.infoUnavailable": "Official skill details are not connected; missing bonuses are not inferred.",
+  "characters.infoUnavailable": "Official skill description unavailable; missing bonuses are not inferred.",
   "draftGuard.title": "Unsaved fitting changes",
   "draftGuard.message": "“{name}” has unsaved changes. Save, discard the changes, or cancel this action?",
   "draftGuard.save": "Save",

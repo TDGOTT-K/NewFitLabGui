@@ -1,4 +1,9 @@
 {
+  "characters.closeSkillDetails": "Fermer les détails de compétence",
+  "characters.skillDetailsLoading": "Lecture de la description officielle de compétence…",
+  "characters.skillDetailsFailed": "Impossible de lire la description officielle. Fermez puis rouvrez pour réessayer.",
+  "characters.skillDetailsAbsent": "Aucune description officielle de compétence fournie. Les bonus absents ne sont pas déduits.",
+  "characters.skillDetailsNote": "La description officielle est affichée à titre informatif. Les effets d’équipement sont calculés par le moteur ; aucun bonus n’est déduit ici.",
   "equipmentPreview.waiting": "Attendez la fin du calcul actuel, puis survolez à nouveau",
   "equipmentPreview.calculating": "Calcul de l’aperçu…",
   "equipmentPreview.unavailable": "Aperçu indisponible ; équipement inchangé.",
@@ -102,7 +107,7 @@
   "characters.clipboardInvalid": "Contenu du presse-papiers de personnage invalide",
   "characters.pasteReady": "Copie prête ; enregistrez pour l’ajouter à la liste.",
   "characters.avatarNotice": "Les portraits intégrés servent à identifier les personnages ; aucune image personnelle n’est lue ou envoyée",
-  "characters.infoUnavailable": "Les détails officiels ne sont pas connectés ; les bonus absents ne sont pas déduits.",
+  "characters.infoUnavailable": "Description officielle de compétence indisponible ; les bonus absents ne sont pas déduits.",
   "draftGuard.title": "Modifications non enregistrées",
   "draftGuard.message": "« {name} » contient des modifications non enregistrées. Les enregistrer, les abandonner ou annuler cette action ?",
   "draftGuard.save": "Enregistrer",
