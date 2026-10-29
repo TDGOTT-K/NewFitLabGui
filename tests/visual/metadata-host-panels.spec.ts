@@ -167,3 +167,70 @@ test('Host skill minima label follows independent explicit-zero/default profiles
   expect(calls).toContainEqual({ schemaVersion: 'skill-points-v1', skills: [{ typeId: 3300, level: 0 }] })
   expect(calls).toContainEqual({ schemaVersion: 'skill-points-v1', skills: [{ typeId: 3300, level: 5 }] })
 })
+
+for (const mode of ['unavailable', 'partial', 'failed'] as const) {
+  test(`isolated negative skill projection ${mode} preserves unavailable display and the saved original`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new', 'New behavior only')
+    const rule = Object.fromEntries(Object.entries(pointSchema.$defs.rule.properties).map(([key, schema]) => [key, schema.const]))
+    await page.addInitScript(({ key, rule, mode }) => {
+      localStorage.setItem(key, JSON.stringify({ folders: [], characters: [
+        { id: 'negative-projection', name: 'SYNTHETIC NEGATIVE ONLY', folder: '', profile: { defaultLevel: 0, levels: { 3300: 5 } } },
+      ] }))
+      const state = window as unknown as { negativeMinimumCalls: unknown[] }
+      state.negativeMinimumCalls = []
+      const ok = (result: unknown) => Promise.resolve({ ok: true, result })
+      Object.defineProperty(window, 'fitlabEngine', { value: {
+        engineInfo: () => ok({ schemaVersion: 'fit-eval-v1', engineVersion: 'SYNTHETIC NEGATIVE ONLY', dataBuild: 3503375,
+          dataSourceSha256: 'synthetic', unsupported: [], categories: [{ categoryId: 16, groups: [{ groupId: 1, name: 'SYNTHETIC', published: true }] }] }),
+        searchCatalog: () => ok({ offset: 0, total: 1, types: [{ typeId: 3300, name: 'SYNTHETIC SKILL', categoryId: 16, groupId: 1, published: true }] }),
+        ...(mode === 'unavailable' ? {} : {
+          projectSkillPoints: (params: { skills: { typeId: number; level: number }[] }) => {
+            state.negativeMinimumCalls.push(structuredClone(params))
+            if (mode === 'failed' || params.skills.some(row => row.level === 0)) {
+              return Promise.resolve({ ok: false, error: { code: -32601, message: 'SYNTHETIC projection rejection' } })
+            }
+            // Honest negative protocol fixture: no positive minima and no complete
+            // total. The known zero subtotal must never become a displayed total.
+            return ok({ schemaVersion: 'skill-points-v1', engineVersion: 'SYNTHETIC NEGATIVE ONLY', dataBuild: 3503375,
+              dataSourceSha256: 'synthetic', rule, skillPointSemantics: 'minimumAtRequestedLevels',
+              complete: false, minimumTotal: null, knownMinimumSubtotal: 0,
+              skills: params.skills.map(row => ({ ...row, thresholds: [0, null, null, null, null, null],
+                minimumSkillPoints: null, unavailableReason: 'missingSkillTimeConstant', reportedSkillPoints: null, projectedLevel: null })) })
+          },
+        }),
+      } })
+    }, { key: CHARACTER_KEY, rule, mode })
+    await page.goto('/#characters')
+    const fitting = () => page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+      return JSON.stringify({ fit: workbench.fit, input: workbench.input, past: workbench.past,
+        future: workbench.future, revision: workbench.revision, dirty: workbench.dirty })
+    })
+    const fitBefore = await fitting()
+    const original = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+    await page.locator('.character-person[data-id=negative-projection]').click()
+    await page.locator('.character-person[data-id=negative-projection]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '编辑角色', exact: true }).click()
+    await page.locator('#skill-search').fill('SYNTHETIC SKILL')
+    await expect(page.locator('[data-skill-type-id="3300"] .skill-level-box')).toHaveCount(5)
+    await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
+    await expect(page.locator('#character-skill-points strong')).toHaveText('—')
+    if (mode !== 'unavailable') {
+      await expect(page.locator('#character-skill-points > span')).toHaveText('选定等级最低技能点')
+      await expect.poll(() => page.evaluate(() => (window as unknown as { negativeMinimumCalls: unknown[] }).negativeMinimumCalls))
+        .toContainEqual({ schemaVersion: 'skill-points-v1', skills: [{ typeId: 3300, level: 3 }] })
+    } else {
+      expect(await page.evaluate(() => (window as unknown as { negativeMinimumCalls: unknown[] }).negativeMinimumCalls)).toEqual([])
+    }
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(original)
+    await expect(page.locator('#character-save')).toBeEnabled()
+    await page.locator('a[href="#library"]').first().click()
+    const consent = page.locator('.character-action-dialog[open]')
+    await expect(consent).toBeVisible()
+    await consent.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(page.locator('#character-skills')).toBeVisible()
+    await expect(page.locator('#character-skill-points strong')).toHaveText('—')
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(original)
+    expect(await fitting()).toBe(fitBefore)
+  })
+}
