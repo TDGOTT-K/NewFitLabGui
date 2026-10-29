@@ -1,8 +1,9 @@
 import { createRequire } from 'node:module'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { runInNewContext } from 'node:vm'
+import { describe, expect, it, vi } from 'vitest'
 import reviewedLock from '../../tools/host-artifact-lock.json'
 import type { PreflightTiming } from './preflight-timing'
 import { usePreflightTiming } from './preflight-test-timing'
@@ -20,6 +21,36 @@ const timings = usePreflightTiming()
 const parent = process.env.FITLAB_PREFLIGHT_FIXTURES ?? 'E:/AO-Scratch-NewFitlab/gui/preflight-fixtures'
 mkdirSync(parent, { recursive: true })
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
+const incompatibleIdentityFields = ['root', 'commit', 'sdk', 'dotnetVersion', 'dotnetArchiveSha512',
+  'dataSourceSha256', 'dataSourceBytes', 'dataBuild'] as const
+
+// The identity guard must reject before touching source or CLI evidence. These
+// eight controls need fresh independent metadata/path inputs, not populated files.
+// The path is deliberately never created; no fixture setup is moved outside a test.
+function stagingIdentity() {
+  const timing = timings.current()
+  return timing.sync('setup.staging-identity', () => {
+    const pin: Candidate = { ...structuredClone(reviewedLock), commit: '1'.repeat(40) }
+    pin.root = `D:/AI/ar-gui/host-runtimes/newfitlab-${pin.commit}`
+    const source = join(parent, 'staging-identity-' + randomUUID())
+    const evidence: CliEvidence = { format: 1, commit: pin.commit, sdk: pin.sdk,
+      buildCommand: 'SYNTHETIC CONTROL ONLY - NOT EXECUTED', evidence: 'SYNTHETIC CONTROL ONLY', files: [] }
+    return { source, pin, evidence,
+      verifyStagingInputs: timing.verifier('verifyStagingInputs', preflight.verifyStagingInputs) }
+  })
+}
+
+// Execute the exact imported verifier body with fail-on-intake dependencies, not
+// a reimplemented guard. Each call gets a fresh context/spy; no module/global mock.
+// The valid-identity control below proves this harness notices attempted intake.
+function denyStagingIntake() {
+  const intake = vi.fn((..._arguments: unknown[]): never => { throw new Error('Unexpected staging input intake') })
+  const verifyStagingInputs = runInNewContext('(' + preflight.verifyStagingInputs.toString() + ')', {
+    lock: structuredClone(reviewedLock), join, readFile: intake, lstat: intake,
+    inventory: intake, schemaEntries: intake, hashFile: intake, verifyCliOutput: intake,
+  }) as typeof preflight.verifyStagingInputs
+  return { verifyStagingInputs, intake }
+}
 
 // Deliberately inert source/CLI fixtures, never executable engine artifacts. The official
 // public ZIP is intentionally absent: even valid preceding inputs MUST NOT stage successfully.
@@ -70,11 +101,37 @@ describe('full-schema staging input negative controls (no real artifact or stagi
     await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow(/ENOENT.*eve-online-static-data/)
   })
 
-  it.each(['root', 'commit', 'sdk', 'dotnetVersion', 'dotnetArchiveSha512', 'dataSourceSha256', 'dataSourceBytes', 'dataBuild'] as const)
+  it.each(incompatibleIdentityFields)
   ('rejects incompatible candidate identity before source intake: %s', async field => {
-    const { source, pin, evidence, verifyStagingInputs } = staging()
+    const { source, pin, evidence, verifyStagingInputs } = stagingIdentity()
     const value = typeof pin[field] === 'number' ? 0 : 'incompatible'
     await expect(verifyStagingInputs(source, { ...pin, [field]: value }, evidence)).rejects.toThrow(/Invalid reviewed staging candidate/)
+  })
+
+  it.each(incompatibleIdentityFields)('never attempts source/schema/CLI intake for incompatible identity: %s', async field => {
+    const { source, pin, evidence } = stagingIdentity()
+    const { verifyStagingInputs, intake } = denyStagingIntake()
+    const value = typeof pin[field] === 'number' ? 0 : 'incompatible'
+    const guardedEvidence = new Proxy(evidence, { get: (_target, key) => intake('evidence', key) })
+    await expect(verifyStagingInputs(source, { ...pin, [field]: value }, guardedEvidence)).rejects.toThrow(/Invalid reviewed staging candidate/)
+    expect(intake).not.toHaveBeenCalled()
+  })
+
+  it('detects attempted source intake when the minimal candidate identity is valid', async () => {
+    const { source, pin, evidence } = stagingIdentity()
+    const { verifyStagingInputs, intake } = denyStagingIntake()
+    await expect(verifyStagingInputs(source, pin, evidence)).rejects.toThrow('Unexpected staging input intake')
+    expect(intake).toHaveBeenCalledTimes(1)
+    expect(intake).toHaveBeenCalledWith(join(source, 'global.json'), 'utf8')
+  })
+
+  it('keeps minimal identity inputs independent without sharing a source path or metadata arrays', () => {
+    const first = stagingIdentity(), second = stagingIdentity()
+    expect(first.source).not.toBe(second.source)
+    first.pin.schemaFiles.push({ path: 'isolated-v1.schema.json', bytes: 1, sha256: hash('x') })
+    first.evidence.files.push({ path: 'isolated.dll', bytes: 1, sha256: hash('x') })
+    expect(second.pin.schemaFiles).toEqual(reviewedLock.schemaFiles)
+    expect(second.evidence.files).toEqual([])
   })
 
   it.each(['sdk', 'publicSource', 'independentCommand', 'independentEvidence'] as const)
