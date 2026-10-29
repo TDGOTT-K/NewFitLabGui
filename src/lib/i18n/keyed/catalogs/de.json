@@ -726,6 +726,8 @@
   "catalog.engineConnectionFailed": "Verbindung zur NewFitlab-Engine fehlgeschlagen ({code}); Daten nicht verfügbar.",
   "catalog.itemCount": "{count, plural, one {# Gegenstand} other {# Gegenstände}}",
   "loadouts.new": "Neuer Plan",
+  "loadouts.sessionRestored": "Ungespeicherten Plan dieser Dokumentsitzung wiederhergestellt; weder gespeichert noch angewendet.",
+  "loadouts.sessionFailed": "Der Sitzungscache des Plans kann nicht sicher aktualisiert werden. Der Entwurf bleibt erhalten; unbekannte Originaldaten werden weder repariert noch überschrieben. Wiederherstellung nach Neuladen ist nicht gesichert.",
   "loadouts.name": "Planname",
   "loadouts.searchItems": "Implantate und Booster suchen",
   "loadouts.useCurrent": "Aktuelle Ausrüstung einlesen",

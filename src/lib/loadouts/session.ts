@@ -1,0 +1,89 @@
+import type { DraftStorage } from '../workbench/drafts'
+import { validPlan, type LoadoutPlan } from './model'
+
+export type PlanOwner = 'fitting' | 'characters'
+export const planSessionKey = (owner: PlanOwner) => `newfitlab.gui.plan-session.${owner}.v1`
+export interface PlanSessionStorage extends DraftStorage { removeItem(key: string): void }
+export interface PlanSession {
+  version: 1
+  owner: PlanOwner
+  plan: LoadoutPlan
+  /** Exact saved serialization, not a baseline inferred from today's library. */
+  baseline: string
+  baseRevision: number
+}
+export type SessionProblem = 'corrupt' | 'unavailable' | 'changed' | 'write-failed' | 'invalid'
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export function validSession(v: unknown, owner: PlanOwner): v is PlanSession {
+  if (!object(v) || Object.keys(v).some(k => !['version', 'owner', 'plan', 'baseline', 'baseRevision'].includes(k)) ||
+    v.version !== 1 || v.owner !== owner || typeof v.baseline !== 'string' ||
+    !Number.isSafeInteger(v.baseRevision) || (v.baseRevision as number) < 0 ||
+    !object(v.plan) || typeof v.plan.name !== 'string' || v.plan.name.length > 80 ||
+    // A temporarily blank name is a valid editor buffer, not a valid saved plan.
+    !validPlan({ ...v.plan, name: v.plan.name.trim() ? v.plan.name : 'Draft' })) return false
+  if (JSON.stringify(v.plan) === v.baseline) return false
+  if (v.baseline === '') return true
+  try {
+    const original: unknown = JSON.parse(v.baseline)
+    return validPlan(original) && original.id === v.plan.id
+  } catch { return false }
+}
+
+/** One document's exact-byte lease on ONE owner key. Never repair unknown bytes. */
+export class PlanSessionCache {
+  private raw: string | null = null
+  private blocked: SessionProblem | null = null
+  private storage: PlanSessionStorage
+  readonly owner: PlanOwner
+  constructor(storage: PlanSessionStorage, owner: PlanOwner) { this.storage = storage; this.owner = owner }
+  read(): { status: 'ok'; data: PlanSession } | { status: 'empty' | SessionProblem } {
+    try { this.raw = this.storage.getItem(planSessionKey(this.owner)) }
+    catch { this.blocked = 'unavailable'; return { status: 'unavailable' } }
+    if (this.raw === null) return { status: 'empty' }
+    try {
+      const value: unknown = JSON.parse(this.raw)
+      if (validSession(value, this.owner)) return { status: 'ok', data: structuredClone(value) }
+    } catch { /* Original bytes remain at their original key. */ }
+    this.blocked = 'corrupt'; return { status: 'corrupt' }
+  }
+  private available(): SessionProblem | null {
+    if (this.blocked) return this.blocked
+    try {
+      if (this.storage.getItem(planSessionKey(this.owner)) !== this.raw) return this.blocked = 'changed'
+    } catch { return this.blocked = 'unavailable' }
+    return null
+  }
+  write(value: PlanSession): SessionProblem | null {
+    if (!validSession(value, this.owner)) return 'invalid'
+    const problem = this.available()
+    if (problem) return problem
+    if (this.raw !== null) {
+      const previous = JSON.parse(this.raw) as PlanSession
+      if (previous.baseline === value.baseline && previous.baseRevision === value.baseRevision &&
+        JSON.stringify(previous.plan) === JSON.stringify(value.plan)) return null
+    }
+    return this.replace(JSON.stringify(value))
+  }
+  private replace(next: string | null): SessionProblem | null {
+    const problem = this.available()
+    if (problem) return problem
+    if (next === this.raw) return null
+    try {
+      if (next === null) this.storage.removeItem(planSessionKey(this.owner))
+      else this.storage.setItem(planSessionKey(this.owner), next)
+      this.raw = next; return null
+    } catch { return 'write-failed' }
+  }
+  retire(): SessionProblem | null { return this.replace(null) }
+  /** Retire before an explicit library mutation; failed writes restore EXACT bytes. */
+  commit<T extends { ok: boolean }>(write: () => T): T | { ok: false; reason: 'session-failed' } {
+    const recovery = this.raw
+    if (this.retire()) return { ok: false, reason: 'session-failed' }
+    let result: T
+    try { result = write() }
+    catch (error) { this.replace(recovery); throw error }
+    if (!result.ok && this.replace(recovery)) return { ok: false, reason: 'session-failed' }
+    return result
+  }
+}

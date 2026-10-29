@@ -465,6 +465,8 @@ export interface MessageParams {
   'loadouts.restored': Record<string, never>
   'loadouts.saved': Record<string, never>
   'loadouts.searchItems': Record<string, never>
+  'loadouts.sessionFailed': Record<string, never>
+  'loadouts.sessionRestored': Record<string, never>
   'loadouts.slot': { slot: string | number }
   'loadouts.storageFailed': Record<string, never>
   'loadouts.useCurrent': Record<string, never>

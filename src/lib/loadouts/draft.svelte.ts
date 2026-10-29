@@ -1,5 +1,7 @@
 import { readPlans, validPlan, writePlans, type LoadoutPlan } from './model'
 import type { DraftStorage } from '../workbench/drafts'
+import { PlanSessionCache, type PlanOwner, type PlanSessionStorage, type PlanSession } from './session'
+import type { Message } from '../i18n/keyed/messages'
 
 /** Session-only editors outlive route components. Never auto-save an unsaved plan. */
 export class LoadoutDraft {
@@ -7,6 +9,12 @@ export class LoadoutDraft {
   baseline = $state('')
   baseRevision = $state<number | null>(null)
   busy = $state(false)
+  sessionReady = $state(false)
+  sessionNotice = $state<Message | null>(null)
+  private cache: PlanSessionCache | null = null
+  private owner: PlanOwner = 'fitting'
+  private quitRetired = false
+  private sessionBlocked = false
   private quitSnapshot = $state<string | null>(null)
   get dirty() { return !!this.plan && JSON.stringify(this.plan) !== this.baseline }
   get blocksUnload() { return this.busy || (this.dirty && this.quitSnapshot !== JSON.stringify(this.plan)) }
@@ -15,17 +23,63 @@ export class LoadoutDraft {
     this.quitSnapshot = JSON.stringify(this.plan)
     return true
   }
-  revokeQuitApproval() { this.quitSnapshot = null }
+  revokeQuitApproval() {
+    this.quitSnapshot = null
+    if (this.quitRetired) { this.quitRetired = false; this.cacheSession() }
+  }
+  connectSession(owner: PlanOwner, session: PlanSessionStorage, library: DraftStorage) {
+    if (this.sessionReady) return
+    this.owner = owner; this.cache = new PlanSessionCache(session, owner)
+    const saved = readPlans(library), restored = this.cache.read()
+    if (saved.status !== 'ok' || !['ok', 'empty'].includes(restored.status)) { this.sessionBlocked = true; this.sessionFailure() }
+    else if (restored.status === 'ok' && !this.plan) {
+      this.plan = restored.data.plan; this.baseline = restored.data.baseline; this.baseRevision = restored.data.baseRevision
+      this.sessionNotice = { key: 'loadouts.sessionRestored', params: {} } satisfies Message
+    }
+    this.sessionReady = true
+  }
+  private sessionFailure() { this.sessionNotice = { key: 'loadouts.sessionFailed', params: {} } satisfies Message }
+  sessionSnapshot(): PlanSession | null {
+    return this.dirty && this.plan && this.baseRevision !== null ? {
+      version: 1, owner: this.owner, plan: structuredClone($state.snapshot(this.plan)), baseline: this.baseline, baseRevision: this.baseRevision,
+    } : null
+  }
+  cacheSession(value = this.sessionSnapshot()) {
+    if (!this.sessionReady || this.quitRetired || !this.cache || this.sessionBlocked) return
+    const problem = value ? this.cache.write(value) : this.cache.retire()
+    if (problem) this.sessionFailure()
+    else if (!value || this.sessionNotice?.key === 'loadouts.sessionFailed') this.sessionNotice = null
+  }
+  retireSession() {
+    if (this.sessionBlocked) { this.sessionFailure(); return false }
+    if (this.cache?.retire()) { this.sessionFailure(); return false }
+    this.sessionNotice = null
+    return true
+  }
+  retireForQuit() {
+    if (!this.dirty) return true
+    if (this.blocksUnload || !this.retireSession()) return false
+    this.quitRetired = true; return true
+  }
+  commitSession<T extends { ok: boolean }>(write: () => T): T | { ok: false; reason: 'session-failed' } {
+    if (this.sessionBlocked) { this.sessionFailure(); return { ok: false, reason: 'session-failed' } }
+    const result = this.cache ? this.cache.commit(write) : write()
+    if (!result.ok && 'reason' in result && result.reason === 'session-failed') this.sessionFailure()
+    return result
+  }
   /** Explicit native-close Save, including editors whose route has unmounted. */
-  save(storage: DraftStorage): ReturnType<typeof writePlans> {
+  save(storage: DraftStorage): ReturnType<typeof writePlans> | { ok: false; reason: 'session-failed' } {
     if (this.busy || !validPlan(this.plan)) return { ok: false, reason: 'invalid' }
     const latest = readPlans(storage)
     if (latest.status !== 'ok') return { ok: false, reason: latest.status }
+    if (this.baseRevision !== null && latest.data.revision !== this.baseRevision) return { ok: false, reason: 'conflict' }
+    const original = latest.data.plans.find(saved => saved.id === this.plan!.id)
+    if (this.baseline ? !original || JSON.stringify(original) !== this.baseline : !!original) return { ok: false, reason: 'conflict' }
     const plan = structuredClone($state.snapshot(this.plan)); plan.name = plan.name.trim()
     const plans = latest.data.plans.some(saved => saved.id === plan.id)
       ? latest.data.plans.map(saved => saved.id === plan.id ? plan : saved) : [...latest.data.plans, plan]
-    const result = writePlans(storage, { ...latest.data, revision: this.baseRevision ?? latest.data.revision }, plans)
-    if (result.ok) { this.plan = plan; this.baseline = JSON.stringify(plan); this.baseRevision = result.data.revision }
+    const result = this.commitSession(() => writePlans(storage, { ...latest.data, revision: this.baseRevision ?? latest.data.revision }, plans))
+    if (result.ok) { this.plan = plan; this.baseline = JSON.stringify(plan); this.baseRevision = result.data.revision; this.sessionNotice = null }
     return result
   }
 }

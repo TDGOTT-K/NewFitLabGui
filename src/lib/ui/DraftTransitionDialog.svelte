@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { t, renderMessage } from '../settings/language.svelte'
   import { workbench, type DraftChoice } from '../workbench/store.svelte'
   import { loadoutDrafts, type LoadoutDraft } from '../loadouts/draft.svelte'
@@ -12,23 +12,32 @@
   let planCancel: HTMLButtonElement
   let pendingPlan = $state<LoadoutDraft | null>(null)
   let planError = $state<Message | null>(null)
+  let quitSessionFailed = $state(false)
   let planQueue: LoadoutDraft[] = []
   let planAnswer: ((approved: boolean) => void) | null = null
   const revokePlans = () => { for (const draft of Object.values(loadoutDrafts)) draft.revokeQuitApproval() }
+  $effect(() => {
+    for (const draft of Object.values(loadoutDrafts)) {
+      if (!draft.sessionReady) continue
+      const snapshot = draft.sessionSnapshot()
+      untrack(() => draft.cacheSession(snapshot))
+    }
+  })
 
   $effect(() => {
-    if (pendingPlan && !planDialog.open) { planDialog.showModal(); planCancel.focus() }
-    else if (!pendingPlan && planDialog.open) planDialog.close()
+    if ((pendingPlan || quitSessionFailed) && !planDialog.open) { planDialog.showModal(); planCancel.focus() }
+    else if (!pendingPlan && !quitSessionFailed && planDialog.open) planDialog.close()
   })
   function requestPlans() {
     revokePlans()
+    quitSessionFailed = false; planError = null
     planQueue = Object.values(loadoutDrafts).filter(draft => draft.dirty || draft.busy)
     if (!planQueue.length) return Promise.resolve(true)
-    planError = null; pendingPlan = planQueue.shift()!
+    pendingPlan = planQueue.shift()!
     return new Promise<boolean>(resolve => { planAnswer = resolve })
   }
   function choosePlan(choice: DraftChoice) {
-    if (!pendingPlan) return
+    if (!pendingPlan) { quitSessionFailed = false; planError = null; return }
     if (choice === 'cancel') {
       revokePlans(); pendingPlan = null; planQueue = []; planAnswer?.(false); planAnswer = null
       return
@@ -38,7 +47,8 @@
       const result = pendingPlan.save({ getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) })
       if (!result.ok) {
         planError = { key: result.reason === 'conflict' ? 'loadouts.conflict' : result.reason === 'corrupt' ? 'loadouts.libraryCorrupt'
-          : result.reason === 'unavailable' ? 'loadouts.libraryUnavailable' : result.reason === 'invalid' ? 'loadouts.invalid' : 'loadouts.storageFailed', params: {} }
+          : result.reason === 'unavailable' ? 'loadouts.libraryUnavailable' : result.reason === 'invalid' ? 'loadouts.invalid'
+          : result.reason === 'session-failed' ? 'loadouts.sessionFailed' : 'loadouts.storageFailed', params: {} }
         return
       }
     }
@@ -58,18 +68,29 @@
   })
   function choose(choice: DraftChoice) { void workbench.resolveTransition(choice) }
   onMount(() => {
+    const session = { getItem: (key: string) => sessionStorage.getItem(key), setItem: (key: string, value: string) => sessionStorage.setItem(key, value),
+      removeItem: (key: string) => sessionStorage.removeItem(key) }
+    const library = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
+    for (const owner of ['fitting', 'characters'] as const) loadoutDrafts[owner].connectSession(owner, session, library)
     const bridge = window.fitlabDraftClose
     let active: string | null = null
     const unsubscribe = bridge?.subscribe(request => {
       active = request.id
-      void requestPlans().then(approved => approved ? workbench.requestQuit() : false).then(approved => {
-        if (!approved) revokePlans()
+      void requestPlans().then(approved => approved && active === request.id ? workbench.requestQuit() : false).then(approved => {
+        if (active !== request.id) { workbench.revokeQuitApproval(); revokePlans(); return }
+        // Retire only after ALL owners consent. A subsequent native veto restores
+        // the same dirty caches via revokePlans; a document reload never retires.
+        if (approved && !Object.values(loadoutDrafts).every(draft => draft.retireForQuit())) {
+          approved = false; quitSessionFailed = true; planError = { key: 'loadouts.sessionFailed', params: {} }
+        }
+        if (!approved) { workbench.revokeQuitApproval(); revokePlans() }
         if (active === request.id) bridge.reply(request.id, approved)
-      }).catch(() => { revokePlans(); if (active === request.id) bridge.reply(request.id, false) })
+      }).catch(() => { workbench.revokeQuitApproval(); revokePlans(); if (active === request.id) bridge.reply(request.id, false) })
     }, id => { if (id === active) { active = null; workbench.revokeQuitApproval(); revokePlans() } })
     // Subscription exists before readiness. Main blocks close until this point.
     bridge?.ready()
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      for (const draft of Object.values(loadoutDrafts)) draft.cacheSession()
       if ((workbench.dirty && !workbench.quitApproved) || Object.values(loadoutDrafts).some(draft => draft.blocksUnload)) {
         event.preventDefault(); event.returnValue = ''
       }

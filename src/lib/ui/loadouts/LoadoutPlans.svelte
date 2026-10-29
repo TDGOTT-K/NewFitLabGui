@@ -7,12 +7,14 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { route } from '../../router.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
   let status = $state<Message | null>(null)
+  const storageFailed = { key: 'loadouts.storageFailed', params: {} } satisfies Message
   let search = $state('')
   let planSearch = $state('')
   let items = $state<CatalogItem[]>([])
@@ -48,11 +50,12 @@
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     const navigate = (event: MouseEvent) => {
+      if (route.current !== (workspace === 'characters' ? 'characters' : 'fitting')) return
       if ((!dirty && !editor.busy) || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
       if (!link || link.hash === location.hash) return
       event.preventDefault()
-      void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
+      void guard().then(approved => { if (approved && clearDraft()) location.hash = link.hash })
     }
     document.addEventListener('click', navigate, true)
     return () => { controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
@@ -138,15 +141,24 @@
       }
       library = read.data; blocked = null
       const plan = read.data.plans.find(plan => plan.id === selectedId)
-      if (plan) { select(plan); editor.revokeQuitApproval(); status = { key: 'loadouts.restored', params: {} } satisfies Message }
-      else { clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message }
-    } else { clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message }
+      if (plan) { if (!select(plan)) return; editor.revokeQuitApproval(); status = { key: 'loadouts.restored', params: {} } satisfies Message }
+      else { if (!clearDraft()) return; status = { key: 'loadouts.deleted', params: {} } satisfies Message }
+    } else { if (!clearDraft()) return; status = { key: 'loadouts.discarded', params: {} } satisfies Message }
     await tick()
     if (editor.plan) nameInput?.focus()
     else newButton?.focus()
   }
-  async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
-  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
+  async function guard() {
+    if (editor.busy) return false
+    if (!dirty) return true
+    const owner = editor, requested = JSON.stringify(editor.plan), baseline = editor.baseline, revision = editor.baseRevision
+    return await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message) && editor === owner && !editor.busy &&
+      JSON.stringify(editor.plan) === requested && editor.baseline === baseline && editor.baseRevision === revision
+  }
+  function clearDraft() {
+    if (!editor.retireSession()) return false
+    editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval(); return true
+  }
   function refresh(data: LoadoutLibrary) {
     library = data
     // A clean selection follows the same saved ID, including deletion. Dirty
@@ -163,6 +175,7 @@
     }
   }
   function select(plan: LoadoutPlan, saved = true) {
+    if (!editor.retireSession()) return false
     editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
     editor.baseRevision = library.revision; status = null
     // Name lookups are presentation only. Missing names retain the exact type ID.
@@ -171,6 +184,7 @@
         if (result.status === 'available') names[item.typeId] = result.value
       }).catch(() => {})
     }
+    return true
   }
   async function choose(plan: LoadoutPlan) { if (await guard()) select(plan) }
   async function create() {
@@ -196,19 +210,21 @@
   }
   function persist(plans: LoadoutPlan[]) {
     if (blocked) return false
-    const result = writePlans(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, plans)
+    const result = editor.commitSession(() => writePlans(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, plans))
     if (result.ok) { library = result.data; return true }
     status = result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
-      : { key: 'loadouts.storageFailed', params: {} } satisfies Message
+      : result.reason === 'session-failed' ? { key: 'loadouts.sessionFailed', params: {} } satisfies Message : storageFailed
     if (result.reason === 'corrupt' || result.reason === 'unavailable') blocked = result.reason === 'corrupt'
       ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     return false
   }
   function save() {
-    if (!editor.plan || editor.busy || !validPlan(editor.plan)) return
-    const plan = structuredClone($state.snapshot(editor.plan)); plan.name = plan.name.trim()
-    const plans = library.plans.some(p => p.id === plan.id) ? library.plans.map(p => p.id === plan.id ? plan : $state.snapshot(p)) : [...$state.snapshot(library.plans), plan]
-    if (persist(plans)) { select(plan); status = { key: 'loadouts.saved', params: {} } satisfies Message }
+    if (blocked) return
+    const result = editor.save(storage)
+    if (result.ok) { library = result.data; status = { key: 'loadouts.saved', params: {} } satisfies Message }
+    else status = result.reason === 'write-failed' ? storageFailed : { key: result.reason === 'conflict' ? 'loadouts.conflict' : result.reason === 'corrupt' ? 'loadouts.libraryCorrupt'
+      : result.reason === 'unavailable' ? 'loadouts.libraryUnavailable' : result.reason === 'session-failed' ? 'loadouts.sessionFailed'
+      : 'loadouts.invalid', params: {} }
   }
   async function removePlan() {
     if (!editor.plan || editor.busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: editor.plan.name } } satisfies Message)) return
@@ -274,6 +290,7 @@
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
+    {#if editor.sessionNotice}<p role="status">{renderMessage(editor.sessionNotice)}</p>{/if}
   </section>
 </div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"

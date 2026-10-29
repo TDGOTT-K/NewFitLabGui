@@ -726,6 +726,8 @@
   "catalog.engineConnectionFailed": "NewFitlab 引擎連接失敗（{code}），當前數據不可用。",
   "catalog.itemCount": "{count, plural, other {# 件}}",
   "loadouts.new": "新建方案",
+  "loadouts.sessionRestored": "已恢復此文檔會話的未保存方案；尚未保存或應用。",
+  "loadouts.sessionFailed": "無法安全更新方案會話緩存。當前草稿仍保留；未知原始數據不會被修復或覆蓋，無法保證重載恢復。",
   "loadouts.name": "方案名稱",
   "loadouts.searchItems": "搜索植入體和增效劑",
   "loadouts.useCurrent": "讀取當前配裝",

@@ -726,6 +726,8 @@
   "catalog.engineConnectionFailed": "Échec de connexion au moteur NewFitlab ({code}) ; données indisponibles.",
   "catalog.itemCount": "{count, plural, one {# objet} many {# objets} other {# objets}}",
   "loadouts.new": "Nouveau plan",
+  "loadouts.sessionRestored": "Plan non enregistré restauré pour cette session de document ; ni enregistré ni appliqué.",
+  "loadouts.sessionFailed": "Impossible de mettre à jour le cache de session du plan en sécurité. Brouillon conservé ; les données originales inconnues ne sont ni réparées ni écrasées. Restauration après rechargement non garantie.",
   "loadouts.name": "Nom du plan",
   "loadouts.searchItems": "Rechercher implants et boosters",
   "loadouts.useCurrent": "Lire la configuration actuelle",
