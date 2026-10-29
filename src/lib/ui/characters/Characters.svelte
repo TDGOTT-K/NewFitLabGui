@@ -456,7 +456,7 @@
   .skill-level-box { width:16px; height:16px; min-width:16px; padding:0; background:var(--bg); border:1px solid var(--muted); }
   .skill-level-box.lit { background:var(--accent); border-color:var(--accent); box-shadow:0 0 4px color-mix(in srgb,var(--accent) 35%,transparent); }
   .skill-level-box[aria-disabled=true] { cursor:default; }
-  .skill-level-box:hover { border-color:var(--text); }
+  .skill-level-box:not(:disabled):hover { border-color:var(--text); box-shadow:0 0 6px color-mix(in srgb,var(--accent) 55%,transparent); }
   .skill-level-box.preview-lit { background:var(--skill-preview); box-shadow:0 0 8px var(--skill-preview-glow); transform:translateY(-1px); }
   #skill-presets { display:inline-flex; gap:4px; flex-wrap:wrap; }
   .character-edit-footer { display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); padding-top:12px; }
