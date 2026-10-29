@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:missile-application-v1",
+  "title": "Selected light-missile source: assumed impact, before resists, NOT whole-fit DPS",
+  "$defs": {
+    "path": {"type": "string", "pattern": "^(high|med|low|rig|sub):[0-9]+$"},
+    "nonnegative": {"type": "number", "minimum": 0},
+    "positive": {"type": "number", "exclusiveMinimum": 0},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "description": "Caller-supplied conditions at assumed impact. Absolute target speed, not relative/transverse.",
+      "required": ["signatureRadiusMeters", "speedMetersPerSecond"],
+      "properties": {
+        "signatureRadiusMeters": {"$ref": "#/$defs/positive"},
+        "speedMetersPerSecond": {"$ref": "#/$defs/nonnegative"}
+      }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "fit", "modulePath", "target"],
+      "properties": {
+        "schemaVersion": {"const": "missile-application-v1"},
+        "fit": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/request"},
+        "modulePath": {"$ref": "#/$defs/path"},
+        "target": {"$ref": "#/$defs/target"}
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["modulePath", "moduleTypeId", "state", "chargePath", "chargeTypeId"],
+      "properties": {
+        "modulePath": {"$ref": "#/$defs/path"},
+        "moduleTypeId": {"type": "integer", "minimum": 1},
+        "state": {"enum": ["offline", "online", "active", "overload"]},
+        "chargePath": {"type": ["string", "null"], "pattern": "^(high|med|low|rig|sub):[0-9]+/charge$"},
+        "chargeTypeId": {"type": ["integer", "null"], "minimum": 1}
+      }
+    },
+    "damage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["em", "explosive", "kinetic", "thermal", "total"],
+      "properties": {
+        "em": {"$ref": "#/$defs/nonnegative"}, "explosive": {"$ref": "#/$defs/nonnegative"},
+        "kinetic": {"$ref": "#/$defs/nonnegative"}, "thermal": {"$ref": "#/$defs/nonnegative"},
+        "total": {"$ref": "#/$defs/nonnegative"}
+      }
+    },
+    "values": {
+      "type": "object", "additionalProperties": false,
+      "required": ["explosionRadiusMeters", "explosionVelocityMetersPerSecond", "damageReductionFactor",
+        "characterDamageMultiplier", "cycleSeconds", "baseVolley", "applicationFactor", "appliedVolley",
+        "appliedDamagePerSecond"],
+      "properties": {
+        "explosionRadiusMeters": {"$ref": "#/$defs/positive"},
+        "explosionVelocityMetersPerSecond": {"$ref": "#/$defs/positive"},
+        "damageReductionFactor": {"$ref": "#/$defs/positive"},
+        "characterDamageMultiplier": {"$ref": "#/$defs/positive"},
+        "cycleSeconds": {"$ref": "#/$defs/positive"},
+        "baseVolley": {"$ref": "#/$defs/damage"},
+        "applicationFactor": {"type": "number", "minimum": 0, "maximum": 1},
+        "appliedVolley": {"$ref": "#/$defs/damage"},
+        "appliedDamagePerSecond": {"$ref": "#/$defs/nonnegative"}
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "description": "No distance, arrival, resistances, resource payment, reload, finite ammo or sustainability model.",
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "scope", "assumption",
+        "cyclePolicy", "source", "target", "units", "status", "reason", "values", "issues"],
+      "properties": {
+        "schemaVersion": {"const": "missile-application-v1"}, "engineVersion": {"type": "string"},
+        "dataBuild": {"type": "integer"},
+        "dataSourceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "scope": {"const": "selectedLightMissileSource"},
+        "assumption": {"const": "successfulImpactBeforeResistances"},
+        "cyclePolicy": {"const": "initialCycleIgnoreReload"},
+        "source": {"oneOf": [{"$ref": "#/$defs/source"}, {"type": "null"}]},
+        "target": {"$ref": "#/$defs/target"},
+        "units": {
+          "type": "object", "additionalProperties": false,
+          "required": ["radius", "speed", "baseVolley", "appliedVolley", "cycle", "appliedRate"],
+          "properties": {
+            "radius": {"const": "m"}, "speed": {"const": "m/s"}, "baseVolley": {"const": "HP/launch"},
+            "appliedVolley": {"const": "HP/impact"}, "cycle": {"const": "s/launch"}, "appliedRate": {"const": "HP/s"}
+          }
+        },
+        "status": {"enum": ["available", "unsupported", "unavailable"]},
+        "reason": {"enum": [null, "unsupportedSourceFamily", "inactiveSource", "unloadedSource",
+          "unsupportedFitAttributes", "missingFinalSourceAttribute", "invalidFinalSourceValue", "notAdmitted"]},
+        "values": {"oneOf": [{"$ref": "#/$defs/values"}, {"type": "null"}]},
+        "issues": {"type": "array", "items": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/issue"}}
+      },
+      "allOf": [{
+        "if": {"properties": {"status": {"const": "available"}}},
+        "then": {"properties": {"reason": {"type": "null"}, "values": {"type": "object"},
+          "source": {"properties": {"chargePath": {"type": "string"}, "chargeTypeId": {"type": "integer"},
+            "state": {"enum": ["active", "overload"]}}}}},
+        "else": {"properties": {"values": {"type": "null"}, "reason": {"type": "string"}}}
+      }, {
+        "if": {"properties": {"status": {"const": "unsupported"}}},
+        "then": {"properties": {"reason": {"const": "unsupportedSourceFamily"}}}
+      }, {
+        "if": {"properties": {"status": {"const": "unavailable"}}},
+        "then": {"properties": {"reason": {"not": {"const": "unsupportedSourceFamily"}}}}
+      }, {
+        "if": {"properties": {"reason": {"const": "notAdmitted"}}},
+        "then": {"properties": {"source": {"type": "null"}, "status": {"const": "unavailable"}}},
+        "else": {"properties": {"source": {"type": "object"}}}
+      }]
+    }
+  }
+}
