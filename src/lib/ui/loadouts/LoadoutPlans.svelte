@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { planItemCounts } from '../../loadouts/summary'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -234,7 +235,10 @@
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
     <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
+      {@const counts = planItemCounts(plan.items)}
+      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>
+        <span class="plan-entry-name">{plan.name}</span><small class="plan-entry-counts">{t('loadouts.itemCounts', counts)}</small>
+      </button>
     {/each}</div>
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
@@ -295,6 +299,10 @@
   .plan-library > button { margin: 0 4px 6px 0; }
   .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
   .catalog-list button, .plan-list button { width: 100%; text-align: left; }
+  /* Public old style.css:534,567: compact name + local counts; wrap only as needed. */
+  .plan-list button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; min-width: 0; padding: 5px 9px; font-size: 11px; }
+  .plan-entry-name { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plan-entry-counts { flex: 0 1 auto; max-width: 100%; font-size: 10px; color: var(--plan-entry-count); }
   .selected { border-color: var(--accent); }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }

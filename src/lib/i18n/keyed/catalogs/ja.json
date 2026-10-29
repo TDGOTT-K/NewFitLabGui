@@ -758,6 +758,7 @@
   "loadouts.draft": "未保存のプラン",
   "loadouts.implant": "インプラント",
   "loadouts.booster": "ブースター",
+  "loadouts.itemCounts": "インプラント {implants} · ブースター {boosters}",
   "libraryHull.new": "新しい装備構成",
   "libraryHull.info": "艦船の詳細",
   "libraryHull.title": "新しい装備構成 · {hull}",
