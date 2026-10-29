@@ -8,6 +8,7 @@
   "pilotSelection.snapshot": "Die Auswahl kopiert einen gespeicherten lokalen Fertigkeitsstand in diese Ausrüstung. Keine Online-Synchronisierung oder automatische Aktualisierung. Abbrechen behält die bisherigen Fertigkeiten.",
   "pilotSelection.local": "Lokaler Fertigkeitsstand · Nicht online synchronisiert",
   "pilotSelection.empty": "Keine passenden lokalen Charaktere.",
+  "pilotSelection.folderEmpty": "Keine lokalen Charaktere in diesem Ordner.",
   "pilotSelection.changed": "Lokaler Fertigkeitsstand angewendet; Rückgängig ist verfügbar.",
   "pilotSelection.invalid": "Ungültiges Fertigkeitsprofil; die Ausrüstung wurde nicht geändert.",
   "characters.learnedUnknown": "Erlernte Fertigkeiten: —",
