@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { projectPlanTree, readPlanLayout, type PlanLayout, type PlanFolder } from '../../loadouts/layout'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -15,6 +16,10 @@
   let status = $state<Message | null>(null)
   let search = $state('')
   let planSearch = $state('')
+  let layout = $state<PlanLayout | null>(null)
+  let layoutProblem = $state<Message | null>(null)
+  // Document-local expansion only; search never overwrites it or storage.
+  let openFolders = $state<string[]>([''])
   let items = $state<CatalogItem[]>([])
   let names = $state<Record<number, CatalogItem>>({})
   let searching = $state(false)
@@ -39,8 +44,21 @@
   let answer: ((value: boolean) => void) | null = null
   const dirty = $derived(editor.dirty)
   const hasSavedVersion = $derived(editor.baseline !== '')
-  const visiblePlans = $derived(library.plans.filter(p => p.name.toLocaleLowerCase().includes(planSearch.trim().toLocaleLowerCase())))
+  const planTree = $derived(projectPlanTree(library.plans, layout, planSearch))
+  const filteringPlans = $derived(!!planSearch.trim())
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
+
+  function refreshLayout() {
+    const read = readPlanLayout(storage)
+    layout = read.status === 'ok' ? read.data : null
+    layoutProblem = read.status === 'corrupt' ? { key: 'loadouts.layoutCorrupt', params: {} } satisfies Message
+      : read.status === 'unavailable' ? { key: 'loadouts.layoutUnavailable', params: {} } satisfies Message : null
+  }
+  function toggleFolder(event: MouseEvent, path: string) {
+    event.preventDefault()
+    if (filteringPlans) return
+    openFolders = openFolders.includes(path) ? openFolders.filter(open => open !== path) : [...openFolders, path]
+  }
 
   onMount(() => {
     const read = readPlans(storage)
@@ -65,6 +83,7 @@
     // subsequently cancels. Refresh the mounted editor's clean library too.
     void editor.baseRevision
     if (active) untrack(() => {
+      refreshLayout()
       if (dirty || editor.busy || blocked) return
       const read = readPlans(storage)
       if (read.status === 'ok') refresh(read.data)
@@ -227,15 +246,44 @@
   }
 </script>
 
+{#snippet planRows(plans: LoadoutPlan[])}
+  {#each plans as plan (plan.id)}
+    <button data-plan-id={plan.id} class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id}
+      disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
+  {/each}
+{/snippet}
+{#snippet folderRows(folders: PlanFolder[])}
+  {#each folders as folder (folder.path)}
+    <details class="plan-tree-group" data-folder-path={folder.path} open={filteringPlans || openFolders.includes(folder.path)}>
+      <summary onclick={event => toggleFolder(event, folder.path)}><span translate="no">{folder.name}</span></summary>
+      <div class="plan-tree-children">
+        {@render folderRows(folder.folders)}
+        {@render planRows(folder.plans)}
+        {#if !folder.folders.length && !folder.plans.length}<span class="plan-tree-empty">{t('loadouts.emptyFolder')}</span>{/if}
+      </div>
+    </details>
+  {/each}
+{/snippet}
+
 <div class="loadout-plans" aria-busy={editor.busy}>
   <aside class="plan-library" aria-label={t('characters.planLibrary')}>
     <b>{t('characters.planLibrary')}</b>
     <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
-    <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
-    {/each}</div>
+    {#key filteringPlans}
+      <div class="plan-list">
+        {#if planTree.ungrouped.length}
+          <details class="plan-tree-group" data-folder-path="" open={filteringPlans || openFolders.includes('')}>
+            <summary onclick={event => toggleFolder(event, '')}>{t('loadouts.ungrouped')}</summary>
+            <div class="plan-tree-children">{@render planRows(planTree.ungrouped)}</div>
+          </details>
+        {/if}
+        {@render folderRows(planTree.folders)}
+        {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
+      </div>
+    {/key}
+    {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
   <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
@@ -295,6 +343,16 @@
   .plan-library > button { margin: 0 4px 6px 0; }
   .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
   .catalog-list button, .plan-list button { width: 100%; text-align: left; }
+  /* Public old style.css:567. Read-only projection, no active-folder/drag UI. */
+  .plan-list { display: block; }
+  .plan-tree-group { margin: 0; }
+  .plan-tree-group > summary { display: flex; align-items: center; gap: 8px; font-size: 11px; padding: 5px 8px; list-style: none; border: 1px solid transparent; cursor: pointer; overflow-wrap: anywhere; }
+  .plan-tree-group > summary::before { content: '▸'; color: var(--muted); }
+  .plan-tree-group[open] > summary::before { content: '▾'; }
+  .plan-tree-group > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .plan-tree-children { border-left: 1px solid var(--line); margin: 0 8px 4px 15px; padding-left: 10px; }
+  .plan-tree-children > button { display: block; padding: 5px 9px; }
+  .plan-tree-empty { font-size: 10px; color: var(--muted); padding: 5px 9px; display: block; }
   .selected { border-color: var(--accent); }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
