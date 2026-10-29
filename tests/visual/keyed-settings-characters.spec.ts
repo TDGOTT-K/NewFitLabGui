@@ -390,7 +390,12 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await page.locator('.character-skill-info').click(); await expect(page.locator('#character-status')).toHaveText(copy['characters.infoUnavailable'])
     await shot('skill-info')
     await page.locator('#character-avatar').click(); await shot('avatar')
-    await stable(page, value, async () => { await expect(page.locator('#character-status')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.avatarNotice']) })
+    await stable(page, value, async () => {
+      await expect(page.locator('.pilot-avatar-dialog .avatar-note')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.avatarNotice'])
+      await expect(page.locator('#avatar-picker-title')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['avatars.title'])
+    })
+    await page.locator('.pilot-avatar-dialog .flow-head button').click()
+    await expect(page.locator('#character-avatar')).toBeFocused()
     await page.locator('#skill-search').fill('no-such-skill'); await shot('empty')
     await page.locator('[data-id=none]').click()
     await page.locator('#skills-learned').uncheck(); await shot('filter')

@@ -4,6 +4,8 @@
   import type { Message } from '../../i18n/keyed/messages'
   import { onMount, tick } from 'svelte'
   import Portrait from './Portrait.svelte'
+  import AvatarPicker from './AvatarPicker.svelte'
+  import { avatarFor, sameAvatarOwner, readAvatarPreferences, writeAvatarPreference, type AvatarId, type AvatarOwner, type AvatarPreferences, type AvatarReadProblem } from '../../characters/avatars'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import { workbench } from '../../workbench/store.svelte'
   import { providerClient } from '../../providers/client'
@@ -30,6 +32,9 @@
   let draft = $state<GuiCharacter | null>(null)
   let dirty = $state(false)
   let busy = $state(false)
+  let avatars = $state<AvatarPreferences>({ version: 1, entries: [] })
+  let avatarProblem = $state<AvatarReadProblem | null>(null)
+  let avatarTarget = $state<{ owner: AvatarOwner; trigger: HTMLButtonElement } | null>(null)
   let status = $state<Message | null>(null)
   let search = $state('')
   let skillSearch = $state('')
@@ -82,6 +87,9 @@
     const loaded = readCharacters(storage)
     if (loaded.status === 'empty' || loaded.status === 'ok') data = loaded.data
     else storageProblem = loaded.status
+    const loadedAvatars = readAvatarPreferences(storage)
+    if (loadedAvatars.status === 'ok' || loadedAvatars.status === 'empty') avatars = loadedAvatars.data
+    else avatarProblem = loadedAvatars.status
     let mounted = true
     void client.catalog().then(result => {
       if (!mounted) return
@@ -279,7 +287,35 @@
     const result = await providerClient.sso()
     status = accountDiagnostic(result.reason === 'PROVIDER_UNAVAILABLE' ? 'PROVIDER_UNAVAILABLE' : 'HOST_UNAVAILABLE')!
   }
-  function showAvatarNotice() { status = { key: 'characters.avatarNotice', params: {} } satisfies Message }
+  function avatarOwner(c: GuiCharacter): AvatarOwner {
+    return builtin(c) || data.characters.some(saved => saved.id === c.id)
+      ? { kind: 'saved', id: c.id } : { kind: 'draft', name: c.name }
+  }
+  function openAvatar(trigger: HTMLButtonElement) {
+    if (hidden || view !== 'skills' || avatarTarget) return
+    menu = null
+    avatarTarget = { owner: avatarOwner(current), trigger }
+  }
+  function closeAvatar() {
+    const trigger = avatarTarget?.trigger
+    avatarTarget = null
+    if (!hidden && view === 'skills' && trigger?.isConnected) trigger.focus({ preventScroll: true })
+  }
+  function chooseAvatar(avatar: AvatarId): Message | null {
+    if (!avatarTarget || hidden || view !== 'skills' || !sameAvatarOwner(avatarTarget.owner, avatarOwner(current)))
+      return { key: 'avatars.saveFailed', params: {} } satisfies Message
+    const result = avatarProblem ? { ok: false as const, reason: avatarProblem }
+      : writeAvatarPreference(storage, avatarTarget.owner, avatar)
+    if (!result.ok) {
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') avatarProblem = result.reason
+      return { key: 'avatars.saveFailed', params: {} } satisfies Message
+    }
+    avatars = result.data
+    return null
+  }
+  $effect(() => {
+    if (avatarTarget && (hidden || view !== 'skills' || !sameAvatarOwner(avatarTarget.owner, avatarOwner(current)))) avatarTarget = null
+  })
   function showSkillNotice() { status = { key: 'characters.infoUnavailable', params: {} } satisfies Message }
   function tabKeys(event: KeyboardEvent) {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
@@ -323,7 +359,7 @@
       <div id="character-detail">
         <div class="character-skill-toolbar">
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
-          <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
+          <button id="character-avatar" aria-label={t('characters.avatar')} onclick={(event) => openAvatar(event.currentTarget)}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} avatar={avatarFor(avatars, avatarOwner(current))} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
           <span id="character-skill-points" title={client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
         </div>
@@ -363,7 +399,7 @@
     class:drop-target={dropTarget?.id === c.id} class:drop-after={dropTarget?.id === c.id && dropTarget.after}
     ondragstart={(event) => startDrag(event,c)} ondragend={cancelDrag} ondragover={(event) => dragOver(event,c)} ondragleave={() => dropTarget = null} ondrop={(event) => drop(event,c)}
     onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
-    <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
+    <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} avatar={avatarFor(avatars, { kind: 'saved', id: c.id })} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}
 {#if menu}
@@ -373,6 +409,9 @@
       {#if !builtin(c)}<button role="menuitem" onclick={() => move(c,'')}>{t('characters.moveRoot')}</button>{#each data.folders as f}<button role="menuitem" onclick={() => move(c,f.id)}>{t('characters.moveFolder', { name: f.name })}</button>{/each}{/if}
     {:else}<button role="menuitem" onclick={() => create()}>{t('characters.newCustom')}</button><button role="menuitem" onclick={folder}>{t('characters.newFolder')}</button><button role="menuitem" onclick={importFromEve}>{t('characters.import')}</button>{/if}
   </div>
+{/if}
+{#if avatarTarget && !hidden}
+  <AvatarPicker selected={avatarFor(avatars, avatarTarget.owner)} problem={avatarProblem} onchoose={chooseAvatar} onclose={closeAvatar} />
 {/if}
 <dialog class="character-action-dialog" bind:this={dialog} oncancel={() => answer(null)}>
   <form onsubmit={(event) => { event.preventDefault(); if (dialogValue !== null && !dialogValue.trim()) return; finish(dialogValue === null ? true : dialogValue.trim()) }}>
