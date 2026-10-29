@@ -1,4 +1,10 @@
 {
+  "characters.skillInspectorName": "{name} · 技能信息",
+  "characters.skillInspectorLevel": "{name} · 等级 {level} 上下文",
+  "characters.skillInspectorLoading": "正在读取官方说明…",
+  "characters.skillInspectorUnavailable": "官方说明不可用。",
+  "characters.skillInspectorFailed": "说明读取失败。离开后重新进入可重试。",
+  "characters.skillInspectorNote": "说明仅供展示。此检查器不提供累计修正、技能点或装配加成总量。",
   "equipmentPreview.waiting": "等待当前装配计算完成，再悬停预览",
   "equipmentPreview.calculating": "预览计算中…",
   "equipmentPreview.unavailable": "预览不可用；当前装配未更改。",

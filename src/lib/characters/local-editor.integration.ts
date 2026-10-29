@@ -7,23 +7,25 @@ import { t } from '../i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
 import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 import { decodeCatalogPage, unwrapHost } from '../engine/host-contract'
-import { decodeSkillPoints } from '../engine/catalog-decode'
+import { decodeSkillPoints, decodeTypeDescription } from '../engine/catalog-decode'
 import { assertContract } from '../engine/schema'
 import type { SkillPointRequest } from '../engine/catalog-contract'
 import lock from '../../../tools/host-artifact-lock.json'
 
 type PointExchange = { params: SkillPointRequest; response: unknown }
-type NativeObservation = { points: PointExchange[]; unloadVetoes: number }
+type DescriptionRequest = { schemaVersion: 'type-description-v1'; typeId: number }
+type NativeObservation = { points: PointExchange[]; descriptions: { params: DescriptionRequest; response: unknown }[]; unloadVetoes: number }
 async function observe(app: ElectronApplication) {
   await app.evaluate(({ BrowserWindow }, source) => {
     const { createRequire } = process.getBuiltinModule('module')
     const { HostTransport } = createRequire(source)(source), original = HostTransport.prototype.request
-    const observation: NativeObservation = { points: [], unloadVetoes: 0 }
+    const observation: NativeObservation = { points: [], descriptions: [], unloadVetoes: 0 }
     ;(globalThis as unknown as { localSkillObservation: NativeObservation }).localSkillObservation = observation
-    HostTransport.prototype.request = async function (method: string, params: SkillPointRequest) {
+    HostTransport.prototype.request = async function (method: string, params: SkillPointRequest | DescriptionRequest) {
       const captured = structuredClone(params), response = await original.call(this, method, params)
       // Observe real responses unchanged; never replace a successful Host result.
-      if (method === 'skills.projectPoints') observation.points.push({ params: captured, response: structuredClone(response) })
+      if (method === 'skills.projectPoints') observation.points.push({ params: captured as SkillPointRequest, response: structuredClone(response) })
+      if (method === 'catalog.description') observation.descriptions.push({ params: captured as DescriptionRequest, response: structuredClone(response) })
       return response
     }
     BrowserWindow.getAllWindows()[0]!.webContents.on('will-prevent-unload', () => { observation.unloadVetoes++ })
@@ -78,6 +80,27 @@ it('real native local skill editing preserves exact comparison snapshots through
       await page.getByRole('textbox', { name: t('en', 'characters.name'), exact: true }).fill('Synthetic local level3')
       await page.getByRole('button', { name: t('en', 'characters.create'), exact: true }).click()
       await page.locator('#skill-search').fill('Gunnery')
+      const skillRow = page.locator('[data-skill-type-id="3300"].character-skill')
+      const beforeInspection = await skillRow.locator('.skill-level-box').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-pressed')))
+      await skillRow.locator('.character-skill-info').hover()
+      await browserExpect.poll(async () => (await observation(app)).descriptions.length).toBe(1)
+      const descriptionExchange = (await observation(app)).descriptions[0]!
+      expect(descriptionExchange.params).toEqual({ schemaVersion: 'type-description-v1', typeId: 3300 })
+      const officialDescription = decodeTypeDescription(descriptionExchange.response)
+      expect(officialDescription).toMatchObject({ typeId: 3300, engineVersion: lock.engineVersion,
+        dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256 })
+      replies.push({ request: descriptionExchange.params, reply: descriptionExchange.response })
+      const tooltip = page.getByRole('tooltip')
+      const text = officialDescription.description?.en
+      if (text !== undefined) await browserExpect(tooltip.locator('[data-description-state]')).toHaveText(text)
+      else await browserExpect(tooltip).toContainText(t('en', 'characters.skillInspectorUnavailable'))
+      await browserExpect(tooltip).toContainText(t('en', 'characters.skillInspectorNote'))
+      await skillRow.locator('.skill-level-box').nth(2).focus()
+      await browserExpect(tooltip).toHaveAttribute('data-level', '3')
+      await browserExpect(skillRow.locator('.skill-level-box').nth(2)).toHaveAttribute('aria-describedby', 'character-skill-inspector')
+      expect(await skillRow.locator('.skill-level-box').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-pressed')))).toEqual(beforeInspection)
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBeNull()
+      await page.keyboard.press('Escape'); await browserExpect(tooltip).toHaveCount(0)
       await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
       await browserExpect(page.locator('#character-status')).toHaveText(t('en', 'characters.manualNotice'))
       // The adopted contract intentionally replaces the old always-unavailable
@@ -122,6 +145,11 @@ it('real native local skill editing preserves exact comparison snapshots through
       characterRaw = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
       person = JSON.parse(characterRaw!).characters[0]
       expect(person.profile).toEqual({ defaultLevel: 0, levels: { 3300: 3 } })
+      await skillRow.locator('.skill-level-box').nth(2).focus()
+      await browserExpect(skillRow.locator('.skill-level-box').nth(2)).toHaveAttribute('aria-disabled', 'true')
+      await browserExpect(tooltip).toHaveAttribute('data-level', '3')
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(characterRaw)
+      await page.keyboard.press('Escape')
       await page.locator('a[href="#library"]').first().click()
       await createPersonalFit(page)
       await page.locator('#pilot').click(); await page.locator(`[data-pilot-id="${person.id}"]`).click()

@@ -1,4 +1,10 @@
 {
+  "characters.skillInspectorName": "{name} · スキル情報",
+  "characters.skillInspectorLevel": "{name} · レベル {level} の情報",
+  "characters.skillInspectorLoading": "公式説明を読み込み中…",
+  "characters.skillInspectorUnavailable": "公式説明を利用できません。",
+  "characters.skillInspectorFailed": "説明の読み込みに失敗しました。一度離れて再度表示すると再試行できます。",
+  "characters.skillInspectorNote": "説明は表示専用です。このインスペクターは累積補正、スキルポイント、装備ボーナスの合計を提供しません。",
   "equipmentPreview.waiting": "現在の装備計算が完了してから、もう一度ホバーしてください",
   "equipmentPreview.calculating": "プレビューを計算中…",
   "equipmentPreview.unavailable": "プレビューを利用できません。装備は変更されていません。",

@@ -1,4 +1,10 @@
 {
+  "characters.skillInspectorName": "{name} · Информация о навыке",
+  "characters.skillInspectorLevel": "{name} · Контекст уровня {level}",
+  "characters.skillInspectorLoading": "Чтение официального описания…",
+  "characters.skillInspectorUnavailable": "Официальное описание недоступно.",
+  "characters.skillInspectorFailed": "Не удалось прочитать описание. Выйдите и откройте снова для повтора.",
+  "characters.skillInspectorNote": "Описание предназначено только для отображения. Инспектор не предоставляет суммарные модификаторы, очки навыков или итоги бонусов оснащения.",
   "equipmentPreview.waiting": "Дождитесь расчёта текущей конфигурации и наведите снова",
   "equipmentPreview.calculating": "Расчёт предпросмотра…",
   "equipmentPreview.unavailable": "Предпросмотр недоступен; конфигурация не изменена.",

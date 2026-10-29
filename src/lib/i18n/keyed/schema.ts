@@ -207,6 +207,12 @@ export interface MessageParams {
   'characters.searchSkills': Record<string, never>
   'characters.selectionFailed': Record<string, never>
   'characters.shortcuts': Record<string, never>
+  'characters.skillInspectorFailed': Record<string, never>
+  'characters.skillInspectorLevel': { level: string | number; name: string | number }
+  'characters.skillInspectorLoading': Record<string, never>
+  'characters.skillInspectorName': { name: string | number }
+  'characters.skillInspectorNote': Record<string, never>
+  'characters.skillInspectorUnavailable': Record<string, never>
   'characters.skillsTab': Record<string, never>
   'characters.skillsUnavailable': Record<string, never>
   'characters.sourceNote': Record<string, never>
