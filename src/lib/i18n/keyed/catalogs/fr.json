@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "Effacer le filtre d’emplacement",
+  "loadouts.chooseSlot": "Choisir {kind}, emplacement {slot}",
+  "loadouts.chooseKind": "Choisir {kind}",
+  "loadouts.slotMetadataUnavailable": "Les métadonnées de type ou d’emplacement de certains objets sont indisponibles. Seuls les objets vérifiés sont affichés.",
   "equipmentPreview.waiting": "Attendez la fin du calcul actuel, puis survolez à nouveau",
   "equipmentPreview.calculating": "Calcul de l’aperçu…",
   "equipmentPreview.unavailable": "Aperçu indisponible ; équipement inchangé.",

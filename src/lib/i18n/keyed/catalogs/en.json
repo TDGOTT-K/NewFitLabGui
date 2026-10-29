@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "Clear slot filter",
+  "loadouts.chooseSlot": "Choose {kind} slot {slot}",
+  "loadouts.chooseKind": "Choose {kind}",
+  "loadouts.slotMetadataUnavailable": "Some item kind/slot metadata is unavailable. Only verified items are shown.",
   "equipmentPreview.waiting": "Wait for the current fit calculation, then hover again",
   "equipmentPreview.calculating": "Calculating preview…",
   "equipmentPreview.unavailable": "Preview unavailable; the fitting was not changed.",

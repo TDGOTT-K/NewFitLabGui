@@ -439,7 +439,10 @@ export interface MessageParams {
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
   'loadouts.booster': Record<string, never>
+  'loadouts.chooseKind': { kind: string | number }
+  'loadouts.chooseSlot': { kind: string | number; slot: string | number }
   'loadouts.clear': Record<string, never>
+  'loadouts.clearSlot': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }
@@ -466,6 +469,7 @@ export interface MessageParams {
   'loadouts.saved': Record<string, never>
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
+  'loadouts.slotMetadataUnavailable': Record<string, never>
   'loadouts.storageFailed': Record<string, never>
   'loadouts.useCurrent': Record<string, never>
   'personal.cancel': Record<string, never>

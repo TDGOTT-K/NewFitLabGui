@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "Сбросить фильтр слота",
+  "loadouts.chooseSlot": "Выбрать {kind}, слот {slot}",
+  "loadouts.chooseKind": "Выбрать {kind}",
+  "loadouts.slotMetadataUnavailable": "Данные о типе или слоте некоторых предметов недоступны. Показаны только проверенные предметы.",
   "equipmentPreview.waiting": "Дождитесь расчёта текущей конфигурации и наведите снова",
   "equipmentPreview.calculating": "Расчёт предпросмотра…",
   "equipmentPreview.unavailable": "Предпросмотр недоступен; конфигурация не изменена.",
