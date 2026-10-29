@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { copyPlan } from '../../loadouts/copy'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -29,6 +30,12 @@
   let actionsOpen = $state(false)
   let actionsX = $state(8), actionsY = $state(8)
   const actionsPosition = $derived({ left: `${actionsX}px`, top: `${actionsY}px` })
+  let rowMenu: HTMLDivElement
+  let rowContext = $state<{ id: string; source: string; origin: HTMLButtonElement } | null>(null)
+  let rowOpen = $state(false)
+  let rowX = $state(8), rowY = $state(8)
+  const rowPosition = $derived({ left: `${rowX}px`, top: `${rowY}px` })
+  let mounted = false
   function liftConfirmation(node: HTMLDialogElement) {
     // Drafts outlive the editor's tab/modal. A confirmation must not inherit a
     // hidden ancestor or a closed dialog when navigation asks about that draft.
@@ -43,6 +50,7 @@
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
   onMount(() => {
+    mounted = true
     const read = readPlans(storage)
     if (read.status === 'ok') refresh(read.data)
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
@@ -55,10 +63,14 @@
       void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
     document.addEventListener('click', navigate, true)
-    return () => { controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
+    return () => { mounted = false; controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
     if (!active || editor.busy || !dirty) closeActions(false)
+  })
+  $effect(() => {
+    if (!active || editor.busy || blocked || (rowContext &&
+      !visiblePlans.some(plan => plan.id === rowContext!.id && JSON.stringify(plan) === rowContext!.source))) closeRowMenu(false)
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
@@ -117,6 +129,62 @@
     else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault(); actionsMenu.querySelector('button')?.focus()
     }
+  }
+  function closeRowMenu(restoreFocus = true) {
+    if (rowMenu?.matches(':popover-open')) rowMenu.hidePopover()
+    if (restoreFocus && active && rowContext?.origin.isConnected) rowContext.origin.focus()
+  }
+  function openRowMenu(event: MouseEvent | KeyboardEvent, plan: LoadoutPlan) {
+    event.preventDefault(); event.stopPropagation()
+    if (!active || editor.busy || blocked || confirmDialog?.open) return
+    closeActions(false)
+    const origin = event.currentTarget as HTMLButtonElement, bounds = origin.getBoundingClientRect()
+    rowContext = { id: plan.id, source: JSON.stringify(plan), origin }
+    rowMenu.showPopover()
+    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+    const x = pointer ? event.clientX : bounds.left
+    const y = pointer ? event.clientY : bounds.bottom
+    rowX = Math.max(8, Math.min(x, innerWidth - rowMenu.offsetWidth - 8))
+    rowY = Math.max(8, Math.min(y, innerHeight - rowMenu.offsetHeight - 8))
+    rowMenu.querySelector('button')?.focus()
+  }
+  function rowKeys(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRowMenu() }
+    else if (event.key === 'Tab') closeRowMenu(false)
+    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault(); rowMenu.querySelector('button')?.focus()
+    }
+  }
+  async function createCopy() {
+    const target = rowContext, owner = editor, requested = JSON.stringify(editor.plan)
+    const baseline = editor.baseline, revision = editor.baseRevision
+    closeRowMenu(false)
+    if (!target || !active || editor.busy || blocked || confirmDialog?.open) return
+    if (!await guard()) { if (mounted && active && target.origin.isConnected) target.origin.focus(); return }
+    // Consent belongs to this owner and exact draft, not a later native-close,
+    // route, or other editor operation. No shared saved records are modified.
+    if (!mounted || !active || editor !== owner || editor.busy || blocked ||
+      JSON.stringify(editor.plan) !== requested || editor.baseline !== baseline || editor.baseRevision !== revision) return
+    const read = readPlans(storage)
+    if (read.status !== 'ok') {
+      blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} }
+        : { key: 'loadouts.libraryUnavailable', params: {} }
+      target.origin.focus(); return
+    }
+    const source = read.data.plans.find(plan => plan.id === target.id)
+    if (!source || JSON.stringify(source) !== target.source) {
+      status = { key: 'loadouts.conflict', params: {} }; target.origin.focus(); return
+    }
+    const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
+    const copy = copyPlan(source, [...read.data.plans, ...drafts], t('library.copySuffix'))
+    if (!copy) { status = { key: 'loadouts.copyUnavailable', params: {} } satisfies Message; target.origin.focus(); return }
+    library = read.data
+    select(copy, false); editor.revokeQuitApproval()
+    status = { key: 'loadouts.copyUnsaved', params: {} } satisfies Message
+    const selected = editor.plan
+    await tick()
+    if (mounted && active && !editor.busy && editor === owner && editor.plan === selected) nameInput?.focus()
   }
   async function rollback() {
     closeActions(false)
@@ -234,7 +302,11 @@
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
     <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
+      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy}
+        data-plan-id={plan.id} aria-haspopup="menu" aria-expanded={rowOpen && rowContext?.id === plan.id}
+        oncontextmenu={event => openRowMenu(event, plan)} onkeydown={event => {
+          if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openRowMenu(event, plan)
+        }} onclick={() => choose(plan)}>{plan.name}</button>
     {/each}</div>
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
@@ -276,6 +348,11 @@
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
+<div class="plan-row-menu" bind:this={rowMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
+  ontoggle={event => { rowOpen = event.newState === 'open' }} onkeydown={rowKeys}>
+  <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={createCopy}>{t('loadouts.createCopy')}</button>
+</div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
@@ -302,10 +379,11 @@
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-  /* Active old style.css:437-440,565; this slice restores only rollback. */
-  .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
-  .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
-  .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
+  /* Active old style.css:437-440,565: shared public context-menu surface. */
+  .plan-actions-menu, .plan-row-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
+  .plan-row-menu { width: 240px; }
+  .plan-actions-menu > button, .plan-row-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible, .plan-row-menu > button:hover, .plan-row-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
   @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
