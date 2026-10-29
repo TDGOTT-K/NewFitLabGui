@@ -4,6 +4,8 @@
   import type { Message } from '../../i18n/keyed/messages'
   import { onMount, tick, untrack } from 'svelte'
   import Portrait from './Portrait.svelte'
+  import SkillInspector from './SkillInspector.svelte'
+  import { SkillInspectorController, type SkillInspection } from '../../characters/inspector'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import PlanItemBrowser from '../loadouts/PlanItemBrowser.svelte'
   import { planBrowserNavigation } from '../../loadouts/browser.svelte'
@@ -54,6 +56,22 @@
   let points = $state<number | null>(null)
   let groupPoints = $state<Record<string, number | null>>({})
   let preview = $state<{ typeId: number; level: number } | null>(null)
+  let inspection = $state.raw<SkillInspection | null>(null)
+  let skillAnchor = $state.raw<HTMLElement | null>(null)
+  let skillOwner = $state.raw<{ client: CharacterSkillClient; character: GuiCharacter; catalog: SkillCatalog | null } | null>(null)
+  const inspectedSkill = $derived(catalog?.items.find(skill => skill.typeId === inspection?.typeId))
+  const skillInspector = new SkillInspectorController(value => { inspection = value })
+  function showSkill(anchor: HTMLElement, typeId: number, level: number | null) {
+    if (hidden || view !== 'skills' || skillAnchor === anchor && inspection) return
+    skillAnchor = anchor
+    skillOwner = { client, character: current, catalog }
+    void skillInspector.show(client, typeId, level)
+  }
+  function hideSkill(anchor?: HTMLElement) {
+    // A late leave/blur from the previous entry cannot close a new anchor's inspector.
+    if (anchor && anchor !== skillAnchor) return
+    skillAnchor = null; skillOwner = null; skillInspector.hide()
+  }
   let openGroups = $state<string[]>([])
   let menu = $state<{ character?: GuiCharacter; folderId?: string; target?: OwnedFolderContext | null; anchor?: HTMLElement; x: number; y: number } | null>(null)
   let menuElement = $state<HTMLDivElement | null>(null)
@@ -121,8 +139,15 @@
     }
     const unload = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
     document.addEventListener('click', navigate, true)
+    document.addEventListener('scroll', closeInspector, true)
     window.addEventListener('beforeunload', unload)
-    return () => { mounted = false; editVersion++; document.removeEventListener('click', navigate, true); window.removeEventListener('beforeunload', unload) }
+    function closeInspector() { hideSkill() }
+    return () => {
+      mounted = false; editVersion++; hideSkill()
+      document.removeEventListener('scroll', closeInspector, true)
+      document.removeEventListener('click', navigate, true)
+      window.removeEventListener('beforeunload', unload)
+    }
   })
   $effect(() => {
     if (hidden) { editVersion++; busy = false }
@@ -137,6 +162,11 @@
       if ('data' in loaded) data = { ...data, folders: mergeFolderPreferences(data.folders, loaded.data.folders) }
       else storageProblem = loaded.status
     })
+  })
+  $effect(() => {
+    // Hidden page/tab, new profile, filters or a replaced connection own a new lifetime.
+    hidden; view; current.id; current.profile; client; query; learned; catalog
+    hideSkill()
   })
   $effect(() => {
     const profile = copyProfile(current.profile)
@@ -510,15 +540,19 @@
 
 <svelte:window
   onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) closeMenu() }}
-  onkeydown={(event) => { if (event.key === 'Escape') { if (!dialog?.open) closeMenu(!!menu?.folderId); cancelDrag() } }}
+  onkeydown={(event) => { if (event.key === 'Escape') { if (!dialog?.open) closeMenu(!!menu?.folderId); cancelDrag(); hideSkill() } }}
   onkeyupcapture={(event) => {
     // Chromium can emit its own contextmenu on key release after focus moves.
     if (!event.isComposing && event.key === 'ContextMenu' && menu?.folderId) event.preventDefault()
   }}
   ondragend={cancelDrag}
-  onblur={() => { cancelDrag(); if (menu?.folderId) closeMenu() }}
-  onhashchange={() => { folderOwnerEpoch++; cancelDrag(); if (menu?.folderId) closeMenu() }}
+  onblur={() => { cancelDrag(); if (menu?.folderId) closeMenu(); hideSkill() }}
+  onhashchange={() => { folderOwnerEpoch++; cancelDrag(); if (menu?.folderId) closeMenu(); hideSkill() }}
+  onresize={() => hideSkill()}
 />
+{#if inspection && skillAnchor && inspectedSkill && !hidden && view === 'skills' && skillOwner?.client === client && skillOwner.character === current && skillOwner.catalog === catalog}
+  <SkillInspector {inspection} anchor={skillAnchor} name={language.item(inspectedSkill)} />
+{/if}
 <main id="characters-page" {hidden}>
   <div class="character-heading"><div><small>{t('characters.kicker')}</small>{#if !hidden}<h1>{t('shell.characters')}</h1>{/if}</div></div>
   {#if storageError}<p id="character-storage-error" role="alert">{renderMessage(storageError)}</p>{/if}
@@ -588,11 +622,18 @@
           {:else if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>
           {:else}
           {#each groups as group (group)}
-            <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
+            <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!event.currentTarget.open) hideSkill(); if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
               <summary><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
-                <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
-                  {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy} onmouseenter={() => preview = {typeId:skill.typeId,level:n}} onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
+                <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" aria-describedby={inspection?.typeId === skill.typeId && inspection.level === null ? 'character-skill-inspector' : undefined}
+                  onmouseenter={event => showSkill(event.currentTarget, skill.typeId, null)} onmouseleave={event => hideSkill(event.currentTarget)}
+                  onfocus={event => showSkill(event.currentTarget, skill.typeId, null)} onblur={event => hideSkill(event.currentTarget)}
+                  onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
+                  {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy}
+                    aria-describedby={inspection?.typeId === skill.typeId && inspection.level === n ? 'character-skill-inspector' : undefined}
+                    onmouseenter={event => { preview = {typeId:skill.typeId,level:n}; showSkill(event.currentTarget, skill.typeId, n) }} onmouseleave={event => hideSkill(event.currentTarget)}
+                    onfocus={event => showSkill(event.currentTarget, skill.typeId, n)} onblur={event => hideSkill(event.currentTarget)}
+                    onclick={() => changeSkill(skill.typeId,n)}></button>{/each}
                 </div></div>
               {/each}
             </details>
