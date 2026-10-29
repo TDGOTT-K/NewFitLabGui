@@ -47,9 +47,9 @@
         {readings.turret.status === 'pending' ? t('inspector.calculating') : number(turret?.expectedHpPerSecond?.total)}</output></div>
       <div class="stat-row"><span>{t('derived.missile')}</span><output data-derived="missile-application" data-value={missile?.values?.appliedDamagePerSecond}>
         {readings.missile.status === 'pending' ? t('inspector.calculating') : number(missile?.values?.appliedDamagePerSecond)}</output></div>
-      {#if turret}<p class="profile-note" data-application-status="turret">{turret.status}{#if turret.unavailableReason} · {turret.unavailableReason}{/if}</p>{/if}
+      {#if turret}<p class="profile-note" data-application-status="turret">{turret.unavailableReason ? `${turret.status} · ${turret.unavailableReason}` : turret.status}</p>{/if}
       {#if missile}<p class="profile-note" data-application-status="missile" data-source-admitted={missile.source !== null}
-        data-source-path={missile.source?.modulePath}>{missile.status}{#if missile.reason} · {missile.reason}{/if}</p>{/if}
+        data-source-path={missile.source?.modulePath}>{missile.reason ? `${missile.status} · ${missile.reason}` : missile.status}</p>{/if}
       {#each [readings.turret, readings.missile] as reading}
         {#if 'error' in reading && reading.error}<p class="profile-note" role="status">{renderMessage(reading.error)}</p>{/if}
       {/each}
