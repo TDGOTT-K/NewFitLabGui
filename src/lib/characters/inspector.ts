@@ -42,8 +42,8 @@ export class SkillInspectorController {
   }
 
   private async read(client: CharacterSkillClient, typeId: number): Promise<Reading> {
-    if (!client.description) return { status: 'unavailable' }
     try {
+      if (!client.description) return { status: 'unavailable' }
       const result = await client.description(typeId)
       if (result.status !== 'available') return { status: 'unavailable' }
       const value = decodeTypeDescription(result.value)
