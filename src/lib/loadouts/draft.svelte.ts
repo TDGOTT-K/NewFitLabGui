@@ -1,5 +1,6 @@
-import { readPlans, validPlan, writePlans, type LoadoutPlan } from './model'
+import { readPlans, validPlan, validPlanPilot, withPlanPilot, writePlans, type LoadoutPlan, type PlanPilotSnapshot } from './model'
 import type { DraftStorage } from '../workbench/drafts'
+import { sameDraftValue } from '../workbench/draft-values'
 
 /** Session-only editors outlive route components. Never auto-save an unsaved plan. */
 export class LoadoutDraft {
@@ -16,6 +17,13 @@ export class LoadoutDraft {
     return true
   }
   revokeQuitApproval() { this.quitSnapshot = null }
+  setPilot(owner: LoadoutPlan, pilot: PlanPilotSnapshot): boolean {
+    if (this.busy || this.plan !== owner || !validPlan(this.plan) || !validPlanPilot(pilot)) return false
+    if (sameDraftValue(this.plan.pilot, pilot)) return true
+    this.plan = withPlanPilot($state.snapshot(this.plan), pilot)
+    this.revokeQuitApproval()
+    return true
+  }
   /** Explicit native-close Save, including editors whose route has unmounted. */
   save(storage: DraftStorage): ReturnType<typeof writePlans> {
     if (this.busy || !validPlan(this.plan)) return { ok: false, reason: 'invalid' }

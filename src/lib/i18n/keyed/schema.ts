@@ -439,6 +439,7 @@ export interface MessageParams {
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
   'loadouts.booster': Record<string, never>
+  'loadouts.calculationPilot': Record<string, never>
   'loadouts.clear': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.delete': Record<string, never>
@@ -459,10 +460,12 @@ export interface MessageParams {
   'loadouts.moreActions': Record<string, never>
   'loadouts.name': Record<string, never>
   'loadouts.new': Record<string, never>
+  'loadouts.pilotChanged': Record<string, never>
   'loadouts.remove': { typeId: string | number }
   'loadouts.restorePrompt': { name: string | number }
   'loadouts.restoreSaved': Record<string, never>
   'loadouts.restored': Record<string, never>
+  'loadouts.retainedPilot': { name: string | number }
   'loadouts.saved': Record<string, never>
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
