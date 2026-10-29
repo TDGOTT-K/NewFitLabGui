@@ -483,4 +483,5 @@
   .plan-workspace p,.plan-library small { color:var(--muted); font-size:11px; }
   @media(max-width:800px) { .character-workspace { grid-template-columns:220px minmax(0,1fr); } .character-editor { padding:12px; } }
   @media(max-width:550px) { #characters-page { height:auto; } .character-workspace { display:flex; flex-direction:column; } .character-roster { max-height:320px; border-right:0; border-bottom:1px solid var(--line); } #character-skills { max-height:460px; } }
+  @media(max-width:550px) { .loadout-management { flex:none; height:max(360px, 70vh); } }
 </style>

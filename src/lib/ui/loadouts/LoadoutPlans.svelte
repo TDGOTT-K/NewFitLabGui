@@ -229,14 +229,20 @@
 
 <div class="loadout-plans" aria-busy={editor.busy}>
   <aside class="plan-library" aria-label={t('characters.planLibrary')}>
-    <b>{t('characters.planLibrary')}</b>
-    <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
-    <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
-    <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
-    <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
-    {/each}</div>
-    {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
+    <div class="plan-library-head">
+      <b>{t('characters.planLibrary')}</b>
+      <div class="plan-library-actions">
+        <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
+        <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
+      </div>
+    </div>
+    <div class="plan-library-body">
+      <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
+      <div class="plan-list">{#each visiblePlans as plan (plan.id)}
+        <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy} onclick={() => choose(plan)}><span>{plan.name}</span></button>
+      {/each}</div>
+      {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
+    </div>
   </aside>
   <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
     <b>{t('workbenchTitle.implants')}</b>
@@ -286,15 +292,28 @@
 </dialog>
 
 <style>
-  .loadout-plans { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(200px, 1fr) minmax(250px, 1.3fr); height: 100%; min-height: 350px; background: var(--panel); color: var(--text); }
-  aside, section { min-width: 0; padding: 12px; overflow: auto; }
-  aside, .plan-browser { border-right: 1px solid var(--line); }
+  /* Public old style.css:539-560,566-567: top library, parallel lower panes.
+     No collapse preference or splitter geometry/interaction is introduced. */
+  .loadout-plans { display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; min-width: 0; overflow: hidden; box-sizing: border-box; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  aside, section { min-width: 0; min-height: 0; padding: 12px; overflow: auto; }
+  .plan-library { grid-column: 1 / -1; display: flex; flex-direction: column; padding: 0; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .plan-library-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 8px 12px; min-width: 0; }
+  .plan-library-head b { flex: 1; min-width: 0; margin: 0; padding: 4px 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+  .plan-library-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .plan-library-actions button { padding: 4px 10px; font-size: 11px; }
+  .plan-library-body { display: flex; flex-direction: column; gap: 7px; height: 205px; max-height: 35vh; min-height: 0; padding: 0 12px 10px; overflow: auto; box-sizing: border-box; }
+  .plan-library-body > input { width: 240px; max-width: 100%; flex-shrink: 0; margin: 0; font-size: 11px; }
+  .plan-library-body > p { flex-shrink: 0; margin: 0; }
+  .plan-browser { grid-column: 1; grid-row: 2; border-right: 1px solid var(--line); }
+  .plan-editor { grid-column: 2; grid-row: 2; }
   b, label { display: block; margin-bottom: 10px; }
   input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
   button { white-space: normal; overflow-wrap: anywhere; }
-  .plan-library > button { margin: 0 4px 6px 0; }
   .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
   .catalog-list button, .plan-list button { width: 100%; text-align: left; }
+  .plan-list { flex: 1; min-height: 0; min-width: 0; max-height: none; margin: 0; gap: 0; }
+  .plan-list button { flex-shrink: 0; min-width: 0; padding: 7px 9px; font-size: 11px; }
+  .plan-list button span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .selected { border-color: var(--accent); }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -308,6 +327,12 @@
   .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
-  @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
-  @media (max-width: 500px) { .loadout-plans { display: block; } aside, .plan-browser { border-right: 0; border-bottom: 1px solid var(--line); } }
+  @media (max-height: 720px) { .plan-library-body { height: 160px; } }
+  @media (max-width: 1000px) { .loadout-plans { grid-template-columns: 260px minmax(0, 1fr); } }
+  @media (max-width: 650px) { .loadout-plans { grid-template-columns: 200px minmax(0, 1fr); } }
+  @media (max-width: 500px) {
+    .loadout-plans { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, .8fr) minmax(0, 1fr); }
+    .plan-browser { grid-column: 1; grid-row: 2; border-right: 0; border-bottom: 1px solid var(--line); }
+    .plan-editor { grid-column: 1; grid-row: 3; }
+  }
 </style>

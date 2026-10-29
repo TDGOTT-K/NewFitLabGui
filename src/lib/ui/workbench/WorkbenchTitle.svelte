@@ -230,7 +230,10 @@
   .title.personal .scenario-context { white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: 100%; }
   dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 18px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 18px 60px var(--shadow); }
   .notes-dialog { padding: 0; }
-  .loadout-dialog { width: 1050px; padding: 0; overflow: auto; }
+  .loadout-dialog { width: 1050px; height: 85vh; padding: 0; overflow: hidden; }
+  .loadout-dialog[open] { display: flex; flex-direction: column; }
+  .loadout-dialog > .dialog-heading { flex-shrink: 0; }
+  .loadout-dialog > :global(.loadout-plans) { flex: 1; height: auto; min-height: 0; }
   dialog::backdrop { background: var(--shadow); }
   .dialog-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: var(--row); border-bottom: 1px solid var(--line); }
   .dialog-heading button { padding: 0 6px; font-size: 22px; border-color: transparent; }
