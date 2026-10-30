@@ -60,8 +60,10 @@ function inertPage() {
 
 describe('sandbox old-capture deferral', () => {
   it('records standalone metadata only for the two pending sandbox regions', () => {
-    expect(REGIONS.filter(region => region.oldCapture).map(region => region.name)).toEqual(sandboxNames)
-    for (const region of REGIONS.filter(region => region.oldCapture)) {
+    // Additive populated references have their own explicit deferred capture metadata.
+    // Keep the complete original sandbox contract without treating the registry as closed.
+    expect(REGIONS.filter(region => sandboxNames.includes(region.name) && region.oldCapture).map(region => region.name)).toEqual(sandboxNames)
+    for (const region of REGIONS.filter(region => sandboxNames.includes(region.name))) {
       expect(region.implemented).toBe(false)
       expect(region.oldCapture).toEqual({
         url: '/after-hours/sandbox.html', selector: 'body',
@@ -87,7 +89,8 @@ describe('sandbox old-capture deferral', () => {
   }
 
   for (const project of ['old', 'new']) it(`preserves every pre-existing ${project} route, selector, action and pixel check`, async () => {
-    expect(REGIONS.filter(region => !sandboxNames.includes(region.name)).map(region =>
+    const originalNames: string[] = existing.map(([name]) => name)
+    expect(REGIONS.filter(region => originalNames.includes(region.name)).map(region =>
       [region.name, region.hash, region.selector, region.action, region.theme],
     )).toEqual(existing.map(([name, hash, selector, action, theme]) => [name, hash, selector, action, theme]))
     for (const [name, hash, selector, action, theme] of existing) {

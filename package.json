@@ -14,7 +14,9 @@
     "test:visual": "playwright test --project=new",
     "desktop": "electron .",
     "ci": "npm run check:i18n && npm run check && npm test && npm run build && node tools/check-tokens.mjs",
-    "capture-reference": "playwright test --project=old --update-snapshots"
+    "capture-reference": "playwright test --project=old --update-snapshots",
+    "reference:populated:server": "python -B tools/populated-reference-server.py",
+    "capture-reference:populated": "node tools/populated-reference-capture.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.55.0",
