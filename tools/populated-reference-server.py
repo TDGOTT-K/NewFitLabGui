@@ -20,6 +20,19 @@ sys.dont_write_bytecode = True
 STAMP = '2026-10-01T00:00:00Z'
 STORAGE_LABEL = 'E:/AO-Scratch-NewFitlab/gui/populated-reference-fixture'
 CALCULATION_LIMIT = 'No verified isolated old-workbench/legacy calculator transport is provisioned (#319).'
+METADATA_LIMITS = {
+    'loadoutCatalog': 'No verified immutable old loadout-catalog response/index is provisioned (#321); '
+                      'require producer baseline, buildNumber/indexSha256 and source-bound implant/booster slot/effect metadata.',
+    'typeCapabilities': 'No verified immutable old catalog_item result bundle is provisioned (#321); '
+                        'require per-type capabilities and producer/schema/input/output provenance matching the old consumer.',
+}
+
+
+class MetadataUnavailable(LookupError):
+    """An identified public route needs real producer data, not an empty success."""
+    def __init__(self, prerequisite):
+        self.prerequisite = prerequisite
+        super().__init__(METADATA_LIMITS[prerequisite])
 
 
 def plain_file(root, relative):
@@ -85,6 +98,7 @@ class FixtureApp:
             'metadataSha256': hashlib.sha256(plain_file(self.root, 'data/item-metadata.json')).hexdigest(),
             'storage': {'mode': 'synthetic-memory-only', 'displayDirectory': STORAGE_LABEL},
             'calculation': {'available': False, 'reason': CALCULATION_LIMIT},
+            'metadata': {key: {'available': False, 'reason': reason} for key, reason in METADATA_LIMITS.items()},
         }
         # Retain the exact synthetic input, exclusively. No cleanup or user-state writes.
         with (self.run_directory / 'synthetic-input.json').open('xb') as stream:
@@ -99,6 +113,16 @@ class FixtureApp:
             return self.catalog
         if path == '/api/catalog-source':
             return {'buildNumber': 3248221, 'scope': 'legacy_catalog'}
+        if path == '/api/loadout-catalog':
+            # loadout-catalog.js awaits this during initialization. Legacy catalog
+            # navigation and synthetic state are not a compatible index response.
+            raise MetadataUnavailable('loadoutCatalog')
+        match = re.fullmatch(r'/api/capabilities/([1-9][0-9]*)', path)
+        if match:
+            if int(match[1]) not in self.types:
+                raise KeyError('Item absent from public catalog')
+            # Do not infer active/overheated/charge policies from legacy attrs.
+            raise MetadataUnavailable('typeCapabilities')
         match = re.fullmatch(r'/api/items/([1-9][0-9]*)', path)
         if match:
             item = self.types.get(int(match[1]))
@@ -217,6 +241,8 @@ def make_handler(app):
                     return self.reply(app.files[path], mime=mimetypes.guess_type(path)[0] or 'application/octet-stream')
                 with app.lock:
                     self.reply(copy.deepcopy(app.get(path)))
+            except MetadataUnavailable as error:
+                self.reply({'error': str(error), 'unavailable': True, 'prerequisite': error.prerequisite}, 503)
             except KeyError as error:
                 self.reply({'error': str(error)}, 404)
             except ValueError as error:
