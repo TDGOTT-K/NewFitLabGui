@@ -56,4 +56,13 @@ contextBridge.exposeInMainWorld('fitlabEngine', {
   catalogType: params => ipcRenderer.invoke('fitlab:engine', 'catalogType', params),
   catalogCharges: params => ipcRenderer.invoke('fitlab:engine', 'catalogCharges', params),
   engineInfo: () => ipcRenderer.invoke('fitlab:engine', 'engineInfo', {}),
+  capacitorUsage: params => ipcRenderer.invoke('fitlab:engine', 'capacitorUsage', params),
+  capacitorAverage: params => ipcRenderer.invoke('fitlab:engine', 'capacitorAverage', params),
+  capacitorDiscrete: params => ipcRenderer.invoke('fitlab:engine', 'capacitorDiscrete', params),
+  turretApplication: params => ipcRenderer.invoke('fitlab:engine', 'turretApplication', params),
+  missileApplication: params => ipcRenderer.invoke('fitlab:engine', 'missileApplication', params),
+  catalogDescription: params => ipcRenderer.invoke('fitlab:engine', 'catalogDescription', params),
+  catalogTraits: params => ipcRenderer.invoke('fitlab:engine', 'catalogTraits', params),
+  catalogEffects: params => ipcRenderer.invoke('fitlab:engine', 'catalogEffects', params),
+  projectSkillPoints: params => ipcRenderer.invoke('fitlab:engine', 'projectSkillPoints', params),
 })

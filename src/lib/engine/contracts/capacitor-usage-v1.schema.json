@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:capacitor-usage-v1",
+  "title": "Initial-cycle own activation consumption, NOT capacitor stability",
+  "$defs": {
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "fit"],
+      "properties": {
+        "schemaVersion": {"const": "capacitor-usage-v1"},
+        "fit": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/request"}
+      }
+    },
+    "nullableNonnegative": {"type": ["number", "null"], "minimum": 0},
+    "nullableId": {"type": ["integer", "null"], "minimum": 0},
+    "source": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["effectId", "dischargeAttributeId", "durationAttributeId"],
+      "properties": {
+        "effectId": {"type": "integer", "minimum": 0},
+        "dischargeAttributeId": {"$ref": "#/$defs/nullableId"},
+        "durationAttributeId": {"$ref": "#/$defs/nullableId"}
+      }
+    },
+    "module": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "typeId", "state", "status", "source", "costGjPerActivation", "cycleSeconds",
+        "ownUsageGjPerSecond", "unavailableReason"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^(high|med|low|rig|sub):[0-9]+$"},
+        "typeId": {"type": "integer", "minimum": 1},
+        "state": {"enum": ["offline", "online", "active", "overload"]},
+        "status": {"enum": ["inactive", "available", "receiptExcluded", "unavailable"]},
+        "source": {"$ref": "#/$defs/source"},
+        "costGjPerActivation": {"$ref": "#/$defs/nullableNonnegative"},
+        "cycleSeconds": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "ownUsageGjPerSecond": {"$ref": "#/$defs/nullableNonnegative"},
+        "unavailableReason": {"type": ["string", "null"]}
+      },
+      "allOf": [{
+        "if": {"properties": {"status": {"const": "unavailable"}}},
+        "then": {"properties": {"ownUsageGjPerSecond": {"type": "null"},
+          "unavailableReason": {"type": "string", "minLength": 1}}},
+        "else": {"properties": {"ownUsageGjPerSecond": {"type": "number", "minimum": 0},
+          "unavailableReason": {"type": "null"}}}
+      }, {
+        "if": {"properties": {"status": {"const": "available"}}},
+        "then": {"properties": {"source": {"type": "object"},
+          "costGjPerActivation": {"type": "number"}, "cycleSeconds": {"type": "number"}}},
+        "else": {"properties": {"costGjPerActivation": {"type": "null"}, "cycleSeconds": {"type": "null"}}}
+      }, {
+        "if": {"properties": {"status": {"enum": ["inactive", "receiptExcluded"]}}},
+        "then": {"properties": {"ownUsageGjPerSecond": {"const": 0}}}
+      }]
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "scope", "cyclePolicy",
+        "activationAssumption", "units", "complete", "totalOwnUsageGjPerSecond",
+        "knownOwnUsageSubtotalGjPerSecond", "modules", "issues", "unavailableReasons"],
+      "properties": {
+        "schemaVersion": {"const": "capacitor-usage-v1"},
+        "engineVersion": {"type": "string"},
+        "dataBuild": {"type": "integer"},
+        "dataSourceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "scope": {"const": "ownModuleActivationOnly"},
+        "cyclePolicy": {"const": "initialCycleIgnoreReload"},
+        "activationAssumption": {"const": "successfulActivationWithSelectedCharge"},
+        "units": {"type": "object", "additionalProperties": false, "required": ["cost", "cycle", "rate"],
+          "properties": {"cost": {"const": "GJ/activation"}, "cycle": {"const": "s/activation"},
+            "rate": {"const": "GJ/s"}}},
+        "complete": {"type": "boolean"},
+        "totalOwnUsageGjPerSecond": {"$ref": "#/$defs/nullableNonnegative"},
+        "knownOwnUsageSubtotalGjPerSecond": {"type": "number", "minimum": 0},
+        "modules": {"type": "array", "items": {"$ref": "#/$defs/module"}},
+        "issues": {"type": "array", "items": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/issue"}},
+        "unavailableReasons": {"type": "array", "items": {"type": "string"}}
+      },
+      "allOf": [{
+        "if": {"properties": {"complete": {"const": true}}},
+        "then": {"properties": {"totalOwnUsageGjPerSecond": {"type": "number", "minimum": 0},
+          "unavailableReasons": {"maxItems": 0}}},
+        "else": {"properties": {"totalOwnUsageGjPerSecond": {"type": "null"},
+          "unavailableReasons": {"minItems": 1}}}
+      }]
+    }
+  }
+}
