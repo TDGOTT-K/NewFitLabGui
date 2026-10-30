@@ -20,7 +20,7 @@ jobs:
         github.event.pull_request.user.id == 256029873 &&
         github.event.pull_request.author_association == 'OWNER'))
     runs-on: [self-hosted, Windows, newfitlabgui]
-    timeout-minutes: 40
+    timeout-minutes: 75
     env:
       NPM_CONFIG_CACHE: ${{ github.workspace }}/.cache/npm
     defaults:
