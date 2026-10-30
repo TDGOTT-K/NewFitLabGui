@@ -98,7 +98,11 @@ it('real Host equipment Details locates without editing/evaluating/writing, pres
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
       expect(await readFile(file, 'utf8')).toBe(saved)
       await page.locator('#save-fit').click(); await ui(page.locator('#save')).toHaveText(t('zh-CN', 'personal.saved'))
-      saved = await readFile(file, 'utf8'); expect(JSON.parse(saved).fits[0].request).toEqual(final)
+      saved = await readFile(file, 'utf8')
+      // Main's Host client requests response metadata without persisting that RPC option.
+      const { includeStatInfo, ...persistedRequest } = final
+      expect(includeStatInfo).toBe(true)
+      expect(JSON.parse(saved).fits[0].request).toEqual(persistedRequest)
       expect(errors).toEqual([])
       actual.stages = stages; actual.exchanges = await exchanges(app); actual.errors = errors; actual.saved = JSON.parse(saved)
     }, { onRecord: record => records.push(record) })
