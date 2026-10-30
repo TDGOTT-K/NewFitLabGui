@@ -154,7 +154,7 @@
       acknowledgedFirstId = null
       viewVersion++
       tagPickerOpen = false; closeMenu(false)
-      renameDialog?.close()
+      closeRename()
       notesVersion++; notesTarget = null; notesDialog?.close()
       deleteDialog?.close()
     }
@@ -226,6 +226,16 @@
     closeMenu(false); await tick()
     if (hidden || !renameTarget || version !== renameVersion) return
     renameDialog?.showModal(); renameInput?.focus(); renameInput?.select()
+  }
+  function closeRename() {
+    // Native close is queued: retire feedback before a pending ACK can resume.
+    renameVersion++; renameTarget = null; renameDialog?.close()
+    if (!document.querySelector('dialog[open]')) focusRow()
+  }
+  function finishRenameClose() {
+    // A user close already restored focus. Its delayed event must not steal a
+    // newer focus choice or retire a dialog that has since reopened.
+    if (!renameDialog?.open && renameTarget) closeRename()
   }
   async function openNotes() {
     if (!menuFit || notesBusy) return
@@ -552,9 +562,9 @@
   <p class="notes-error" role={notesError ? 'alert' : undefined}>{#if notesError}{renderMessage(notesError)}{/if}</p>
 </dialog>
 <dialog class="library-rename-dialog" aria-label={t('library.renameTitle')} bind:this={renameDialog}
-  onclose={() => { if (!renameDialog?.open) { renameVersion++; renameTarget = null; if (!document.querySelector('dialog[open]')) focusRow() } }}>
+  oncancel={closeRename} onclose={finishRenameClose}>
   <div class="flow-head"><b>{t('library.renameTitle')}</b><button type="button" aria-label={t('workbenchTitle.close')}
-    onclick={() => renameDialog?.close()}>×</button></div>
+    onclick={closeRename}>×</button></div>
   <div class="flow-body"><form onsubmit={saveRename}>
     <label>{t('library.renameName')}<input required maxlength="120" bind:value={renameName} bind:this={renameInput} disabled={renameBusy} /></label>
     <button type="submit" disabled={renameBusy || !renameName.trim()}>{t('draftGuard.save')}</button>

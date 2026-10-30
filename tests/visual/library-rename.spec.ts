@@ -379,6 +379,13 @@ for (const nextView of ['closed', 'filtered', 'hidden', 'new-visit', 'new-dialog
     await dialog.getByRole('textbox').press('Enter')
     await expect(page.locator(`[data-fit-id="${otherId}"]`)).toBeDisabled()
     await expect(page.locator('.library-row').first()).toHaveAttribute('data-fit-id', first.id)
+    if (nextView === 'closed') {
+      // Hold the native queued close notification until after the ACK. Escape
+      // must retire ownership synchronously, not depend on that later event.
+      await dialog.evaluate(el => el.addEventListener('close', event => {
+        if (event.isTrusted) event.stopImmediatePropagation()
+      }, { capture: true }))
+    }
     await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible()
     if (nextView === 'hidden' || nextView === 'new-visit' || nextView === 'new-dialog') {
       await page.evaluate(() => { location.hash = '#characters' })
@@ -400,6 +407,11 @@ for (const nextView of ['closed', 'filtered', 'hidden', 'new-visit', 'new-dialog
     await expect(focus).toBeFocused()
     await expect(dialog).not.toBeVisible()
     await expect(page.locator('#library-page .library-notice')).toHaveCount(0)
+    if (nextView === 'closed') {
+      await dialog.dispatchEvent('close')
+      await expect(focus).toBeFocused()
+      await expect(page.locator('#library-page .library-notice')).toHaveCount(0)
+    }
     if (nextView === 'new-dialog') {
       await expect(page.locator('.character-action-dialog')).toBeVisible()
       await expect(focus).toHaveValue('Newer unsent dialog')
