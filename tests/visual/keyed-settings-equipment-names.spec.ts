@@ -5,6 +5,7 @@ import { officialName } from '../../src/lib/catalog/localization'
 import type { HostNames } from '../../src/lib/catalog/metadata'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { waitForCatalogIdle } from '../helpers/catalog-search'
 
 const names: Readonly<Record<string,HostNames>> = companion.namesByTypeId
 type Calls = Record<string,number>
@@ -77,6 +78,7 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     }, { value,theme })
     await page.route('https://images.evetech.net/**',route => route.abort())
     await page.goto('/#library'); await page.locator('.library-row').first().click()
+    await waitForCatalogIdle(page)
     await expect(page.locator('#count')).toHaveText(t(value,'catalog.itemCount',{ count:5085 }))
     const longest = Number(Object.entries(names).sort((a,b) => officialName(b[1],value)!.length-officialName(a[1],value)!.length)[0]![0])
     await page.evaluate(async longest => {
@@ -108,6 +110,7 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
 
     for (const id of [15054,15070,20925,21410,84992,84993]) {
       await search.fill(String(id))
+      await waitForCatalogIdle(page)
       const row = page.locator(`#tree [data-id="${id}"] span`)
       const expected = await page.evaluate(async item => {
         const path = '/src/lib/settings/language.svelte.ts'
@@ -117,13 +120,16 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
       await expect(row).toHaveText(expected)
     }
     await search.fill(String(longest))
+    await waitForCatalogIdle(page)
     await expect(page.locator(`#tree [data-id="${longest}"] span`)).toHaveText(officialName(names[longest],value)!)
     await noOverflow(page.locator('.catalog-browser')); await noOverflow(page.locator('.fitting'))
     for (const alias of [...Object.values(names[178]!),officialName(names[178],'zh-TW')!]) {
       await search.fill(alias)
+      await waitForCatalogIdle(page)
       await expect(page.locator('#tree [data-id="178"] span')).toHaveText(officialName(names[178],value)!)
     }
     await search.fill('178')
+    await waitForCatalogIdle(page)
     const row = page.locator('#tree [data-id="178"]')
     await row.click(); await row.press('Shift+F10')
     await expect(page.locator('.catalog-menu .menu-title')).toHaveText(officialName(names[178],value)!)
