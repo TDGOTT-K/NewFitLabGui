@@ -29,6 +29,7 @@ const fixture = (value: State = state) => ({ populatedReference: { version: 1, s
 
 describe('additive populated reference infrastructure (issue319)', () => {
   for (const name of ['fixture_selection_and_retained_exact_input', 'public_metadata_projection_and_builtin_skills',
+    'required_metadata_is_explicitly_unavailable_not_legacy_or_synthetic_success',
     'presentation_ack_revision_order_and_input_ownership', 'fresh_state_no_reuse_and_no_persistent_mutation',
     'synthetic_character_validation_and_no_external_sources', 'explicit_http_routes_queries_and_rejected_operations',
     'no_egress_or_old_dynamic_imports_and_no_delete_implementation']) it(`synthetic Python control: ${name}`, () => {
