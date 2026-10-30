@@ -59,7 +59,7 @@ function inertPage() {
 }
 
 describe('sandbox old-capture deferral', () => {
-  it('records standalone metadata only for the two pending sandbox regions', () => {
+  it('preserves standalone metadata for both original pending sandbox regions', () => {
     // Additive populated references have their own explicit deferred capture metadata.
     // Keep the complete original sandbox contract without treating the registry as closed.
     expect(REGIONS.filter(region => sandboxNames.includes(region.name) && region.oldCapture).map(region => region.name)).toEqual(sandboxNames)
@@ -71,6 +71,15 @@ describe('sandbox old-capture deferral', () => {
       })
       expect(region.oldCapture!.deferredReason).toContain('auto-loads live sandbox.js')
       expect(region.oldCapture!.deferredReason).toContain('#27/#28')
+    }
+  })
+
+  it('keeps additional not-yet-delivered regions pending and explicitly out of the legacy capture sweep', () => {
+    const originals: string[] = [...existing.map(([name]) => name), ...sandboxNames]
+    for (const region of REGIONS.filter(region => !originals.includes(region.name))) {
+      expect(region.implemented).toBe(false)
+      expect(region.oldCapture?.selector).toBe(region.selector)
+      expect(region.oldCapture?.deferredReason).toContain('explicit populated capture driver')
     }
   })
 

@@ -115,8 +115,10 @@ export function ownOrigin(url, origin) {
 
 async function unique(page, value) {
   const target = page.locator(selector(value))
-  if (await target.count() !== 1) throw new Error(`Expected exactly one explicit source element: ${value}`)
+  // The normal locator wait owns asynchronous mounting and strict ambiguity failure.
+  // A pre-wait count can observe zero during legitimate navigation/dialog rendering.
   await target.waitFor({ state: 'visible' })
+  if (await target.count() !== 1) throw new Error(`Expected exactly one explicit source element: ${value}`)
   return target
 }
 
@@ -155,7 +157,7 @@ export async function executeState(page, state, theme) {
 }
 
 export function startServer({ repo, oldRoot, fixture, runDirectory, port = 5328, python = 'python' }) {
-  const child = spawn(python, ['-B', join(repo, 'tools', 'populated-reference-server.py'),
+  const child = spawn(python, ['-I', '-B', join(repo, 'tools', 'populated-reference-server.py'),
     '--old-root', oldRoot, '--fixture', fixture, '--run-directory', runDirectory, '--port', String(port)],
   { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   let stderr = ''

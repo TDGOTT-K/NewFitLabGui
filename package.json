@@ -15,7 +15,7 @@
     "desktop": "electron .",
     "ci": "npm run check:i18n && npm run check && npm test && npm run build && node tools/check-tokens.mjs",
     "capture-reference": "playwright test --project=old --update-snapshots",
-    "reference:populated:server": "python -B tools/populated-reference-server.py",
+    "reference:populated:server": "python -I -B tools/populated-reference-server.py",
     "capture-reference:populated": "node tools/populated-reference-capture.mjs"
   },
   "devDependencies": {

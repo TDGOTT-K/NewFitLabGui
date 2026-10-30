@@ -18,7 +18,7 @@ const driver = await import(driverModule) as {
   exclusiveImage(path: string, bytes: Buffer): void
   executeState(page: unknown, state: State, theme: string): Promise<unknown>
   ownOrigin(url: string, origin: string): boolean
-  capture(options: Record<string, unknown>): Promise<{ destination: string }>
+  capture(options: Record<string, unknown>): Promise<{ destination: string; region: { implemented: boolean; selector: string; oldCapture: { deferredReason: string } } }>
 }
 const repo = resolve('.')
 const parent = process.platform === 'win32' ? 'E:/AO-Scratch-NewFitlab/gui' : join(repo, 'output')
@@ -32,7 +32,7 @@ describe('additive populated reference infrastructure (issue319)', () => {
     'presentation_ack_revision_order_and_input_ownership', 'fresh_state_no_reuse_and_no_persistent_mutation',
     'synthetic_character_validation_and_no_external_sources', 'explicit_http_routes_queries_and_rejected_operations',
     'no_egress_or_old_dynamic_imports_and_no_delete_implementation']) it(`synthetic Python control: ${name}`, () => {
-    const result = spawnSync('python', ['-B', 'tools/test_populated_reference.py', `FixtureHarness.test_${name}`], { cwd: repo,
+    const result = spawnSync('python', ['-I', '-B', 'tools/test_populated_reference.py', `FixtureHarness.test_${name}`], { cwd: repo,
       encoding: 'utf8', windowsHide: true })
     expect(result.error).toBeUndefined()
     expect(result.status, result.stdout + result.stderr).toBe(0)
@@ -113,8 +113,78 @@ describe('additive populated reference infrastructure (issue319)', () => {
       'init', 'goto:/#library', 'click:#theme:left', 'click:.library-row:left', 'click:#slots:right',
       'fill:#search:fixture', 'press:#search:Enter', 'hover:#tree', 'drag:#tree', `content:${state.readyText}`,
     ])
-    const ambiguous = { ...page, locator: () => ({ count: async () => 2 }) }
+    const ambiguous = { ...page, locator: () => ({ waitFor: async () => {}, count: async () => 2 }) }
     await expect(driver.executeState(ambiguous, state, 'dark')).rejects.toThrow(/exactly one/)
+  })
+
+  it('waits for delayed navigation rows and action-created dialogs before counting or acting', async () => {
+    const calls: string[] = []
+    const releases: Array<() => void> = []
+    const entered: Array<() => void> = []
+    const waiting = [0, 1].map(index => new Promise<void>(resolve => { entered[index] = resolve }))
+    const mounted = [false, false]
+    const pending = [0, 1].map(index => new Promise<void>(resolve => { releases[index] = resolve }))
+    const page = {
+      addInitScript: async () => {}, goto: async () => {},
+      evaluate: vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(false),
+      locator: (selector: string) => {
+        const index = ['.library-row', '#flow-dialog'].indexOf(selector)
+        return {
+          waitFor: async (options: unknown) => {
+            expect(options).toEqual({ state: 'visible' })
+            if (index >= 0) {
+              calls.push(`wait:${selector}`)
+              entered[index]!()
+              await pending[index]
+              mounted[index] = true
+            }
+          },
+          count: async () => {
+            calls.push(`count:${selector}`)
+            return index < 0 || mounted[index] ? 1 : 0
+          },
+          click: async () => { calls.push(`click:${selector}`) },
+          filter: () => ({ waitFor: async () => {} }),
+        }
+      },
+    }
+    const running = driver.executeState(page, { ...state, actions: [
+      { kind: 'click', selector: '.library-row' }, { kind: 'click', selector: '#flow-dialog' },
+    ] }, 'dark')
+    await waiting[0]
+    expect(calls).toEqual(['wait:.library-row'])
+    releases[0]!()
+    await waiting[1]
+    expect(calls).toEqual(['wait:.library-row', 'count:.library-row', 'click:.library-row', 'wait:#flow-dialog'])
+    releases[1]!()
+    await running
+    expect(calls).toEqual(['wait:.library-row', 'count:.library-row', 'click:.library-row', 'wait:#flow-dialog',
+      'count:#flow-dialog', 'click:#flow-dialog', 'count:#library-list', 'count:#library-page'])
+  })
+
+  for (const failure of ['missing', 'hidden', 'ambiguous']) it(`retains locator ${failure} failure without counting or acting`, async () => {
+    const error = new Error(`locator ${failure}`)
+    const count = vi.fn(async () => 1), click = vi.fn(async () => {})
+    const page = { addInitScript: async () => {}, goto: async () => {}, locator: () => ({
+      waitFor: async () => { throw error }, count, click,
+    }) }
+    await expect(driver.executeState(page, { ...state, actions: [{ kind: 'click', selector: '.library-row' }] }, 'dark')).rejects.toBe(error)
+    expect(count).not.toHaveBeenCalled()
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it('does not replace successful content or requested-theme assertions with locator readiness', async () => {
+    const error = new Error('fixture content absent')
+    let missingContent = true
+    const element = { count: async () => 1, waitFor: async () => {},
+      filter: () => ({ waitFor: async () => { if (missingContent) throw error } }) }
+    const page = { addInitScript: async () => {}, goto: async () => {}, locator: vi.fn((selector: string) => { void selector; return element }),
+      evaluate: vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(true) }
+    await expect(driver.executeState(page, state, 'dark')).rejects.toBe(error)
+    expect(page.evaluate).not.toHaveBeenCalled()
+    missingContent = false
+    await expect(driver.executeState(page, state, 'dark')).rejects.toThrow(/requested theme/)
+    expect(page.locator.mock.calls.every(([selector]) => selector === state.readySelector)).toBe(true)
   })
 
   it('leaves the legacy capture sweep/server and existing package command unchanged', () => {
@@ -179,6 +249,9 @@ describe('additive populated reference infrastructure (issue319)', () => {
     const first = await driver.capture(options)
     const second = await driver.capture(options)
     expect(first.destination).not.toBe(second.destination)
+    expect(first.region.implemented).toBe(false)
+    expect(first.region.selector).toBe(state.selector)
+    expect(first.region.oldCapture.deferredReason).toContain('explicit populated capture driver')
     expect(new Set(roots).size).toBe(3)
     expect(contexts).toEqual([0, 1].map(() => ({ baseURL: 'http://127.0.0.1:5328', viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1, locale: 'zh-CN', colorScheme: 'dark', serviceWorkers: 'block' })))
