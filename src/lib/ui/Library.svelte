@@ -213,6 +213,9 @@
       if (hidden || version !== viewVersion) return
       notice = null
       if (!saved) { copyNotice = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }; return }
+      // Paste owns the next saved-row presentation; keep the existing dirty
+      // draft priority instead of letting an earlier Notes/Rename override it.
+      acknowledgedFirstId = null
       query = ''; tags = []; filter = { hullId: record.request.hullTypeId }
       copyNotice = { key: 'library.pasted', params: { name: record.name } } satisfies Message
       await tick()
