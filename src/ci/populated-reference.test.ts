@@ -21,7 +21,7 @@ const driver = await import(driverModule) as {
   capture(options: Record<string, unknown>): Promise<{ destination: string; region: { implemented: boolean; selector: string; oldCapture: { deferredReason: string } } }>
 }
 const repo = resolve('.')
-const parent = process.platform === 'win32' ? 'E:/AO-Scratch-NewFitlab/gui' : join(repo, 'output')
+const parent = process.platform === 'win32' ? 'D:/AO-Scratch-NewFitLabGui' : join(repo, 'output')
 mkdirSync(parent, { recursive: true })
 const state: State = { name: 'library-populated', hash: '#library', selector: '#library-page',
   readySelector: '#library-list', readyText: 'synthetic fixture title', requiresCalculation: false, actions: [] }
