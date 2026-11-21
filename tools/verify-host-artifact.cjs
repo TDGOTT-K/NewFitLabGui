@@ -5,6 +5,7 @@ const { lstat, readdir, readFile } = require('node:fs/promises')
 const { join, resolve } = require('node:path')
 const { spawnSync } = require('node:child_process')
 const lock = require('./host-artifact-lock.json')
+const legacyCommit = 'fe8286417b6211ae4e39138646937d80fe6a55bb'
 
 async function hashFile(path) {
   const hash = createHash('sha256')
@@ -37,10 +38,93 @@ function requiredFiles(pin) {
     ...['coreclr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll', 'Microsoft.NETCore.App.deps.json',
       'Microsoft.NETCore.App.runtimeconfig.json'].map(name => `dotnet/shared/Microsoft.NETCore.App/${pin.dotnetVersion}/${name}`),
     'dotnet/LICENSE.txt', 'dotnet/ThirdPartyNotices.txt', 'data/3503375.bin',
-    'schema/fit-eval-v1.schema.json', 'provenance.json', 'provenance/source-lock.json',
+    ...schemaEntries(pin).map(file => 'schema/' + file.path), 'provenance.json', 'provenance/source-lock.json',
     'provenance/global.json', 'provenance/bootstrap.py', 'provenance/FitEvalContract.cs',
     'provenance/FittingCatalog.cs', 'provenance/host-cli-files.json',
     `provenance/dotnet-runtime-${pin.dotnetVersion}-win-x64.zip`]
+}
+
+function schemaEntries(pin) {
+  // Compatibility is limited to the existing reviewed artifact, not future rotations.
+  if (pin.schemaFiles === undefined && pin.commit === legacyCommit) return [{ path: 'fit-eval-v1.schema.json' }]
+  if (!Array.isArray(pin.schemaFiles) || !pin.schemaFiles.length) throw new Error('Missing reviewed full schema inventory')
+  const paths = new Set()
+  for (const file of pin.schemaFiles) {
+    if (!file || typeof file.path !== 'string' || !/^[a-z0-9][a-z0-9.-]*\.schema\.json$/.test(file.path) ||
+      paths.has(file.path.toLowerCase()) || !Number.isSafeInteger(file.bytes) || file.bytes <= 0 ||
+      !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('Invalid/duplicate reviewed schema inventory')
+    paths.add(file.path.toLowerCase())
+  }
+  if (!paths.has('fit-eval-v1.schema.json')) throw new Error('Missing fit schema from full inventory')
+  return pin.schemaFiles
+}
+
+async function verifySchemaFiles(root, pin) {
+  const files = schemaEntries(pin), actual = await inventory(root)
+  if (JSON.stringify(actual.sort()) !== JSON.stringify(files.map(file => file.path).sort())) {
+    throw new Error('Incomplete/unreviewed full schema inventory')
+  }
+  for (const file of files) {
+    const path = join(root, file.path)
+    if (file.sha256 && ((await lstat(path)).size !== file.bytes || await hashFile(path) !== file.sha256)) {
+      throw new Error(`Unauthenticated schema: ${file.path}`)
+    }
+    const schema = JSON.parse(await readFile(path, 'utf8'))
+    if (schema.$id !== `urn:newfitlab:${file.path.slice(0, -'.schema.json'.length)}`) throw new Error(`Incompatible schema identity: ${file.path}`)
+  }
+  return files.length
+}
+
+/** Fail a rotation until EVERY consumed contract is rebound to the actual candidate bytes. */
+async function verifyConsumerSchemas(root, pin) {
+  if (pin.commit === legacyCommit && pin.schemaFiles === undefined) return
+  const reviewed = new Map(schemaEntries(pin).map(file => [file.path, file]))
+  const contracts = join(__dirname, '../src/lib/engine/contracts')
+  for (const name of await inventory(contracts)) {
+    const file = reviewed.get(name)
+    if (!file || await hashFile(join(contracts, name)) !== file.sha256) {
+      throw new Error(`GUI contract not rebound to candidate schema: ${name}`)
+    }
+    if (await hashFile(join(root, 'schema', name)) !== file.sha256) throw new Error(`Candidate schema differs from GUI contract: ${name}`)
+  }
+}
+
+/** Operator provisioning preflight; never builds/imports, writes source or trusts source binaries alone. */
+async function verifyStagingInputs(source, pin, evidence) {
+  if (!/^[a-f0-9]{40}$/.test(pin.commit) || pin.root?.replaceAll('\\', '/') !==
+    `D:/AI/ar-gui/host-runtimes/newfitlab-${pin.commit}` || pin.schemaVersion !== 'fit-eval-v1' ||
+    !/^10\.\d+\.\d+$/.test(pin.sdk) || !/^10\.\d+\.\d+$/.test(pin.dotnetVersion) ||
+    typeof pin.engineVersion !== 'string' || !pin.engineVersion.length ||
+    !/^[a-f0-9]{128}$/.test(pin.dotnetArchiveSha512) || !/^[a-f0-9]{64}$/.test(pin.dataSha256) ||
+    !Number.isSafeInteger(pin.dataBytes) || pin.dataBytes <= 0 ||
+    pin.dataBuild !== lock.dataBuild || pin.dataSourceBytes !== lock.dataSourceBytes ||
+    pin.dataSourceSha256 !== lock.dataSourceSha256) throw new Error('Invalid reviewed staging candidate')
+  if (!pin.schemaFiles) throw new Error('Staging requires full reviewed schema inventory')
+  const sdk = JSON.parse(await readFile(join(source, 'global.json'), 'utf8'))
+  const publicSource = JSON.parse(await readFile(join(source, 'data/source-lock.json'), 'utf8'))
+  if (sdk.sdk?.version !== pin.sdk || publicSource.buildNumber !== pin.dataBuild ||
+    publicSource.sha256 !== pin.dataSourceSha256 || publicSource.bytes !== pin.dataSourceBytes ||
+    typeof evidence.buildCommand !== 'string' || !evidence.buildCommand.length ||
+    typeof evidence.evidence !== 'string' || !evidence.evidence.length) throw new Error('Wrong source/SDK/independent build provenance')
+  const schemaRoot = join(source, 'src/NEngine.Host/Fitting'), entries = schemaEntries(pin)
+  const actual = (await inventory(schemaRoot)).filter(path => path.endsWith('.schema.json'))
+  if (JSON.stringify(actual.sort()) !== JSON.stringify(entries.map(file => file.path).sort())) {
+    throw new Error('Incomplete/unreviewed source schema inventory')
+  }
+  for (const file of entries) {
+    const path = join(schemaRoot, file.path)
+    if ((await lstat(path)).size !== file.bytes || await hashFile(path) !== file.sha256) throw new Error(`Unauthenticated source schema: ${file.path}`)
+    const schema = JSON.parse(await readFile(path, 'utf8'))
+    if (schema.$id !== `urn:newfitlab:${file.path.slice(0, -'.schema.json'.length)}`) throw new Error(`Incompatible source schema identity: ${file.path}`)
+  }
+  await verifyCliOutput(join(source, 'src/NEngine.Cli/bin/Release/net10.0'), evidence, pin)
+  if (evidence.files.find(file => file.path === 'NEngine.Cli.dll')?.sha256 !== pin.cliSha256) throw new Error('Wrong independently reviewed CLI identity')
+  for (const [path, bytes, digest] of [['.cache/static/3503375.bin', pin.dataBytes, pin.dataSha256],
+    ['.cache/sde/eve-online-static-data-3503375-jsonl.zip', pin.dataSourceBytes, pin.dataSourceSha256]]) {
+    const full = join(source, path), info = await lstat(full)
+    if (!info.isFile() || info.isSymbolicLink() || info.size !== bytes || await hashFile(full) !== digest) throw new Error(`Unauthenticated public data input: ${path}`)
+  }
+  return entries.length
 }
 
 function manifestEntries(manifest) {
@@ -83,6 +167,7 @@ async function verifyArtifact(root, pin = lock) {
     const path = join(root, file.path)
     if ((await lstat(path)).size !== file.bytes || await hashFile(path) !== file.sha256) throw new Error(`Hash-invalid artifact: ${file.path}`)
   }
+  await verifySchemaFiles(join(root, 'schema'), pin)
   const json = async path => JSON.parse(await readFile(join(root, path), 'utf8'))
   const provenance = await json('provenance.json'), source = await json('provenance/source-lock.json')
   const schema = await json('schema/fit-eval-v1.schema.json'), sdk = await json('provenance/global.json')
@@ -128,6 +213,7 @@ async function main() {
   const evidence = JSON.parse(await readFile(join(lock.root, 'provenance/host-cli-files.json'), 'utf8'))
   if (JSON.stringify(evidence) !== JSON.stringify(require('./host-cli-files.json'))) throw new Error('Wrong staged independent CLI evidence')
   await verifyCliOutput(join(lock.root, 'cli'))
+  await verifyConsumerSchemas(lock.root, lock)
   verifyEnvironment(lock.root, process.env)
   const runtime = spawnSync(join(lock.root, 'dotnet/dotnet.exe'), ['--list-runtimes'],
     { cwd: lock.root, env: process.env, encoding: 'utf8', windowsHide: true, timeout: 10000 })
@@ -152,15 +238,24 @@ async function main() {
   console.log(`Verified ${count} artifact files; ${lock.commit}, ${lock.schemaVersion}, data ${lock.dataBuild}, .NET ${lock.dotnetVersion}.`)
 }
 
-module.exports = { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles }
+module.exports = { verifyArtifact, verifyCliOutput, verifyEnvironment, requiredFiles, schemaEntries,
+  verifySchemaFiles, verifyConsumerSchemas, verifyStagingInputs }
 if (require.main === module) {
-  const cli = process.argv[2] === '--cli-output'
-  if (cli && !(process.argv.length === 4 || process.argv.length === 8 && process.argv[4] === '--commit' && process.argv[6] === '--sdk')) {
-    throw new Error('Expected --cli-output <path> [--commit <exact commit> --sdk <version>]')
+  if (process.argv[2] === '--staging-inputs') {
+    if (process.argv.length !== 6) throw new Error('Expected --staging-inputs <source> <reviewed candidate JSON> <independent CLI evidence JSON>')
+    Promise.all([readFile(process.argv[4], 'utf8'), readFile(process.argv[5], 'utf8')])
+      .then(([pin, evidence]) => verifyStagingInputs(process.argv[3], JSON.parse(pin), JSON.parse(evidence)))
+      .then(count => console.log(`Authenticated complete CLI, public data and all ${count} reviewed source schemas.`))
+      .catch(error => { console.error(`Host staging verification FAILED: ${error.message}`); process.exitCode = 1 })
+  } else {
+    const cli = process.argv[2] === '--cli-output'
+    if (cli && !(process.argv.length === 4 || process.argv.length === 8 && process.argv[4] === '--commit' && process.argv[6] === '--sdk')) {
+      throw new Error('Expected --cli-output <path> [--commit <exact commit> --sdk <version>]')
+    }
+    const check = cli
+      ? verifyCliOutput(process.argv[3], undefined, process.argv.length === 8 ? { commit: process.argv[5], sdk: process.argv[7] } : lock)
+        .then(count => console.log(`Authenticated all ${count} CLI output files against independent build evidence.`))
+      : main()
+    check.catch(error => { console.error(`Host artifact verification FAILED: ${error.message}`); process.exitCode = 1 })
   }
-  const check = cli
-    ? verifyCliOutput(process.argv[3], undefined, process.argv.length === 8 ? { commit: process.argv[5], sdk: process.argv[7] } : lock)
-      .then(count => console.log(`Authenticated all ${count} CLI output files against independent build evidence.`))
-    : main()
-  check.catch(error => { console.error(`Host artifact verification FAILED: ${error.message}`); process.exitCode = 1 })
 }

@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:type-effects-v1",
+  "title": "Imported static Dogma declarations, not executable/applied effects or game support",
+  "$defs": {
+    "id": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "version": { "const": "type-effects-v1" },
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "typeId"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "typeId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "names": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "en": { "type": "string" }, "zh": { "type": "string" }, "ja": { "type": "string" },
+        "de": { "type": "string" }, "ru": { "type": "string" }, "fr": { "type": "string" }
+      }
+    },
+    "unit": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["displayName"],
+          "properties": { "displayName": { "$ref": "#/$defs/names" } } }
+      ]
+    },
+    "attributeInfo": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false,
+          "required": ["name", "displayName", "unitId", "unit"],
+          "properties": {
+            "name": { "type": "string" }, "displayName": { "$ref": "#/$defs/names" },
+            "unitId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+            "unit": { "$ref": "#/$defs/unit" }
+          } }
+      ]
+    },
+    "attribute": {
+      "description": "Null means no imported reference (-1 sentinel); a positive unresolved reference retains attributeId with info=null. Metadata is dogmaAttributes/dogmaUnits, not evaluated values. No localization fallback.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["attributeId", "info"],
+          "properties": {
+            "attributeId": { "$ref": "#/$defs/id" }, "info": { "$ref": "#/$defs/attributeInfo" }
+          } }
+      ]
+    },
+    "filter": {
+      "description": "Imported groupID, skillTypeID or stopped effectID; not a computed target set. Null means no imported filter.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "id"],
+          "properties": {
+            "kind": { "enum": ["groupId", "skillTypeId", "effectId"] }, "id": { "$ref": "#/$defs/id" }
+          } }
+      ]
+    },
+    "modifier": {
+      "type": "object", "additionalProperties": false,
+      "required": ["declarationIndex", "func", "domain", "operation", "modifiedAttribute",
+                   "modifyingAttribute", "filter"],
+      "properties": {
+        "declarationIndex": {
+          "type": "integer", "minimum": 0,
+          "description": "Zero-based original dogmaEffects.modifierInfo array index within the parent effectId."
+        },
+        "func": { "enum": ["ItemModifier", "LocationModifier", "LocationGroupModifier",
+                            "LocationRequiredSkillModifier", "OwnerRequiredSkillModifier", "EffectStopper"] },
+        "domain": {
+          "enum": ["shipID", "charID", "itemID", "otherID", "targetID", "structureID"],
+          "description": "Normalized imported domain. Source target and targetID both import as Target => targetID."
+        },
+        "operation": {
+          "description": "Imported signed integer, including valid -1 assignment. Null for EffectStopper (no attribute operation). Not an execution/support classifier.",
+          "oneOf": [{ "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }, { "type": "null" }]
+        },
+        "modifiedAttribute": { "$ref": "#/$defs/attribute" },
+        "modifyingAttribute": { "$ref": "#/$defs/attribute" }, "filter": { "$ref": "#/$defs/filter" }
+      }
+    },
+    "effect": {
+      "type": "object", "additionalProperties": false,
+      "required": ["effectId", "isDefault", "name", "category", "isOffensive", "isAssistance",
+                   "durationAttribute", "dischargeAttribute", "rangeAttribute", "falloffAttribute",
+                   "trackingSpeedAttribute", "resistanceAttribute", "modifiers"],
+      "properties": {
+        "effectId": { "$ref": "#/$defs/id" }, "isDefault": { "type": "boolean" },
+        "name": { "type": "string", "description": "Official internal name, not localized effect prose." },
+        "category": {
+          "enum": [0, 1, 2, 3, 4, 5, 6, 7],
+          "description": "effectCategoryID: 0 passive, 1 active, 2 target, 3 area, 4 online, 5 overload, 6 dungeon, 7 system."
+        },
+        "isOffensive": { "type": "boolean", "description": "Imported boolean; absent source flag imports as false." },
+        "isAssistance": { "type": "boolean", "description": "Imported boolean; absent source flag imports as false." },
+        "durationAttribute": { "$ref": "#/$defs/attribute" },
+        "dischargeAttribute": { "$ref": "#/$defs/attribute" },
+        "rangeAttribute": { "$ref": "#/$defs/attribute" },
+        "falloffAttribute": { "$ref": "#/$defs/attribute" },
+        "trackingSpeedAttribute": { "$ref": "#/$defs/attribute" },
+        "resistanceAttribute": { "$ref": "#/$defs/attribute" },
+        "modifiers": { "type": "array", "items": { "$ref": "#/$defs/modifier" },
+                       "description": "Original modifierInfo order, empty when no declarations." }
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "typeId",
+                   "source", "semantics", "effects"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "engineVersion": { "type": "string", "minLength": 1 },
+        "dataBuild": { "type": "integer", "minimum": 1 },
+        "dataSourceSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "typeId": { "$ref": "#/$defs/id" },
+        "source": { "const": "official-sde:typeDogma.dogmaEffects+dogmaEffects" },
+        "semantics": { "const": "static-declarations" },
+        "effects": { "type": "array", "items": { "$ref": "#/$defs/effect" },
+                     "description": "Ascending effectId (imported typeDogma.dogmaEffects order). Known types without effects return []. No applied/executable/game-support claim; use fit.evaluate for values." }
+      }
+    }
+  }
+}

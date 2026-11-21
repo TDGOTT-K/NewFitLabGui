@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:skill-points-v1",
+  "title": "Sourced explicit local skill-level minima, separate from reported partial training SP",
+  "description": "Stateless/offline projection. No profile expansion, trained/effective level changes, account totals, consistency validation, OAuth or training queue/time. Duplicate members/skill IDs reject -32602. Unknown positive IDs return unavailable rows, not zero.",
+  "$defs": {
+    "version": { "const": "skill-points-v1" },
+    "typeId": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "level": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "points": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "optionalPoints": { "oneOf": [{ "$ref": "#/$defs/points" }, { "type": "null" }] },
+    "input": {
+      "type": "object", "additionalProperties": false, "required": ["typeId", "level"],
+      "properties": {
+        "typeId": { "$ref": "#/$defs/typeId" }, "level": { "$ref": "#/$defs/level" },
+        "reportedSkillPoints": { "$ref": "#/$defs/optionalPoints" }
+      }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "skills"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "skills": { "type": "array", "maxItems": 2000, "items": { "$ref": "#/$defs/input" } }
+      }
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "implementation", "revision", "sourcePath", "sourceSha256", "sourceUrl", "confidence", "rankAttributeId", "rounding"],
+      "properties": {
+        "version": { "const": "skill-level-sp-v1" }, "implementation": { "const": "legacy" },
+        "revision": { "const": "53ac75391ce1673a2fb591e676a351d10ef51c26" },
+        "sourcePath": { "const": "src/NEngine.Core/Data/EveSkillPoints.cs" },
+        "sourceSha256": { "const": "9e5220f1519a734a0c2896855b1ada6d72ac858d7004ef5fcd86fe28b0bf8104" },
+        "sourceUrl": { "const": "https://wiki.eveuniversity.org/Skills_and_learning" },
+        "confidence": { "const": "medium" }, "rankAttributeId": { "const": 275 },
+        "rounding": { "const": "nearestMidpointAwayFromZero" }
+      }
+    },
+    "row": {
+      "type": "object", "additionalProperties": false,
+      "required": ["typeId", "level", "thresholds", "minimumSkillPoints", "unavailableReason", "reportedSkillPoints", "projectedLevel"],
+      "properties": {
+        "typeId": { "$ref": "#/$defs/typeId" }, "level": { "$ref": "#/$defs/level" },
+        "thresholds": {
+          "description": "Index is level0..5. Known skills always have level0=0; missing/invalid explicit rank leaves positive-level thresholds null. Unknown/non-skill types have no table (null).",
+          "oneOf": [{ "type": "null" }, {
+            "type": "array", "minItems": 6, "maxItems": 6,
+            "prefixItems": [{ "const": 0 }], "items": { "$ref": "#/$defs/optionalPoints" }
+          }]
+        },
+        "minimumSkillPoints": { "$ref": "#/$defs/optionalPoints" },
+        "unavailableReason": { "enum": [null, "unknownSkillType", "notASkill", "missingSkillTimeConstant", "invalidSkillTimeConstant"] },
+        "reportedSkillPoints": { "$ref": "#/$defs/optionalPoints" },
+        "projectedLevel": {
+          "description": "Greatest threshold <= reportedSkillPoints, ONLY when the full table and reported SP are available. Not trained/effective level; no validation against the chosen local level. Excess SP is preserved and projects to5.",
+          "oneOf": [{ "$ref": "#/$defs/level" }, { "type": "null" }]
+        }
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "rule", "skillPointSemantics", "complete", "minimumTotal", "knownMinimumSubtotal", "skills"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "engineVersion": { "type": "string" },
+        "dataBuild": { "type": "integer" }, "dataSourceSha256": { "type": "string" },
+        "rule": { "$ref": "#/$defs/rule" },
+        "skillPointSemantics": { "const": "minimumAtRequestedLevels" },
+        "complete": { "type": "boolean", "description": "All SELECTED minima known, not full-table or account completeness." },
+        "minimumTotal": { "$ref": "#/$defs/optionalPoints", "description": "Sum of explicit selected minima, null if any unavailable. Empty selection=0. NOT account SP or progress." },
+        "knownMinimumSubtotal": { "$ref": "#/$defs/points" },
+        "skills": { "type": "array", "maxItems": 2000, "items": { "$ref": "#/$defs/row" } }
+      }
+    }
+  }
+}
