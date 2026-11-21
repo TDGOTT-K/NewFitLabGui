@@ -1,6 +1,6 @@
 """Intended fixture-harness functionality only: synthetic public files, no old app/account/engine.
 
-Fixtures are retained under GUI E scratch. This test never removes files or links.
+Fixtures are retained under internal GUI scratch. This test never removes files or links.
 """
 import hashlib
 import http.client
@@ -21,7 +21,7 @@ spec.loader.exec_module(module)
 
 class FixtureHarness(unittest.TestCase):
     def setUp(self):
-        parent = Path('E:/AO-Scratch-NewFitlab/gui') if os.name == 'nt' else Path(__file__).resolve().parents[1] / 'output'
+        parent = Path('D:/AO-Scratch-NewFitLabGui') if os.name == 'nt' else Path(__file__).resolve().parents[1] / 'output'
         parent.mkdir(parents=True, exist_ok=True)
         self.directory = Path(tempfile.mkdtemp(prefix='reference-unit-', dir=str(parent)))
         self.root = self.directory / 'public'
