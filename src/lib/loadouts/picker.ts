@@ -15,8 +15,8 @@ export class PlanPickerRead {
   }
 }
 
-/** Main has root-only basic records. Non-root folder search awaits issue 240. */
-export const matchesPickerName = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase())
+export const matchesPickerPlan = (name: string, folderPath: string, search: string) =>
+  `${name} ${folderPath}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
 
 export function pickerButtonIndex(length: number, current: number, direction: 1 | -1): number {
   if (!length) return -1

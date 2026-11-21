@@ -59,7 +59,7 @@ See [scope/provenance](old-fitlab-interactions.md). Citations are old source pat
 
 Fitting plan button → searchable saved-plan picker, including Clear and Manage. The old fitting retains a snapshot and distinguishes saved plan updates/customization (`loadout-manager.js:246–265`; `app.js:598–610`). The active quick-picker function declares loading, read failure, saved rows, name+folder filtering, connected-menu late-success guard and native auto-popover dismissal. It declares no explicit empty/no-match message, hashchange handler or focus restoration; these stronger interaction claims require browser/native verification.
 
-Issue260's independent main-based restoration reads only strict GUI basic records,
+Issue260's fitting picker reads the strict GUI basic records and saved folder layout,
 then closes before Manage or the existing complete-candidate EngineClient apply
 path. Opening/searching/dismissing never selects or overwrites the retained plan
 editor draft or writes the saved library. Clear submits an empty basic candidate
@@ -71,10 +71,9 @@ No saved-plan identity/customized/update association is inferred from item array
 (issue261); saved-row radios remain unassociated, while No Plan reflects empty
 implant/booster input only. List presentation is not engine admission.
 
-**Compatibility boundary:** actual main has root-only records, with no folder field
-or layout reader. Name search works; non-root folder-name search awaits integration
-of issue240's separate GUI-owned layout contract/reader (preserved ca01c93).
-Nothing from that unmerged branch is copied, and the strict basic-plan allowlist
-is unchanged. This is not full folder-search support or completed issue260 scope.
+The picker searches names and complete folder paths from issue240's GUI-owned
+layout. A missing layout allows name search. A corrupt or unavailable layout
+keeps valid basic plans visible with a localized notice. Search and dismissal
+leave both records intact.
 
 `implant-editor.js:5–42` also exports an older standalone ten-slot modal: double-click/Enter install, matching-slot drag, drag-back unload, search and Apply/Cancel. It explicitly labels bonuses/skill validation as not connected. Current `app.js:1–47` imports the saved-plan manager instead; no current main-app caller was found. Inventory it as a dormant UI export, **not** the current plan interaction or an owner-approved removal.

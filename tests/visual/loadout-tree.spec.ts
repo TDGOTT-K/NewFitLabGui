@@ -48,6 +48,7 @@ async function open(page: Page) {
   if (await page.locator('#library-page').isVisible()) await page.locator('.library-row').first().click()
   await expect(page.locator('#editor-page')).toBeVisible()
   await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
   await expect(page.locator('.loadout-dialog .plan-list')).toBeVisible()
   await page.evaluate(() => {
     const set = Storage.prototype.setItem, state = window as unknown as { treeWrites: string[] }

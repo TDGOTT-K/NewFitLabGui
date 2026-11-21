@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesPickerName, pickerButtonIndex, PlanPickerRead } from './picker'
+import { matchesPickerPlan, pickerButtonIndex, PlanPickerRead } from './picker'
 import { LOADOUT_KEY, readPlans, type ReadResult } from './model'
 
 const library = (): ReadResult => ({ status: 'ok', data: { version: 1, revision: 2, plans: [{ id: 'local', name: 'Opaque <b> Plan', items: [] }] } })
@@ -54,10 +54,11 @@ describe('independent quick-picker reads (not engine admission)', () => {
     raw = JSON.stringify({ version: 1, revision: 0, plans: [{ id: 'basic', name: 'Basic', items: [], folder: 'unsupported' }] })
     expect(readPlans(storage)).toEqual({ status: 'corrupt' }); expect(raw).toContain('unsupported')
   })
-  it('filters opaque root-record names, trims query and does not parse markup', () => {
-    expect(matchesPickerName('Opaque <b> Plan', ' <B> ')).toBe(true)
-    expect(matchesPickerName('Opaque <b> Plan', '')).toBe(true)
-    expect(matchesPickerName('Opaque <b> Plan', 'folder')).toBe(false)
+  it('matches opaque names and full logical folder paths', () => {
+    expect(matchesPickerPlan('Opaque <b> Plan', '', ' <B> ')).toBe(true)
+    expect(matchesPickerPlan('Opaque <b> Plan', 'Flotte/Sous-groupe', ' FLOTTE/SOUS ')).toBe(true)
+    expect(matchesPickerPlan('Opaque <b> Plan', '', '')).toBe(true)
+    expect(matchesPickerPlan('Opaque <b> Plan', '', 'flotte')).toBe(false)
   })
   it('cycles visible actions in both directions, including search entry and empty list', () => {
     expect(pickerButtonIndex(4, -1, 1)).toBe(0); expect(pickerButtonIndex(4, -1, -1)).toBe(3)

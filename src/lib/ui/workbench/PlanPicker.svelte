@@ -4,15 +4,19 @@
   import { workbench } from '../../workbench/store.svelte'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { readPlans, type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
-  import { matchesPickerName, pickerButtonIndex, PlanPickerRead } from '../../loadouts/picker'
+  import { readPlanLayout, type PlanLayoutRead } from '../../loadouts/layout'
+  import { matchesPickerPlan, pickerButtonIndex, PlanPickerRead } from '../../loadouts/picker'
 
   let { anchor, open = $bindable(false), busy = $bindable(false), onmanage }: {
     anchor?: HTMLButtonElement; open?: boolean; busy?: boolean; onmanage: () => void
   } = $props()
   let panel: HTMLDivElement
   let input = $state<HTMLInputElement>()
+  let manageButton = $state<HTMLButtonElement>()
   let search = $state('')
   let loaded = $state<LoadoutLibrary | null>(null)
+  let layout = $state<PlanLayoutRead>({ status: 'ok', data: null })
+  const folderPaths = $derived(new Map(layout.status === 'ok' ? layout.data?.assignments.map(a => [a.planId, a.path]) : undefined))
   let problem = $state<'corrupt' | 'unavailable' | null>(null)
   let left = $state(8), top = $state(8)
   let owner: (() => boolean) | null = null
@@ -26,7 +30,7 @@
     if (!open || !anchor?.isConnected || !panel?.isConnected) return
     const rect = anchor.getBoundingClientRect()
     left = Math.max(8, Math.min(rect.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8))
-    top = Math.max(8, Math.min(rect.bottom + 5, innerHeight - panel.offsetHeight - 8))
+    top = Math.max(8, Math.min(rect.bottom + 8, innerHeight - panel.offsetHeight - 8))
   }
   function close(focus = false) {
     open = false; owner = null; reads.cancel()
@@ -41,16 +45,22 @@
     const current = (): boolean => owner === current && open && !!anchor?.isConnected && !!panel?.isConnected && panel.matches(':popover-open') &&
       workbench.fit.id === id && workbench.revision === revision && workbench.catalogClient === catalog &&
       workbench.engineClient === engine && JSON.stringify(workbench.fitting) === fitting && location.hash === route && !blocked
-    owner = current; search = ''; loaded = null; problem = null; open = true
+    owner = current; search = ''; loaded = null; layout = { status: 'ok', data: null }; problem = null; open = true
     panel.showPopover(); position()
     // Render the loading state before the independent GUI library read.
     await tick()
     const result = await reads.load(() => readPlans(storage), current)
-    if (!result) return
-    if (result.status === 'ok') loaded = result.data
-    else problem = result.status
+    if (!result || !current()) return
+    if (result.status === 'ok') {
+      layout = readPlanLayout(storage)
+      loaded = result.data
+    } else problem = result.status
     await tick()
-    if (current()) { position(); if (loaded) input?.focus({ preventScroll: true }) }
+    if (current()) {
+      position()
+      const firstControl = loaded ? input : manageButton
+      firstControl?.focus({ preventScroll: true })
+    }
   }
   $effect(() => { if (open && owner && !owner()) close() })
   async function choose(plan: LoadoutPlan | null) {
@@ -104,34 +114,34 @@
   {:else if !loaded}<div class="plan-picker-title" role="status">{t('planPicker.loading')}</div>
   {:else}
     <input class="loadout-search" bind:this={input} bind:value={search} aria-label={t('planPicker.searchLabel')} placeholder={t('planPicker.search')} oninput={() => { void tick().then(position) }} />
+    {#if layout.status !== 'ok'}
+      <div class="plan-picker-error" role="alert">{layout.status === 'corrupt' ? t('loadouts.layoutCorrupt') : t('loadouts.layoutUnavailable')}</div>
+    {/if}
     <button class="loadout-clear" role="menuitemradio" aria-checked={emptyInput} disabled={busy || blocked || !!workbench.fitting.share} onclick={() => choose(null)}>
-      <span class="loadout-action-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/></svg></span>{t('planPicker.clear')}
+      {t('planPicker.clear')}
     </button>
     <div class="loadout-list-label">{t('planPicker.saved')}</div>
     {#each loaded.plans as plan (plan.id)}
-      <button class="loadout-plan-option" data-plan-id={plan.id} hidden={!matchesPickerName(plan.name, search)} role="menuitemradio" aria-checked="false"
+      <button class="loadout-plan-option" data-plan-id={plan.id} hidden={!matchesPickerPlan(plan.name, folderPaths.get(plan.id) ?? '', search)} role="menuitemradio" aria-checked="false"
         disabled={busy || blocked || !!workbench.fitting.share} onclick={() => choose(plan)}><span translate="no">{plan.name}</span></button>
     {/each}
-    <button class="loadout-manage" role="menuitem" disabled={busy || blocked} onclick={manage}>
-      <span class="loadout-action-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5h14M3 10h14M3 15h14"/><path d="M7 3v4m6 1v4m-7 1v4" stroke-width="3"/></svg></span>{t('planPicker.manage')}
+  {/if}
+  {#if loaded || problem}
+    <button class="loadout-manage" role="menuitem" bind:this={manageButton} disabled={busy || blocked} onclick={manage}>
+      {t('planPicker.manage')}
     </button>
   {/if}
 </div>
 
 <style>
-  .loadout-quick { position: fixed; inset: auto; margin: 0; padding: 5px; width: 240px; max-width: min(340px, calc(100vw - 16px)); max-height: min(450px, 80vh, calc(100vh - 16px)); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
-  .plan-picker-title { padding: 6px 9px; font-size: 10px; color: var(--muted); }
-  .plan-picker-error { color: var(--plan-picker-error); font-size: 11px; padding: 6px 9px; overflow-wrap: anywhere; }
-  .loadout-search { background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 8px; border-radius: 3px; width: 100%; margin-bottom: 7px; }
-  .loadout-quick > button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .loadout-quick { position: fixed; inset: auto; margin: 0; padding: 10px; width: 280px; max-width: calc(100vw - 16px); max-height: min(380px, calc(100vh - 16px)); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 14px 38px var(--shadow); font-size: 12px; }
+  .plan-picker-title { padding: 8px; color: var(--muted); }
+  .plan-picker-error { color: var(--danger); padding: 8px; overflow-wrap: anywhere; }
+  .loadout-search { background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 7px; width: 100%; margin-bottom: 8px; }
+  .loadout-quick > button { display: block; width: 100%; padding: 8px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
   .loadout-quick > button[hidden] { display: none; }
   .loadout-quick > button:hover, .loadout-quick > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   .loadout-quick > button[aria-checked=true] { color: var(--accent); background: var(--row); }
-  .loadout-quick > button.loadout-clear { color: var(--muted); font-size: 11px; }
-  .loadout-list-label { margin-top: 5px; padding: 10px 9px 5px; border-top: 1px solid var(--line); font-size: 10px; letter-spacing: 1px; color: var(--muted); }
-  .loadout-quick > button.loadout-manage { margin-top: 7px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--accent); font-size: 11px; }
-  .loadout-action-icon { width: 16px; height: 16px; display: inline-flex; flex: 0 0 16px; }
-  .loadout-action-icon svg { width: 16px; height: 16px; }
-  .loadout-quick > button.loadout-plan-option { min-height: 38px; padding-left: 14px; }
-  .loadout-plan-option span { min-width: 0; overflow-wrap: anywhere; }
+  .loadout-list-label { padding: 8px 8px 4px; font-weight: 600; color: var(--muted); }
+  .loadout-quick > button.loadout-manage { margin-top: 6px; border: 1px solid var(--line); color: var(--accent); text-align: center; }
 </style>
