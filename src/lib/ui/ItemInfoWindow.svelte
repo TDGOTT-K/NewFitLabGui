@@ -7,10 +7,19 @@
   import type { ItemInfoRequest } from '../item-info/state.svelte'
   import { infoSourceMessage, quoteLabel, quoteSourceMessage, requiredLevelLabel } from '../item-info/presentation'
   import { providerClient, unavailableQuote } from '../providers/client'
+  import { readDeclaration, type DeclarationReading } from '../item-info/declarations'
+  import type { TypeDescription, TypeTraits, TypeEffects } from '../engine/catalog-contract'
+  import type { HostNames } from '../catalog/metadata'
+  import TraitBonuses from './TraitBonuses.svelte'
+  import EffectDeclarations from './EffectDeclarations.svelte'
 
   let panel = $state<HTMLElement>()
   let closeButton = $state<HTMLButtonElement>()
   let information = $state<ItemInformation | null>(null)
+  let description = $state<DeclarationReading<TypeDescription> | null>(null)
+  let traits = $state<DeclarationReading<TypeTraits> | null>(null)
+  let effects = $state<DeclarationReading<TypeEffects> | null>(null)
+  let traitRequest: ItemInfoRequest | null = null, effectRequest: ItemInfoRequest | null = null
   let requirements = $state<ItemRequirements | null>(null)
   let requirementsRequest: ItemInfoRequest | null = null
   let quote = $state(unavailableQuote(0))
@@ -29,6 +38,7 @@
     if (!current) return
     let active = true
     information = null; requirements = null; requirementsRequest = null
+    description = null; traits = null; effects = null; traitRequest = null; effectRequest = null
     imageFailed = false; tab = current.ship ? 'traits' : 'base'
     quote = unavailableQuote(current.typeId)
     void providerClient.quote(current.typeId).then(result => { if (active) quote = result })
@@ -43,7 +53,20 @@
       await tick()
       if (active) clamp()
     })
+    void readDeclaration(current.client, current.typeId, 'description').then(result => { if (active) description = result })
     return () => { active = false; drag = null }
+  })
+  $effect(() => {
+    const current = request, pane = tab
+    if (!current) return
+    if (pane === 'traits' && traitRequest !== current) {
+      traitRequest = current
+      void readDeclaration(current.client, current.typeId, 'traits').then(result => { if (itemInfo.request === current) traits = result })
+    }
+    if (pane === 'effects' && effectRequest !== current) {
+      effectRequest = current
+      void readDeclaration(current.client, current.typeId, 'effects').then(result => { if (itemInfo.request === current) effects = result })
+    }
   })
   $effect(() => {
     const current = request
@@ -56,7 +79,7 @@
   })
   $effect(() => {
     // Long official metadata and locale changes can resize an already open pane.
-    tab; information; requirements; language.current
+    tab; information; requirements; description; traits; effects; language.current
     void tick().then(clamp)
   })
 
@@ -118,13 +141,24 @@
           </p></div>
         </div>
         <span id="info-price-source" class="sr-only">{renderMessage(quoteTitle)}</span>
-        {#if item.description}<p class="info-description">{item.description}</p>{/if}
+        {#if description?.status === 'received'}
+          {#if description.value.description !== null}<p class="info-description" data-description-state="present">{language.official(description.value.description as HostNames) ?? t('catalog.metadataUnavailable')}</p>{/if}
+        {:else if item.description}<p class="info-description">{item.description}</p>{/if}
         <nav class="info-tabs" aria-label={t('itemInfo.tabs')}>
           {#each tabs as value}<button aria-pressed={tab === value} onclick={() => { tab = value }}>{tabLabel(value)}</button>{/each}
         </nav>
         <div data-info-pane={tab}>
           {#if tab === 'traits'}
-            <p class="profile-note">{t('itemInfo.traitsUnavailable')}</p>
+            {#if traits?.status === 'received'}
+              {#if traits.value.traits === null}<p class="profile-note">{t('catalog.noDeclarations')}</p>
+              {:else}
+                <h3>{t('catalog.roleBonuses')}</h3><TraitBonuses bonuses={traits.value.traits.roleBonuses} />
+                {#each traits.value.traits.types ?? [] as skill}
+                  <h3>{t('catalog.itemIdentity', { typeId: skill.skillTypeId })}</h3><TraitBonuses bonuses={skill.bonuses} />
+                {/each}
+                <h3>{t('catalog.miscBonuses')}</h3><TraitBonuses bonuses={traits.value.traits.miscBonuses} />
+              {/if}
+            {:else}<p class="profile-note">{traits === null && request.client.traits ? t('itemInfo.loading') : t('itemInfo.traitsUnavailable')}</p>{/if}
             <p class="profile-note">{t('itemInfo.traitsCalculationNote')}</p>
           {:else if tab === 'requirements'}
             <section class="info-requirements" aria-label={t('itemInfo.tabRequirements')} aria-busy={!requirements}
@@ -163,7 +197,8 @@
                 {/each}</tbody>
               </table>
             {:else}<p class="profile-note">{t('itemInfo.attributesUnavailable')}</p>{/if}
-          {:else}<p class="profile-note">{t('itemInfo.effectsUnavailable')}</p>{/if}
+          {:else if effects?.status === 'received'}<EffectDeclarations effects={effects.value.effects} />
+          {:else}<p class="profile-note">{effects === null && request.client.effects ? t('itemInfo.loading') : t('itemInfo.effectsUnavailable')}</p>{/if}
         </div>
         <p class="profile-note" role="status">{item.attributeInfo ? t('catalog.metadataReady') : renderMessage(information.diagnostic)}</p>
       {:else}<p class="notice" role="status">{renderMessage(information.diagnostic)}</p>{/if}

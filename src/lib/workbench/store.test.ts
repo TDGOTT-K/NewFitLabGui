@@ -44,6 +44,25 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
 
+it('retires the visible application target immediately without mutating the retained fit or publishing a late reply', async () => {
+  const store = new WorkbenchStore(), pending = deferred<import('../engine/derived-contract').TurretApplication>()
+  const target = { signatureRadiusMeters: 10, rangeMeters: 7, angularSpeedRadPerSecond: 0, speedMetersPerSecond: 0 }
+  const { syntheticTurret } = await import('../engine/derived.synthetic')
+  const { decodeTurretApplication } = await import('../engine/derived-contract')
+  const before = JSON.stringify({ snapshot: store.snapshot(), history: store.past, future: store.future, revision: store.revision, dirty: store.dirty })
+  store.applicationTarget = target
+  const publishing = store.derived.updateApplication({ input: { ...store.input, modules: [{ rack: 'high', index: 0, typeId: 1, state: 'active' }] },
+    client: { evaluateFit: vi.fn(), turretApplication: () => pending.promise }, modulePath: 'high:0', target })
+  expect(store.derived.application.turret.status).toBe('pending')
+  store.clearApplicationTarget()
+  expect(store.applicationTarget).toBeNull()
+  expect(store.derived.application.turret).toEqual({ status: 'unavailable', value: null })
+  pending.resolve(decodeTurretApplication(syntheticTurret)); await publishing
+  expect(store.derived.application.turret).toEqual({ status: 'unavailable', value: null })
+  store.clearApplicationTarget()
+  expect(JSON.stringify({ snapshot: store.snapshot(), history: store.past, future: store.future, revision: store.revision, dirty: store.dirty })).toBe(before)
+})
+
 describe('keyed title seam', () => {
   it('rejects raw strings at the notice, nested notice, edit and commit type boundaries without invoking edits', () => {
     expectTypeOf<string>().not.toMatchTypeOf<WorkbenchNotice>()

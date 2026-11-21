@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:fit-eval-v1",
+  "title": "NewFitlab static fitting v1",
+  "description": "fit.evaluate and catalog; opt-in statInfo (#850) and mutation (#870). JSON-RPC: ARCHITECTURE 8.1.",
+  "oneOf": [{ "$ref": "#/$defs/request" }, { "$ref": "#/$defs/response" }],
+  "$defs": {
+    "typeId": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "integer": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "level": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "names": {
+      "description": "Verbatim official SDE entries only; missing languages omitted, no fallback or zh-TW.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "en": { "type": "string" }, "zh": { "type": "string" }, "ja": { "type": "string" },
+        "de": { "type": "string" }, "ru": { "type": "string" }, "fr": { "type": "string" }
+      }
+    },
+    "catalogSearchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string", "default": "",
+          "description": "OrdinalIgnoreCase match of raw type names or cn-to-tw alias of present zh; no trim/fallback."
+        },
+        "prefix": { "type": "boolean", "default": true },
+        "groupId": {
+          "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647,
+          "description": "Int32 equality filter; null omits this dimension. Unmatched IDs yield an empty page."
+        },
+        "categoryId": {
+          "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647,
+          "description": "Int32 equality filter; null omits this dimension. Unmatched IDs yield an empty page."
+        },
+        "publishedOnly": { "type": "boolean", "default": true },
+        "offset": { "type": "integer", "minimum": 0, "default": 0 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 }
+      }
+    },
+    "catalogTypeRequest": {
+      "type": "object", "additionalProperties": false, "required": ["typeId"],
+      "properties": { "typeId": { "$ref": "#/$defs/integer" } }
+    },
+    "catalogTypeSummary": {
+      "type": "object", "additionalProperties": false,
+      "required": ["typeId", "name", "groupId", "categoryId", "published", "names", "groupNames", "categoryNames"],
+      "properties": {
+        "typeId": { "$ref": "#/$defs/integer" }, "name": { "type": "string" },
+        "groupId": { "$ref": "#/$defs/integer" }, "categoryId": { "$ref": "#/$defs/integer" },
+        "published": { "type": "boolean" },
+        "names": { "$ref": "#/$defs/names" }, "groupNames": { "$ref": "#/$defs/names" },
+        "categoryNames": { "$ref": "#/$defs/names" }
+      }
+    },
+    "catalogPage": {
+      "description": "search/charges: pre-page total, requested offset; English ordinal-ignore-case name then typeId order.",
+      "type": "object", "additionalProperties": false, "required": ["total", "offset", "types"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 }, "offset": { "type": "integer", "minimum": 0 },
+        "types": { "type": "array", "items": { "$ref": "#/$defs/catalogTypeSummary" } }
+      }
+    },
+    "catalogUnitInfo": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["displayName"],
+      "properties": { "displayName": { "$ref": "#/$defs/names" } }
+    },
+    "statSourceAttribute": {
+      "description": "Producer attribute dependency, NOT a substitute value or an output-unit equivalence claim.",
+      "type": "object", "additionalProperties": false, "required": ["attributeId", "name", "unitId"],
+      "properties": {
+        "attributeId": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "name": { "type": "string", "minLength": 1 },
+        "unitId": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 }
+      }
+    },
+    "statInfo": {
+      "description": "Describes the already-returned number. Missing metadata never changes numeric availability.",
+      "type": "object", "additionalProperties": false, "required": ["scale", "unitId", "unit", "provenance"],
+      "properties": {
+        "scale": {
+          "description": "Engine semantic token, NOT an official localized label or conversion factor. fraction: 1=100%.",
+          "enum": ["tf", "MW", "count", "GJ", "s", "GJ/s", "HP/s", "m/s", "m", "mm", "points",
+                   "m3", "Mbit/s", "AU/s", "HP", "fraction"]
+        },
+        "unitId": {
+          "description": "Equivalent whole-output SDE unit, null if none. Never infer it from sourceAttributes.",
+          "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647
+        },
+        "unit": { "$ref": "#/$defs/catalogUnitInfo" },
+        "provenance": {
+          "type": "object", "additionalProperties": false, "required": ["traits", "sourceAttributes"],
+          "properties": {
+            "traits": {
+              "description": "Overlapping facts: direct/derived/scaled/compound/dimensionless; future tokens opaque.",
+              "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }
+            },
+            "sourceAttributes": { "type": "array", "items": { "$ref": "#/$defs/statSourceAttribute" } }
+          }
+        }
+      }
+    },
+    "catalogAttributeInfo": {
+      "type": "object", "additionalProperties": false, "required": ["name", "displayName", "unitId", "unit"],
+      "properties": {
+        "name": { "type": "string" }, "displayName": { "$ref": "#/$defs/names" },
+        "unitId": { "type": ["integer", "null"], "minimum": 0 },
+        "unit": { "$ref": "#/$defs/catalogUnitInfo" }
+      }
+    },
+    "declaredCount": {
+      "description": "Native SDE declaration only; null when absent, never inferred or defaulted.",
+      "type": ["number", "null"]
+    },
+    "catalogSlots": {
+      "description": "Hull categories 6/65 only; native layout, no subsystem contributions.",
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["high", "med", "low", "rig", "sub"],
+      "properties": {
+        "high": { "$ref": "#/$defs/declaredCount" }, "med": { "$ref": "#/$defs/declaredCount" },
+        "low": { "$ref": "#/$defs/declaredCount" }, "rig": { "$ref": "#/$defs/declaredCount" },
+        "sub": { "$ref": "#/$defs/declaredCount" }
+      }
+    },
+    "catalogHardpoints": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["turret", "launcher"],
+      "properties": {
+        "turret": { "$ref": "#/$defs/declaredCount" }, "launcher": { "$ref": "#/$defs/declaredCount" }
+      }
+    },
+    "moduleStates": {
+      "type": ["array", "null"], "uniqueItems": true,
+      "items": { "enum": ["offline", "online", "active", "overload"] }
+    },
+    "catalogTypeInfo": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "groupName", "rack", "attributes", "requiredSkills", "attributeInfo",
+                   "slots", "hardpoints", "metadataStates", "acceptedStates", "unsupported"],
+      "properties": {
+        "type": { "$ref": "#/$defs/catalogTypeSummary" }, "groupName": { "type": "string" },
+        "rack": { "enum": ["low", "med", "high", "rig", "sub", null] },
+        "attributes": { "$ref": "#/$defs/attributes" },
+        "requiredSkills": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["skillTypeId", "level"],
+            "properties": {
+              "skillTypeId": { "$ref": "#/$defs/typeId" }, "level": { "$ref": "#/$defs/integer" }
+            }
+          }
+        },
+        "slots": { "$ref": "#/$defs/catalogSlots" },
+        "hardpoints": { "$ref": "#/$defs/catalogHardpoints" },
+        "metadataStates": {
+          "$ref": "#/$defs/moduleStates",
+          "description": "Modules 7/32/66 only. Meaningful effect-backed GUI choices, subset of acceptedStates."
+        },
+        "acceptedStates": {
+          "$ref": "#/$defs/moduleStates",
+          "description": "Modules 7/32/66 only. Authoritative effect-backed admission set, equal to metadataStates."
+        },
+        "unsupported": {
+          "type": "array", "uniqueItems": true, "items": { "const": "subsystem.contributions" },
+          "description": "Hull/subsystem responses mark unsupported subsystem slot/hardpoint contributions."
+        },
+        "attributeInfo": {
+          "type": "object", "propertyNames": { "pattern": "^[0-9]+$" },
+          "additionalProperties": { "$ref": "#/$defs/catalogAttributeInfo" }
+        }
+      }
+    },
+    "mutationRoll": {
+      "description": "Native absolute value before skills/fitting, NOT a multiplier or final fitted value.",
+      "type": "object", "additionalProperties": false, "required": ["attributeId", "value"],
+      "properties": {
+        "attributeId": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "value": { "type": "number" }
+      }
+    },
+    "mutation": {
+      "description": "Complete SDE rolls; item typeId must equal the mapped result. Mapped result types require mutation even offline/in bay; null/omitted is rejected with MUTATION_REQUIRED. Other types retain ordinary fitting.",
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["baseTypeId", "mutaplasmidTypeId", "rolls"],
+      "properties": {
+        "baseTypeId": { "$ref": "#/$defs/typeId" },
+        "mutaplasmidTypeId": { "$ref": "#/$defs/typeId" },
+        "rolls": {
+          "description": "Explicit complete list; duplicate IDs, missing/extra, non-finite/out-of-range values rejected.",
+          "type": "array", "items": { "$ref": "#/$defs/mutationRoll" }
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rack", "index", "typeId", "state"],
+      "properties": {
+        "rack": { "enum": ["low", "med", "high", "rig", "sub"] },
+        "index": { "$ref": "#/$defs/integer" },
+        "typeId": { "$ref": "#/$defs/typeId", "description": "Module category 7, subsystem 32, or structure module 66." },
+        "state": { "enum": ["offline", "online", "active", "overload"] },
+        "mutation": { "$ref": "#/$defs/mutation" },
+        "chargeTypeId": {
+          "description": "Loaded category-8 charge, or null.",
+          "oneOf": [{ "$ref": "#/$defs/typeId" }, { "type": "null" }]
+        }
+      }
+    },
+    "drone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "typeId", "count"],
+      "properties": {
+        "index": { "$ref": "#/$defs/integer" },
+        "typeId": { "$ref": "#/$defs/typeId", "description": "Drone category 18 or unsupported fighter category 87." },
+        "count": { "$ref": "#/$defs/integer" },
+        "active": { "$ref": "#/$defs/integer", "default": 0 },
+        "mutation": { "$ref": "#/$defs/mutation" }
+      }
+    },
+    "cargo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["typeId", "quantity"],
+      "properties": {
+        "typeId": { "$ref": "#/$defs/typeId" },
+        "quantity": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }
+    },
+    "skills": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultLevel", "levels"],
+      "properties": {
+        "defaultLevel": { "$ref": "#/$defs/level" },
+        "levels": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[0-9]+$" },
+          "additionalProperties": { "$ref": "#/$defs/level" }
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "hullTypeId", "modules", "drones", "implants", "boosters", "skills"],
+      "properties": {
+        "schemaVersion": { "const": "fit-eval-v1" },
+        "hullTypeId": { "$ref": "#/$defs/typeId", "description": "Ship category 6 or structure category 65." },
+        "modules": { "type": "array", "items": { "$ref": "#/$defs/module" } },
+        "drones": { "type": "array", "items": { "$ref": "#/$defs/drone" } },
+        "implants": {
+          "description": "Category 20 without an explicit boosterness attribute.",
+          "type": "array", "items": { "$ref": "#/$defs/typeId" }
+        },
+        "boosters": {
+          "description": "Category 20 with an explicit boosterness attribute.",
+          "type": "array", "items": { "$ref": "#/$defs/typeId" }
+        },
+        "skills": { "$ref": "#/$defs/skills" },
+        "includeStatInfo": {
+          "description": "Opt in only after upgrading Host/schema/DTO; old strict consumers reject the new fields.",
+          "type": "boolean", "default": false
+        },
+        "cargo": {
+          "description": "Optional ordered cargo stacks, duplicates preserved; passed to FitInput.Cargo and has no static effect.",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/cargo" }
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity", "code", "path", "message"],
+      "properties": {
+        "severity": { "enum": ["warning", "error"] },
+        "code": { "type": "string" },
+        "path": { "type": ["string", "null"] },
+        "message": { "type": "string" }
+      }
+    },
+    "attributes": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[0-9]+$" },
+      "additionalProperties": { "type": "number" }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "items", "stats", "issues", "unsupported"],
+      "properties": {
+        "schemaVersion": { "const": "fit-eval-v1" },
+        "engineVersion": { "type": "string" },
+        "dataBuild": { "type": "integer" },
+        "items": { "type": "object", "additionalProperties": { "$ref": "#/$defs/attributes" } },
+        "stats": { "type": "object", "additionalProperties": { "type": "number" } },
+        "statInfo": {
+          "description": "Omitted unless includeStatInfo=true. Only reviewed joins for present numeric stats; never Unsupported.",
+          "type": "object", "additionalProperties": { "$ref": "#/$defs/statInfo" }
+        },
+        "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+        "unsupported": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["cap.stability", "damage.applied", "fighters"] }
+        }
+      }
+    }
+  }
+}
