@@ -1,4 +1,6 @@
 {
+  "catalog.locateItem": "Locate this item in the equipment browser",
+  "catalog.located": "Located: {name}",
   "equipmentPreview.waiting": "Wait for the current fit calculation, then hover again",
   "equipmentPreview.calculating": "Calculating preview…",
   "equipmentPreview.unavailable": "Preview unavailable; the fitting was not changed.",

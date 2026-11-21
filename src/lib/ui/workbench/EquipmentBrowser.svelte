@@ -5,11 +5,12 @@
   import { catalogFailure } from '../../catalog/presentation'
   import type { Message } from '../../i18n/keyed/messages'
   import { buildCatalogTree } from '../../catalog/tree'
+  import { catalogLocation } from '../../catalog/location'
   import displayIcons from '../../catalog/display-icons.json'
   import type { CatalogBranch, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, EquipmentEditRequest } from '../../catalog/types'
   import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
-  import { itemInfo } from '../../item-info/state.svelte'
+  import { itemInfo, type ItemInfoRequest } from '../../item-info/state.svelte'
 
   let { client = workbench.catalogClient }: { client?: CatalogClient } = $props()
   let query = $state('')
@@ -38,7 +39,21 @@
   let pathNames = $state<Record<string, HostNames>>({})
   let activeSearch: { adapter: CatalogClient; request: CatalogQuery; controller: AbortController; current: number } | undefined
   let mounted = true
-  onDestroy(() => { mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
+  let locateVersion = $state(0)
+  let pendingLocation: ItemInfoRequest | null = null
+  let located = $state<number | null>(null)
+  let locatingFocus = false
+  const removeLocator = itemInfo.registerLocator(request => {
+    if (request.client !== client || request !== itemInfo.request) return
+    closeMenu(false); workbench.equipmentPreview.cancel()
+    query = ''; workbench.catalogFilter = null
+    // Old locateItem clears filter, not selectedSlots. Preserve an independent
+    // rack selection; bay/charge targets exist only as the cleared filter.
+    const target = workbench.selectedTarget
+    if (target && ('bay' in target || target.ammo)) workbench.selectedTarget = null
+    pendingLocation = request; locateVersion++
+  })
+  onDestroy(() => { removeLocator(); mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
   const tree = $derived(buildCatalogTree(results.items))
   const q = $derived(query.trim().toLocaleLowerCase())
   const filter = $derived(workbench.catalogFilter)
@@ -65,6 +80,9 @@
   $effect(() => { workbench.catalogClient = client })
 
   $effect(() => {
+    locateVersion
+    const location = pendingLocation
+    pendingLocation = null
     const controller = new AbortController()
     const request = { query, filter, signal: controller.signal }
     const adapter = client
@@ -74,12 +92,28 @@
     loading = true
     loadingMore = false; pageError = null; searchError = null
     results = { items: [], source: adapter.source ?? 'unavailable' }
-    selected = null; menuItem = null; menuPath = null
+    selected = null; located = null; menuItem = null; menuPath = null
+    const isCurrent = () => mounted && !controller.signal.aborted && current === sequence
+    const locationCurrent = () => isCurrent() && itemInfo.request === location
     // Abort superseded work immediately; only sending the replacement is debounced (200 ms).
     const timer = setTimeout(() => {
-      void adapter.search(request).then(response => {
-        if (controller.signal.aborted || current !== sequence) return
+      void (location ? catalogLocation(adapter, request, location.typeId, locationCurrent) : adapter.search(request)).then(async response => {
+        if (!isCurrent()) return
         results = response; loading = false
+        if (!location || !locationCurrent()) return
+        const item = response.items.find(item => item.typeId === location.typeId)
+        if (!item) { workbench.message = { key: 'catalog.itemUnavailable', params: { typeId: location.typeId } }; return }
+        const next = new Set(expanded)
+        item.path.forEach((_, index) => next.add(JSON.stringify(item.path.slice(0, index + 1))))
+        expanded = next; selected = item.typeId; located = item.typeId
+        await tick()
+        if (!locationCurrent()) return
+        const row = treeElement.querySelector<HTMLElement>(`[data-id="${item.typeId}"]`)
+        row?.scrollIntoView({ block: 'center' })
+        // A locate is navigation, not an installation preview/evaluation.
+        locatingFocus = true
+        try { row?.focus({ preventScroll: true }) } finally { locatingFocus = false }
+        workbench.message = { key: 'catalog.located', params: { name: language.item(item) } } satisfies Message
       }).catch(error => {
         if (controller.signal.aborted || current !== sequence) return
         searchError = catalogFailure(error, { key: 'catalog.searchFailed', params: {} } satisfies Message)
@@ -273,11 +307,11 @@
     </details>
   {/each}
   {#each node.items as item (item.typeId)}
-    <div class="item" class:selected={selected === item.typeId} draggable="true" tabindex="0" role="button"
+    <div class="item" class:selected={selected === item.typeId} class:located={located === item.typeId} draggable="true" tabindex="0" role="button"
       data-id={item.typeId} aria-label={language.item(item)} aria-pressed={selected === item.typeId}
       onclick={() => selected = item.typeId} onfocus={() => {
         selected = item.typeId
-        if (workbench.equipmentDrag === null) workbench.queueEquipmentPreview(item.typeId, 'hover')
+        if (!locatingFocus && workbench.equipmentDrag === null) workbench.queueEquipmentPreview(item.typeId, 'hover')
       }}
       onpointerenter={() => { if (workbench.equipmentDrag === null) workbench.queueEquipmentPreview(item.typeId, 'hover') }}
       onpointerleave={() => { if (workbench.equipmentDrag === null) workbench.equipmentPreview.cancel() }}

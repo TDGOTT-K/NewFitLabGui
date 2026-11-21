@@ -1,4 +1,6 @@
 {
+  "catalog.locateItem": "装備ブラウザーでこのアイテムを表示",
+  "catalog.located": "表示しました：{name}",
   "equipmentPreview.waiting": "現在の装備計算が完了してから、もう一度ホバーしてください",
   "equipmentPreview.calculating": "プレビューを計算中…",
   "equipmentPreview.unavailable": "プレビューを利用できません。装備は変更されていません。",
