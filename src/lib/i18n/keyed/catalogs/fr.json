@@ -1,4 +1,6 @@
 {
+  "catalog.locateItem": "Afficher cet objet dans le navigateur d’équipement",
+  "catalog.located": "Objet trouvé : {name}",
   "equipmentPreview.waiting": "Attendez la fin du calcul actuel, puis survolez à nouveau",
   "equipmentPreview.calculating": "Calcul de l’aperçu…",
   "equipmentPreview.unavailable": "Aperçu indisponible ; équipement inchangé.",
