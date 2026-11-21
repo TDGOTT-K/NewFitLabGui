@@ -1,4 +1,6 @@
 {
+  "catalog.locateItem": "在裝備瀏覽器中定位此物品",
+  "catalog.located": "已定位：{name}",
   "equipmentPreview.waiting": "等待當前裝配計算完成，再懸停預覽",
   "equipmentPreview.calculating": "預覽計算中…",
   "equipmentPreview.unavailable": "預覽不可用；當前裝配未更改。",
@@ -86,6 +88,10 @@
   "characters.skillsUnavailable": "尚未接入 NewFitlab 技能目錄與前置需求服務",
   "characters.mockNotice": "開發演示目錄：技能等級僅為 GUI 選擇；前置需求和技能點尚不可用",
   "characters.manualNotice": "僅為本地比較等級輸入 · 不調整前置需求、不代表賬號訓練狀態 · 技能點不可用",
+  "characters.prerequisiteMode": "計入技能前置需求",
+  "characters.prerequisiteReceipt": "前置需求提升 {raised} 項技能 · {unavailable} 項檢查不可用",
+  "characters.prerequisiteRaise": "{name}：等級 {from} → {to}",
+  "characters.prerequisiteUnavailable": "{name}：{reason}",
   "characters.catalogFailed": "技能目錄暫不可用",
   "characters.storageFailed": "角色保存失敗，請檢查瀏覽器存儲；修改仍保留在當前頁面",
   "characters.draftNotice": "設置技能後保存。自定義角色僅保存在新 GUI 中。",

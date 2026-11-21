@@ -92,6 +92,8 @@ export interface MessageParams {
   'catalog.loadedItemCount': { count: number }
   'catalog.loading': Record<string, never>
   'catalog.loadingMore': Record<string, never>
+  'catalog.locateItem': Record<string, never>
+  'catalog.located': { name: string | number }
   'catalog.menuLabel': Record<string, never>
   'catalog.metadataReady': Record<string, never>
   'catalog.metadataUnavailable': Record<string, never>
@@ -190,6 +192,10 @@ export interface MessageParams {
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.prerequisiteMode': Record<string, never>
+  'characters.prerequisiteRaise': { from: string | number; name: string | number; to: string | number }
+  'characters.prerequisiteReceipt': { raised: string | number; unavailable: string | number }
+  'characters.prerequisiteUnavailable': { name: string | number; reason: string | number }
   'characters.preset': { level: string | number }
   'characters.presetFailed': Record<string, never>
   'characters.rename': Record<string, never>

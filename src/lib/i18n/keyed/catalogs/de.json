@@ -1,4 +1,6 @@
 {
+  "catalog.locateItem": "Diesen Gegenstand im Ausrüstungsbrowser anzeigen",
+  "catalog.located": "Angezeigt: {name}",
   "equipmentPreview.waiting": "Aktuelle Ausrüstungsberechnung abwarten, dann erneut darüberfahren",
   "equipmentPreview.calculating": "Vorschau wird berechnet…",
   "equipmentPreview.unavailable": "Vorschau nicht verfügbar; die Ausrüstung wurde nicht geändert.",
@@ -86,6 +88,10 @@
   "characters.skillsUnavailable": "NewFitlab-Fertigkeitenkatalog und Voraussetzungendienst sind nicht angebunden",
   "characters.mockNotice": "Entwicklungs-Demokatalog: Stufen sind nur GUI-Auswahlen; Voraussetzungen und Fertigkeitspunkte sind nicht verfügbar",
   "characters.manualNotice": "Nur lokale Vergleichsstufen · Keine Anpassung von Voraussetzungen oder Kontotrainingsstatus · Fertigkeitspunkte nicht verfügbar",
+  "characters.prerequisiteMode": "Fertigkeitsvoraussetzungen berücksichtigen",
+  "characters.prerequisiteReceipt": "Voraussetzungen erhöhten {raised} Fertigkeiten · {unavailable} Prüfungen nicht verfügbar",
+  "characters.prerequisiteRaise": "{name}: Stufe {from} → {to}",
+  "characters.prerequisiteUnavailable": "{name}: {reason}",
   "characters.catalogFailed": "Fertigkeitenkatalog derzeit nicht verfügbar",
   "characters.storageFailed": "Charakter konnte nicht gespeichert werden. Browserspeicher prüfen; Änderungen bleiben auf dieser Seite",
   "characters.draftNotice": "Fertigkeiten festlegen und speichern. Eigene Charaktere werden nur im neuen GUI gespeichert.",
