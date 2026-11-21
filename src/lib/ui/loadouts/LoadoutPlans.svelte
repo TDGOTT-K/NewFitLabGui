@@ -249,15 +249,15 @@
 {#snippet planRows(plans: LoadoutPlan[])}
   {#each plans as plan (plan.id)}
     <button data-plan-id={plan.id} class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id}
-      disabled={editor.busy} onclick={() => choose(plan)}>{plan.name}</button>
+      disabled={editor.busy} onclick={() => choose(plan)}><span translate="no">{plan.name}</span></button>
   {/each}
 {/snippet}
-{#snippet folderRows(folders: PlanFolder[])}
+{#snippet folderRows(folders: PlanFolder[], depth: number)}
   {#each folders as folder (folder.path)}
     <details class="plan-tree-group" data-folder-path={folder.path} open={filteringPlans || openFolders.includes(folder.path)}>
       <summary onclick={event => toggleFolder(event, folder.path)}><span translate="no">{folder.name}</span></summary>
-      <div class="plan-tree-children">
-        {@render folderRows(folder.folders)}
+      <div class="plan-tree-children" class:deep={depth >= 4}>
+        {@render folderRows(folder.folders, depth + 1)}
         {@render planRows(folder.plans)}
         {#if !folder.folders.length && !folder.plans.length}<span class="plan-tree-empty">{t('loadouts.emptyFolder')}</span>{/if}
       </div>
@@ -279,7 +279,7 @@
             <div class="plan-tree-children">{@render planRows(planTree.ungrouped)}</div>
           </details>
         {/if}
-        {@render folderRows(planTree.folders)}
+        {@render folderRows(planTree.folders, 0)}
         {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
       </div>
     {/key}
@@ -343,16 +343,16 @@
   .plan-library > button { margin: 0 4px 6px 0; }
   .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
   .catalog-list button, .plan-list button { width: 100%; text-align: left; }
-  /* Public old style.css:567. Read-only projection, no active-folder/drag UI. */
   .plan-list { display: block; }
-  .plan-tree-group { margin: 0; }
-  .plan-tree-group > summary { display: flex; align-items: center; gap: 8px; font-size: 11px; padding: 5px 8px; list-style: none; border: 1px solid transparent; cursor: pointer; overflow-wrap: anywhere; }
-  .plan-tree-group > summary::before { content: '▸'; color: var(--muted); }
-  .plan-tree-group[open] > summary::before { content: '▾'; }
+  .plan-tree-group { margin: 0; min-width: 0; }
+  .plan-tree-group > summary { padding: 7px 6px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+  .plan-tree-group > summary::marker { color: var(--accent); }
+  .plan-tree-group > summary:hover { background: var(--row); }
   .plan-tree-group > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
-  .plan-tree-children { border-left: 1px solid var(--line); margin: 0 8px 4px 15px; padding-left: 10px; }
-  .plan-tree-children > button { display: block; padding: 5px 9px; }
-  .plan-tree-empty { font-size: 10px; color: var(--muted); padding: 5px 9px; display: block; }
+  .plan-tree-children { border-inline-start: 1px solid var(--line); margin: 0 0 4px 5px; padding-inline-start: 8px; }
+  .plan-tree-children.deep { margin-inline-start: 0; padding-inline-start: 2px; }
+  .plan-tree-children > button { display: block; padding: 6px 8px; white-space: normal; overflow-wrap: anywhere; }
+  .plan-tree-empty { font-size: 11px; color: var(--muted); padding: 6px 8px; display: block; }
   .selected { border-color: var(--accent); }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }

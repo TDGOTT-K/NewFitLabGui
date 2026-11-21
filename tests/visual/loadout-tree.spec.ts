@@ -40,7 +40,7 @@ async function open(page: Page) {
     // Negative-only capability fixture: every metadata/calculation operation is
     // unavailable. No live Host success, slot admission or numerical evidence.
     const unavailable = async () => ({ status: 'unavailable' as const, reason: 'synthetic-unavailable' })
-    workbench.catalogClient = { source: 'engine', search: async () => ({ source: 'engine', items: [], unavailable: true }),
+    workbench.catalogClient = { source: 'engine', search: async () => ({ source: 'engine', items: [], unavailable: 'synthetic-unavailable' }),
       type: unavailable, loadout: unavailable, requirements: unavailable, rack: unavailable, charges: unavailable }
     workbench.engineClient = { evaluateFit: async () => { state.treeEvaluations++; throw new Error('synthetic-unavailable') } }
   })
@@ -168,27 +168,27 @@ for (const condition of ['corrupt', 'unavailable'] as const) {
   })
 }
 
-test('plan tree styles use the public old-source geometry and current theme tokens', async ({ page }, info) => {
+test('nested plan tree stays in its scroll pane and uses current theme tokens', async ({ page }, info) => {
   test.skip(info.project.name !== 'new')
-  await seed(page, 'en', 'dark'); await page.goto('/#library'); await open(page)
+  const deepPath = Array.from({ length: 16 }, (_, i) => 'LongLogicalFolder' + i).join('/')
+  await seed(page, 'en', 'dark', JSON.stringify({ ...layout, folders: [...layout.folders, deepPath] }))
+  await page.goto('/#library'); await open(page)
   await folder(page, 'Empty Bay').locator(':scope > summary').click()
-  const geometry = await folder(page, 'Empty Bay').evaluate(node => {
-    const header = getComputedStyle(node.querySelector('summary')!), children = getComputedStyle(node.querySelector('.plan-tree-children')!)
-    const empty = getComputedStyle(node.querySelector('.plan-tree-empty')!), theme = getComputedStyle(document.documentElement)
-    return { header: [header.fontSize, header.padding, header.gap], children: [children.margin, children.paddingLeft, children.borderLeftColor],
-      empty: [empty.fontSize, empty.padding, empty.color], line: theme.getPropertyValue('--line').trim(), muted: theme.getPropertyValue('--muted').trim() }
+  const colorsUseTokens = await folder(page, 'Empty Bay').evaluate(node => {
+    const children = node.querySelector('.plan-tree-children')!
+    const empty = node.querySelector('.plan-tree-empty')!
+    const sample = document.createElement('span')
+    node.append(sample)
+    sample.style.color = 'var(--line)'
+    const line = getComputedStyle(sample).color
+    sample.style.color = 'var(--muted)'
+    const muted = getComputedStyle(sample).color
+    return getComputedStyle(children).borderInlineStartColor === line && getComputedStyle(empty).color === muted
   })
-  expect(geometry.header).toEqual(['11px', '5px 8px', '8px'])
-  expect(geometry.children.slice(0, 2)).toEqual(['0px 8px 4px 15px', '10px'])
-  expect(geometry.empty.slice(0, 2)).toEqual(['10px', '5px 9px'])
-  // Browser-resolved token colors, not hard-coded palette values.
-  const tokenColors = await page.evaluate(() => {
-    const node = document.createElement('span'); document.body.append(node)
-    node.style.color = 'var(--line)'; const line = getComputedStyle(node).color
-    node.style.color = 'var(--muted)'; const muted = getComputedStyle(node).color
-    node.remove(); return { line, muted }
-  })
-  expect(geometry.children[2]).toBe(tokenColors.line); expect(geometry.empty[2]).toBe(tokenColors.muted)
+  expect(colorsUseTokens).toBe(true)
+  await page.locator('.loadout-dialog .plan-library input').fill('LongLogicalFolder15')
+  await expect(folder(page, deepPath).locator('.plan-tree-empty')).toBeVisible()
+  expect(await page.locator('.loadout-dialog .plan-list').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
 })
 
 test('real Electron plan tree survives document reload and native restart without changing either record', async ({ baseURL }, info) => {
