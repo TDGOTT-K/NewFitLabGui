@@ -310,6 +310,8 @@ test('quiet plan rollback restores saved content only after confirmation without
   await expect(more).toBeVisible()
   await more.click()
   const menu = dialog.getByRole('menu', { name: t('en', 'loadouts.moreActions'), exact: true })
+  await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true })).toBeFocused()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Escape')
@@ -336,7 +338,8 @@ test('quiet plan rollback restores saved content only after confirmation without
   await expect(name).toHaveValue('Saved library plan')
   await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(1)
   await expect(editor.locator('[data-installed-type="9950"]')).toHaveCount(0)
-  await expect(more).toHaveCount(0)
+  await expect(more).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true })).toHaveCount(0)
   await expect(name).toBeFocused()
   expect(await planSideEffects(page)).toEqual(before)
   // The restored editor is a clone, not the library member itself.
