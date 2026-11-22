@@ -73,8 +73,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     const dialog = page.locator('.loadout-dialog'), list = dialog.locator('.plan-list')
     const search = dialog.getByRole('textbox', { name: t(locale, 'characters.searchPlans'), exact: true })
     const before = await unchanged(page)
-    // No #239 auto-selection bundled into this independent main-based branch.
-    await expect(list.locator('[aria-pressed="true"]')).toHaveCount(0)
+    await expect(list.locator('[aria-pressed="true"]')).toHaveAttribute('data-plan-id', 'alpha')
     await expect(list.locator(':scope > details')).toHaveCount(3)
     await expect(plan(page, 'alpha')).toBeVisible()
     await expect(folder(page, 'Fleet')).not.toHaveAttribute('open', '')
@@ -99,6 +98,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await search.fill('No such plan')
     await expect(list).toHaveText(t(locale, 'loadouts.noMatchingPlans'))
     await search.fill('')
+    await expect(list.locator('[aria-pressed="true"]')).toHaveAttribute('data-plan-id', 'alpha')
     await expect(folder(page, 'Fleet')).toHaveAttribute('open', '')
     await expect(folder(page, 'Fleet/Sub')).not.toHaveAttribute('open', '')
     await expect(plan(page, 'beta')).toBeVisible()
