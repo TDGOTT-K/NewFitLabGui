@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:type-description-v1",
+  "title": "Official localized type description source text, not trusted HTML or executable fitting rules",
+  "$defs": {
+    "id": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "version": { "const": "type-description-v1" },
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "typeId"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "typeId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "description": {
+      "description": "Null: description absent. Object: all actual source language keys, no fallback. Missing key: missing language; empty string: explicitly empty official text. Raw markup/entities/newlines remain unmodified, never trusted HTML.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": { "type": "string" } }
+      ]
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "typeId",
+                   "source", "textFormat", "description"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "engineVersion": { "type": "string", "minLength": 1 },
+        "dataBuild": { "type": "integer", "minimum": 1 },
+        "dataSourceSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "typeId": { "$ref": "#/$defs/id" }, "source": { "const": "official-sde:types.description" },
+        "textFormat": { "const": "eve-markup" }, "description": { "$ref": "#/$defs/description" }
+      }
+    }
+  }
+}
