@@ -3,7 +3,7 @@
   import { t } from '../../settings/language.svelte'
   import { workbench } from '../../workbench/store.svelte'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
-  import { readPlans, type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
+  import { appliedPlanStatus, planVersion, readPlans, type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { readPlanLayout, type PlanLayoutRead } from '../../loadouts/layout'
   import { matchesPickerPlan, pickerButtonIndex, PlanPickerRead } from '../../loadouts/picker'
 
@@ -24,7 +24,8 @@
   const reads = new PlanPickerRead()
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
   const blocked = $derived(!!workbench.transition || workbench.transitionBusy || workbench.saving || !!workbench.deletingId || workbench.editorDeleted || loadoutDrafts.fitting.busy)
-  const emptyInput = $derived(workbench.input.implants.length === 0 && workbench.input.boosters.length === 0)
+  const emptyInput = $derived(!workbench.fitting.appliedPlan && !workbench.fitting.share?.plan &&
+    workbench.input.implants.length === 0 && workbench.input.boosters.length === 0)
   const pixels = (value: number) => value + 'px'
   function position() {
     if (!open || !anchor?.isConnected || !panel?.isConnected) return
@@ -65,7 +66,7 @@
   $effect(() => { if (open && owner && !owner()) close() })
   async function choose(plan: LoadoutPlan | null) {
     if (busy || blocked || workbench.fitting.share || !loaded || !owner?.()) return
-    const selected = plan ? structuredClone($state.snapshot(plan)) : { id: 'no-plan', name: t('workbenchTitle.noPlan'), items: [] }
+    const selected = plan ? structuredClone($state.snapshot(plan)) : null
     const revision = loaded.revision
     // Dismiss before invoking any owner. The editor draft is neither selected nor cleared.
     close(true)
@@ -73,12 +74,15 @@
     if (latest.status !== 'ok') {
       workbench.message = { key: latest.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }; return
     }
-    if (latest.data.revision !== revision || (plan && !latest.data.plans.some(p => p.id === selected.id && JSON.stringify(p) === JSON.stringify(selected)))) {
+    if (latest.data.revision !== revision || (selected && !latest.data.plans.some(p => p.id === selected.id && JSON.stringify(p) === JSON.stringify(selected)))) {
       workbench.message = { key: 'loadouts.conflict', params: {} }; return
     }
     busy = true
     const controller = new AbortController(); action = controller
-    try { await workbench.applyLoadout(selected, { signal: controller.signal }) }
+    try {
+      await workbench.applyLoadout(selected, { signal: controller.signal,
+        source: selected ? planVersion(latest.data, selected.id) : undefined })
+    }
     finally { if (action === controller) action = null; busy = false }
   }
   function manage() {
@@ -122,8 +126,13 @@
     </button>
     <div class="loadout-list-label">{t('planPicker.saved')}</div>
     {#each loaded.plans as plan (plan.id)}
-      <button class="loadout-plan-option" data-plan-id={plan.id} hidden={!matchesPickerPlan(plan.name, folderPaths.get(plan.id) ?? '', search)} role="menuitemradio" aria-checked="false"
-        disabled={busy || blocked || !!workbench.fitting.share} onclick={() => choose(plan)}><span translate="no">{plan.name}</span></button>
+      {@const status = appliedPlanStatus(workbench.fitting.appliedPlan, plan, planVersion(loaded, plan.id))}
+      <button class="loadout-plan-option" data-plan-id={plan.id} hidden={!matchesPickerPlan(plan.name, folderPaths.get(plan.id) ?? '', search)} role="menuitemradio" aria-checked={status !== undefined}
+        disabled={busy || blocked || !!workbench.fitting.share} onclick={() => choose(plan)}>
+        <span translate="no">{plan.name}</span>
+        {#if status === 'customized'}<span class="plan-status"> · {t('planPicker.customized')}</span>
+        {:else if status === 'updated'}<span class="plan-status"> · {t('planPicker.updated')}</span>{/if}
+      </button>
     {/each}
   {/if}
   {#if loaded || problem}

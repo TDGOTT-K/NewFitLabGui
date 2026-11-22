@@ -4,7 +4,7 @@
   import type { Message } from '../../i18n/keyed/messages'
   import type { CatalogItem } from '../../catalog/types'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
-  import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
+  import { installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
@@ -173,7 +173,9 @@
     else newButton?.focus()
   }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
-  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
+  function clearDraft() {
+    editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.sourceVersion = undefined; editor.revokeQuitApproval()
+  }
   function refresh(data: LoadoutLibrary) {
     library = data
     // A clean selection follows the same saved ID, including deletion. Dirty
@@ -184,7 +186,10 @@
         if (JSON.stringify(current) !== editor.baseline) select(current)
         // A same-content refresh must not erase the just-acknowledged Save
         // message. The clean editor can adopt the freshly read library revision.
-        else editor.baseRevision = data.revision
+        else {
+          editor.baseRevision = data.revision
+          editor.sourceVersion = planVersion(data, current.id)
+        }
       }
       else { clearDraft(); status = null }
     }
@@ -192,6 +197,7 @@
   function select(plan: LoadoutPlan, saved = true) {
     editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
     editor.baseRevision = library.revision; status = null
+    editor.sourceVersion = saved ? planVersion(library, plan.id) : undefined
     // Name lookups are presentation only. Missing names retain the exact type ID.
     for (const item of plan.items) if (!names[item.typeId]) {
       void workbench.catalogClient.type(item.typeId).then(result => {
@@ -271,7 +277,10 @@
     if (!editor.plan || editor.busy) return
     editor.busy = true; status = null
     try {
-      const applied = await workbench.applyLoadout($state.snapshot(editor.plan))
+      const applied = await workbench.applyLoadout($state.snapshot(editor.plan), {
+        source: editor.baseline ? $state.snapshot(editor.sourceVersion) : undefined,
+        customized: dirty,
+      })
       if (applied) { status = { key: 'loadouts.applied', params: {} } satisfies Message; onapplied?.() }
       else status = 'kind' in workbench.message ? { key: 'loadouts.evaluationFailed', params: {} } satisfies Message : workbench.message
     } finally { editor.busy = false }

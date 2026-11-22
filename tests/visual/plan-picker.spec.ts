@@ -1,7 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron, expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { PLAN_LAYOUT_KEY, type PlanLayout } from '../../src/lib/loadouts/layout'
+import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
+
+test.afterEach(cleanupActiveOwnedElectron)
 
 // Isolated synthetic GUI records and application responses.
 const plans = [
@@ -93,14 +100,165 @@ test('quick picker saved/Clear use existing complete-candidate path and leave li
   expect(applied.library).toBe(before.library); expect(applied.draft).toEqual(before.draft); expect(applied.other).toEqual(before.other)
   expect(await page.evaluate(() => (window as unknown as { dismissed: boolean[] }).dismissed.at(-1))).toBe(true)
   await page.locator('#implant-config').click()
-  // Equal content is not an identity association; issue 261 is independent.
-  await expect(menu(page).locator('[data-plan-id="synthetic-a"]')).toHaveAttribute('aria-checked', 'false')
+  await expect(menu(page).locator('[data-plan-id="synthetic-a"]')).toHaveAttribute('aria-checked', 'true')
   await expect(menu(page).locator('.loadout-clear')).toHaveAttribute('aria-checked', 'false')
   await menu(page).locator('.loadout-clear').click()
   await expect.poll(async () => (await snapshot(page)).fitting.input.implants).toEqual([])
   expect((await snapshot(page)).draft).toEqual(before.draft)
   expect((await snapshot(page)).library).toBe(before.library)
   await page.locator('#undo').click(); expect((await snapshot(page)).fitting.input.implants).toEqual([19540])
+})
+
+test('applied plan follows explicit identity through edits, source changes, and history', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await setup(page)
+  const trigger = page.locator('#implant-config')
+  const caption = trigger.locator('.pilot-name')
+  const row = (id: string) => menu(page).locator(`[data-plan-id="${id}"]`)
+  await page.evaluate(() => {
+    const key = 'newfitlab.gui.loadouts.v1', data = JSON.parse(localStorage.getItem(key)!)
+    data.plans[1].items = structuredClone(data.plans[0].items)
+    localStorage.setItem(key, JSON.stringify(data))
+  })
+  await trigger.click(); await row('synthetic-a').click()
+  await expect(caption).toHaveText(plans[0]!.name)
+  await trigger.click()
+  await expect(row('synthetic-a')).toHaveAttribute('aria-checked', 'true')
+  await expect(row('synthetic-b')).toHaveAttribute('aria-checked', 'false')
+  await row('synthetic-b').click()
+  await expect(caption).toHaveText(plans[1]!.name)
+  await page.locator('#undo').click(); await expect(caption).toHaveText(plans[0]!.name)
+  await page.locator('#redo').click(); await expect(caption).toHaveText(plans[1]!.name)
+
+  await trigger.click(); await menu(page).locator('.loadout-manage').click()
+  const editor = page.locator('.loadout-dialog')
+  await editor.locator('[data-plan-id="synthetic-b"]').click()
+  await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
+  await expect(caption).toHaveText(plans[1]!.name)
+  await editor.locator('[data-plan-id="synthetic-b"]').click()
+  await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+  await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Customized fitting only')
+  await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+  await expect(caption).toHaveText('Customized fitting only')
+
+  const update = async (remove: boolean) => page.evaluate(async remove => {
+    const path = '/src/lib/loadouts/model.ts'
+    const { readPlans, writePlans } = await import(/* @vite-ignore */ path)
+    const read = readPlans(localStorage)
+    const next = remove ? read.data.plans.slice(0, 1) : [read.data.plans[0], { ...read.data.plans[1], name: 'Updated saved source' }]
+    if (!writePlans(localStorage, read.data, next).ok) throw new Error('Synthetic library write failed')
+  }, remove)
+  await update(false)
+  await trigger.click()
+  await expect(row('synthetic-b')).toHaveAttribute('aria-checked', 'true')
+  await expect(row('synthetic-b')).toContainText(t('en', 'planPicker.customized'))
+  await expect(row('synthetic-b')).not.toContainText(t('en', 'planPicker.updated'))
+  await page.keyboard.press('Escape')
+  await page.locator('#undo').click()
+  await expect(caption).toHaveText(plans[1]!.name)
+  await trigger.click()
+  await expect(row('synthetic-b')).toContainText(t('en', 'planPicker.updated'))
+  await page.keyboard.press('Escape')
+  await update(true)
+  await trigger.click()
+  await expect(row('synthetic-b')).toHaveCount(0)
+  await expect(menu(page).locator('[aria-checked="true"]')).toHaveCount(0)
+  await expect(caption).toHaveText(plans[1]!.name)
+  await page.keyboard.press('Escape')
+})
+
+test('Save As New keeps the applied original until the acknowledged copy is explicitly applied', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await setup(page)
+  const trigger = page.locator('#implant-config')
+  const caption = trigger.locator('.pilot-name')
+  await trigger.click()
+  await menu(page).locator('[data-plan-id="synthetic-a"]').click()
+  await expect(caption).toHaveText(plans[0]!.name)
+  const before = await snapshot(page)
+
+  await trigger.click()
+  await menu(page).locator('.loadout-manage').click()
+  const editor = page.locator('.loadout-dialog')
+  await editor.locator('[data-plan-id="synthetic-a"]').click()
+  await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+  await editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true }).click()
+  await editor.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true }).click()
+  await expect(editor.locator('.plan-editor').getByRole('status')).toContainText(
+    t('en', 'loadouts.savedAsNew', { name: plans[0]!.name + ' · 副本' }),
+  )
+  const saved = await snapshot(page)
+  const library = JSON.parse(saved.library)
+  expect(library.plans.slice(0, -1)).toEqual(plans)
+  expect(saved.draft.id).not.toBe(plans[0]!.id)
+  expect(saved.draft.items).toEqual(plans[0]!.items)
+  expect(library.versions[saved.draft.id]).toEqual({ created: 4, changed: 4 })
+  expect(saved.fitting).toEqual(before.fitting)
+  expect(saved.past).toEqual(before.past)
+
+  await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+  await expect(editor).toBeHidden()
+  await expect(caption).toHaveText(saved.draft.name)
+  expect((await snapshot(page)).fitting.appliedPlan).toEqual({
+    plan: saved.draft, source: library.versions[saved.draft.id], customized: false,
+  })
+  await trigger.click()
+  await expect(menu(page).locator('[data-plan-id="synthetic-a"]')).toHaveAttribute('aria-checked', 'false')
+  await expect(menu(page).locator('[data-plan-id="' + saved.draft.id + '"]')).toHaveAttribute('aria-checked', 'true')
+})
+
+test('native Save reopens the applied plan on restart with its local source', async ({ baseURL }, info) => {
+  test.skip(info.project.name !== 'new')
+  const root = mkdtempSync(join(tmpdir(), 'newfitlab-applied-plan-native-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined &&
+    !['ELECTRON_RUN_AS_NODE', 'FITLAB_ENGINE_DLL', 'FITLAB_MARKET_CONSENT'].includes(entry[0])))
+  env.FITLAB_DEV_URL = baseURL!
+  env.FITLAB_GUI_DATA_ROOT = root
+  env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_applied_plan_synthetic_engine__'
+  const title = (page: Page) => page.locator('#implant-config .pilot-name')
+  const launch = () => _electron.launch({ args: ['.'], env })
+  await runOwnedElectron(launch, async (app, process) => {
+    const page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await expect(page.locator('#new-personal-fit')).toBeVisible()
+    const fit = { id: 'personal-00000000-0000-0000-0000-000000000261', name: 'Synthetic restart fit', notes: '', tags: [],
+      characterName: '', request: { schemaVersion: 'fit-eval-v1', hullTypeId: 587, modules: [], drones: [],
+        implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } } }
+    expect(await page.evaluate(fit => (window as unknown as { fitlabPersonalFits: { save(fit: unknown): Promise<unknown> } }).fitlabPersonalFits.save(fit), fit)).toMatchObject({ ok: true })
+    await page.evaluate(plans => {
+      localStorage.setItem('fitlab-language', 'en')
+      localStorage.setItem('newfitlab.gui.loadouts.v1', JSON.stringify({ version: 1, revision: 3, plans }))
+    }, plans)
+    await page.reload()
+    await expect(page.locator('#editor-page h1')).toHaveText(fit.name)
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      workbench.catalogClient = { ...workbench.catalogClient, loadout: async () => ({ status: 'available', value: { kind: 'implant', slot: 1 } }) }
+      workbench.engineClient = { evaluateFit: async () => ({ schemaVersion: 'fit-eval-v1', stats: { 'hp.shield': 123 }, items: {}, issues: [] }) }
+    })
+    await page.locator('#implant-config').click(); await menu(page).locator('[data-plan-id="synthetic-a"]').click()
+    await expect(title(page)).toHaveText(plans[0]!.name)
+    const disk = join(root, 'newfitlab-gui', 'personal-fits.v1.json')
+    expect(JSON.parse(await readFile(disk, 'utf8')).fits[0]).toEqual(fit)
+    await page.locator('#save-fit').click()
+    await expect(page.locator('#save')).toHaveText(t('en', 'personal.saved'))
+    const saved = JSON.parse(await readFile(disk, 'utf8')).fits[0]
+    expect(saved.appliedPlan).toEqual({ plan: plans[0], source: { created: 0, changed: 0 }, customized: false })
+    expect(saved.request).toEqual({ ...fit.request, implants: [19540] })
+    const closed = app.waitForEvent('close'); await page.locator('.window-close').click(); await closed; await process.waitForExit()
+    expect(process.exitCode).toBe(0)
+  })
+  await runOwnedElectron(launch, async (app, process) => {
+    const page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await expect(title(page)).toHaveText(plans[0]!.name)
+    await page.locator('#implant-config').click()
+    await expect(menu(page).locator('[data-plan-id="synthetic-a"]')).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('Escape')
+    const closed = app.waitForEvent('close'); await page.locator('.window-close').click(); await closed; await process.waitForExit()
+    expect(process.exitCode).toBe(0)
+  })
 })
 
 test('quick picker searches nested folder paths and reads the current layout on reopen', async ({ page }, info) => {

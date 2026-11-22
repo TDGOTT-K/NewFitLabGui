@@ -7,6 +7,8 @@
   "planPicker.clear": "Aucun plan",
   "planPicker.saved": "Plans enregistrés",
   "planPicker.manage": "Gérer les plans…",
+  "planPicker.customized": "Personnalisé",
+  "planPicker.updated": "Mise à jour enregistrée",
   "equipmentPreview.waiting": "Attendez la fin du calcul actuel, puis survolez à nouveau",
   "equipmentPreview.calculating": "Calcul de l’aperçu…",
   "equipmentPreview.unavailable": "Aperçu indisponible ; équipement inchangé.",

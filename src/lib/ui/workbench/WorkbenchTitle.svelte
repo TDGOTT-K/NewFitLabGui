@@ -143,7 +143,13 @@
     </button>
     <button id="implant-config" bind:this={loadoutButton} aria-haspopup="menu" aria-controls="plan-picker" aria-expanded={planPickerOpen} disabled={planPickerBusy} aria-label={t('workbenchTitle.implants')} title={t('workbenchTitle.implantPlan')} onclick={() => planPicker.toggle()}>
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
-      <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.implants')}</span><span class="pilot-name">{workbench.input.implants.length + workbench.input.boosters.length ? t('loadouts.installed', { count: workbench.input.implants.length + workbench.input.boosters.length }) : t('workbenchTitle.noPlan')}</span></span>
+      <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.implants')}</span>
+        {#if workbench.fitting.appliedPlan}
+          <span class="pilot-name" translate="no" title={workbench.fitting.appliedPlan.plan.name}>{workbench.fitting.appliedPlan.plan.name}</span>
+        {:else}
+          <span class="pilot-name">{workbench.input.implants.length + workbench.input.boosters.length ? t('loadouts.installed', { count: workbench.input.implants.length + workbench.input.boosters.length }) : t('workbenchTitle.noPlan')}</span>
+        {/if}
+      </span>
     </button>
     <span id="save">{personalLibrary.bridge && workbench.personalStatus ? renderMessage(workbench.personalStatus) : renderMessage(workbench.saveLabel)}</span>
     <div id="fit-action-bottom">
