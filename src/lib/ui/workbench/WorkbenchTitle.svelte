@@ -9,6 +9,7 @@
   import PersonalFitActions from '../PersonalFitActions.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import PilotDialog from './PilotDialog.svelte'
+  import PlanPicker from './PlanPicker.svelte'
   import EquipmentPreview from './EquipmentPreview.svelte'
 
   let renaming = $state(false)
@@ -28,7 +29,10 @@
   let shareOpen = $state(false)
   let loadoutDialog: HTMLDialogElement
   let loadoutOpen = $state(false)
-  let loadoutButton: HTMLButtonElement
+  let loadoutButton = $state<HTMLButtonElement>()
+  let planPicker: { toggle(): void }
+  let planPickerOpen = $state(false)
+  let planPickerBusy = $state(false)
   function openLoadouts() { loadoutOpen = true; loadoutDialog.showModal() }
   let pilotOpen = $state(false)
   let pilotButton = $state<HTMLButtonElement>()
@@ -137,7 +141,7 @@
       <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.pilot')}</span><span class="pilot-name">{workbench.fit.characterName}</span></span>
       <svg class="pilot-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
     </button>
-    <button id="implant-config" bind:this={loadoutButton} aria-haspopup="dialog" aria-label={t('workbenchTitle.implants')} title={t('workbenchTitle.implantPlan')} onclick={() => workbench.catalogClient.loadout ? openLoadouts() : explain('implants')}>
+    <button id="implant-config" bind:this={loadoutButton} aria-haspopup="menu" aria-controls="plan-picker" aria-expanded={planPickerOpen} disabled={planPickerBusy} aria-label={t('workbenchTitle.implants')} title={t('workbenchTitle.implantPlan')} onclick={() => planPicker.toggle()}>
       <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 27h-9v-5l-4-2 3-5v-4a9 9 0 0 1 18 0v7l-5 5v4" /><rect x="14" y="9" width="8" height="8" rx="2" /><path d="M16 6v3m4-3v3m-4 8v3m4-3v3M11 11h3m-3 4h3m8-4h3m-3 4h3" /></svg>
       <span class="pilot-copy"><span class="pilot-caption">{t('workbenchTitle.implants')}</span><span class="pilot-name">{workbench.input.implants.length + workbench.input.boosters.length ? t('loadouts.installed', { count: workbench.input.implants.length + workbench.input.boosters.length }) : t('workbenchTitle.noPlan')}</span></span>
     </button>
@@ -167,11 +171,12 @@
 <dialog class="title-unavailable-dialog" bind:this={unavailableDialog} aria-label={t('workbenchTitle.unavailable')}><p>{personalLibrary.bridge ? unavailable === 'scenario' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable')
   : unavailable === 'pilot' ? t('workbenchTitle.pilotUnavailable') : unavailable === 'implants' ? t('workbenchTitle.implantsUnavailable') : t('workbenchTitle.scenarioUnavailable')}</p><button onclick={() => unavailableDialog.close()}>{t('workbenchTitle.close')}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
-<dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={() => { loadoutOpen = false; loadoutButton.focus() }}>
+<dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={() => { if (loadoutDialog.open) return; loadoutOpen = false; if (!planPickerOpen) loadoutButton?.focus() }}>
   <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
   <LoadoutPlans active={loadoutOpen} onapplied={() => loadoutDialog.close()} />
 </dialog>
 <PilotDialog bind:this={pilotPicker} bind:open={pilotOpen} anchor={pilotButton} />
+<PlanPicker bind:this={planPicker} bind:open={planPickerOpen} bind:busy={planPickerBusy} anchor={loadoutButton} onmanage={() => workbench.catalogClient.loadout ? openLoadouts() : explain('implants')} />
 
 <style>
   .title { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(180px, 1fr) 360px; gap: 12px; align-items: center; margin-bottom: 12px; flex-shrink: 0; }

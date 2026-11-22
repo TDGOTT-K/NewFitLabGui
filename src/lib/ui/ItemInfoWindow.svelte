@@ -125,7 +125,9 @@
     bind:this={panel} style:left={pixels(left ?? 8)} style:top={pixels(top)} data-source={information?.source ?? 'unavailable'}>
     <div class="info-titlebar" role="presentation" onpointerdown={startDrag} onpointermove={moveDrag}
       onpointerup={() => { drag = null }} onpointercancel={() => { drag = null }} onlostpointercapture={() => { drag = null }}>
-      <span id="info-title">{item ? language.path(item).join(' › ') : t('catalog.itemIdentity', { typeId: request.typeId })}</span>
+      {#if item && !request.ship}
+        <a id="info-title" href="#tree" title={t('catalog.locateItem')} onclick={event => { event.preventDefault(); itemInfo.locate() }}>{language.path(item).join(' › ')}</a>
+      {:else}<span id="info-title">{item ? language.path(item).join(' › ') : t('catalog.itemIdentity', { typeId: request.typeId })}</span>{/if}
       <button id="info-close" bind:this={closeButton} aria-label={t('itemInfo.close')} onclick={() => itemInfo.close()}>×</button>
     </div>
     <span id="info-source" class="sr-only">{renderMessage(sourceMessage)}</span>
@@ -211,6 +213,9 @@
   #info-window { position: fixed; z-index: 90; width: 510px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--floating-border); box-shadow: 0 20px 80px var(--dialog-backdrop); color: var(--text); }
   .info-titlebar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 10px 8px 16px; background: var(--row); border-bottom: 1px solid var(--line); cursor: move; touch-action: none; user-select: none; }
   #info-title { font-size: 11px; line-height: 1.7; color: var(--accent); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  a#info-title { text-decoration: none; cursor: pointer; }
+  a#info-title:hover { color: var(--text); }
+  a#info-title:focus-visible { outline: 1px solid var(--accent); }
   .info-titlebar button { font-size: 23px; line-height: 1; padding: 4px 8px; border-color: transparent; flex-shrink: 0; }
   .info-titlebar button:hover { color: var(--danger); border-color: var(--danger); }
   #info-content { padding: 20px; }

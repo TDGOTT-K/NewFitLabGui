@@ -10,7 +10,8 @@
   import { matchesName } from '../../i18n/translator'
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
-  import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
+  import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
+  import type { SkillAdjustment } from '../../engine/skill-adjustment'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
@@ -31,6 +32,9 @@
   let draft = $state<GuiCharacter | null>(null)
   let dirty = $state(false)
   let busy = $state(false)
+  let adjustPrerequisites = $state(false)
+  let adjustment = $state.raw<SkillAdjustment | null>(null)
+  let editVersion = 0
   let status = $state<Message | null>(null)
   let search = $state('')
   let skillSearch = $state('')
@@ -53,6 +57,10 @@
   const people = $derived([...builtins, ...data.characters])
   const current = $derived(draft ?? people.find(c => c.id === selectedId) ?? builtins[1]!)
   const levelOf = (profile: SkillProfile, id: number) => profile.levels[id] ?? profile.defaultLevel
+  const skillLabel = (id: number) => {
+    const skill = catalog?.items.find(item => item.typeId === id)
+    return skill ? language.item(skill) : t('catalog.itemIdentity', { typeId: id })
+  }
   const count = (c: GuiCharacter): number | null => catalog
     ? catalog.items.filter(s => levelOf(c.profile, s.typeId) > 0).length
     : c.profile.defaultLevel === 0 ? Object.values(c.profile.levels).filter(n => n > 0).length : null
@@ -100,7 +108,10 @@
     const unload = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
     document.addEventListener('click', navigate, true)
     window.addEventListener('beforeunload', unload)
-    return () => { mounted = false; document.removeEventListener('click', navigate, true); window.removeEventListener('beforeunload', unload) }
+    return () => { mounted = false; editVersion++; document.removeEventListener('click', navigate, true); window.removeEventListener('beforeunload', unload) }
+  })
+  $effect(() => {
+    if (hidden) { editVersion++; busy = false }
   })
   $effect(() => {
     const profile = copyProfile(current.profile)
@@ -132,7 +143,7 @@
   async function guard() {
     if (busy) return false
     if (dirty && !await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
-    draft = null; dirty = false; status = null; return true
+    draft = null; dirty = false; status = null; adjustPrerequisites = false; adjustment = null; return true
   }
   function persist(next: CharacterStorage) {
     // Keep a failed initial read blocked for this page lifetime. Navigation and
@@ -199,6 +210,7 @@
     const exists = data.characters.some(c => c.id === saved.id)
     if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
     selectedId = saved.id; draft = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
+    adjustPrerequisites = false; adjustment = null
   }
   async function rename(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
@@ -227,25 +239,43 @@
   }
   async function changeSkill(typeId: number, level: number) {
     if (!draft || busy) return
-    busy = true
-    try {
-      const result = await client.select(copyProfile(draft.profile), typeId, levelOf(draft.profile,typeId) === level ? 0 : level)
-      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message) }
-      else status = result.status === 'unavailable' ? result.reason : ({ key: 'characters.invalidSelection', params: {} } satisfies Message)
-    } catch { status = { key: 'characters.selectionFailed', params: {} } satisfies Message }
-    finally { busy = false }
+    const profile = copyProfile(draft.profile)
+    const next = levelOf(profile, typeId) === level ? 0 : level
+    const adjusted = adjustPrerequisites && next > 0
+    await applySkillEdit(() => adjusted ? client.adjustSelection?.(profile, typeId, next) : client.select(profile, typeId, next),
+      { key: 'characters.invalidSelection', params: {} } satisfies Message,
+      { key: 'characters.selectionFailed', params: {} } satisfies Message)
   }
   async function preset(level: number) {
     if (!draft || busy) return
     // Clearing is an explicit GUI selection, not a calculated engine result.
-    if (level === 0) { draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; return }
+    if (level === 0) { adjustment = null; draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; return }
+    await applySkillEdit(() => adjustPrerequisites ? client.adjustPreset?.(level) : client.preset(level),
+      { key: 'characters.invalidPreset', params: {} } satisfies Message,
+      { key: 'characters.presetFailed', params: {} } satisfies Message)
+  }
+  async function applySkillEdit(run: () => Promise<CharacterAvailability<ProfileSelection>> | undefined,
+    invalid: Message, failed: Message) {
+    if (!draft || hidden || busy) return
+    const owner = draft, source = client, version = ++editVersion
+    const currentEdit = () => version === editVersion && draft === owner && source === client && !hidden
     busy = true
+    adjustment = null
     try {
-      const result = await client.preset(level)
-      if (result.status === 'available' && validProfile(result.value.profile)) { draft.profile = copyProfile(result.value.profile); dirty = true; status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message) }
-      else status = result.status === 'unavailable' ? result.reason : ({ key: 'characters.invalidPreset', params: {} } satisfies Message)
-    } catch { status = { key: 'characters.presetFailed', params: {} } satisfies Message }
-    finally { busy = false }
+      const result = await run()
+      if (!currentEdit()) return
+      if (!result) { status = SKILLS_UNAVAILABLE; return }
+      if (result.status === 'available' && validProfile(result.value.profile)) {
+        owner.profile = copyProfile(result.value.profile)
+        dirty = true
+        adjustment = result.value.adjustment ?? null
+        status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message)
+      } else status = result.status === 'unavailable' ? result.reason : invalid
+    } catch {
+      if (currentEdit()) status = failed
+    } finally {
+      if (version === editVersion) busy = false
+    }
   }
   function context(event: MouseEvent, character?: GuiCharacter) {
     event.preventDefault(); menu = { character, x: Math.max(8,Math.min(event.clientX, innerWidth-220)), y: Math.max(8,Math.min(event.clientY,innerHeight-350)) }
@@ -330,6 +360,25 @@
           <span id="character-skill-points" title={client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
         </div>
         {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
+        {#if draft && catalog?.source === 'engine' && client.adjustSelection && client.adjustPreset}
+          <label class="profile-note"><input id="skill-adjust-prerequisites" type="checkbox" disabled={busy} bind:checked={adjustPrerequisites} />{t('characters.prerequisiteMode')}</label>
+        {/if}
+        {#if adjustment}
+          <details id="skill-adjustment" class="profile-note">
+            <summary>{t('characters.prerequisiteReceipt', { raised: adjustment.raisedSkills.length, unavailable: adjustment.unavailable.length })}</summary>
+            <ul>
+              {#each adjustment.raisedSkills as item}
+                <li>{t('characters.prerequisiteRaise', { name: skillLabel(item.typeId), from: item.fromLevel, to: item.toLevel })}</li>
+              {/each}
+              {#each adjustment.unavailable as item}
+                <li>{t('characters.prerequisiteUnavailable', {
+                  name: skillLabel(item.typeId),
+                  reason: item.slot === null ? item.reason : `${item.reason} #${language.number(item.slot)}`,
+                })}</li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
         <div class="character-skill-filters"><input id="skill-search" aria-label={t('characters.searchSkills')} placeholder={t('characters.searchSkills')} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{t('characters.learnedOnly')}</label></div>
         <div id="character-skills" aria-busy={catalogPending}>
           {#if catalogPending}<p class="pilot-empty" role="status">{t('catalog.loading')}</p>
@@ -349,7 +398,7 @@
         </div>
         {#if draft}<div class="character-edit-footer"><span>{t('characters.editing', { name: draft.name })}</span><button disabled={busy} onclick={guard}>{t('characters.endEdit')}</button><button id="character-save" disabled={busy} onclick={save}>{t('characters.saveChanges')}</button></div>{/if}
         {#if catalog?.source === 'display-fixture' && (draft || current.id !== 'none' || visibleSkills.length > 0)}<small class="source-note">{t('characters.sourceNote')}</small>{/if}
-        {#if catalog?.source === 'engine'}<small class="source-note">{t('characters.manualNotice')}</small>{/if}
+        {#if catalog?.source === 'engine' && !adjustPrerequisites}<small class="source-note">{t('characters.manualNotice')}</small>{/if}
       </div>
     </section>
   </div>
