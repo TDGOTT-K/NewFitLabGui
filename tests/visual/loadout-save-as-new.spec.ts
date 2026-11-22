@@ -141,8 +141,8 @@ for (const theme of ['dark', 'light']) {
     await more.click(); await save.click(); await expect(name).toHaveValue('Saved Alpha · 副本 2')
     await root.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill('Saved Alpha')
     await more.click(); await save.click(); await expect(name).toHaveValue('Saved Alpha · 副本 3')
-    // A saved clean copy survives route reentry and a new document; selection
-    // after document reload stays explicit (#239 is not bundled).
+    // Route reentry retains the clean copy. A new document defaults to the
+    // first saved plan and the user can explicitly select the saved copy.
     const saved = await state(page, 'characters')
     await page.getByRole('link', { name: t('en', 'shell.library'), exact: true }).click()
     await expect(page).toHaveURL(/#library$/)
@@ -151,6 +151,8 @@ for (const theme of ['dark', 'light']) {
     await page.locator('#plans-tab').click()
     await expect(name).toHaveValue(saved.plan.name)
     await page.reload(); await instrument(page); await page.locator('#plans-tab').click()
+    await expect(root.locator('.plan-list [data-plan-id="alpha"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(name).toHaveValue(plans[0]!.name)
     await root.locator('.plan-list').getByText(saved.plan.name, { exact: true }).click()
     await expect(name).toHaveValue(saved.plan.name)
     const reopened = await state(page, 'characters')
@@ -236,6 +238,8 @@ test('native sandboxed Save As New survives normal exit and a fresh runtime on t
     await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
     const panel = await prepare(page, 'en', 'dark', 'characters', baseURL! + '/#library', true)
     expect((await state(page, 'characters')).raw).toBe(saved.raw)
+    await expect(panel.locator('.plan-list [data-plan-id="alpha"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(panel.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue(plans[0]!.name)
     await panel.locator('.plan-list').getByText(saved.plan.name, { exact: true }).click()
     const reopened = await state(page, 'characters')
     expect(reopened.plan).toEqual(saved.plan); expect(reopened.baseline).toBe(JSON.stringify(saved.plan)); expect(reopened.dirty).toBe(false)

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { LOADOUT_KEY, type LoadoutLibrary, type LoadoutPlan } from '../../src/lib/loadouts/model'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { DRAFT_KEY, metadata } from '../../src/lib/workbench/drafts'
+import fixture from '../../reference/fixture.json'
 
 // Nonpersonal local plans. Type IDs are retained public identities, not benefits
 // or a claim that the disconnected catalog admits these items.
@@ -8,12 +10,16 @@ const library: LoadoutLibrary = { version: 1, revision: 7, plans: [
   { id: 'alpha', name: 'Alpha', items: [{ typeId: 19540, kind: 'implant', slot: 1 }] },
   { id: 'beta', name: 'Beta', items: [{ typeId: 9950, kind: 'booster', slot: 1 }] },
   { id: 'gamma', name: 'Gamma', items: [] },
-] }
+], versions: { alpha: { created: 3, changed: 5 } } }
 type Mode = 'saved' | 'empty' | 'missing' | 'corrupt' | 'unavailable'
 interface Retained { plan: LoadoutPlan | null; baseline: string; revision: number | null; busy?: boolean }
 async function setup(page: Page, theme: string, mode: Mode = 'saved', retained?: Retained) {
-  await page.addInitScript(({ key, library, theme, mode }) => {
+  const sample = fixture.fits[0]!
+  await page.addInitScript(({ key, library, theme, mode, draftKey, fitDraft }) => {
     localStorage.setItem('fitlab-language', 'en'); localStorage.setItem('fitlab.theme', theme)
+    // Opening the existing sample retains its metadata. Seed those same bytes
+    // so the test can compare storage before and after fitting entry.
+    localStorage.setItem(draftKey, JSON.stringify(fitDraft))
     if (mode !== 'missing') localStorage.setItem(key, mode === 'corrupt' ? '{damaged fixture' : JSON.stringify(mode === 'empty' ? { ...library, plans: [] } : library))
     const get = Storage.prototype.getItem, set = Storage.prototype.setItem
     ;(window as unknown as { entryWrites: string[] }).entryWrites = []
@@ -25,7 +31,7 @@ async function setup(page: Page, theme: string, mode: Mode = 'saved', retained?:
       if (name === key) (window as unknown as { entryWrites: string[] }).entryWrites.push(value)
       return set.call(this, name, value)
     }
-  }, { key: LOADOUT_KEY, library, theme, mode })
+  }, { key: LOADOUT_KEY, library, theme, mode, draftKey: DRAFT_KEY, fitDraft: { fitId: sample.id, ...metadata(sample) } })
   await page.route('https://images.evetech.net/**', route => route.abort())
   await page.goto('/#library')
   await page.evaluate(async retained => {
@@ -64,11 +70,21 @@ async function state(page: Page) {
       dirty: workbench.dirty, storage: { ...localStorage }, writes: counters.entryWrites, evaluations: counters.entryEvaluations }))
   })
 }
-async function fitting(page: Page) {
+async function fitting(page: Page, busy = false) {
   await page.locator('.library-row').first().click()
-  await page.locator('#implant-config').click()
-  await expect(page.locator('.loadout-dialog')).toBeVisible()
-  return page.locator('.loadout-dialog')
+  const anchor = page.locator('#implant-config')
+  const dialog = page.locator('.loadout-dialog')
+  await anchor.click()
+  if (busy) {
+    // The editor still mounts with the workbench. The picker correctly refuses
+    // to open while this retained editor owns an operation.
+    await expect(dialog.locator('.loadout-plans')).toHaveAttribute('aria-busy', 'true')
+    await expect(anchor).toHaveAttribute('aria-expanded', 'false')
+    return dialog
+  }
+  await page.locator('#plan-picker .loadout-manage').click()
+  await expect(dialog).toBeVisible()
+  return dialog
 }
 async function drafts(page: Page) {
   return page.evaluate(async () => {
@@ -76,7 +92,7 @@ async function drafts(page: Page) {
     return Object.fromEntries((['fitting', 'characters'] as const).map(key => {
       const draft = loadoutDrafts[key]
       return [key, JSON.parse(JSON.stringify({ plan: draft.plan, baseline: draft.baseline,
-        revision: draft.baseRevision, dirty: draft.dirty, busy: draft.busy }))]
+        revision: draft.baseRevision, sourceVersion: draft.sourceVersion, dirty: draft.dirty, busy: draft.busy }))]
     }))
   })
 }
@@ -87,14 +103,20 @@ for (const theme of ['dark', 'light']) {
     const before = await state(page)
     await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click()
     const characters = page.locator('#plans-panel .connected-plans')
-    await expect(characters.locator('.plan-list button[aria-pressed="true"]')).toHaveText('Alpha')
+    await expect(characters.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Alpha')
     await expect(characters.locator('.plan-editor input')).toHaveValue('Alpha')
     await expect(characters.locator('[data-installed-type="19540"]')).toHaveCount(1)
     await page.locator('header a[href="#library"]').click()
     const dialog = await fitting(page)
-    await expect(dialog.locator('.plan-list button[aria-pressed="true"]')).toHaveText('Alpha')
+    await expect(dialog.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Alpha')
     await expect(dialog.locator('.plan-editor input')).toHaveValue('Alpha')
-    expect((await drafts(page)).fitting).toMatchObject({ plan: library.plans[0], baseline: JSON.stringify(library.plans[0]), revision: 7, dirty: false })
+    expect((await drafts(page)).fitting).toMatchObject({
+      plan: library.plans[0], baseline: JSON.stringify(library.plans[0]),
+      revision: 7, sourceVersion: library.versions!.alpha, dirty: false,
+    })
+    await expect(page.locator('#implant-config .pilot-name')).toHaveText(t('en', 'workbenchTitle.noPlan'))
+    await expect(page.locator('#plan-picker .loadout-clear')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('#plan-picker [data-plan-id="alpha"]')).toHaveAttribute('aria-checked', 'false')
     expect(await state(page)).toEqual(before)
     expect(await page.evaluate(async () => {
       const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts: d } = await import(/* @vite-ignore */ path)
@@ -102,7 +124,7 @@ for (const theme of ['dark', 'light']) {
     })).toBe(true)
     await dialog.locator('.plan-library input').fill('Beta')
     await dialog.locator('.plan-list button').click()
-    await expect(dialog.locator('.plan-list button[aria-pressed="true"]')).toHaveText('Beta')
+    await expect(dialog.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Beta')
     await expect(dialog.locator('.plan-editor input')).toHaveValue('Beta')
     await dialog.locator('.plan-editor input').fill('Independent draft edit')
     expect((await drafts(page)).characters.plan).toEqual(library.plans[0])
@@ -136,11 +158,11 @@ for (const theme of ['dark', 'light']) {
   for (const entry of retainedCases) test(`${theme}: initial read preserves ${entry.label} instead of defaulting`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     await setup(page, theme, 'saved', entry.seed)
-    const before = await state(page), dialog = await fitting(page)
+    const before = await state(page), dialog = await fitting(page, entry.seed.busy)
     const draft = (await drafts(page)).fitting
     expect(draft).toMatchObject({ plan: entry.expected, revision: entry.revision, dirty: entry.dirty, busy: entry.seed.busy ?? false })
     if (entry.expected) {
-      await expect(dialog.locator('.plan-list button[aria-pressed="true"]')).toHaveText('Beta')
+      await expect(dialog.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Beta')
       await expect(dialog.locator('.plan-editor input')).toHaveValue(entry.expected.name)
     } else {
       await expect(dialog.locator('.plan-list button[aria-pressed="true"]')).toHaveCount(0)
