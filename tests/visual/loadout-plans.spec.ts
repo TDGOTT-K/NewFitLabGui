@@ -402,17 +402,22 @@ for (const change of ['updated', 'deleted', 'corrupt', 'unavailable'] as const) 
     await dialog.locator('[data-type-id="19540"]').click(); await name.fill('Saved original')
     await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
     await name.fill('Independent unsaved edit')
-    await page.evaluate(change => {
-      const key = 'newfitlab.gui.loadouts.v1', library = JSON.parse(localStorage.getItem(key)!)
+    await page.evaluate(async change => {
+      const key = 'newfitlab.gui.loadouts.v1'
       if (change === 'unavailable') {
         const get = Storage.prototype.getItem
         Storage.prototype.getItem = function(k: string) { if (k === key) throw new Error('Synthetic denied read'); return get.call(this, k) }
       } else if (change === 'corrupt') localStorage.setItem(key, '{synthetic-corrupt')
       else {
-        library.revision++
-        if (change === 'deleted') library.plans = []
-        else { library.plans[0].name = 'Saved by another editor'; library.plans[0].items = [{ typeId: 9950, kind: 'booster', slot: 1 }] }
-        localStorage.setItem(key, JSON.stringify(library))
+        const path = '/src/lib/loadouts/model.ts'
+        const { readPlans, writePlans } = await import(/* @vite-ignore */ path) as typeof import('../../src/lib/loadouts/model')
+        const library = readPlans(localStorage)
+        if (library.status !== 'ok') throw new Error('Synthetic saved plan is unavailable')
+        const original = library.data.plans[0]!
+        const updated = change === 'deleted' ? [] : [{
+          ...original, name: 'Saved by another editor', items: [{ typeId: 9950, kind: 'booster' as const, slot: 1 }],
+        }]
+        if (!writePlans(localStorage, library.data, updated).ok) throw new Error('Synthetic library change was not saved')
       }
     }, change)
     await trackPlanWrites(page)
