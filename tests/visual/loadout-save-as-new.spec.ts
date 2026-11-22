@@ -24,7 +24,10 @@ async function prepare(page: Page, locale: Language, theme: string, surface: Sur
   await page.goto(url); if (native) await page.reload()
   await instrument(page)
   if (surface === 'fitting') { await page.locator('.library-row').first().click(); await page.locator('#implant-config').click() }
-  else { await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click() }
+  else {
+    await page.getByRole('link', { name: t(locale, 'shell.characters'), exact: true }).click()
+    await page.locator('#plans-tab').click()
+  }
   await page.evaluate(async ({ surface, beta }) => {
     const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
     const other = loadoutDrafts[surface === 'fitting' ? 'characters' : 'fitting']
@@ -138,7 +141,11 @@ for (const theme of ['dark', 'light']) {
     // A saved clean copy survives route reentry and a new document; selection
     // after document reload stays explicit (#239 is not bundled).
     const saved = await state(page, 'characters')
-    await page.locator('header a[href="#library"]').click(); await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click()
+    await page.getByRole('link', { name: t('en', 'shell.library'), exact: true }).click()
+    await expect(page).toHaveURL(/#library$/)
+    await page.getByRole('link', { name: t('en', 'shell.characters'), exact: true }).click()
+    await expect(page).toHaveURL(/#characters$/)
+    await page.locator('#plans-tab').click()
     await expect(name).toHaveValue(saved.plan.name)
     await page.reload(); await instrument(page); await page.locator('#plans-tab').click()
     await root.locator('.plan-list button').filter({ hasText: saved.plan.name }).click()
