@@ -68,6 +68,8 @@ it('native initial saved-plan selection is clean and independent, without Save, 
       actual.before = before; actual.after = await exchanges(); actual.originalLibrary = raw; actual.errors = errors
       // Explicit native consent retires only the unsaved editor before normal
       // exit; no library record/file is removed and no automatic Save occurs.
+      await plans.getByRole('button', { name: t('zh-CN', 'workbenchTitle.close'), exact: true }).click()
+      await ui(plans).not.toBeVisible()
       await page.locator('.window-close').click()
       await ui(page.locator('#loadout-quit-dialog')).toBeVisible()
       const closed = app.waitForEvent('close')
