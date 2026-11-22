@@ -775,6 +775,7 @@
   "loadouts.draft": "Unsaved plan",
   "loadouts.implant": "Implant",
   "loadouts.booster": "Booster",
+  "loadouts.itemCounts": "Implants {implants} · Boosters {boosters}",
   "libraryHull.new": "New fit",
   "libraryHull.info": "Ship details",
   "libraryHull.title": "New fit · {hull}",

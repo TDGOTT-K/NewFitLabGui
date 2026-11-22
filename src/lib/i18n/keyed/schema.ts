@@ -499,6 +499,7 @@ export interface MessageParams {
   'loadouts.implant': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
+  'loadouts.itemCounts': { boosters: string | number; implants: string | number }
   'loadouts.layoutCorrupt': Record<string, never>
   'loadouts.layoutUnavailable': Record<string, never>
   'loadouts.libraryCorrupt': Record<string, never>
