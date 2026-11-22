@@ -29,6 +29,7 @@ async function setup(page: Page, language: Language, theme: string) {
   await page.locator('.library-row').first().click()
   await expect(page.locator('#pilot')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', language)
+  await expect(page.locator('html')).toHaveCSS('color-scheme', theme)
 }
 async function state(page: Page) {
   return page.evaluate(() => ({
@@ -37,7 +38,7 @@ async function state(page: Page) {
     undo: (document.querySelector('#undo') as HTMLButtonElement).disabled,
     redo: (document.querySelector('#redo') as HTMLButtonElement).disabled,
     save: document.querySelector('#save')?.textContent,
-    notes: (document.querySelector('#fit-notes-text') as HTMLTextAreaElement)?.value,
+    notes: document.querySelector('#fit-notes-text')?.textContent,
     slots: [...document.querySelectorAll('.slot')].map(node => node.textContent),
   }))
 }
@@ -48,6 +49,7 @@ for (const theme of ['dark', 'light']) for (const language of Object.keys(langua
     await page.locator('#rename-fit').click()
     await page.locator('.fit-name-input').fill('Unsaved empty-folder fixture')
     await page.locator('.fit-name-input').press('Enter')
+    await expect(page.locator('#editor-page h1')).toHaveText('Unsaved empty-folder fixture')
     const before = await state(page)
     await page.locator('#pilot').click()
     const picker = page.locator('#pilot-dialog'), search = picker.locator('input')
@@ -107,6 +109,8 @@ for (const theme of ['dark', 'light']) for (const language of Object.keys(langua
     await expect(hint).toBeVisible()
     await expect(picker.locator('[data-pilot-id]')).toHaveCount(4)
     await page.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    await expect(page.locator('#pilot')).toBeFocused()
     expect(await state(page)).toEqual(before)
   })
 }
