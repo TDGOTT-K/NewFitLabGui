@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { LOADOUT_KEY, type LoadoutLibrary, type LoadoutPlan } from '../../src/lib/loadouts/model'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { DRAFT_KEY, metadata } from '../../src/lib/workbench/drafts'
-import fixture from '../../reference/fixture.json'
+import fixture from '../../reference/fixture.json' with { type: 'json' }
 
 // Nonpersonal local plans. Type IDs are retained public identities, not benefits
 // or a claim that the disconnected catalog admits these items.
