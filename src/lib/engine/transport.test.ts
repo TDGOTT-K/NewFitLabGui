@@ -92,10 +92,11 @@ describe('Electron main stdio lifecycle', () => {
 })
 
 describe('narrow main IPC boundary', () => {
-  it('admits the nine explicit derived/catalog operations through IPC and stdio without exposing generic dispatch', async () => {
+  it('admits explicit derived, catalog and skill operations through IPC and stdio without exposing generic dispatch', async () => {
     const operations = { capacitorUsage: 'fit.capacitorUsage', capacitorAverage: 'fit.capacitorAverage',
       capacitorDiscrete: 'fit.capacitorDiscrete', turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
-      catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects', projectSkillPoints: 'skills.projectPoints' }
+      catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
+      projectSkillPoints: 'skills.projectPoints', adjustSkillPrerequisites: 'skills.adjustPrerequisites' }
     const ipc = { handle: vi.fn() }, h = harness()
     registerHostIpc(ipc, h.transport, () => true)
     const handler = ipc.handle.mock.calls[0]![1]
