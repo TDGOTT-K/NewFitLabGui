@@ -1,6 +1,6 @@
 <script lang="ts">
   import { language, renderMessage, t } from "../../settings/language.svelte"
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
   import type { ModuleState, Rack } from '../../engine/types'
@@ -8,6 +8,8 @@
   import type { Message } from '../../i18n/keyed/messages'
   import { itemInfo } from '../../item-info/state.svelte'
   import { modulePath } from '../../engine/types'
+
+  let { onLayoutReady }: { onLayoutReady?: () => void } = $props()
 
   const racks: Rack[] = ['high', 'med', 'low', 'rig', 'sub']
   const labels: Record<Rack, Message> = {
@@ -49,6 +51,10 @@
   const unplaced = $derived(workbench.fitting.input.modules.filter((module, position, modules) => !layout ||
     layout.racks[module.rack] === null || module.index < 0 || module.index >= layout.racks[module.rack]! ||
     modules.findIndex(other => other.rack === module.rack && other.index === module.index) !== position))
+
+  $effect(() => {
+    if (layoutNotice?.key !== 'slots.loading') untrack(() => onLayoutReady?.())
+  })
 
   $effect(() => {
     const client = workbench.catalogClient, hull = hullTypeId

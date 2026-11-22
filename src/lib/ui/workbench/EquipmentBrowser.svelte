@@ -11,8 +11,13 @@
   import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo, type ItemInfoRequest } from '../../item-info/state.svelte'
+  import { pendingOffset, type WorkbenchScroll } from './pane-scroll'
 
-  let { client = workbench.catalogClient }: { client?: CatalogClient } = $props()
+  let { client = workbench.catalogClient, reentryOffset, ownsScroll = () => true }: {
+    client?: CatalogClient; reentryOffset?: WorkbenchScroll['tree']; ownsScroll?: () => boolean
+  } = $props()
+  const treeScroll = pendingOffset(untrack(() => reentryOffset), () => ownsScroll())
+  export function readScroll() { return treeScroll.read(treeElement) }
   let query = $state('')
   let results = $state<CatalogResults>({ items: [], source: 'unavailable' })
   let loading = $state(true)
@@ -87,6 +92,9 @@
     const request = { query, filter, signal: controller.signal }
     const adapter = client
     const current = ++sequence
+    // Only the initial page of this visit may restore an offset. Query/filter
+    // changes and explicit locate continue to own their normal scrolling.
+    if (current !== 1 || location) treeScroll.cancel()
     workbench.equipmentPreview.cancel()
     activeSearch = { adapter, request, controller, current }
     loading = true
@@ -100,6 +108,13 @@
       void (location ? catalogLocation(adapter, request, location.typeId, locationCurrent) : adapter.search(request)).then(async response => {
         if (!isCurrent()) return
         results = response; loading = false
+        if (current === 1 && !location) {
+          if (response.unavailable) treeScroll.cancel()
+          else {
+            await tick()
+            if (isCurrent()) treeScroll.restore(treeElement)
+          }
+        }
         if (!location || !locationCurrent()) return
         const item = response.items.find(item => item.typeId === location.typeId)
         if (!item) { workbench.message = { key: 'catalog.itemUnavailable', params: { typeId: location.typeId } }; return }
@@ -115,7 +130,8 @@
         try { row?.focus({ preventScroll: true }) } finally { locatingFocus = false }
         workbench.message = { key: 'catalog.located', params: { name: language.item(item) } } satisfies Message
       }).catch(error => {
-        if (controller.signal.aborted || current !== sequence) return
+        if (!isCurrent()) return
+        treeScroll.cancel()
         searchError = catalogFailure(error, { key: 'catalog.searchFailed', params: {} } satisfies Message)
         results = { items: [], source: 'unavailable' }
         loading = false
@@ -340,7 +356,7 @@
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder={t('catalog.searchPlaceholder')} aria-label={t('catalog.searchLabel')} /></div>
   <div id="filter">{#if filter}<button aria-label={t('catalog.clearFilter')} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{t('catalog.filterButton', { filter: filterLabel })}</button>{/if}</div>
-  <div id="tree" bind:this={treeElement} aria-busy={loading || loadingMore}>
+  <div id="tree" bind:this={treeElement} aria-busy={loading || loadingMore} onscroll={treeScroll.cancel} onwheel={treeScroll.cancel}>
     {#if loading}<div class="hint" role="status">{t('catalog.loading')}</div>
     {:else if searchError}<div class="hint" role="status">{renderMessage(searchError)}</div>
     {:else if results.unavailable}<div class="hint" role="status">{t('catalog.unavailable')}</div>
