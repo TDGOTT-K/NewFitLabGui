@@ -64,7 +64,13 @@
 
   onMount(() => {
     const read = readPlans(storage)
-    if (read.status === 'ok') refresh(read.data)
+    if (read.status === 'ok') {
+      // Only initial entry into an idle, empty editor defaults to the first plan.
+      // Reconciliation clearing a retained selection must not select a different ID.
+      const first = !editor.plan && !editor.busy ? read.data.plans[0] : undefined
+      refresh(read.data)
+      if (first) select(first)
+    }
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     const navigate = (event: MouseEvent) => {

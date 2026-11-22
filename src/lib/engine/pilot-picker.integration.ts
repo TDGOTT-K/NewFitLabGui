@@ -37,7 +37,10 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
-      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] })), { key: CHARACTER_KEY, person })
+      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({
+        characters: [person, { ...person, id: 'grouped', name: 'Grouped fixture', folder: 'crew' }],
+        folders: [{ id: 'empty', name: 'Empty Bay' }, { id: 'crew', name: 'Crew' }],
+      })), { key: CHARACTER_KEY, person })
       await createPersonalFit(page)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
@@ -48,6 +51,23 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       for (const action of ['escape', 'toggle', 'outside', 'keyboard-outside']) {
         await trigger.click(); await ui(picker).toBeVisible()
         expect(await picker.evaluate(element => element.matches(':modal'))).toBe(false)
+        if (action === 'escape') {
+          const empty = picker.locator('details').filter({ has: page.locator('summary', { hasText: 'Empty Bay' }) })
+          const hint = empty.locator('.pilot-empty'), globalEmpty = picker.locator('.pilot-tree > .pilot-empty')
+          await ui(hint).toHaveText(t('zh-CN', 'pilotSelection.folderEmpty'))
+          await ui(hint).toBeVisible()
+          await ui(globalEmpty).toHaveCount(0)
+          await ui(picker.locator('.pilot-root > [data-pilot-id="synthetic-picker-pilot"]')).toHaveCount(1)
+          await ui(picker.locator('details [data-pilot-id="grouped"]')).toHaveCount(1)
+          await picker.locator('input').fill('Empty Bay')
+          await ui(picker.locator('details')).toHaveCount(1)
+          await ui(hint).toBeVisible()
+          await ui(globalEmpty).toHaveCount(0)
+          await picker.locator('input').fill('No fixture matches')
+          await ui(picker.locator('details')).toHaveCount(0)
+          await ui(globalEmpty).toHaveText(t('zh-CN', 'pilotSelection.empty'))
+          actual.emptyFolderPresentation = 'local hint / matching folder / genuine no-match; no selection'
+        }
         await picker.locator('input').fill('Synthetic')
         if (action === 'escape') await page.keyboard.press('Escape')
         else if (action === 'toggle') await trigger.click()
