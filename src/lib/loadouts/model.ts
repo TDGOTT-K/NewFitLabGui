@@ -7,7 +7,18 @@ import type { Message } from '../i18n/keyed/messages'
 export interface LoadoutItem extends LoadoutSlot { typeId: number }
 /** Basic ID-array plans only. No unrepresentable effects, receipts or pilot fields. */
 export interface LoadoutPlan { id: string; name: string; items: LoadoutItem[] }
-export interface LoadoutLibrary { version: 1; revision: number; plans: LoadoutPlan[] }
+export interface PlanVersion { created: number; changed: number }
+export interface AppliedPlan {
+  plan: LoadoutPlan
+  source?: PlanVersion
+  customized: boolean
+}
+export interface LoadoutLibrary {
+  version: 1
+  revision: number
+  plans: LoadoutPlan[]
+  versions?: Record<string, PlanVersion>
+}
 export const LOADOUT_KEY = 'newfitlab.gui.loadouts.v1'
 export type ReadResult = { status: 'ok'; data: LoadoutLibrary } | { status: 'corrupt' | 'unavailable' }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -22,9 +33,42 @@ export function validPlan(v: unknown): v is LoadoutPlan {
     new Set(v.items.map(i => i.typeId)).size === v.items.length
 }
 function validLibrary(v: unknown): v is LoadoutLibrary {
-  return object(v) && keys(v, ['version', 'revision', 'plans']) && v.version === 1 &&
+  return object(v) && keys(v, ['version', 'revision', 'plans', 'versions']) && v.version === 1 &&
     typeof v.revision === 'number' && Number.isSafeInteger(v.revision) && v.revision >= 0 &&
-    Array.isArray(v.plans) && v.plans.length <= 500 && v.plans.every(validPlan) && new Set(v.plans.map(p => p.id)).size === v.plans.length
+    Array.isArray(v.plans) && v.plans.length <= 500 && v.plans.every(validPlan) &&
+    new Set(v.plans.map(p => p.id)).size === v.plans.length &&
+    validVersions(v.versions, v.plans, v.revision)
+}
+function validVersions(value: unknown, plans: LoadoutPlan[], revision: number): boolean {
+  if (value === undefined) return true
+  if (!object(value)) return false
+  const ids = new Set(plans.map(plan => plan.id))
+  return Object.entries(value).every(([id, version]) => ids.has(id) && object(version) &&
+    keys(version, ['created', 'changed']) && typeof version.created === 'number' && typeof version.changed === 'number' &&
+    Number.isSafeInteger(version.created) && Number.isSafeInteger(version.changed) &&
+    0 <= version.created && version.created <= version.changed && version.changed <= revision)
+}
+
+export function planVersion(library: LoadoutLibrary, id: string): PlanVersion {
+  // Existing rows first observed without version metadata have a legacy
+  // generation. The first changed write records its own version.
+  return library.versions && Object.hasOwn(library.versions, id)
+    ? library.versions[id]! : { created: 0, changed: 0 }
+}
+
+function samePlan(a: LoadoutPlan, b: LoadoutPlan): boolean {
+  return a.id === b.id && a.name === b.name && a.items.length === b.items.length &&
+    a.items.every((item, index) => {
+      const other = b.items[index]!
+      return item.kind === other.kind && item.slot === other.slot && item.typeId === other.typeId
+    })
+}
+
+export function appliedPlanStatus(applied: AppliedPlan | undefined, row: LoadoutPlan, version: PlanVersion) {
+  if (!applied?.source || applied.plan.id !== row.id || applied.source.created !== version.created) return undefined
+  if (applied.customized) return 'customized'
+  if (applied.source.changed !== version.changed || !samePlan(applied.plan, row)) return 'updated'
+  return 'current'
 }
 export function readPlans(storage: DraftStorage): ReadResult {
   let raw: string | null
@@ -42,6 +86,15 @@ export function writePlans(storage: DraftStorage, current: LoadoutLibrary, plans
   const latest = readPlans(storage)
   if (latest.status !== 'ok') return { ok: false, reason: latest.status }
   if (latest.data.revision !== current.revision) return { ok: false, reason: 'conflict' }
+  const previous = new Map(latest.data.plans.map(plan => [plan.id, plan]))
+  const versions = data.plans.flatMap(plan => {
+    const old = previous.get(plan.id)
+    if (!old) return [[plan.id, { created: data.revision, changed: data.revision }] as const]
+    const version = planVersion(latest.data, plan.id)
+    if (!samePlan(old, plan)) return [[plan.id, { ...version, changed: data.revision }] as const]
+    return version.changed ? [[plan.id, version] as const] : []
+  })
+  if (versions.length) data.versions = Object.fromEntries(versions)
   try { storage.setItem(LOADOUT_KEY, JSON.stringify(data)); return { ok: true, data } }
   catch { return { ok: false, reason: 'write-failed' } }
 }

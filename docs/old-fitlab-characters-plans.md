@@ -57,6 +57,23 @@ See [scope/provenance](old-fitlab-interactions.md). Citations are old source pat
 
 ## Quick plan picker and dormant implant dialog
 
-Fitting plan button → searchable saved-plan picker, including Clear and Manage. Selected fit contains snapshot; picker distinguishes saved plan updated since snapshot and locally customized snapshot. Affix hover queries engine summary; load/error/empty states and outside/Escape/hash cancellation preserve trigger focus (`loadout-manager.js:246–265`; `app.js:598–610`).
+Fitting plan button → searchable saved-plan picker, including Clear and Manage. The old fitting retains a snapshot and distinguishes saved plan updates/customization (`loadout-manager.js:246–265`; `app.js:598–610`). The active quick-picker function declares loading, read failure, saved rows, name+folder filtering, connected-menu late-success guard and native auto-popover dismissal. It declares no explicit empty/no-match message, hashchange handler or focus restoration; these stronger interaction claims require browser/native verification.
+
+Issue260's fitting picker reads the strict GUI basic records and saved folder layout,
+then closes before Manage or the existing complete-candidate EngineClient apply
+path. Opening/searching/dismissing never selects or overwrites the retained plan
+editor draft or writes the saved library. Clear submits an empty basic candidate
+through the same admission/evaluation protections, not a direct fitting reset.
+An optional owner abort signal releases only this queued action on route/unmount;
+late metadata/evaluation cannot commit, and unrelated queued work remains usable.
+An unreadable/changed library blocks a saved-row action without replacing the fit.
+No saved-plan identity/customized/update association is inferred from item arrays
+(issue261); saved-row radios remain unassociated, while No Plan reflects empty
+implant/booster input only. List presentation is not engine admission.
+
+The picker searches names and complete folder paths from issue240's GUI-owned
+layout. A missing layout allows name search. A corrupt or unavailable layout
+keeps valid basic plans visible with a localized notice. Search and dismissal
+leave both records intact.
 
 `implant-editor.js:5–42` also exports an older standalone ten-slot modal: double-click/Enter install, matching-slot drag, drag-back unload, search and Apply/Cancel. It explicitly labels bonuses/skill validation as not connected. Current `app.js:1–47` imports the saved-plan manager instead; no current main-app caller was found. Inventory it as a dormant UI export, **not** the current plan interaction or an owner-approved removal.
