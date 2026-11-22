@@ -3,10 +3,10 @@
   import { t } from '../../settings/language.svelte'
   import { ALL_FIVE, NO_SKILLS } from '../../engine/types'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterFolder } from '../../characters/model'
-  import { FolderToggleIntent, writeFolderOpen } from '../../characters/folder-preferences'
   import { sameDraftValue } from '../../workbench/draft-values'
   import { workbench } from '../../workbench/store.svelte'
   import Portrait from '../characters/Portrait.svelte'
+  import { FolderToggleIntent, writeFolderOpen } from '../../characters/folder-preferences'
 
   let { open = $bindable(false), anchor }: { open?: boolean; anchor?: HTMLButtonElement } = $props()
   let panel: HTMLElement
@@ -95,16 +95,20 @@
     finally { busy = false }
     close(true)
   }
-  function toggleFolder(id: string, element: HTMLDetailsElement) {
+  function toggleFolder(folder: CharacterFolder, element: HTMLDetailsElement) {
     const intended = folderIntent.take(element, open && !query)
     if (intended === undefined) return
     // Builtins have no saved user folder; keep their existing document-local behavior.
-    if (id === 'default') { defaultOpen = intended; return }
-    if (problem) { saveFailed = true; return }
-    const result = writeFolderOpen(storage, id, intended)
+    if (folder.id === 'default') { defaultOpen = intended; return }
+    const result = problem ? { ok: false as const, reason: problem } : writeFolderOpen(storage, folder.id, intended)
     saveFailed = !result.ok
-    if (result.ok) folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...result.data.folders]
-    else if (result.reason === 'corrupt' || result.reason === 'unavailable') problem = result.reason
+    if (result.ok) {
+      folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...result.data.folders]
+    } else {
+      // Revert the browser's native toggle when the shared preference wasn't saved.
+      element.open = folder.open !== false
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') problem = result.reason
+    }
   }
 </script>
 
@@ -118,9 +122,9 @@
     {#each folders as folder (folder.id)}
       {@const rows = people.filter(person => person.folder === folder.id && matches(person, folderName(folder)))}
       {#if !query || rows.length || folderName(folder).toLocaleLowerCase().includes(query)}
-        {#key search}
+        {#key open + ':' + search}
         <details data-pilot-folder={folder.id} open={!!query || (folder.id === 'default' ? defaultOpen : folder.open !== false)}
-          ontoggle={event => toggleFolder(folder.id, event.currentTarget)}>
+          ontoggle={event => toggleFolder(folder, event.currentTarget)}>
           <summary onclick={event => folderIntent.arm(event.currentTarget.parentElement as HTMLDetailsElement, event, open && !query)}><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
           {#each rows as person (person.id)}{@render row(person)}{/each}
         </details>

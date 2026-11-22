@@ -40,6 +40,7 @@ async function setup(page: Page, theme: string) {
   await page.goto('http://pilot-folders.localhost/#library')
   await page.locator('.library-row').first().click()
   await expect(page.locator('#pilot')).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('color-scheme', theme)
 }
 async function fitState(page: Page, includeStorage = true) {
   return page.evaluate(({ key, includeStorage }) => ({
@@ -48,7 +49,7 @@ async function fitState(page: Page, includeStorage = true) {
     undo: (document.querySelector('#undo') as HTMLButtonElement).disabled,
     redo: (document.querySelector('#redo') as HTMLButtonElement).disabled,
     save: document.querySelector('#save')?.textContent,
-    notes: (document.querySelector('#fit-notes-text') as HTMLTextAreaElement)?.value,
+    notes: document.querySelector('#fit-notes-text')?.textContent,
     slots: [...document.querySelectorAll('.slot')].map(node => node.textContent),
     ...(includeStorage ? { storage: Object.fromEntries(Object.entries(localStorage).filter(([name]) => name !== key)) } : {}),
   }), { key: CHARACTER_KEY, includeStorage })
@@ -61,6 +62,7 @@ for (const theme of ['dark', 'light']) {
     await page.locator('#rename-fit').click()
     await page.locator('.fit-name-input').fill('Unsaved picker preference fixture')
     await page.locator('.fit-name-input').press('Enter')
+    await expect(page.locator('#editor-page h1')).toHaveText('Unsaved picker preference fixture')
     const before = await fitState(page), initial = await raw(page)
     await openPicker(page)
     for (const [id, open] of [['crew', false], ['legacy', true], ['open-team', true]] as const) await expect(folder(page, id)).toHaveJSProperty('open', open)
@@ -121,6 +123,9 @@ for (const theme of ['dark', 'light']) {
     expect(await raw(page)).toBe(before)
     expect(await page.evaluate(() => (window as unknown as { folderWrites: number }).folderWrites)).toBe(0)
     await page.keyboard.press('Escape')
+    await openPicker(page)
+    await expect(folder(page, 'legacy')).toHaveJSProperty('open', true)
+    await expect(folder(page, 'crew')).toHaveJSProperty('open', false)
   })
   for (const failure of ['corrupt', 'unavailable', 'quota'] as const) {
     test(`${theme}: ${failure} writer failure retains original library and fit state`, async ({ page }, info) => {
@@ -136,6 +141,7 @@ for (const theme of ['dark', 'light']) {
       }, { key: CHARACTER_KEY, failure })
       await folder(page, 'legacy').locator('summary').click()
       await expect(picker(page).getByRole('alert').filter({ hasText: '角色保存失败' })).toBeVisible()
+      await expect(folder(page, 'legacy')).toHaveJSProperty('open', true)
       expect(await page.evaluate(() => (window as unknown as { folderOriginal(): string | null }).folderOriginal()))
         .toBe(failure === 'corrupt' ? '{damaged after opening' : initial)
       expect(await fitState(page, false)).toEqual(before)
