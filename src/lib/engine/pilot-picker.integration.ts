@@ -37,7 +37,7 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
-      await page.evaluate(({ key, people }) => localStorage.setItem(key, JSON.stringify({ characters: people, folders: [] })), { key: CHARACTER_KEY, people: [person, counted, zero] })
+      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] })), { key: CHARACTER_KEY, person })
       await createPersonalFit(page)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
@@ -48,17 +48,6 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       for (const action of ['escape', 'toggle', 'outside', 'keyboard-outside']) {
         await trigger.click(); await ui(picker).toBeVisible()
         expect(await picker.evaluate(element => element.matches(':modal'))).toBe(false)
-        if (action === 'escape') {
-          // Renderer-local entry counts, not Host/SP/admission or an assumed catalog size.
-          for (const [id, count] of [[counted.id, 2], [zero.id, 0]] as const) {
-            const row = picker.locator(`[data-pilot-id="${id}"]`)
-            await ui(row.locator('.pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.customSummary', { count }))
-            await ui(row.locator('.pilot-person-sp')).toHaveText(t('zh-CN', 'characters.groupPoints', { points: '—' }))
-          }
-          await ui(picker.locator(`[data-pilot-id="${person.id}"] .pilot-person-copy > small`).first()).toHaveText(t('zh-CN', 'characters.customUnknown'))
-          await ui(picker.locator('[data-pilot-id="all5"] .pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.builtinUnknown'))
-          await ui(picker.locator('[data-pilot-id="none"] .pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.builtinSummary', { count: 0 }))
-        }
         await picker.locator('input').fill('Synthetic')
         if (action === 'escape') await page.keyboard.press('Escape')
         else if (action === 'toggle') await trigger.click()
@@ -77,7 +66,10 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before.storage)
       await ui(page.locator('#undo')).toBeDisabled()
       actual.before = before; actual.cancelledWithoutSideEffects = true
-      await trigger.click(); await picker.locator(`[data-pilot-id="${person.id}"]`).click()
+      await trigger.click()
+      const selectedRow = picker.locator(`[data-pilot-id="${person.id}"]`)
+      await ui(selectedRow.locator('.pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.customUnknown'))
+      await selectedRow.click()
       await ui(picker).not.toBeVisible()
       await ui.poll(async () => (await exchanges()).at(-1)?.request.skills).toEqual(person.profile)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))
@@ -94,18 +86,26 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       const saved = JSON.parse((await disk())!)
       expect(saved.fits).toHaveLength(1)
       expect(saved.fits[0]).toMatchObject({ characterId: person.id, characterName: person.name, request: { skills: person.profile } })
-      await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({ characters: [
-        { ...person, name: 'Changed roster', profile: { defaultLevel: 0, levels: {} } }], folders: [] })), { key: CHARACTER_KEY, person })
+      const changed = { ...person, name: 'Changed roster', profile: { defaultLevel: 0, levels: {} } }
+      const updatedRoster = JSON.stringify({ characters: [changed, counted, zero], folders: [] })
+      await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key: CHARACTER_KEY, raw: updatedRoster })
       const beforeReopen = await exchanges()
       await trigger.click()
       // The old picker retains its search. Reveal the renamed roster row explicitly.
       await ui(picker.locator('input')).toHaveValue('Synthetic')
       await picker.locator('input').fill('')
-      await ui(picker.locator(`[data-pilot-id="${person.id}"]`)).toHaveAttribute('aria-pressed', 'false')
-      await ui(picker.locator(`[data-pilot-id="${person.id}"] .pilot-person-copy > small`).first()).toHaveText(t('zh-CN', 'characters.customSummary', { count: 0 }))
+      await ui(selectedRow).toHaveAttribute('aria-pressed', 'false')
+      for (const [id, count] of [[changed.id, 0], [counted.id, 2], [zero.id, 0]] as const) {
+        const row = picker.locator(`[data-pilot-id="${id}"]`)
+        await ui(row.locator('.pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.customSummary', { count }))
+        await ui(row.locator('.pilot-person-sp')).toHaveText(t('zh-CN', 'characters.groupPoints', { points: '—' }))
+      }
+      await ui(picker.locator('[data-pilot-id="all5"] .pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.builtinUnknown'))
+      await ui(picker.locator('[data-pilot-id="none"] .pilot-person-copy > small').first()).toHaveText(t('zh-CN', 'characters.builtinSummary', { count: 0 }))
       await page.keyboard.press('Escape')
       expect(await exchanges()).toEqual(beforeReopen)
       expect(JSON.parse((await disk())!)).toEqual(saved)
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(updatedRoster)
       await ui(trigger).toHaveAttribute('title', person.name)
       expect(errors).toEqual([])
       actual.exchanges = await exchanges(); actual.saved = saved; actual.errors = errors
