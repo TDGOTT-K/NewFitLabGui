@@ -167,6 +167,46 @@ test('applied plan follows explicit identity through edits, source changes, and 
   await page.keyboard.press('Escape')
 })
 
+test('Save As New keeps the applied original until the acknowledged copy is explicitly applied', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await setup(page)
+  const trigger = page.locator('#implant-config')
+  const caption = trigger.locator('.pilot-name')
+  await trigger.click()
+  await menu(page).locator('[data-plan-id="synthetic-a"]').click()
+  await expect(caption).toHaveText(plans[0]!.name)
+  const before = await snapshot(page)
+
+  await trigger.click()
+  await menu(page).locator('.loadout-manage').click()
+  const editor = page.locator('.loadout-dialog')
+  await editor.locator('[data-plan-id="synthetic-a"]').click()
+  await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+  await editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true }).click()
+  await editor.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true }).click()
+  await expect(editor.locator('.plan-editor').getByRole('status')).toContainText(
+    t('en', 'loadouts.savedAsNew', { name: plans[0]!.name + ' · 副本' }),
+  )
+  const saved = await snapshot(page)
+  const library = JSON.parse(saved.library)
+  expect(library.plans.slice(0, -1)).toEqual(plans)
+  expect(saved.draft.id).not.toBe(plans[0]!.id)
+  expect(saved.draft.items).toEqual(plans[0]!.items)
+  expect(library.versions[saved.draft.id]).toEqual({ created: 4, changed: 4 })
+  expect(saved.fitting).toEqual(before.fitting)
+  expect(saved.past).toEqual(before.past)
+
+  await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
+  await expect(editor).toBeHidden()
+  await expect(caption).toHaveText(saved.draft.name)
+  expect((await snapshot(page)).fitting.appliedPlan).toEqual({
+    plan: saved.draft, source: library.versions[saved.draft.id], customized: false,
+  })
+  await trigger.click()
+  await expect(menu(page).locator('[data-plan-id="synthetic-a"]')).toHaveAttribute('aria-checked', 'false')
+  await expect(menu(page).locator('[data-plan-id="' + saved.draft.id + '"]')).toHaveAttribute('aria-checked', 'true')
+})
+
 test('native Save reopens the applied plan on restart with its local source', async ({ baseURL }, info) => {
   test.skip(info.project.name !== 'new')
   const root = mkdtempSync(join(tmpdir(), 'newfitlab-applied-plan-native-'))
