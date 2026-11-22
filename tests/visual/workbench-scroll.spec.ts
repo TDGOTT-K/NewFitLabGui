@@ -1,7 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
-import type { CatalogQuery, CatalogResults } from '../../src/lib/catalog/types'
-import type { PersonalFitBridge, PersonalLibrary } from '../../src/lib/library/personal.svelte'
 
 const draftKey = 'newfitlab.gui.fixture-drafts.v1'
 const panes = ['.fitting', '.inspector', '#tree']
@@ -83,7 +81,7 @@ async function startFixture(page: Page, theme: 'dark' | 'light', controlled = fa
     const search = catalog.search.bind(catalog)
     const control: Window['scrollCatalog'] = { mode: 'full', hold: false, received: 0, finished: 0, release: {} }
     window.scrollCatalog = control
-    catalog.search = async (request: CatalogQuery): Promise<CatalogResults> => {
+    catalog.search = async (request: { query: string }) => {
       const id = ++control.received, mode = control.mode
       // Deliberately finish obsolete replies too. The view owns the guard.
       if (control.hold) await new Promise<void>(resolve => { control.release[id] = resolve })
@@ -213,13 +211,13 @@ test('dirty Cancel preserves the current pane offsets while reopen and deletion 
       hullTypeId: fixture.fits[0]!.shipId, modules: [], drones: [], cargo: null, implants: [], boosters: [],
       skills: { defaultLevel: 0, levels: {} } } }
   await page.addInitScript(record => {
-    const library: PersonalLibrary = { version: 1, fits: [record], selectedId: record.id }
+    const library = { version: 1 as const, fits: [record], selectedId: record.id as string | null }
     window.scrollLibraryWrites = []
     const reply = () => ({ ok: true as const, library: structuredClone(library) })
-    const bridge: PersonalFitBridge = {
+    const bridge = {
       list: async () => reply(),
       save: async () => { window.scrollLibraryWrites.push('save'); return { ok: false, code: 'LIBRARY_IO' } },
-      select: async id => { window.scrollLibraryWrites.push('select'); library.selectedId = id; return reply() },
+      select: async (id: string) => { window.scrollLibraryWrites.push('select'); library.selectedId = id; return reply() },
       delete: async () => { window.scrollLibraryWrites.push('delete'); library.fits = []; library.selectedId = null; return reply() },
     }
     Object.assign(window, { fitlabPersonalFits: bridge })
