@@ -499,6 +499,7 @@ export interface MessageParams {
   'loadouts.implant': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
+  'loadouts.itemCounts': { boosters: string | number; implants: string | number }
   'loadouts.layoutCorrupt': Record<string, never>
   'loadouts.layoutUnavailable': Record<string, never>
   'loadouts.libraryCorrupt': Record<string, never>
@@ -548,6 +549,12 @@ export interface MessageParams {
   'pilotSelection.local': Record<string, never>
   'pilotSelection.snapshot': Record<string, never>
   'pilotSelection.title': Record<string, never>
+  'planPicker.clear': Record<string, never>
+  'planPicker.loading': Record<string, never>
+  'planPicker.manage': Record<string, never>
+  'planPicker.saved': Record<string, never>
+  'planPicker.search': Record<string, never>
+  'planPicker.searchLabel': Record<string, never>
   'sandbox.all': Record<string, never>
   'sandbox.api': Record<string, never>
   'sandbox.apiDescription': Record<string, never>

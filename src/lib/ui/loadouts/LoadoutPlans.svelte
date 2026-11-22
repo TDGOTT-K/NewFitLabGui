@@ -8,6 +8,7 @@
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
+  import { planItemCounts } from '../../loadouts/summary'
   import { projectPlanTree, readPlanLayout, type PlanLayout, type PlanFolder } from '../../loadouts/layout'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
@@ -279,8 +280,12 @@
 
 {#snippet planRows(plans: LoadoutPlan[])}
   {#each plans as plan (plan.id)}
+    {@const counts = planItemCounts(plan.items)}
     <button data-plan-id={plan.id} class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id}
-      disabled={editor.busy} onclick={() => choose(plan)}><span translate="no">{plan.name}</span></button>
+      disabled={editor.busy} onclick={() => choose(plan)}>
+      <span class="plan-entry-name" translate="no" title={plan.name}>{plan.name}</span>
+      <small class="plan-entry-counts">{t('loadouts.itemCounts', counts)}</small>
+    </button>
   {/each}
 {/snippet}
 {#snippet folderRows(folders: PlanFolder[], depth: number)}
@@ -383,7 +388,9 @@
   .plan-tree-group > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
   .plan-tree-children { border-inline-start: 1px solid var(--line); margin: 0 0 4px 5px; padding-inline-start: 8px; }
   .plan-tree-children.deep { margin-inline-start: 0; padding-inline-start: 2px; }
-  .plan-tree-children > button { display: block; padding: 6px 8px; white-space: normal; overflow-wrap: anywhere; }
+  .plan-tree-children > button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; min-width: 0; padding: 6px 8px; }
+  .plan-entry-name { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plan-entry-counts { flex: 0 1 auto; min-width: 0; max-width: 100%; }
   .plan-tree-empty { font-size: 11px; color: var(--muted); padding: 6px 8px; display: block; }
   .selected { border-color: var(--accent); }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }

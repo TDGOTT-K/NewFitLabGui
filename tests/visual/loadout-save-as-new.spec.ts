@@ -23,8 +23,11 @@ async function prepare(page: Page, locale: Language, theme: string, surface: Sur
   }, { key, plans, locale, theme })
   await page.goto(url); if (native) await page.reload()
   await instrument(page)
-  if (surface === 'fitting') { await page.locator('.library-row').first().click(); await page.locator('#implant-config').click() }
-  else {
+  if (surface === 'fitting') {
+    await page.locator('.library-row').first().click()
+    await page.locator('#implant-config').click()
+    await page.locator('#plan-picker .loadout-manage').click()
+  } else {
     await page.getByRole('link', { name: t(locale, 'shell.characters'), exact: true }).click()
     await page.locator('#plans-tab').click()
   }
@@ -81,7 +84,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     const name = editor.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })
     const more = editor.getByRole('button', { name: t(locale, 'loadouts.moreActions'), exact: true })
     const action = root.getByRole('menuitem', { name: t(locale, 'loadouts.saveAsNew'), exact: true })
-    await root.locator('.plan-list button').filter({ hasText: /^Fixture Alpha$/ }).click()
+    await root.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click()
     await name.fill('Saved Alpha')
     const before = await state(page, surface)
     await editor.getByRole('button', { name: t(locale, 'characters.save'), exact: true }).click()
@@ -98,7 +101,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     expect(first.plan.id).not.toBe('alpha'); expect(first.plan.id).not.toBe('beta')
     expect(first.dirty).toBe(false); expect(first.baseline).toBe(JSON.stringify(first.plan)); expect(first.revision).toBe(9)
     expect(library.plans).toEqual([...JSON.parse(same.raw).plans, first.plan])
-    await expect(root.locator('.plan-list [aria-pressed="true"]')).toHaveText(first.plan.name)
+    await expect(root.locator('.plan-list [aria-pressed="true"] .plan-entry-name')).toHaveText(first.plan.name)
     await expect(editor.locator('[role="status"]')).toContainText(t(locale, 'loadouts.savedAsNew', { name: first.plan.name }))
     independent(before, first)
     await name.fill('Dirty independent copy'); await more.click()
@@ -121,7 +124,7 @@ for (const theme of ['dark', 'light']) {
     const more = editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true })
     const save = root.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true })
     const rollback = root.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true })
-    await root.locator('.plan-list button').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill('Saved Alpha')
+    await root.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill('Saved Alpha')
     await more.click(); await expect(save).toBeFocused()
     await page.keyboard.press('ArrowDown'); await expect(rollback).toBeFocused()
     await page.keyboard.press('ArrowDown'); await expect(save).toBeFocused()
@@ -136,7 +139,7 @@ for (const theme of ['dark', 'light']) {
     })).toEqual({ width: '205px', padding: '5px', font: '12px', itemPadding: '9px', tokenColor: true, tokenPanel: true, overflow: false, fits: true })
     await page.keyboard.press('Escape'); await expect(menu).not.toBeVisible(); await expect(more).toBeFocused()
     await more.click(); await save.click(); await expect(name).toHaveValue('Saved Alpha · 副本 2')
-    await root.locator('.plan-list button').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill('Saved Alpha')
+    await root.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill('Saved Alpha')
     await more.click(); await save.click(); await expect(name).toHaveValue('Saved Alpha · 副本 3')
     // A saved clean copy survives route reentry and a new document; selection
     // after document reload stays explicit (#239 is not bundled).
@@ -148,7 +151,7 @@ for (const theme of ['dark', 'light']) {
     await page.locator('#plans-tab').click()
     await expect(name).toHaveValue(saved.plan.name)
     await page.reload(); await instrument(page); await page.locator('#plans-tab').click()
-    await root.locator('.plan-list button').filter({ hasText: saved.plan.name }).click()
+    await root.locator('.plan-list').getByText(saved.plan.name, { exact: true }).click()
     await expect(name).toHaveValue(saved.plan.name)
     const reopened = await state(page, 'characters')
     expect(reopened.plan).toEqual(saved.plan); expect(reopened.raw).toBe(saved.raw); expect(reopened.dirty).toBe(false)
@@ -159,7 +162,7 @@ for (const failure of ['blank', 'unsupported', 'conflict', 'corrupt', 'unavailab
   test(`Save As New preserves exact draft and originals on ${failure}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, 'en', 'dark', 'characters'), name = root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
-    await root.locator('.plan-list button').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill(failure === 'blank' ? ' ' : 'Dirty original')
+    await root.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click(); await name.fill(failure === 'blank' ? ' ' : 'Dirty original')
     await page.evaluate(async failure => {
       const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
       const fixture = (window as unknown as { planSaveFixture: { failRead: boolean; failWrite: boolean } }).planSaveFixture
@@ -218,7 +221,7 @@ test('native sandboxed Save As New survives normal exit and a fresh runtime on t
     expect(await page.evaluate(() => ({ nodeRequire: typeof Reflect.get(window, 'require'), nodeProcess: typeof Reflect.get(window, 'process') })))
       .toEqual({ nodeRequire: 'undefined', nodeProcess: 'undefined' })
     const panel = await prepare(page, 'en', 'dark', 'characters', baseURL! + '/#library', true)
-    await panel.locator('.plan-list button').filter({ hasText: /^Fixture Alpha$/ }).click()
+    await panel.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click()
     const before = await state(page, 'characters')
     await panel.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true }).click()
     await panel.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true }).click()
@@ -233,7 +236,7 @@ test('native sandboxed Save As New survives normal exit and a fresh runtime on t
     await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
     const panel = await prepare(page, 'en', 'dark', 'characters', baseURL! + '/#library', true)
     expect((await state(page, 'characters')).raw).toBe(saved.raw)
-    await panel.locator('.plan-list button').filter({ hasText: saved.plan.name }).click()
+    await panel.locator('.plan-list').getByText(saved.plan.name, { exact: true }).click()
     const reopened = await state(page, 'characters')
     expect(reopened.plan).toEqual(saved.plan); expect(reopened.baseline).toBe(JSON.stringify(saved.plan)); expect(reopened.dirty).toBe(false)
     const closed = app.waitForEvent('close'); await page.locator('.window-close').click(); await closed; await root.waitForExit()
