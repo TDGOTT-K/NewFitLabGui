@@ -16,7 +16,7 @@ import { sameDraftValue } from './draft-values'
 import { WorkbenchComputation } from './computation.svelte'
 import { DerivedComputation, type TargetProfile } from './derived.svelte'
 import { EquipmentPreview, type PreviewSource } from './equipment-preview.svelte'
-import { applyPlan, type LoadoutPlan } from '../loadouts/model'
+import { applyPlan, type AppliedPlan, type LoadoutPlan, type PlanVersion } from '../loadouts/model'
 import { copyProfile, validProfile, type GuiCharacter } from '../characters/model'
 
 /** Only typed local diagnostics and the existing safe Host codes cross the UI edge. */
@@ -143,8 +143,9 @@ export class WorkbenchStore {
   private applying = false
   // A replacement can reuse the same record id. Unlike revision (every edit),
   // this identifies the editable draft lifetime that owns an async Save.
-  private draftGeneration = 0
+  private draftGeneration = $state(0)
   constructor() { this.markSaved(this.snapshot()) }
+  get viewOwner() { return `${this.draftGeneration}:${this.fit.id}` }
   get canSaveFullDraft() { return !!personalLibrary.bridge }
   get dirty() { return !this.editorDeleted && (this.pendingCount > 0 || !sameDraftValue(this.snapshot(), this.baselines.get(this.fit.id))) }
   private markSaved(snapshot: Snapshot) {
@@ -267,7 +268,8 @@ export class WorkbenchStore {
   private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
     failure: (error: unknown) => WorkbenchNotice = fittingFailure,
-    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>): Promise<boolean> {
+    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false)
     this.equipmentPreview.cancel()
     if (client !== this.catalogClient) {
       this.message = { kind: 'cancelled', notice: cancellation.catalog }
@@ -278,7 +280,15 @@ export class WorkbenchStore {
     const cancelled = new Promise<void>(resolve => { edit.cancel = resolve })
     this.pendingEdits.add(edit)
     this.pendingCount = this.pendingEdits.size
-    const run = this.editQueue.then(async () => {
+    // Optional connected UI ownership cancels only this request, not unrelated
+    // queued edits. Existing callers retain the same ordered admission path.
+    const abort = () => {
+      if (!this.pendingEdits.delete(edit)) return
+      edit.cancel(); this.pendingCount = this.pendingEdits.size
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    const predecessor = this.editQueue
+    const run = predecessor.then(async () => {
       if (!this.pendingEdits.has(edit)) return false
       try {
         const next = await apply($state.snapshot(this.fitting))
@@ -292,8 +302,10 @@ export class WorkbenchStore {
         return false
       }
     })
-    const done = Promise.race([run, cancelled.then(() => false)]).then(applied => { this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size; return applied })
-    this.editQueue = done.then(() => {})
+    const done = Promise.race([run, cancelled.then(() => false)]).then(applied => { signal?.removeEventListener('abort', abort); this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size; return applied })
+    // A queued cancellation can settle its caller immediately. Subsequent edits
+    // still have to wait for the predecessor to commit or be cancelled.
+    this.editQueue = predecessor.then(() => done).then(() => {})
     return done
   }
   private editFitting(apply: (current: FittingState) => FittingState, message: Message) {
@@ -307,11 +319,18 @@ export class WorkbenchStore {
       : { key: 'fitting.importImmutable', params: {} } satisfies Message
     return true
   }
-  async applyLoadout(plan: LoadoutPlan): Promise<boolean> {
+  async applyLoadout(plan: LoadoutPlan | null, options: { signal?: AbortSignal; source?: PlanVersion; customized?: boolean } = {}): Promise<boolean> {
+    if (options.signal?.aborted) return false
     if (this.importedEquipment()) return false
-    const selected = structuredClone($state.snapshot(plan)), client = this.catalogClient, engine = this.engineClient
+    const selected = plan ? structuredClone($state.snapshot(plan)) : null
+    const source = options.source && structuredClone(options.source)
+    const applied: AppliedPlan | undefined = selected
+      ? { plan: selected, ...(source ? { source } : {}), customized: !source || !!options.customized }
+      : undefined
+    const client = this.catalogClient, engine = this.engineClient
     return this.enqueueEdit(async current => {
-      const next = await applyPlan(current, selected, client)
+      const next = await applyPlan(current, selected ?? { id: 'clear', name: 'clear', items: [] }, client)
+      if (options.signal?.aborted) throw new FittingUnavailable({ key: 'fitting.leave', params: {} } satisfies Message)
       // Validate the complete candidate, not a detached loadout. Warnings remain
       // visible in the normal computation; errors/unavailable never replace a fit.
       const result = await engine.evaluateFit(engineInput(next))
@@ -319,8 +338,10 @@ export class WorkbenchStore {
       if (engine !== this.engineClient || result.schemaVersion !== HOST_SCHEMA || !hasValues || result.issues.some(i => i.severity === 'error' || i.code === 'ENGINE_UNAVAILABLE')) {
         throw new FittingUnavailable({ key: 'loadouts.evaluationFailed', params: {} } satisfies Message)
       }
+      if (applied) next.appliedPlan = applied
+      else delete next.appliedPlan
       return next
-    }, { key: 'loadouts.applied', params: {} } satisfies Message, client)
+    }, { key: 'loadouts.applied', params: {} } satisfies Message, client, fittingFailure, undefined, options.signal)
   }
   importShare(fit: PortableFit, options: { signal?: AbortSignal } = {}) {
     if (options.signal?.aborted) return Promise.resolve(false)
@@ -503,6 +524,7 @@ export class WorkbenchStore {
     this.fit = { ...displayIdentity({ ...source, shipId: input.hullTypeId }), ...metadata(source) }
     this.fitting = fittingFromInput(input)
     if (source.share) this.fitting.share = structuredClone($state.snapshot(source.share))
+    else if (source.appliedPlan) this.fitting.appliedPlan = structuredClone($state.snapshot(source.appliedPlan))
     this.past = []; this.future = []; this.computation.invalidate()
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
     this.personalStatus = { key: 'personal.saved', params: {} } satisfies Message
@@ -543,6 +565,7 @@ export class WorkbenchStore {
       return copyPayload({ ...snapshot.metadata, characterName: this.fit.characterName,
         ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.appliedPlan ? { appliedPlan: snapshot.fitting.appliedPlan } : {}),
         ...(snapshot.fitting.share ? { share: snapshot.fitting.share } : {}) })
     }
     const saved = personalLibrary.fits.find(fit => fit.id === id)
@@ -563,6 +586,7 @@ export class WorkbenchStore {
       const record: PersonalFit = { id, ...metadata(snapshot.metadata), characterName: this.fit.characterName,
         ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.appliedPlan ? { appliedPlan: snapshot.fitting.appliedPlan } : {}),
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       const saved = await personalLibrary.save(record)
       // A successful disk write is still acknowledged to its caller, but cannot
@@ -604,6 +628,7 @@ export class WorkbenchStore {
       const record: PersonalFit = { id, ...metadata(snapshot.metadata), name, characterName: this.fit.characterName,
         ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.appliedPlan ? { appliedPlan: snapshot.fitting.appliedPlan } : {}),
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       if (!await personalLibrary.save(record)) return false
       if (generation === this.draftGeneration && this.fit.id === id) {
@@ -647,6 +672,7 @@ export class WorkbenchStore {
       const record: PersonalFit = { id, ...metadata(snapshot.metadata), notes, characterName: this.fit.characterName,
         ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
         request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+        ...(snapshot.fitting.appliedPlan ? { appliedPlan: snapshot.fitting.appliedPlan } : {}),
         ...(snapshot.fitting.share ? { share: structuredClone(snapshot.fitting.share) } : {}) }
       if (!await personalLibrary.save(record)) return false
       promote()

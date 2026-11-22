@@ -59,6 +59,7 @@ test('fixture identity, navigation and pending engine/component boundaries', asy
   await expect(page.locator('#pilot')).toBeFocused()
   for (const selector of ['#implant-config', '.scenario-context']) {
     await page.locator(selector).click()
+    if (selector === '#implant-config') await page.locator('#plan-picker .loadout-manage').click()
     const notice = page.getByRole('dialog', { name: '功能尚未接入' })
     await expect(notice).toContainText('尚未接入')
     await page.keyboard.press('Escape')

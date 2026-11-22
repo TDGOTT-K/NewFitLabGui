@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CatalogClient } from '../catalog/types'
 import { emptyFitting, engineInput } from '../workbench/fitting'
-import { applyPlan, installPlanItem, LOADOUT_KEY, planFromInput, readPlans, validPlan, writePlans, type LoadoutPlan } from './model'
+import { appliedPlanStatus, applyPlan, installPlanItem, LOADOUT_KEY, planFromInput, planVersion, readPlans, validPlan, writePlans, type LoadoutPlan } from './model'
 
 const plan: LoadoutPlan = { id: 'synthetic-plan', name: 'Opaque <b>{count} $&</b>', items: [
   { typeId: 19540, kind: 'implant', slot: 1 }, { typeId: 9950, kind: 'booster', slot: 1 },
@@ -54,6 +54,35 @@ describe('independent GUI loadout library', () => {
   function storage(raw: string | null = null) {
     return { getItem: vi.fn((_key: string) => raw), setItem: vi.fn((_key: string, value: string) => { raw = value }) }
   }
+  it('versions saved sources independently and distinguishes updates from replacements and customizations', () => {
+    const twin = { ...plan, id: 'same-contents' }
+    const legacy = { version: 1 as const, revision: 5, plans: [plan, twin] }
+    const s = storage(JSON.stringify(legacy))
+    const applied = { plan: structuredClone(plan), source: planVersion(legacy, plan.id), customized: false }
+    const write = (base: typeof legacy, plans: LoadoutPlan[]) => {
+      const result = writePlans(s, base, plans)
+      if (!result.ok) throw new Error(result.reason)
+      return result.data
+    }
+    const status = (data: typeof legacy & { versions?: Record<string, ReturnType<typeof planVersion>> }, row = plan) =>
+      appliedPlanStatus(applied, row, planVersion(data, row.id))
+    expect(status(legacy)).toBe('current')
+    expect(status(legacy, twin)).toBeUndefined()
+    const unrelated = write(legacy, [plan, { ...twin, name: 'Renamed twin' }])
+    expect(status(unrelated)).toBe('current')
+    const renamed = { ...plan, name: 'New saved name' }
+    const edited = write(unrelated, [renamed, twin])
+    expect(status(edited, renamed)).toBe('updated')
+    const version = planVersion(edited, plan.id)
+    expect(appliedPlanStatus({ ...applied, customized: true }, renamed, version)).toBe('customized')
+    expect(appliedPlanStatus({ plan, customized: true }, renamed, version)).toBeUndefined()
+    const reverted = write(edited, [plan, twin])
+    expect(status(reverted)).toBe('updated')
+    const removed = write(reverted, [twin])
+    const replacement = write(removed, [plan, twin])
+    expect(status(replacement)).toBeUndefined()
+    expect(applied.plan).toEqual(plan)
+  })
   it('creates, edits, reopens and deletes only its own allowlisted key', () => {
     const s = storage(), empty = readPlans(s)
     expect(empty.status).toBe('ok')
