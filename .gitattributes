@@ -1,0 +1,3 @@
+# Reviewed upstream contracts are compared byte-for-byte to the immutable Host artifact.
+# Preserve the producer's actual bytes through Git, including Windows checkouts.
+src/lib/engine/contracts/*.schema.json -text

@@ -157,7 +157,7 @@ describe('actual workflow failure policy', () => {
     ] as const) {
       expect(createHash('sha256').update(readFileSync(resolve(file), 'utf8').replaceAll('\r\n', '\n')).digest('hex'), file).toBe(sha256)
     }
-    expect(workflow).toContain('    timeout-minutes: 40\n')
+    expect(workflow).toContain('    timeout-minutes: 75\n')
     expect(workflow).not.toMatch(/VITEST_(?:MIN|MAX)_FORKS/)
     for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --workers=1 --reporter=list']) {
       expect(steps.find(step => step.startsWith(`run: ${command}\n`))).toBeDefined()

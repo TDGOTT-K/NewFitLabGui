@@ -1,6 +1,8 @@
 const { spawn } = require('node:child_process')
 
-const METHODS = new Set(['fit.evaluate', 'catalog.search', 'catalog.type', 'catalog.charges', 'engine.info'])
+const METHODS = new Set(['fit.evaluate', 'catalog.search', 'catalog.type', 'catalog.charges', 'engine.info',
+  'fit.capacitorUsage', 'fit.capacitorAverage', 'fit.capacitorDiscrete', 'fit.turretApplication', 'fit.missileApplication',
+  'catalog.description', 'catalog.traits', 'catalog.effects', 'skills.projectPoints', 'skills.adjustPrerequisites'])
 class HostError extends Error {
   constructor(code, message, data) {
     super(message)

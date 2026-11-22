@@ -53,6 +53,7 @@ export interface MessageParams {
   'catalog.abyssEntry': Record<string, never>
   'catalog.abyssHint': Record<string, never>
   'catalog.abyssUnavailable': Record<string, never>
+  'catalog.attributeIdentity': { id: string | number }
   'catalog.attributeLabel': Record<string, never>
   'catalog.attributeMetadata': Record<string, never>
   'catalog.browserTitle': Record<string, never>
@@ -63,8 +64,11 @@ export interface MessageParams {
   'catalog.clearFilter': Record<string, never>
   'catalog.closeNotice': Record<string, never>
   'catalog.demoCapability': Record<string, never>
+  'catalog.dischargeAttribute': Record<string, never>
   'catalog.disconnectedHint': Record<string, never>
   'catalog.droneFilter': Record<string, never>
+  'catalog.durationAttribute': Record<string, never>
+  'catalog.effectIdentity': Record<string, never>
   'catalog.engineConnectionFailed': { code: string | number }
   'catalog.engineCountHint': Record<string, never>
   'catalog.engineDisconnected': { code: string | number }
@@ -88,21 +92,33 @@ export interface MessageParams {
   'catalog.loadedItemCount': { count: number }
   'catalog.loading': Record<string, never>
   'catalog.loadingMore': Record<string, never>
+  'catalog.locateItem': Record<string, never>
+  'catalog.located': { name: string | number }
   'catalog.menuLabel': Record<string, never>
   'catalog.metadataReady': Record<string, never>
   'catalog.metadataUnavailable': Record<string, never>
+  'catalog.minimumPointsNote': Record<string, never>
+  'catalog.minimumSkillPoints': Record<string, never>
+  'catalog.miscBonuses': Record<string, never>
+  'catalog.modifiedAttribute': Record<string, never>
+  'catalog.modifyingAttribute': Record<string, never>
   'catalog.moreFailed': Record<string, never>
+  'catalog.noDeclarations': Record<string, never>
   'catalog.noLoadedMatches': Record<string, never>
   'catalog.noMatches': Record<string, never>
   'catalog.noticeTitle': Record<string, never>
+  'catalog.operation': Record<string, never>
   'catalog.rackCapability': Record<string, never>
   'catalog.rackFilter': { index: string | number; rack: string | number }
+  'catalog.rangeAttribute': Record<string, never>
   'catalog.requirementsCapability': Record<string, never>
+  'catalog.roleBonuses': Record<string, never>
   'catalog.searchFailed': Record<string, never>
   'catalog.searchLabel': Record<string, never>
   'catalog.searchPlaceholder': Record<string, never>
   'catalog.shipAction': { name: string | number }
   'catalog.sourceMetadata': Record<string, never>
+  'catalog.staticDeclarations': Record<string, never>
   'catalog.unavailable': Record<string, never>
   'catalog.unavailableLabel': Record<string, never>
   'catalog.unitLabel': Record<string, never>
@@ -176,6 +192,10 @@ export interface MessageParams {
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.prerequisiteMode': Record<string, never>
+  'characters.prerequisiteRaise': { from: string | number; name: string | number; to: string | number }
+  'characters.prerequisiteReceipt': { raised: string | number; unavailable: string | number }
+  'characters.prerequisiteUnavailable': { name: string | number; reason: string | number }
   'characters.preset': { level: string | number }
   'characters.presetFailed': Record<string, never>
   'characters.rename': Record<string, never>
@@ -202,6 +222,31 @@ export interface MessageParams {
   'characters.ungrouped': Record<string, never>
   'characters.unsaved': Record<string, never>
   'characters.views': Record<string, never>
+  'derived.angular': Record<string, never>
+  'derived.application': Record<string, never>
+  'derived.applicationBoundary': Record<string, never>
+  'derived.applyTarget': Record<string, never>
+  'derived.average': Record<string, never>
+  'derived.averageStable': { value: string | number }
+  'derived.averageUnstable': Record<string, never>
+  'derived.capBoundary': Record<string, never>
+  'derived.capacitor': Record<string, never>
+  'derived.clearTarget': Record<string, never>
+  'derived.curvePending': Record<string, never>
+  'derived.discrete': Record<string, never>
+  'derived.discreteFailure': { seconds: string | number }
+  'derived.discreteStable': { value: string | number }
+  'derived.missile': Record<string, never>
+  'derived.peak': Record<string, never>
+  'derived.previewUnavailable': Record<string, never>
+  'derived.range': Record<string, never>
+  'derived.selectModule': Record<string, never>
+  'derived.signature': Record<string, never>
+  'derived.speed': Record<string, never>
+  'derived.subtotal': Record<string, never>
+  'derived.targetInvalid': Record<string, never>
+  'derived.turret': Record<string, never>
+  'derived.usage': Record<string, never>
   'draftGuard.cancel': Record<string, never>
   'draftGuard.changedDuringSave': Record<string, never>
   'draftGuard.discard': Record<string, never>
@@ -449,17 +494,21 @@ export interface MessageParams {
   'loadouts.discarded': Record<string, never>
   'loadouts.draft': Record<string, never>
   'loadouts.empty': Record<string, never>
+  'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
   'loadouts.implant': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
   'loadouts.itemCounts': { boosters: string | number; implants: string | number }
+  'loadouts.layoutCorrupt': Record<string, never>
+  'loadouts.layoutUnavailable': Record<string, never>
   'loadouts.libraryCorrupt': Record<string, never>
   'loadouts.libraryUnavailable': Record<string, never>
   'loadouts.more': Record<string, never>
   'loadouts.moreActions': Record<string, never>
   'loadouts.name': Record<string, never>
   'loadouts.new': Record<string, never>
+  'loadouts.noMatchingPlans': Record<string, never>
   'loadouts.remove': { typeId: string | number }
   'loadouts.restorePrompt': { name: string | number }
   'loadouts.restoreSaved': Record<string, never>
@@ -468,6 +517,7 @@ export interface MessageParams {
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
   'loadouts.storageFailed': Record<string, never>
+  'loadouts.ungrouped': Record<string, never>
   'loadouts.useCurrent': Record<string, never>
   'personal.cancel': Record<string, never>
   'personal.cancelled': Record<string, never>
