@@ -61,9 +61,12 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
     workbench.engineClient = { evaluateFit: async () => { effects.evaluations++; throw new Error('synthetic-unavailable') } }
   }, plans.flatMap(plan => plan.items.map(item => item.typeId)))
   if (surface === 'characters') {
-    await page.locator('header a[href="#characters"]').click()
+    await page.getByRole('link', { name: t(locale, 'shell.characters'), exact: true }).click()
     await page.locator('#plans-tab').click()
-  } else await page.locator('#implant-config').click()
+  } else {
+    await page.locator('#implant-config').click()
+    await page.locator('#plan-picker .loadout-manage').click()
+  }
   const root = page.locator(surface === 'characters'
     ? '#plans-panel .connected-plans .loadout-plans' : '.loadout-dialog .loadout-plans')
   await expect(root.locator('.plan-list [data-plan-id]')).toHaveCount(4)
