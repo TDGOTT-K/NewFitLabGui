@@ -20,7 +20,10 @@ async function setup(page: Page, theme: string, mode: Mode = 'saved', retained?:
     // Opening the existing sample retains its metadata. Seed those same bytes
     // so the test can compare storage before and after fitting entry.
     localStorage.setItem(draftKey, JSON.stringify(fitDraft))
-    if (mode !== 'missing') localStorage.setItem(key, mode === 'corrupt' ? '{damaged fixture' : JSON.stringify(mode === 'empty' ? { ...library, plans: [] } : library))
+    if (mode !== 'missing') {
+      const initial = mode === 'empty' ? { version: library.version, revision: library.revision, plans: [] } : library
+      localStorage.setItem(key, mode === 'corrupt' ? '{damaged fixture' : JSON.stringify(initial))
+    }
     const get = Storage.prototype.getItem, set = Storage.prototype.setItem
     ;(window as unknown as { entryWrites: string[] }).entryWrites = []
     Storage.prototype.getItem = function (name) {
