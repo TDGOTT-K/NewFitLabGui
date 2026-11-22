@@ -7,6 +7,8 @@
   "planPicker.clear": "Без плана",
   "planPicker.saved": "Сохранённые планы",
   "planPicker.manage": "Управление планами…",
+  "planPicker.customized": "Изменено",
+  "planPicker.updated": "Есть сохранённое обновление",
   "equipmentPreview.waiting": "Дождитесь расчёта текущей конфигурации и наведите снова",
   "equipmentPreview.calculating": "Расчёт предпросмотра…",
   "equipmentPreview.unavailable": "Предпросмотр недоступен; конфигурация не изменена.",

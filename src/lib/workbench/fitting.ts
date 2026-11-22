@@ -2,6 +2,7 @@ import type { CatalogClient, CatalogFilter } from '../catalog/types'
 import type { FitDrone, FitInput, FitModule, ModuleState, Rack } from '../engine/types'
 import type { PortableFit } from '../share/types'
 import type { Message } from '../i18n/keyed/messages'
+import type { AppliedPlan } from '../loadouts/model'
 
 export interface CargoEntry { typeId: number; count: number }
 /** GUI inventories project into the complete Host request at evaluation time. */
@@ -9,6 +10,8 @@ export interface FittingState {
   input: Omit<FitInput, 'drones' | 'cargo'>
   drones: FitDrone[]
   cargo: CargoEntry[]
+  /** GUI-local provenance for the committed implant and booster arrays. */
+  appliedPlan?: AppliedPlan
   /** Immutable portable import snapshot, including fields not expressible by fit-eval-v1. */
   share?: PortableFit
   cargoForm?: 'absent' | 'null'

@@ -41,7 +41,7 @@ describe('ordered loadout application', () => {
     s.catalogClient = { ...catalog, loadout: vi.fn(() => pending.promise) }
     const before = s.snapshot(), first = s.applyLoadout(plan, { signal: controller.signal })
     await vi.waitFor(() => expect(s.catalogClient.loadout).toHaveBeenCalledTimes(1))
-    const second = s.applyLoadout({ ...plan, items: [] })
+    const second = s.applyLoadout(null)
     controller.abort(); expect(await first).toBe(false); expect(await second).toBe(true)
     expect(s.engineClient.evaluateFit).toHaveBeenCalledTimes(1)
     pending.resolve({ status: 'available', value: { kind: 'implant', slot: 1 } })
@@ -56,7 +56,7 @@ describe('ordered loadout application', () => {
     s.engineClient = { evaluateFit: vi.fn(() => ++calls === 1 ? pending.promise : Promise.resolve(result)) }
     const first = s.applyLoadout(plan, { signal: controller.signal })
     await vi.waitFor(() => expect(s.engineClient.evaluateFit).toHaveBeenCalledTimes(1))
-    const second = s.applyLoadout({ ...plan, items: [] })
+    const second = s.applyLoadout(null)
     controller.abort(); expect(await first).toBe(false); expect(await second).toBe(true)
     const after = s.snapshot(), history = JSON.parse(JSON.stringify(s.past))
     pending.resolve(result); await Promise.resolve(); await Promise.resolve()
@@ -74,7 +74,7 @@ describe('ordered loadout application', () => {
     s.engineClient = { evaluateFit }
     const preceding = s.applyLoadout(plan)
     await started.promise
-    const picker = s.applyLoadout({ ...plan, items: [] }, { signal: controller.signal })
+    const picker = s.applyLoadout(null, { signal: controller.signal })
     controller.abort()
     expect(await picker).toBe(false)
     const following = s.selectCharacter(pilot)
@@ -127,7 +127,7 @@ describe('ordered loadout application', () => {
     expect(s.engineClient.evaluateFit).toHaveBeenCalledWith(s.input)
     s.undo(); expect(s.snapshot()).toEqual(before)
     s.redo(); expect(s.input.implants).toEqual([19540])
-    expect(await s.applyLoadout({ ...plan, items: [] })).toBe(true)
+    expect(await s.applyLoadout(null)).toBe(true)
     expect(s.input.implants).toEqual([]); expect(s.input.boosters).toEqual([])
     s.undo(); expect(s.input.boosters).toEqual([9950])
   })
@@ -173,7 +173,7 @@ describe('ordered loadout application', () => {
   it('serializes queued applications against latest fitting and cancels on catalog replacement', async () => {
     const s = store(), first = deferred<Availability<LoadoutSlot>>()
     s.catalogClient = { ...catalog, loadout: vi.fn(typeId => typeId === 19540 ? first.promise : catalog.loadout!(typeId)) }
-    const a = s.applyLoadout(plan), b = s.applyLoadout({ ...plan, items: [] })
+    const a = s.applyLoadout(plan), b = s.applyLoadout(null)
     await vi.waitFor(() => expect(s.catalogClient.loadout).toHaveBeenCalledTimes(1))
     first.resolve({ status: 'available', value: { kind: 'implant', slot: 1 } })
     expect(await a).toBe(true); expect(await b).toBe(true)
@@ -195,17 +195,34 @@ describe('ordered loadout application', () => {
     }
     Object.defineProperty(personalLibrary, 'bridge', { value: bridge, configurable: true })
     s.engineClient = { evaluateFit: () => pending.promise }
-    const applying = s.applyLoadout(plan), saving = s.savePersonal()
+    const source = { created: 1, changed: 2 }
+    const applying = s.applyLoadout(plan, { source }), saving = s.savePersonal()
     await Promise.resolve()
     expect(bridge.save).not.toHaveBeenCalled()
     pending.resolve(result)
     expect(await applying).toBe(true); expect(await saving).toBe(true)
     const saved = personalLibrary.fits[0]!
     expect(saved.request.implants).toEqual([19540]); expect(saved.request.boosters).toEqual([9950])
+    expect(saved.request).not.toHaveProperty('appliedPlan')
+    expect(saved.appliedPlan).toEqual({ plan, source, customized: false })
     const reloaded = store()
     expect(await reloaded.openPersonal(saved)).toBe(true)
     expect(reloaded.input.implants).toEqual([19540]); expect(reloaded.input.boosters).toEqual([9950])
+    expect(reloaded.fitting.appliedPlan).toEqual(saved.appliedPlan)
     reloaded.fitting.input.implants = []
     expect(saved.request.implants).toEqual([19540])
+  })
+  it('commits explicit identity changes even when item arrays match, and restores them through history', async () => {
+    const s = store(), source = { created: 0, changed: 0 }, twin = { ...plan, id: 'twin' }
+    const selected = structuredClone(plan)
+    expect(await s.applyLoadout(selected, { source })).toBe(true)
+    selected.name = 'Renamed outside the fit'
+    expect(await s.applyLoadout(twin, { source })).toBe(true)
+    expect(s.fitting.appliedPlan?.plan.id).toBe(twin.id)
+    s.undo()
+    expect(s.fitting.appliedPlan).toEqual({ plan, source, customized: false })
+    s.redo()
+    expect(s.fitting.appliedPlan).toEqual({ plan: twin, source, customized: false })
+    expect(s.engineClient.evaluateFit).toHaveBeenNthCalledWith(2, s.input)
   })
 })

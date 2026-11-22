@@ -7,6 +7,8 @@
   "planPicker.clear": "不使用方案",
   "planPicker.saved": "已保存方案",
   "planPicker.manage": "管理方案…",
+  "planPicker.customized": "已自定義",
+  "planPicker.updated": "有已保存的更新",
   "equipmentPreview.waiting": "等待當前裝配計算完成，再懸停預覽",
   "equipmentPreview.calculating": "預覽計算中…",
   "equipmentPreview.unavailable": "預覽不可用；當前裝配未更改。",

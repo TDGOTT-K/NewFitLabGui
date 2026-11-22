@@ -7,6 +7,8 @@
   "planPicker.clear": "プランなし",
   "planPicker.saved": "保存済みプラン",
   "planPicker.manage": "プランを管理…",
+  "planPicker.customized": "カスタマイズ済み",
+  "planPicker.updated": "保存済みの更新あり",
   "equipmentPreview.waiting": "現在の装備計算が完了してから、もう一度ホバーしてください",
   "equipmentPreview.calculating": "プレビューを計算中…",
   "equipmentPreview.unavailable": "プレビューを利用できません。装備は変更されていません。",

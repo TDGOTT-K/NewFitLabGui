@@ -7,6 +7,8 @@
   "planPicker.clear": "No Plan",
   "planPicker.saved": "Saved plans",
   "planPicker.manage": "Manage plans…",
+  "planPicker.customized": "Customized",
+  "planPicker.updated": "Saved update",
   "equipmentPreview.waiting": "Wait for the current fit calculation, then hover again",
   "equipmentPreview.calculating": "Calculating preview…",
   "equipmentPreview.unavailable": "Preview unavailable; the fitting was not changed.",
