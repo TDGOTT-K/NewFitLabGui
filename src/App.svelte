@@ -7,10 +7,31 @@
   import Workbench from './lib/ui/workbench/Workbench.svelte'
   import Characters from './lib/ui/characters/Characters.svelte'
   import Sandbox from './lib/ui/sandbox/Sandbox.svelte'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import type { WorkbenchScroll } from './lib/ui/workbench/pane-scroll'
   import { personalLibrary } from './lib/library/personal.svelte'
   import { workbench } from './lib/workbench/store.svelte'
   import DraftTransitionDialog from './lib/ui/DraftTransitionDialog.svelte'
+
+  let editor = $state<Workbench>()
+  let attachedOwner: string | undefined
+  let savedScroll: { owner: string; offsets: WorkbenchScroll } | undefined
+  const showEditor = $derived(route.current === 'fitting' && !workbench.editorDeleted)
+  $effect.pre(() => {
+    const visible = showEditor, owner = workbench.viewOwner
+    // Capture while the departing panes are still connected and measurable.
+    untrack(() => {
+      if (savedScroll?.owner !== owner) savedScroll = undefined
+      if (visible) attachedOwner = owner
+      else {
+        if (editor && attachedOwner === owner && !workbench.editorDeleted) {
+          savedScroll = { owner, offsets: editor.readScroll() }
+        }
+        attachedOwner = undefined
+      }
+    })
+  })
+  const scrollFor = (owner: string) => savedScroll?.owner === owner ? savedScroll.offsets : undefined
 
   onMount(() => {
     const stopComputation = workbench.startComputation()
@@ -35,8 +56,8 @@
 <AppHeader />
 <Library hidden={route.current !== 'library'} />
 <Characters hidden={route.current !== 'characters'} />
-{#if route.current === 'fitting' && !workbench.editorDeleted}
-  <Workbench />
+{#if showEditor}
+  <Workbench bind:this={editor} reentryScroll={scrollFor(workbench.viewOwner)} />
 {:else if route.current === 'sandbox'}
   <Sandbox />
 {/if}

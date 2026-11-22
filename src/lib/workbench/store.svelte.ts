@@ -143,8 +143,9 @@ export class WorkbenchStore {
   private applying = false
   // A replacement can reuse the same record id. Unlike revision (every edit),
   // this identifies the editable draft lifetime that owns an async Save.
-  private draftGeneration = 0
+  private draftGeneration = $state(0)
   constructor() { this.markSaved(this.snapshot()) }
+  get viewOwner() { return `${this.draftGeneration}:${this.fit.id}` }
   get canSaveFullDraft() { return !!personalLibrary.bridge }
   get dirty() { return !this.editorDeleted && (this.pendingCount > 0 || !sameDraftValue(this.snapshot(), this.baselines.get(this.fit.id))) }
   private markSaved(snapshot: Snapshot) {
