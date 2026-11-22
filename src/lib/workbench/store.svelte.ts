@@ -268,7 +268,8 @@ export class WorkbenchStore {
   private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
     failure: (error: unknown) => WorkbenchNotice = fittingFailure,
-    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>): Promise<boolean> {
+    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false)
     this.equipmentPreview.cancel()
     if (client !== this.catalogClient) {
       this.message = { kind: 'cancelled', notice: cancellation.catalog }
@@ -279,7 +280,15 @@ export class WorkbenchStore {
     const cancelled = new Promise<void>(resolve => { edit.cancel = resolve })
     this.pendingEdits.add(edit)
     this.pendingCount = this.pendingEdits.size
-    const run = this.editQueue.then(async () => {
+    // Optional connected UI ownership cancels only this request, not unrelated
+    // queued edits. Existing callers retain the same ordered admission path.
+    const abort = () => {
+      if (!this.pendingEdits.delete(edit)) return
+      edit.cancel(); this.pendingCount = this.pendingEdits.size
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    const predecessor = this.editQueue
+    const run = predecessor.then(async () => {
       if (!this.pendingEdits.has(edit)) return false
       try {
         const next = await apply($state.snapshot(this.fitting))
@@ -293,8 +302,10 @@ export class WorkbenchStore {
         return false
       }
     })
-    const done = Promise.race([run, cancelled.then(() => false)]).then(applied => { this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size; return applied })
-    this.editQueue = done.then(() => {})
+    const done = Promise.race([run, cancelled.then(() => false)]).then(applied => { signal?.removeEventListener('abort', abort); this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size; return applied })
+    // A queued cancellation can settle its caller immediately. Subsequent edits
+    // still have to wait for the predecessor to commit or be cancelled.
+    this.editQueue = predecessor.then(() => done).then(() => {})
     return done
   }
   private editFitting(apply: (current: FittingState) => FittingState, message: Message) {
@@ -308,11 +319,13 @@ export class WorkbenchStore {
       : { key: 'fitting.importImmutable', params: {} } satisfies Message
     return true
   }
-  async applyLoadout(plan: LoadoutPlan): Promise<boolean> {
+  async applyLoadout(plan: LoadoutPlan, options: { signal?: AbortSignal } = {}): Promise<boolean> {
+    if (options.signal?.aborted) return false
     if (this.importedEquipment()) return false
     const selected = structuredClone($state.snapshot(plan)), client = this.catalogClient, engine = this.engineClient
     return this.enqueueEdit(async current => {
       const next = await applyPlan(current, selected, client)
+      if (options.signal?.aborted) throw new FittingUnavailable({ key: 'fitting.leave', params: {} } satisfies Message)
       // Validate the complete candidate, not a detached loadout. Warnings remain
       // visible in the normal computation; errors/unavailable never replace a fit.
       const result = await engine.evaluateFit(engineInput(next))
@@ -321,7 +334,7 @@ export class WorkbenchStore {
         throw new FittingUnavailable({ key: 'loadouts.evaluationFailed', params: {} } satisfies Message)
       }
       return next
-    }, { key: 'loadouts.applied', params: {} } satisfies Message, client)
+    }, { key: 'loadouts.applied', params: {} } satisfies Message, client, fittingFailure, undefined, options.signal)
   }
   importShare(fit: PortableFit, options: { signal?: AbortSignal } = {}) {
     if (options.signal?.aborted) return Promise.resolve(false)

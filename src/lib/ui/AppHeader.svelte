@@ -4,6 +4,7 @@
   import identity from './public-identity.json'
   import { tick } from 'svelte'
   import { route, type Route } from '../router.svelte'
+  import { workbench } from '../workbench/store.svelte'
   import { theme } from '../theme.svelte'
   import WindowControls from './WindowControls.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
@@ -29,6 +30,9 @@
     { route: 'library', label: { key: 'shell.library', params: {} } satisfies Message },
     { route: 'sandbox', label: { key: 'shell.sandbox', params: {} } satisfies Message },
   ]
+  const libraryTarget = $derived(
+    route.current === 'characters' && !workbench.editorDeleted ? route.lastWorkPage : 'library'
+  )
 </script>
 
 <header>
@@ -41,7 +45,7 @@
   </div>
   <nav class="main-navigation" aria-label={t('header.navigation')}>
     {#each primary as item (item.route)}
-      <a href="#{item.route}" aria-current={route.current === item.route ||
+      <a href="#{item.route === 'library' ? libraryTarget : item.route}" aria-current={route.current === item.route ||
         (route.current === 'fitting' && item.route === 'library') ? 'page' : undefined}>{renderMessage(item.label)}</a>
     {/each}
   </nav>
