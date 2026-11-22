@@ -286,7 +286,8 @@ export class WorkbenchStore {
       edit.cancel(); this.pendingCount = this.pendingEdits.size
     }
     signal?.addEventListener('abort', abort, { once: true })
-    const run = this.editQueue.then(async () => {
+    const predecessor = this.editQueue
+    const run = predecessor.then(async () => {
       if (!this.pendingEdits.has(edit)) return false
       try {
         const next = await apply($state.snapshot(this.fitting))
@@ -301,7 +302,9 @@ export class WorkbenchStore {
       }
     })
     const done = Promise.race([run, cancelled.then(() => false)]).then(applied => { signal?.removeEventListener('abort', abort); this.pendingEdits.delete(edit); this.pendingCount = this.pendingEdits.size; return applied })
-    this.editQueue = done.then(() => {})
+    // A queued cancellation can settle its caller immediately. Subsequent edits
+    // still have to wait for the predecessor to commit or be cancelled.
+    this.editQueue = predecessor.then(() => done).then(() => {})
     return done
   }
   private editFitting(apply: (current: FittingState) => FittingState, message: Message) {

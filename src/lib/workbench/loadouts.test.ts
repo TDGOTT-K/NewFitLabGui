@@ -63,6 +63,38 @@ describe('ordered loadout application', () => {
     expect(s.snapshot()).toEqual(after); expect(s.past).toEqual(history)
     expect(s.snapshot().fitting).toEqual(before.fitting)
   })
+  it('an aborted queued picker lets the preceding edit finish before the following edit', async () => {
+    const s = store(), started = deferred<void>(), release = deferred<FitResult>()
+    const controller = new AbortController(), before = s.snapshot()
+    const pilot = { id: 'following-pilot', name: 'Following pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } }
+    const evaluateFit = vi.fn(() => {
+      started.resolve()
+      return release.promise
+    })
+    s.engineClient = { evaluateFit }
+    const preceding = s.applyLoadout(plan)
+    await started.promise
+    const picker = s.applyLoadout({ ...plan, items: [] }, { signal: controller.signal })
+    controller.abort()
+    expect(await picker).toBe(false)
+    const following = s.selectCharacter(pilot)
+    // Flush runnable promise continuations while the predecessor is still held.
+    await new Promise<void>(resolve => setImmediate(resolve))
+    const whileHeld = s.snapshot()
+    release.resolve(result)
+    expect(await preceding).toBe(true)
+    await following
+
+    expect(whileHeld).toEqual(before)
+    expect(evaluateFit).toHaveBeenCalledTimes(1)
+    expect(s.input).toMatchObject({ implants: [19540], boosters: [9950], skills: pilot.profile })
+    expect(s.fit.characterId).toBe(pilot.id)
+    expect(s.past).toHaveLength(2)
+    s.undo()
+    expect(s.input).toMatchObject({ implants: [19540], boosters: [9950], skills: before.fitting.input.skills })
+    s.undo()
+    expect(s.snapshot()).toEqual(before)
+  })
   it.each(['pilot-first', 'loadout-first'] as const)('preserves queued local pilot identity and loadout snapshots through undo/redo: %s', async order => {
     const s = store(), pending = deferred<FitResult>()
     const pilot = { id: 'synthetic-local-pilot', name: 'Local pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } }
