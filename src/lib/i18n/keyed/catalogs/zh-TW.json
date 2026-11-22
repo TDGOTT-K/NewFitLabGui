@@ -1,6 +1,12 @@
 {
   "catalog.locateItem": "在裝備瀏覽器中定位此物品",
   "catalog.located": "已定位：{name}",
+  "planPicker.loading": "正在讀取方案…",
+  "planPicker.searchLabel": "搜索可用方案",
+  "planPicker.search": "搜索方案",
+  "planPicker.clear": "不使用方案",
+  "planPicker.saved": "已保存方案",
+  "planPicker.manage": "管理方案…",
   "equipmentPreview.waiting": "等待當前裝配計算完成，再懸停預覽",
   "equipmentPreview.calculating": "預覽計算中…",
   "equipmentPreview.unavailable": "預覽不可用；當前裝配未更改。",

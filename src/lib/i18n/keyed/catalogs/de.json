@@ -1,6 +1,12 @@
 {
   "catalog.locateItem": "Diesen Gegenstand im Ausrüstungsbrowser anzeigen",
   "catalog.located": "Angezeigt: {name}",
+  "planPicker.loading": "Pläne werden gelesen…",
+  "planPicker.searchLabel": "Verfügbare Pläne durchsuchen",
+  "planPicker.search": "Pläne suchen",
+  "planPicker.clear": "Kein Plan",
+  "planPicker.saved": "Gespeicherte Pläne",
+  "planPicker.manage": "Pläne verwalten…",
   "equipmentPreview.waiting": "Aktuelle Ausrüstungsberechnung abwarten, dann erneut darüberfahren",
   "equipmentPreview.calculating": "Vorschau wird berechnet…",
   "equipmentPreview.unavailable": "Vorschau nicht verfügbar; die Ausrüstung wurde nicht geändert.",
