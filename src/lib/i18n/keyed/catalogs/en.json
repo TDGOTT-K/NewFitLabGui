@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "Clear slot filter",
+  "loadouts.chooseSlot": "Choose {kind} slot {slot}",
+  "loadouts.chooseKind": "Choose {kind}",
+  "loadouts.slotMetadataUnavailable": "Some item kind/slot metadata is unavailable. Only verified items are shown.",
   "catalog.locateItem": "Locate this item in the equipment browser",
   "catalog.located": "Located: {name}",
   "planPicker.loading": "Reading plans…",

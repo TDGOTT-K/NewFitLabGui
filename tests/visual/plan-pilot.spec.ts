@@ -151,11 +151,17 @@ for (const owner of ['fitting', 'characters'] as const) for (const failure of ['
       await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
       await expect(editor.getByRole('status')).toHaveText(t('en', failure === 'quota' ? 'loadouts.storageFailed' : 'loadouts.conflict'))
     } else if (failure === 'inactive' || failure === 'busy' || failure === 'foreground') {
-      if (failure === 'inactive') {
-        if (owner === 'fitting') await page.keyboard.press('Escape')
-        else await page.locator('#skills-tab').click()
-      }
-      await control!.evaluate(node => { (node as HTMLSelectElement).value = 'untrained'; node.dispatchEvent(new Event('change', { bubbles: true })) })
+      if (failure === 'inactive' && owner === 'characters') await page.locator('#skills-tab').click()
+      const closeFitting = failure === 'inactive' && owner === 'fitting'
+      if (closeFitting) await expect(root).toHaveAttribute('open', '')
+      await control!.evaluate((node, closeFitting) => {
+        // Dispatch before the queued native close notification can retire the editor.
+        if (closeFitting) node.closest('dialog')!.close()
+        const select = node as HTMLSelectElement
+        select.value = 'untrained'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      }, closeFitting)
+      if (closeFitting) await expect(root).not.toHaveAttribute('open', '')
     } else {
       // selectOption dispatches change without refocusing, so this tests a stale
       // open choice, not a newly refreshed and deliberately chosen roster entry.
