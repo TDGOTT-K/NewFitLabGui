@@ -196,7 +196,9 @@ describe('ordered loadout application', () => {
     Object.defineProperty(personalLibrary, 'bridge', { value: bridge, configurable: true })
     s.engineClient = { evaluateFit: () => pending.promise }
     const source = { created: 1, changed: 2 }
-    const applying = s.applyLoadout(plan, { source }), saving = s.savePersonal()
+    const fittingSkills = structuredClone(s.input.skills)
+    const withPilot: LoadoutPlan = { ...plan, pilot: { name: 'Calculation pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } } }
+    const applying = s.applyLoadout(withPilot, { source }), saving = s.savePersonal()
     await Promise.resolve()
     expect(bridge.save).not.toHaveBeenCalled()
     pending.resolve(result)
@@ -204,6 +206,7 @@ describe('ordered loadout application', () => {
     const saved = personalLibrary.fits[0]!
     expect(saved.request.implants).toEqual([19540]); expect(saved.request.boosters).toEqual([9950])
     expect(saved.request).not.toHaveProperty('appliedPlan')
+    expect(saved.request.skills).toEqual(fittingSkills)
     expect(saved.appliedPlan).toEqual({ plan, source, customized: false })
     const reloaded = store()
     expect(await reloaded.openPersonal(saved)).toBe(true)

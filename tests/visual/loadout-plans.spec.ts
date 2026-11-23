@@ -667,6 +667,12 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
     expect(await page.evaluate(async () => { const path = '/src/lib/loadouts/draft.svelte.ts'; const draft = (await import(/* @vite-ignore */ path)).loadoutDrafts.fitting; return JSON.stringify({ plan: draft.plan, baseline: draft.baseline, revision: draft.baseRevision }) })).toBe(draftBeforeNavigation)
     await (await browserFixture(editor, 19540)).click()
     await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Native independent plan')
+    await page.evaluate(() => localStorage.setItem('newfitlab.gui.characters.v1', JSON.stringify({ folders: [], characters: [
+      { id: 'native-plan-pilot', name: 'Native calculation snapshot', folder: '', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } },
+    ] })))
+    const calculationPilot = editor.getByRole('combobox', { name: t('en', 'loadouts.calculationPilot'), exact: true })
+    await calculationPilot.focus(); await calculationPilot.selectOption('roster:native-plan-pilot')
+    const pilot = { name: 'Native calculation snapshot', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } }
     await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
     await expect(editor).not.toBeVisible()
     // Native picker entry keeps the independent draft before the original
@@ -691,16 +697,34 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
     await expect(consent).not.toBeVisible()
     expect(root.exited).toBe(false)
     expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBeNull()
+    await openPlanManager(page)
+    await expect(calculationPilot.locator('option:checked')).toHaveText(t('en', 'loadouts.retainedPilot', { name: pilot.name }))
+    await page.keyboard.press('Escape')
     await page.locator('.window-close').click()
     await consent.locator('[data-loadout-quit-choice="save"]').click()
     await expect(page.locator('#draft-transition-dialog')).toBeVisible()
     expect(JSON.parse((await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1')))!).plans)
-      .toMatchObject([{ name: 'Native independent plan', items: [{ typeId: 19540, kind: 'implant', slot: 1 }] }])
+      .toMatchObject([{ name: 'Native independent plan', items: [{ typeId: 19540, kind: 'implant', slot: 1 }], pilot }])
     const closed = app.waitForEvent('close')
     await page.locator('[data-draft-choice="discard"]').click()
     await closed
     await root.waitForExit()
     expect(root.exitCode).toBe(0)
     console.info('[loadout native close consent]', JSON.stringify({ synthetic: true, directory, exitCode: root.exitCode, planSavedExplicitly: true }))
+  })
+  // The same isolated native profile, no re-seeding/clearing and no Host claim.
+  await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async (app, root) => {
+    const page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await page.goto(new URL('/#characters', baseURL).href)
+    await page.locator('#plans-tab').click()
+    await page.locator('#plans-panel .plan-list button').click()
+    await expect(page.locator('#plans-panel').getByRole('combobox', { name: t('en', 'loadouts.calculationPilot'), exact: true }).locator('option:checked'))
+      .toHaveText(t('en', 'loadouts.retainedPilot', { name: 'Native calculation snapshot' }))
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1')))!).plans[0].pilot)
+      .toEqual({ name: 'Native calculation snapshot', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } })
+    const closed = app.waitForEvent('close')
+    await page.locator('.window-close').click(); await closed; await root.waitForExit()
+    expect(root.exitCode).toBe(0)
   })
 })
