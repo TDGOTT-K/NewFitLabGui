@@ -239,9 +239,18 @@ test('native sandboxed saved-row copy remains independent and unsaved after Canc
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
     expect(await snapshot(page, 'characters')).toEqual(copied)
     await page.locator('.window-close').click()
-    await page.locator('#loadout-quit-dialog [data-loadout-quit-choice="cancel"]').click()
+    const quit = page.locator('#loadout-quit-dialog')
+    await quit.locator('[data-loadout-quit-choice="cancel"]').click()
+    await expect(quit).not.toBeVisible()
     expect(await snapshot(page, 'characters')).toEqual(copied)
-    // Native harness teardown owns process exit. No explicit Save, real Host,
-    // legacy personal state, profile cleanup, or full-restart claim in this test.
+    // Both synthetic drafts need consent before the native window can close.
+    await page.locator('.window-close').click()
+    await expect(quit).toContainText('Independent other owner')
+    await quit.locator('[data-loadout-quit-choice="discard"]').click()
+    await expect(quit).toContainText(copied.plan!.name)
+    expect(await snapshot(page, 'characters')).toEqual(copied)
+    const closed = app.waitForEvent('close')
+    await quit.locator('[data-loadout-quit-choice="discard"]').click()
+    await closed
   })
 })
