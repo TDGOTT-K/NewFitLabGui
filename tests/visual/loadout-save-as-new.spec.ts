@@ -102,7 +102,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     expect(first.dirty).toBe(false); expect(first.baseline).toBe(JSON.stringify(first.plan)); expect(first.revision).toBe(9)
     expect(library.plans).toEqual([...JSON.parse(same.raw).plans, first.plan])
     await expect(root.locator('.plan-list [aria-pressed="true"] .plan-entry-name')).toHaveText(first.plan.name)
-    await expect(editor.locator('[role="status"]')).toContainText(t(locale, 'loadouts.savedAsNew', { name: first.plan.name }))
+    await expect(editor.locator('.plan-action-status')).toContainText(t(locale, 'loadouts.savedAsNew', { name: first.plan.name }))
     independent(before, first)
     await name.fill('Dirty independent copy'); await more.click()
     await expect(root.getByRole('menuitem', { name: t(locale, 'loadouts.restoreSaved'), exact: true })).toBeVisible()
@@ -177,7 +177,7 @@ for (const failure of ['blank', 'unsupported', 'conflict', 'corrupt', 'unavailab
     const more = root.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true })
     await more.click(); await root.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true }).click()
     const feedback = failure === 'blank' || failure === 'unsupported' ? 'loadouts.saveAsNewInvalid' : failure === 'conflict' ? 'loadouts.conflict' : 'loadouts.storageFailed'
-    await expect(root.locator('.plan-editor [role="status"]')).toContainText(t('en', feedback))
+    await expect(root.locator('.plan-editor .plan-action-status')).toContainText(t('en', feedback))
     await expect(more).toBeFocused()
     const after = await state(page, 'characters')
     for (const k of ['plan', 'baseline', 'revision', 'dirty', 'raw']) expect(after[k]).toEqual(before[k])
