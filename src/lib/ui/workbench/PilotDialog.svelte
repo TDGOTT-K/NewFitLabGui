@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { t } from '../../settings/language.svelte'
+  import { renderMessage, t } from '../../settings/language.svelte'
   import { ALL_FIVE, NO_SKILLS } from '../../engine/types'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterFolder } from '../../characters/model'
+  import { pilotSkillSummary } from '../../characters/pilot-summary'
   import { sameDraftValue } from '../../workbench/draft-values'
   import { workbench } from '../../workbench/store.svelte'
   import Portrait from '../characters/Portrait.svelte'
@@ -126,7 +127,7 @@
     aria-pressed={current} aria-current={current} onclick={() => choose(person)}>
     <span class="pilot-list-portrait"><Portrait level={person.id === 'all5' ? 5 : 0} custom={person.id !== 'all5' && person.id !== 'none'} /></span>
     <span class="pilot-person-copy"><span class="pilot-person-name" translate={person.id === 'all5' || person.id === 'none' ? 'yes' : 'no'}>{name(person)}</span>
-      <small>{person.id === 'all5' || person.id === 'none' ? t('characters.builtinUnknown') : t('characters.customUnknown')}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
+      <small>{renderMessage(pilotSkillSummary(person))}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
     {#if current}<b aria-hidden="true">✓</b>{/if}
   </button>
 {/snippet}
