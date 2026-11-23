@@ -10,6 +10,11 @@ import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-e
 
 test.afterEach(cleanupActiveOwnedElectron)
 
+async function openPlanManager(page: Page) {
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
+}
+
 // Isolated synthetic UI states. These fixtures are not engine output or native
 // Electron acceptance; the separate real-Host integration uses actual stdio.
 async function prepare(page: Page, locale: Language, theme: string, targetUrl = '/#library', reload = false) {
@@ -45,7 +50,7 @@ async function prepare(page: Page, locale: Language, theme: string, targetUrl = 
       return { schemaVersion: 'fit-eval-v1', items: {}, stats: { 'hp.shield': 123 }, issues: [] }
     } }
   })
-  await page.locator('#implant-config').click()
+  await openPlanManager(page)
 }
 async function noOverflow(page: Page) {
   expect(await page.locator('.loadout-dialog').evaluate(root => [root, ...root.querySelectorAll<HTMLElement>('button,input,label,p,small')]
@@ -90,7 +95,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     expect(await snapshot()).toMatchObject({ implants: [19540], boosters: [9950] })
     await page.locator('#undo').click(); expect(await snapshot()).toMatchObject({ implants: [], boosters: [] })
     await page.locator('#redo').click(); expect(await snapshot()).toMatchObject({ implants: [19540], boosters: [9950] })
-    await page.locator('#implant-config').click()
+    await openPlanManager(page)
     await editor.getByRole('button', { name: t(locale, 'loadouts.clear'), exact: true }).click()
     await page.evaluate(() => { (window as unknown as { failLoadout: boolean }).failLoadout = true })
     await editor.getByRole('button', { name: t(locale, 'loadouts.apply'), exact: true }).click()
@@ -126,7 +131,7 @@ test('quiet loadout draft navigation retains on cancel and discards only on conf
   await expect(page.locator('.plan-confirm[open]')).toBeVisible()
   await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
   await expect(page.locator('#editor-page')).toBeVisible()
-  await page.locator('#implant-config').click()
+  await openPlanManager(page)
   await expect(dialog.locator('[data-installed-type="19540"]')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await page.locator('#fit-library').click()
@@ -195,7 +200,7 @@ test('quiet loadout draft survives deleting a personal fit and programmatic rout
   await expect(dialog).toHaveCount(0)
   expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
   await page.locator('.library-row').first().click()
-  await page.locator('#implant-config').click()
+  await openPlanManager(page)
   await expect(dialog.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Independent unsaved plan')
   await expect(dialog.locator('[data-installed-type="19540"]')).toHaveCount(1)
   expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBe(libraryBefore)
@@ -204,6 +209,7 @@ test('quiet loadout draft survives deleting a personal fit and programmatic rout
 test('quiet loadout clean selections refresh cross-editor changes and deletion', async ({ page }, info) => {
   test.skip(info.project.name !== 'new')
   await prepare(page, 'en', 'dark')
+  const libraryLink = page.getByRole('link', { name: t('en', 'shell.library'), exact: true })
   await page.keyboard.press('Escape')
   await page.locator('header a[href="#characters"]').click()
   await page.locator('#plans-tab').click()
@@ -211,9 +217,11 @@ test('quiet loadout clean selections refresh cross-editor changes and deletion',
   await characters.locator('[data-type-id="19540"]').click()
   await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Shared plan')
   await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
-  await page.locator('header a[href="#library"]').click()
+  await libraryLink.click()
+  await expect(page).toHaveURL(/#fitting$/)
+  await page.locator('#fit-library').click()
   await page.locator('.library-row').first().click()
-  await page.locator('#implant-config').click()
+  await openPlanManager(page)
   const dialog = page.locator('.loadout-dialog')
   await dialog.locator('.plan-list button').click()
   await dialog.locator('[data-type-id="9950"]').click()
@@ -225,9 +233,11 @@ test('quiet loadout clean selections refresh cross-editor changes and deletion',
   await expect(editor.locator('[data-installed-type]')).toHaveCount(2)
   await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Renamed in Characters')
   await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
-  await page.locator('header a[href="#library"]').click()
+  await libraryLink.click()
+  await expect(page).toHaveURL(/#fitting$/)
+  await page.locator('#fit-library').click()
   await page.locator('.library-row').first().click()
-  await page.locator('#implant-config').click()
+  await openPlanManager(page)
   await expect(dialog.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Renamed in Characters')
   await expect(dialog.locator('[data-installed-type]')).toHaveCount(2)
   await dialog.getByRole('button', { name: t('en', 'loadouts.delete'), exact: true }).click()
@@ -256,7 +266,7 @@ test('quiet loadout dirty remount keeps its original revision and rejects a newe
     const bytes = JSON.stringify(library); localStorage.setItem(key, bytes); return bytes
   })
   await page.locator('.library-row').first().click()
-  await page.locator('#implant-config').click()
+  await openPlanManager(page)
   await expect(dialog.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Independent unsaved edit')
   await dialog.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
   await expect(dialog.locator('.plan-editor [role="status"]')).toHaveText(t('en', 'loadouts.conflict'))
@@ -300,6 +310,8 @@ test('quiet plan rollback restores saved content only after confirmation without
   await expect(more).toBeVisible()
   await more.click()
   const menu = dialog.getByRole('menu', { name: t('en', 'loadouts.moreActions'), exact: true })
+  await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true })).toBeFocused()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Escape')
@@ -326,7 +338,8 @@ test('quiet plan rollback restores saved content only after confirmation without
   await expect(name).toHaveValue('Saved library plan')
   await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(1)
   await expect(editor.locator('[data-installed-type="9950"]')).toHaveCount(0)
-  await expect(more).toHaveCount(0)
+  await expect(more).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.restoreSaved'), exact: true })).toHaveCount(0)
   await expect(name).toBeFocused()
   expect(await planSideEffects(page)).toEqual(before)
   // The restored editor is a clone, not the library member itself.
@@ -392,17 +405,22 @@ for (const change of ['updated', 'deleted', 'corrupt', 'unavailable'] as const) 
     await dialog.locator('[data-type-id="19540"]').click(); await name.fill('Saved original')
     await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
     await name.fill('Independent unsaved edit')
-    await page.evaluate(change => {
-      const key = 'newfitlab.gui.loadouts.v1', library = JSON.parse(localStorage.getItem(key)!)
+    await page.evaluate(async change => {
+      const key = 'newfitlab.gui.loadouts.v1'
       if (change === 'unavailable') {
         const get = Storage.prototype.getItem
         Storage.prototype.getItem = function(k: string) { if (k === key) throw new Error('Synthetic denied read'); return get.call(this, k) }
       } else if (change === 'corrupt') localStorage.setItem(key, '{synthetic-corrupt')
       else {
-        library.revision++
-        if (change === 'deleted') library.plans = []
-        else { library.plans[0].name = 'Saved by another editor'; library.plans[0].items = [{ typeId: 9950, kind: 'booster', slot: 1 }] }
-        localStorage.setItem(key, JSON.stringify(library))
+        const path = '/src/lib/loadouts/model.ts'
+        const { readPlans, writePlans } = await import(/* @vite-ignore */ path) as typeof import('../../src/lib/loadouts/model')
+        const library = readPlans(localStorage)
+        if (library.status !== 'ok') throw new Error('Synthetic saved plan is unavailable')
+        const original = library.data.plans[0]!
+        const updated = change === 'deleted' ? [] : [{
+          ...original, name: 'Saved by another editor', items: [{ typeId: 9950, kind: 'booster' as const, slot: 1 }],
+        }]
+        if (!writePlans(localStorage, library.data, updated).ok) throw new Error('Synthetic library change was not saved')
       }
     }, change)
     await trackPlanWrites(page)
@@ -576,8 +594,10 @@ test('quiet loadout native-consent bridge saves only explicitly and retains draf
   await expect.poll(() => closeReply(page)).toEqual({ id: 'save', approved: false })
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1')))!).plans)
     .toMatchObject([{ name: 'Independent close draft', items: [{ typeId: 19540 }] }])
-  await page.locator('#implant-config').click()
-  await expect(page.locator('.loadout-dialog .plan-list button')).toHaveText('Independent close draft')
+  await openPlanManager(page)
+  await expect(page.locator('.loadout-dialog .plan-list button .plan-entry-name')).toHaveText('Independent close draft')
+  await expect(page.locator('.loadout-dialog .plan-list button .plan-entry-counts'))
+    .toHaveText(t('en', 'loadouts.itemCounts', { implants: 1, boosters: 0 }))
   await page.keyboard.press('Escape')
   await requestClose(page, 'finish')
   await page.locator('[data-draft-choice="discard"]').click()
@@ -637,6 +657,21 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
     const pilot = { name: 'Native calculation snapshot', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } }
     await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
     await expect(editor).not.toBeVisible()
+    // Native picker entry keeps the independent draft before the original
+    // native-close consent assertions below. This is not real-Host proof.
+    const appliedBeforePicker = await planSideEffects(page)
+    await page.locator('#implant-config').press('Enter')
+    await expect(page.locator('#plan-picker input')).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('#plan-picker .loadout-clear')).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(page.locator('#plan-picker .loadout-manage')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#implant-config')).toBeFocused()
+    expect(await planSideEffects(page)).toEqual(appliedBeforePicker)
+    await openPlanManager(page)
+    await expect(editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Native independent plan')
+    await page.keyboard.press('Escape')
     const consent = page.locator('#loadout-quit-dialog')
     await page.locator('.window-close').click()
     await expect(consent).toBeVisible()
@@ -644,7 +679,7 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
     await expect(consent).not.toBeVisible()
     expect(root.exited).toBe(false)
     expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBeNull()
-    await page.locator('#implant-config').click()
+    await openPlanManager(page)
     await expect(calculationPilot.locator('option:checked')).toHaveText(t('en', 'loadouts.retainedPilot', { name: pilot.name }))
     await page.keyboard.press('Escape')
     await page.locator('.window-close').click()

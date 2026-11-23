@@ -111,7 +111,7 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     expect(result.issues).toEqual([])
     expect(result.unsupported).toEqual(['cap.stability', 'damage.applied', 'fighters'])
     for (const name of result.unsupported) expect(Object.hasOwn(result.stats, name)).toBe(false)
-    const raw = await transport.request('fit.evaluate', { ...input, schemaVersion: 'fit-eval-v1' })
+    const raw = await transport.request('fit.evaluate', { ...input, schemaVersion: 'fit-eval-v1', includeStatInfo: true })
     expect(result).toEqual(raw)
     expect(await client.evaluateFit({ ...input, cargo: [{ typeId: 587, quantity: 2 }, { typeId: 587, quantity: 1 }] }))
       .toEqual(result)

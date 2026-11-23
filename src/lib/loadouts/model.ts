@@ -1,17 +1,29 @@
 import type { CatalogClient, LoadoutSlot } from '../catalog/types'
-import type { FitInput } from '../engine/types'
+import type { FitInput, SkillProfile } from '../engine/types'
 import type { DraftStorage } from '../workbench/drafts'
 import { FittingUnavailable, type FittingState } from '../workbench/fitting'
 import type { Message } from '../i18n/keyed/messages'
 import { copyProfile, validProfile } from '../characters/model'
-import type { SkillProfile } from '../engine/types'
+import { sameDraftValue } from '../workbench/draft-values'
 
 export interface LoadoutItem extends LoadoutSlot { typeId: number }
 /** GUI-owned calculation input, not a roster reference or an engine admission. */
-export interface PlanPilotSnapshot { name: string; profile: SkillProfile }
+export interface PlanPilotSnapshot { name: string; profile: SkillProfile; untrained?: true }
 /** Basic ID-array items plus optional local calculation input. No effects or receipts. */
-export interface LoadoutPlan { id: string; name: string; items: LoadoutItem[]; pilot?: PlanPilotSnapshot }
-export interface LoadoutLibrary { version: 1; revision: number; plans: LoadoutPlan[] }
+export interface LoadoutPlan extends PlanItems { pilot?: PlanPilotSnapshot }
+interface PlanItems { id: string; name: string; items: LoadoutItem[] }
+export interface PlanVersion { created: number; changed: number }
+export interface AppliedPlan {
+  plan: PlanItems
+  source?: PlanVersion
+  customized: boolean
+}
+export interface LoadoutLibrary {
+  version: 1
+  revision: number
+  plans: LoadoutPlan[]
+  versions?: Record<string, PlanVersion>
+}
 export const LOADOUT_KEY = 'newfitlab.gui.loadouts.v1'
 export type ReadResult = { status: 'ok'; data: LoadoutLibrary } | { status: 'corrupt' | 'unavailable' }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -19,8 +31,9 @@ const keys = (v: Record<string, unknown>, allowed: string[]) => Object.keys(v).e
 const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && v.length <= 80
 const id = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= 2147483647
 export function validPlanPilot(v: unknown): v is PlanPilotSnapshot {
-  return object(v) && keys(v, ['name', 'profile']) && text(v.name) && object(v.profile) &&
-    keys(v.profile, ['defaultLevel', 'levels']) && validProfile(v.profile)
+  return object(v) && keys(v, ['name', 'profile', 'untrained']) && text(v.name) && object(v.profile) &&
+    keys(v.profile, ['defaultLevel', 'levels']) && validProfile(v.profile) &&
+    (!('untrained' in v) || (v.untrained === true && v.profile.defaultLevel === 0 && !Object.keys(v.profile.levels).length))
 }
 export function validPlan(v: unknown): v is LoadoutPlan {
   if (!object(v) || !keys(v, ['id', 'name', 'items', 'pilot']) || !text(v.id) || !text(v.name) || !Array.isArray(v.items) || v.items.length > 1000 ||
@@ -31,9 +44,42 @@ export function validPlan(v: unknown): v is LoadoutPlan {
     new Set(v.items.map(i => i.typeId)).size === v.items.length
 }
 function validLibrary(v: unknown): v is LoadoutLibrary {
-  return object(v) && keys(v, ['version', 'revision', 'plans']) && v.version === 1 &&
+  return object(v) && keys(v, ['version', 'revision', 'plans', 'versions']) && v.version === 1 &&
     typeof v.revision === 'number' && Number.isSafeInteger(v.revision) && v.revision >= 0 &&
-    Array.isArray(v.plans) && v.plans.length <= 500 && v.plans.every(validPlan) && new Set(v.plans.map(p => p.id)).size === v.plans.length
+    Array.isArray(v.plans) && v.plans.length <= 500 && v.plans.every(validPlan) &&
+    new Set(v.plans.map(p => p.id)).size === v.plans.length &&
+    validVersions(v.versions, v.plans, v.revision)
+}
+function validVersions(value: unknown, plans: LoadoutPlan[], revision: number): boolean {
+  if (value === undefined) return true
+  if (!object(value)) return false
+  const ids = new Set(plans.map(plan => plan.id))
+  return Object.entries(value).every(([id, version]) => ids.has(id) && object(version) &&
+    keys(version, ['created', 'changed']) && typeof version.created === 'number' && typeof version.changed === 'number' &&
+    Number.isSafeInteger(version.created) && Number.isSafeInteger(version.changed) &&
+    0 <= version.created && version.created <= version.changed && version.changed <= revision)
+}
+
+export function planVersion(library: LoadoutLibrary, id: string): PlanVersion {
+  // Existing rows first observed without version metadata have a legacy
+  // generation. The first changed write records its own version.
+  return library.versions && Object.hasOwn(library.versions, id)
+    ? library.versions[id]! : { created: 0, changed: 0 }
+}
+
+function samePlanItems(a: PlanItems, b: PlanItems): boolean {
+  return a.id === b.id && a.name === b.name && a.items.length === b.items.length &&
+    a.items.every((item, index) => {
+      const other = b.items[index]!
+      return item.kind === other.kind && item.slot === other.slot && item.typeId === other.typeId
+    })
+}
+
+export function appliedPlanStatus(applied: AppliedPlan | undefined, row: LoadoutPlan, version: PlanVersion) {
+  if (!applied?.source || applied.plan.id !== row.id || applied.source.created !== version.created) return undefined
+  if (applied.customized) return 'customized'
+  if (applied.source.changed !== version.changed || !samePlanItems(applied.plan, row)) return 'updated'
+  return 'current'
 }
 export function readPlans(storage: DraftStorage): ReadResult {
   let raw: string | null
@@ -51,13 +97,26 @@ export function writePlans(storage: DraftStorage, current: LoadoutLibrary, plans
   const latest = readPlans(storage)
   if (latest.status !== 'ok') return { ok: false, reason: latest.status }
   if (latest.data.revision !== current.revision) return { ok: false, reason: 'conflict' }
+  const previous = new Map(latest.data.plans.map(plan => [plan.id, plan]))
+  const versions = data.plans.flatMap(plan => {
+    const old = previous.get(plan.id)
+    if (!old) return [[plan.id, { created: data.revision, changed: data.revision }] as const]
+    const version = planVersion(latest.data, plan.id)
+    if (!samePlanItems(old, plan) || !sameDraftValue(old.pilot, plan.pilot)) {
+      return [[plan.id, { ...version, changed: data.revision }] as const]
+    }
+    return version.changed ? [[plan.id, version] as const] : []
+  })
+  if (versions.length) data.versions = Object.fromEntries(versions)
   try { storage.setItem(LOADOUT_KEY, JSON.stringify(data)); return { ok: true, data } }
   catch { return { ok: false, reason: 'write-failed' } }
 }
 function invalid(): never { throw new FittingUnavailable({ key: 'loadouts.invalid', params: {} } satisfies Message) }
 export function withPlanPilot(plan: LoadoutPlan, pilot: PlanPilotSnapshot): LoadoutPlan {
   if (!validPlan(plan) || !validPlanPilot(pilot)) return invalid()
-  return { ...structuredClone(plan), pilot: { name: pilot.name, profile: copyProfile(pilot.profile) } }
+  return { ...structuredClone(plan), pilot: {
+    name: pilot.name, profile: copyProfile(pilot.profile), ...(pilot.untrained ? { untrained: true } : {}),
+  } }
 }
 async function resolve(client: CatalogClient, typeId: number): Promise<LoadoutItem> {
   if (!id(typeId)) return invalid()

@@ -3,7 +3,8 @@ import { NO_SKILLS_NAME } from '../characters/model'
 import { NO_SKILLS } from '../engine/types'
 import type { CatalogClient } from '../catalog/types'
 import { emptyFitting } from '../workbench/fitting'
-import { applyPlan, installPlanItem, readPlans, validPlan, validPlanPilot, withPlanPilot, writePlans, type LoadoutPlan } from './model'
+import { applyPlan, installPlanItem, planVersion, readPlans, validPlan, validPlanPilot, withPlanPilot, writePlans, type LoadoutPlan } from './model'
+import { savePlanAsNew } from './save-as-new'
 
 // Synthetic local inputs, not SDE/Host admission, SP or prerequisite evidence.
 const plan: LoadoutPlan = { id: 'plan', name: 'Independent', items: [{ typeId: 42, kind: 'implant', slot: 1 }] }
@@ -20,9 +21,9 @@ describe('GUI-owned plan calculation input', () => {
     expect(validPlan(next)).toBe(true)
   })
   it('deliberately selects untrained without materializing skills or guessing an SP total', () => {
-    const next = withPlanPilot(withPlanPilot(plan, alpha()), { name: NO_SKILLS_NAME, profile: NO_SKILLS })
-    expect(next.pilot).toEqual({ name: NO_SKILLS_NAME, profile: { defaultLevel: 0, levels: {} } })
-    expect(Object.keys(next.pilot!)).toEqual(['name', 'profile'])
+    const next = withPlanPilot(withPlanPilot(plan, alpha()), { name: NO_SKILLS_NAME, profile: NO_SKILLS, untrained: true })
+    expect(next.pilot).toEqual({ name: NO_SKILLS_NAME, profile: { defaultLevel: 0, levels: {} }, untrained: true })
+    expect(validPlanPilot({ ...next.pilot, profile: { defaultLevel: 0, levels: { 3300: 0 } } })).toBe(false)
     expect(NO_SKILLS).toEqual({ defaultLevel: 0, levels: {} })
   })
   it('keeps existing basic plans valid and preserves raw profile IDs instead of a catalog allowlist', () => {
@@ -79,5 +80,20 @@ describe('GUI-owned plan calculation input', () => {
     expect(readPlans(storage)).toEqual({ status: 'corrupt' })
     expect(writePlans(storage, { version: 1, revision: 0, plans: [] }, [plan])).toEqual({ ok: false, reason: 'corrupt' })
     expect(writes).toBe(0); expect(storage.getItem()).toBe(raw)
+  })
+  it('versions a saved pilot-only change and preserves the snapshot in an independent Save As New', () => {
+    const initial = { version: 1 as const, revision: 2, plans: [plan] }
+    let raw = JSON.stringify(initial)
+    const storage = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value } }
+    const draft = withPlanPilot(plan, alpha())
+    const saved = writePlans(storage, initial, [draft])
+    if (!saved.ok) throw Error('synthetic save failed')
+    expect(planVersion(saved.data, plan.id)).toEqual({ created: 0, changed: 3 })
+    const copy = savePlanAsNew(storage, saved.data, draft, [], 'copy')
+    if (!copy.ok) throw Error('synthetic copy failed')
+    expect(copy.plan.pilot).toEqual(draft.pilot)
+    copy.plan.pilot!.profile.levels[3301] = 3
+    expect(copy.data.plans.map(row => row.pilot?.profile.levels[3301])).toEqual([0, 0])
+    expect(draft.pilot!.profile.levels[3301]).toBe(0)
   })
 })

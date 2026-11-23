@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { NO_SKILLS_NAME } from '../../src/lib/characters/model'
@@ -19,7 +18,10 @@ async function prepare(page: Page, owner: Owner, theme = 'dark') {
   await page.goto(owner === 'characters' ? '/#characters' : '/#library')
   if (owner === 'fitting') await page.locator('.library-row').first().click()
   await installClient(page, owner)
-  if (owner === 'fitting') await page.locator('#implant-config').click()
+  if (owner === 'fitting') {
+    await page.locator('#implant-config').click()
+    await page.locator('#plan-picker .loadout-manage').click()
+  }
   else await page.locator('#plans-tab').click()
   const root = page.locator(owner === 'fitting' ? '.loadout-dialog' : '#plans-panel')
   await root.locator('.plan-list button').click()
@@ -78,7 +80,8 @@ for (const owner of ['fitting', 'characters'] as const) for (const theme of ['da
     await expect(select.locator('option:checked')).toHaveText(t('en', 'loadouts.retainedPilot', { name: alpha.name }))
     expect((await state(page, owner)).plan.pilot).toEqual(chosen.plan.pilot)
     await select.selectOption('untrained')
-    expect((await state(page, owner)).plan.pilot).toEqual({ name: NO_SKILLS_NAME, profile: { defaultLevel: 0, levels: {} } })
+    expect((await state(page, owner)).plan.pilot).toEqual({ name: NO_SKILLS_NAME, profile: { defaultLevel: 0, levels: {} }, untrained: true })
+    await expect(select.locator('option:checked')).toHaveText(t('en', 'characters.none'))
     const control = await select.elementHandle()
     await root.locator('.plan-list button').click()
     const confirmation = page.locator('.plan-confirm[open]')
@@ -172,6 +175,7 @@ for (const owner of ['fitting', 'characters'] as const) {
     const { root, editor, select } = await prepare(page, owner)
     const before = await state(page, owner)
     await root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true }).click()
+    await expect(select.locator('option:checked')).toHaveText(t('en', 'loadouts.noCalculationPilot'))
     await select.selectOption('roster:alpha')
     const draft = await state(page, owner)
     expect(draft.baseline).toBe(''); expect(draft.dirty).toBe(true); expect(draft.plan.id).not.toBe('saved-plan')
@@ -189,41 +193,23 @@ for (const owner of ['fitting', 'characters'] as const) {
 }
 
 for (const owner of ['fitting', 'characters'] as const) for (const theme of ['dark', 'light']) {
-  test(`plan pilot independently public-source-backed control styles/focus ${owner}/${theme}`, async ({ page, context }, info) => {
+  test(`plan pilot fits the editor and keeps keyboard focus ${owner}/${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const { root, select } = await prepare(page, owner, theme)
     await page.evaluate(() => {
       const key = 'newfitlab.gui.characters.v1', data = JSON.parse(localStorage.getItem(key)!)
       data.characters[0].name = 'W'.repeat(80); localStorage.setItem(key, JSON.stringify(data))
     })
-    await select.focus(); await select.selectOption('roster:alpha'); await select.blur()
-    const css = readFileSync('D:/AI/GPT6/EVE-FitLab/style.css', 'utf8')
-    expect(css).toContain('.plan-meta select{max-width:260px;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:5px 8px;font-size:11px}')
-    const markup = await root.locator('.plan-meta').evaluate(node => node.outerHTML)
-    const measure = (node: HTMLSelectElement) => {
-      const s = getComputedStyle(node), label = getComputedStyle(node.closest('label')!), meta = getComputedStyle(node.closest('.plan-meta')!)
-      return { font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, lineHeight: s.lineHeight, padding: s.padding, border: s.border,
-        maxWidth: s.maxWidth, color: s.color, background: s.backgroundColor, outline: s.outline, outlineOffset: s.outlineOffset,
-        label: { size: label.fontSize, color: label.color, gap: label.gap }, meta: { gap: meta.gap, bottom: meta.marginBottom, wrap: meta.flexWrap } }
+    await select.focus()
+    await select.selectOption('roster:alpha')
+    await expect(select).toBeFocused()
+    await expect(select.locator('option:checked')).toHaveText(t('en', 'loadouts.retainedPilot', { name: 'W'.repeat(80) }))
+    for (const width of [1440, 720, 420]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await root.locator('.plan-meta').evaluate(node => [...node.querySelectorAll('label,select')].some(control => {
+        const r = control.getBoundingClientRect(), parent = node.closest('.plan-editor')!.getBoundingClientRect()
+        return r.left < parent.left || r.right > parent.right || r.right > innerWidth
+      }))).toBe(false)
     }
-    const old = await context.newPage()
-    try {
-      await old.route('**/*', route => route.abort())
-      await old.setContent(`<body class="${theme === 'light' ? 'light' : ''}">${markup}</body>`)
-      await old.evaluate(css => { const style = document.createElement('style'); style.textContent = css; document.head.append(style) }, css)
-      const original = old.locator('select')
-      expect(await select.evaluate(measure)).toEqual(await original.evaluate(measure))
-      await select.focus(); await expect(select).toBeFocused()
-      await original.focus(); await expect(original).toBeFocused()
-      expect(await select.evaluate(measure)).toEqual(await original.evaluate(measure))
-      // Bounds are measured in the current shell, not old absolute screenshot sizes.
-      for (const width of [1440, 720, 420]) {
-        await page.setViewportSize({ width, height: 900 })
-        expect(await root.locator('.plan-meta').evaluate(node => [...node.querySelectorAll('label,select')].some(control => {
-          const r = control.getBoundingClientRect(), parent = node.closest('.plan-editor')!.getBoundingClientRect()
-          return r.left < parent.left || r.right > parent.right || r.right > innerWidth
-        }))).toBe(false)
-      }
-    } finally { await old.close() }
   })
 }

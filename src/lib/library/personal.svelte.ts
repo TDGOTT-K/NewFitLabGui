@@ -3,6 +3,7 @@ import type { PortableFit } from '../share/types'
 import type { FitMetadata } from '../workbench/drafts'
 import type { Message } from '../i18n/keyed/messages'
 import type { LibraryFit } from './model'
+import type { AppliedPlan } from '../loadouts/model'
 
 export interface PersonalFit extends FitMetadata {
   id: string
@@ -10,6 +11,7 @@ export interface PersonalFit extends FitMetadata {
   /** GUI-local identity only; request.skills remains the authoritative saved snapshot. */
   characterId?: string
   request: FitEvalRequest
+  appliedPlan?: AppliedPlan
   share?: PortableFit
 }
 export interface PersonalLibrary { version: 1; fits: PersonalFit[]; selectedId: string | null }

@@ -244,7 +244,7 @@ saved in metadata drafts.
 `src/lib/catalog/host.ts` adapts the published `fit-eval-v1` Host `catalog.search`,
 `catalog.type`, `catalog.charges` and `engine.info` payloads to the UI catalog. It preserves
 actual type/group identities, requirements and compatible charges. Exact upstream
-fe828641 supplies official type/group/category language maps and attribute/unit metadata.
+3bb534cb supplies official type/group/category language maps and attribute/unit metadata.
 Labels react to all seven language preferences; zh-TW uses the pinned OpenCC converter,
 and absent selected entries fall back only to English. Stable IDs/path keys, English
 ordering, all-language query semantics and Host continuation offsets are preserved.
@@ -269,8 +269,9 @@ labels for the current hull, with strict attribute name/unit identity checks:
 | drone.bay_m3 | 283 | 9 |
 | drone.bandwidth_total_mbit_s | 1271 | 128 |
 
-The unchanged pinned fe828641 `src/NEngine.Dogma/Fit/FitStats.cs` reads these final
-attributes without scaling (Git blob `45f8e11bb58cb377b8439f1826c7b261139a7d13`,
+The historical fe828641 direct-unit fixture was reviewed against
+`src/NEngine.Dogma/Fit/FitStats.cs`, which read these final attributes without scaling
+(Git blob `45f8e11bb58cb377b8439f1826c7b261139a7d13`,
 SHA256 `22b341366173e60d5a71855d94f70b30ff6a9d319db8514ed866addbbfb2dfa5`).
 The focused stdio acceptance checks all nine final stats against actual evaluated
 attributes at zero/all-five skills and authenticates the official unit-only fixture.
@@ -278,8 +279,13 @@ Numbers always come from `FitResult.stats`, never catalog base attributes. Missi
 unit metadata leaves the real number unlabelled; explicit empty labels remain distinct
 from missing metadata. Missing/unsupported/nonfinite numbers remain unavailable, and
 real zeros are preserved. Locale changes do not trigger RPCs, recomputation or writes.
-No `includeStatInfo`, new DTO/pin, conversion or compound-unit construction is used.
-Scaled/derived units, resistance and the speed37/Acceleration issue are outside this slice.
+That original slice did not use `includeStatInfo` or conversions. The current client requests
+the optional `statInfo` output (#222): whole-output official labels take priority; when no
+whole official unit exists, the engine's scale token describes the already-returned value.
+For example, recharge remains seconds and speed uses output m/s rather than the raw
+attribute's unit identity. Neither provenance attributes nor scale tokens trigger arithmetic.
+Missing metadata never hides a returned numeric value. This display-only request flag is
+not stored in personal fits or share formats; the original direct-unit fixture stays intact.
 
 The fixed example catalog is gated by
 `import.meta.env.DEV` and excluded from the production renderer bundle. Packaged Electron
@@ -341,8 +347,8 @@ Desktop development: set `FITLAB_DEV_URL=http://127.0.0.1:5310` before `npm run 
 Without that variable Electron opens the build in `dist/`.
 
 Electron main starts one long-lived `ne serve --stdio` child with JSON-RPC request IDs
-and correlated newline-delimited responses. The sandboxed renderer has only five fixed
-engine preload operations plus restricted external-link/provider operations; it cannot
+and correlated newline-delimited responses. The sandboxed renderer has only fixed,
+allowlisted engine preload operations plus restricted external-link/provider operations; it cannot
 select executables, IPC channels or Node APIs. Startup,
 process exit, timeout, protocol and RPC errors expose stable codes and sanitized messages;
 raw diagnostics and RPC error data stay in main. A broken stream is retired
@@ -372,7 +378,7 @@ No personal saves or whole-engine rule tests are used.
 ### Reviewed persistent Host for GUI CI
 
 After the unchanged GUI checks/build and visual tests, CI verifies and runs `npm.cmd run
-test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-fe828641`, outside the runner
+test:host` against `D:/AI/ar-gui/host-runtimes/newfitlab-3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f`, outside the runner
 workspace. Only that step receives `DOTNET_ROOT=<root>/dotnet`,
 `FITLAB_ENGINE_EXECUTABLE=<root>/dotnet/dotnet.exe`,
 `FITLAB_ENGINE_DLL=<root>/cli/NEngine.Cli.dll`, `FITLAB_ENGINE_CWD=<root>` and
@@ -381,12 +387,12 @@ download or engine build occurs during CI. There are no machine-wide environment
 or service restarts. The owner-only runner guard, permissions and timeout remain unchanged.
 
 The artifact contains the **entire** CLI Release output from the clean isolated build of
-NewFitlab commit `fe8286417b6211ae4e39138646937d80fe6a55bb` (upstream PRs #395/#398), the
-actual `fit-eval-v1` schema and source contract, upstream SDK/source locks, public
+NewFitlab commit `3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f` (accepted main including #941), all
+14 actual fitting schemas and source provenance, upstream SDK/source locks, public
 `3503375.bin`, a complete Microsoft Windows x64 .NET **10.0.12 runtime distribution**
 (not just `dotnet.exe`), and `provenance.json`. The build used SDK **10.0.401**;
 two fresh detached clones with separate fresh locked NuGet restore caches independently
-reproduced all 29 managed/native/configuration/debug/signature output files byte-for-byte.
+reproduced all 34 managed/native/configuration/debug/signature/license output files byte-for-byte.
 `ContinuousIntegrationBuild` plus a common debug/source `PathMap` normalizes SourceLink
 metadata without modifying source or game rules. The runtime ZIP is independently checked against Microsoft's
 10.0 release metadata SHA-512 before extraction; its URL/digest are retained in provenance.
@@ -395,23 +401,34 @@ No shared engine checkout/configuration, saves or accounts are copied.
 Public SDE provenance is upstream `data/source-lock.json`: build 3503375, source ZIP
 99,102,935 bytes, SHA-256
 `ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2`.
-The exact fe828641 importer reimported that ZIP in isolation: the localization-bearing
-binary is 32,594,851 bytes, SHA-256
-`9de8d06cbb2fcd623704b2a4120ffb358cab08b34a402bd66a3658b2951650e0`.
+The exact 3bb534cb importer reimported that ZIP in isolation: the binary with the candidate's
+current metadata tails is 162,102,456 bytes, SHA-256
+`a746e52360815e1e1be48054be63238083272789262c1dd6d834e46a4a8dd64c`.
 The tested CLI DLL hash is
-`8b1cabdead1548bbaf1b9e5010ce240d97403f38a1b51a2574a265b88cbc6d5d`;
+`302042e12b8e106df4236fe3da2d7bf321c837057f0b77ceed5978512c08a096`;
 the DLL alone is **not** a complete artifact.
 
 One-time authorized provisioning uses `tools/stage-host-artifact.ps1 -Source <isolated-checkout>
--RuntimeArchive <official-10.0.12-zip>`. It requires the exact clean commit and matching
+-RuntimeArchive <reviewed-official-runtime-zip> -CandidateLock <reviewed-candidate.json>
+-CliEvidence <independently-reproduced-cli.json> -RuntimeReviewDirectory <fresh-isolated-path>`.
+The candidate has the lock's exact commit/runtime/public-data identity fields plus
+`schemaFiles: [{path, bytes, sha256}]` for **every actual upstream fitting schema**, not
+only the contracts already consumed by the GUI. Its destination must be
+`D:/AI/ar-gui/host-runtimes/newfitlab-<full-40-character-commit>`. All values come from
+reviewed producer evidence; never derive a trusted pin from unchecked artifact bytes.
+The script requires the exact clean commit and matching
 independently rebuilt CLI/public-data hashes, copies the complete CLI output, checks the
 complete official runtime archive/compatibility before staging, and refuses an existing destination.
 It does not build or modify the source checkout. This is a provisioning tool, never a CI step.
 Before creating the destination or copying any CLI file, it authenticates the **complete**
-CLI inventory, sizes and SHA-256 hashes against `tools/host-cli-files.json`. Git's clean-tree
+CLI inventory, sizes and SHA-256 hashes against the independently reviewed CLI evidence.
+It also authenticates the complete source schema set and public data. Runtime review
+extraction must be fresh and outside upstream source/persistent artifacts; neither source
+nor old artifacts are written. Partial failures and review directories are retained, not cleaned.
+Git's clean-tree
 check does not authenticate ignored build output. This separate evidence was independently
 reproduced from an independent fresh isolated clone of the exact commit with SDK 10.0.401 and a fresh
-locked NuGet restore: all 29 Release files matched the first clean build byte-for-byte, including managed
+locked NuGet restore: all 34 Release files matched the first clean build byte-for-byte, including managed
 and native dependencies, PDBs, configuration and signature sidecars. Windows `PathMap`
 normalized debug/source paths for deterministic PE/PDB comparison only;
 no code/game-rule changes or shared checkout/configuration writes were needed. CI also
@@ -419,14 +436,32 @@ checks this independent inventory. Stale/tampered or extra dependencies are reje
 if the source tree is clean; never create this evidence solely from unchecked staging bytes.
 For CLI upgrades, independently reproduce/review a complete build and update this evidence
 alongside the artifact lock and workflow; do not regenerate it to bless a mismatch.
-`tools/compare-host-builds.ps1` compares both complete outputs read-only and emits evidence
-only if every path/size/hash matches. `tools/host-artifact-manifest.json` separately exposes
+For each rotation the verifier requires exact schema inventory/bytes/hashes and checks
+every checked-in `src/lib/engine/contracts/` schema byte-for-byte against the candidate.
+A changed contract fails until its typed decoder/consumer is reviewed and rebound.
+Git preserves these reviewed schema bytes without platform newline conversion; do not
+normalize them to make a candidate comparison pass.
+The historical fe828641 compatibility branch in the verifier is limited to that old commit;
+the current pin requires all 14 schemas, with all ten GUI-consumed contracts byte-bound.
+`tools/compare-host-builds.ps1` is a historical fe828641/SDK10.0.401 helper: do not run it
+unchanged for this candidate. The current independent comparison commands/identities are
+retained in `tools/host-cli-files.json`; candidate staging does not create comparison evidence.
+`tools/host-artifact-manifest.json` separately exposes
 the complete reviewed manifest in Git. The manifest SHA-256 is
-`e149578d1bfa325fd5fd08c44545d11a9ad19115c253269e5471f817b3e7b2bf`.
-Both older `newfitlab-2469ce99` and `newfitlab-411430f9` artifacts are preserved unchanged.
-Only the independently revalidated official Microsoft runtime ZIP was copied read-only
-from 411430f9; no older generated binary or shared cache was reused. The freshly imported
-binary happens to retain the same bytes/hash, established by this exact importer run.
+`e33de09aed77ba7d1994d5366ad6e08e0da7d9fd07fbf7198a32ea0fc735e02e` (250 files).
+Older `newfitlab-2469ce99`, `newfitlab-411430f9` and `newfitlab-fe828641` artifacts are preserved unchanged.
+Only the independently revalidated official Microsoft runtime ZIP was reused read-only
+from the old artifact; no older generated binary or shared cache was reused. The freshly
+imported current binary has its own candidate-specific byte count/hash.
+
+Backend packaging/verification was supplied by engine815 in
+[#222's authoritative intake](https://github.com/TDGOTT-K/NewFitLabGui/issues/222#issuecomment-6462729879).
+This GUI adoption is not GUI runtime/native/visual/full-CI acceptance. The post941 missile
+response permits `source:null` ONLY for `unavailable/notAdmitted`, preserving fit issues and
+null values. Capacitor outputs retain the physically admitted remainder and issues, with
+average issues nested under `usage.issues`; errors do not imply zero or whole-request failure.
+The curve remains unavailable pending engine#943 (no samples in discrete-v1). Average roots/
+stability remain reference gaps; fitted missile/fighter reference rows/comparisons remain zero.
 Review the resulting provenance and every file in `manifest.json`, then pin the manifest's
 SHA-256 in `tools/host-artifact-lock.json` through code review. The manifest covers all
 artifact files, including provenance and the official runtime ZIP; the manifest itself is

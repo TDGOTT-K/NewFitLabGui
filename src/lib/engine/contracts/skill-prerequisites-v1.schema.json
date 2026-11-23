@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:skill-prerequisites-v1",
+  "title": "Explicit selected-root prerequisite adjustment of a local caller profile",
+  "description": "Stateless raise-only operation. Candidate input already contains the caller's intended levels. Only selected positive roots and reachable declarations are checked. Never saves, authenticates, changes snapshots or alters other endpoints. Complete is not full-table/account/training-order completeness. Duplicate members/roots and invalid or stale inputs reject -32602.",
+  "$defs": {
+    "version": { "const": "skill-prerequisites-v1" },
+    "typeId": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "level": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "profile": {
+      "type": "object", "additionalProperties": false, "required": ["levels", "defaultLevel"],
+      "properties": {
+        "defaultLevel": { "$ref": "#/$defs/level" },
+        "levels": {
+          "type": "object", "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+          "additionalProperties": { "$ref": "#/$defs/level" }
+        }
+      }
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "ids": {
+      "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/typeId" }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "dataBuild", "dataSourceSha256", "typeIds", "profile"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "dataBuild": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "dataSourceSha256": { "$ref": "#/$defs/sha256" },
+        "typeIds": { "$ref": "#/$defs/ids", "maxItems": 2000 },
+        "profile": { "$ref": "#/$defs/profile" }
+      }
+    },
+    "raise": {
+      "type": "object", "additionalProperties": false,
+      "required": ["typeId", "fromLevel", "toLevel", "wasExplicit"],
+      "properties": {
+        "typeId": { "$ref": "#/$defs/typeId" }, "fromLevel": { "$ref": "#/$defs/level" },
+        "toLevel": { "type": "integer", "minimum": 1, "maximum": 5 }, "wasExplicit": { "type": "boolean" }
+      }
+    },
+    "unavailable": {
+      "type": "object", "additionalProperties": false, "required": ["typeId", "slot", "reason"],
+      "properties": {
+        "typeId": { "$ref": "#/$defs/typeId" },
+        "slot": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 6 }, { "type": "null" }] },
+        "reason": { "enum": ["missingSkillDeclaration", "unavailableSlotDefinitions", "incompletePair", "invalidPair", "unknownPrerequisiteSkill", "prerequisiteNotASkill"] }
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "semantics", "profile", "raisedSkills", "evaluatedTypeIds", "unavailable", "complete"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "engineVersion": { "type": "string" },
+        "dataBuild": { "type": "integer", "minimum": 0 },
+        "dataSourceSha256": { "$ref": "#/$defs/sha256" },
+        "semantics": { "const": "raiseSelectedPrerequisites" },
+        "profile": { "$ref": "#/$defs/profile" },
+        "raisedSkills": { "type": "array", "items": { "$ref": "#/$defs/raise" } },
+        "evaluatedTypeIds": { "$ref": "#/$defs/ids" },
+        "unavailable": { "type": "array", "items": { "$ref": "#/$defs/unavailable" } },
+        "complete": { "type": "boolean" }
+      },
+      "allOf": [{
+        "if": { "properties": { "complete": { "const": true } } },
+        "then": { "properties": { "unavailable": { "maxItems": 0 } } },
+        "else": { "properties": { "unavailable": { "minItems": 1 } } }
+      }]
+    }
+  }
+}

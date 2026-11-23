@@ -1,4 +1,5 @@
-import { readPlans, validPlan, validPlanPilot, withPlanPilot, writePlans, type LoadoutPlan, type PlanPilotSnapshot } from './model'
+import { planVersion, readPlans, validPlan, validPlanPilot, withPlanPilot, writePlans,
+  type LoadoutPlan, type PlanPilotSnapshot, type PlanVersion } from './model'
 import type { DraftStorage } from '../workbench/drafts'
 import { sameDraftValue } from '../workbench/draft-values'
 
@@ -7,6 +8,7 @@ export class LoadoutDraft {
   plan = $state<LoadoutPlan | null>(null)
   baseline = $state('')
   baseRevision = $state<number | null>(null)
+  sourceVersion = $state<PlanVersion>()
   busy = $state(false)
   private quitSnapshot = $state<string | null>(null)
   get dirty() { return !!this.plan && JSON.stringify(this.plan) !== this.baseline }
@@ -33,7 +35,12 @@ export class LoadoutDraft {
     const plans = latest.data.plans.some(saved => saved.id === plan.id)
       ? latest.data.plans.map(saved => saved.id === plan.id ? plan : saved) : [...latest.data.plans, plan]
     const result = writePlans(storage, { ...latest.data, revision: this.baseRevision ?? latest.data.revision }, plans)
-    if (result.ok) { this.plan = plan; this.baseline = JSON.stringify(plan); this.baseRevision = result.data.revision }
+    if (result.ok) {
+      this.plan = plan
+      this.baseline = JSON.stringify(plan)
+      this.baseRevision = result.data.revision
+      this.sourceVersion = planVersion(result.data, plan.id)
+    }
     return result
   }
 }

@@ -18,7 +18,8 @@ const { verifyArtifact, verifyEnvironment } = require('../../../tools/verify-hos
 
 // Stdio only: no Electron, native dialog, focus probe or synthetic engine response.
 it('fixed Host direct units: final attributes and whole official labels match all nine unscaled stats', async () => {
-  expect(samples.commit).toBe(lock.commit)
+  // Preserve the original unit-only reference provenance, then verify it against the actual rotated Host.
+  expect(samples.commit).toBe('fe8286417b6211ae4e39138646937d80fe6a55bb')
   await verifyArtifact(lock.root); verifyEnvironment(lock.root, process.env)
   const transport = new HostTransport(hostOptions())
   const exchanges: Array<{ method: string; params: unknown; response: unknown }> = []
@@ -71,7 +72,7 @@ it('fixed Host direct units: final attributes and whole official labels match al
       }
     }
     expect(exchanges.filter(exchange => exchange.method === 'fit.evaluate').every(exchange =>
-      !Object.hasOwn(exchange.params as object, 'includeStatInfo'))).toBe(true)
+      (exchange.params as { includeStatInfo?: boolean }).includeStatInfo === true)).toBe(true)
     console.info('[actual fixed-Host direct units]', JSON.stringify({ commit: lock.commit, values }))
   } finally {
     transport.dispose()
