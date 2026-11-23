@@ -10,6 +10,7 @@
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
   import { planItemCounts } from '../../loadouts/summary'
   import { projectPlanTree, readPlanLayout, type PlanLayout, type PlanFolder } from '../../loadouts/layout'
+  import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -370,6 +371,7 @@
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
     {:else}<p>{t('loadouts.empty')}</p>{/if}
+    <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
