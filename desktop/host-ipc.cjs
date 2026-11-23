@@ -6,6 +6,7 @@ const OPERATIONS = Object.freeze({
   catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
   projectSkillPoints: 'skills.projectPoints',
   adjustSkillPrerequisites: 'skills.adjustPrerequisites',
+  analyzePlan: 'plan.analyze',
 })
 
 const FAILURE_MESSAGES = Object.freeze({
