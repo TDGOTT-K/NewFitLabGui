@@ -496,6 +496,9 @@ export interface MessageParams {
   'loadouts.empty': Record<string, never>
   'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.folderActions': Record<string, never>
+  'loadouts.folderInvalid': Record<string, never>
+  'loadouts.folderWriteFailed': Record<string, never>
   'loadouts.implant': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
@@ -508,6 +511,7 @@ export interface MessageParams {
   'loadouts.moreActions': Record<string, never>
   'loadouts.name': Record<string, never>
   'loadouts.new': Record<string, never>
+  'loadouts.newChildFolder': Record<string, never>
   'loadouts.noMatchingPlans': Record<string, never>
   'loadouts.remove': { typeId: string | number }
   'loadouts.restorePrompt': { name: string | number }

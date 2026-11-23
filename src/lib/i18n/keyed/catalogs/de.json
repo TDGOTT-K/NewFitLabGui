@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "Ordneraktionen",
+  "loadouts.newChildFolder": "Neuer Unterordner",
+  "loadouts.folderInvalid": "Wähle einen eindeutigen Ordnernamen ohne Schrägstriche. Reservierte Namen und die maximale Ordnertiefe sind zu beachten.",
+  "loadouts.folderWriteFailed": "Die Ordneränderung konnte nicht gespeichert werden. Die ursprüngliche Anordnung wurde beibehalten.",
   "catalog.locateItem": "Diesen Gegenstand im Ausrüstungsbrowser anzeigen",
   "catalog.located": "Angezeigt: {name}",
   "planPicker.loading": "Pläne werden gelesen…",

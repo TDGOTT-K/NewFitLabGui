@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "Actions du dossier",
+  "loadouts.newChildFolder": "Nouveau sous-dossier",
+  "loadouts.folderInvalid": "Choisissez un nom de dossier unique sans barre oblique. Les noms réservés et la profondeur maximale sont à respecter.",
+  "loadouts.folderWriteFailed": "Impossible d’enregistrer la modification du dossier. L’organisation d’origine a été conservée.",
   "catalog.locateItem": "Afficher cet objet dans le navigateur d’équipement",
   "catalog.located": "Objet trouvé : {name}",
   "planPicker.loading": "Lecture des plans…",

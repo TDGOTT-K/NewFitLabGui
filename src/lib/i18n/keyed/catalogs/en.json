@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "Folder actions",
+  "loadouts.newChildFolder": "New child folder",
+  "loadouts.folderInvalid": "Choose a unique folder name without slashes. Reserved names and folder depth limits apply.",
+  "loadouts.folderWriteFailed": "Folder change could not be saved. The original layout was kept.",
   "catalog.locateItem": "Locate this item in the equipment browser",
   "catalog.located": "Located: {name}",
   "planPicker.loading": "Reading plans…",

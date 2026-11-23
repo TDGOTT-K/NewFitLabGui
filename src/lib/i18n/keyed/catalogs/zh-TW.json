@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "分組操作",
+  "loadouts.newChildFolder": "新建子分組",
+  "loadouts.folderInvalid": "分組名稱不得重複、使用保留名稱或包含斜槓，且不得超過層級限制。",
+  "loadouts.folderWriteFailed": "無法保存分組更改，已保留原有佈局。",
   "catalog.locateItem": "在裝備瀏覽器中定位此物品",
   "catalog.located": "已定位：{name}",
   "planPicker.loading": "正在讀取方案…",

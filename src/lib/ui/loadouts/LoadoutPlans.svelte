@@ -9,7 +9,8 @@
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
   import { planItemCounts } from '../../loadouts/summary'
-  import { projectPlanTree, readPlanLayout, type PlanLayout, type PlanFolder } from '../../loadouts/layout'
+  import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, projectPlanTree, readPlanLayout,
+    remapPlanFolder, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit } from '../../loadouts/layout'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -22,6 +23,19 @@
   let layoutProblem = $state<Message | null>(null)
   // Document-local expansion only; search never overwrites it or storage.
   let openFolders = $state<string[]>([''])
+  const invalidFolderName: Message = { key: 'loadouts.folderInvalid', params: {} }
+  const folderWriteFailed: Message = { key: 'loadouts.folderWriteFailed', params: {} }
+  let folderNotice = $state<Message | null>(null)
+  let folderEdit = $state.raw<{ command: PlanFolderCommand; expected: PlanFolderEdit; anchor: string; initial: string } | null>(null)
+  let folderInput = $state<HTMLInputElement>()
+  let folderMenu: HTMLDivElement
+  let folderMenuPath = $state('')
+  let folderMenuAnchor: HTMLElement | undefined
+  let folderMenuX = $state(0), folderMenuY = $state(0)
+  const folderMenuPosition = $derived({ left: `${folderMenuX}px`, top: `${folderMenuY}px` })
+  let folderRootButton: HTMLButtonElement
+  let folderLibrary: HTMLElement
+  const canOrganize = $derived(active && !editor.busy && !blocked && !layoutProblem)
   let items = $state<CatalogItem[]>([])
   let names = $state<Record<number, CatalogItem>>({})
   let searching = $state(false)
@@ -61,6 +75,106 @@
     if (filteringPlans) return
     openFolders = openFolders.includes(path) ? openFolders.filter(open => open !== path) : [...openFolders, path]
   }
+  function focusFolder(path: string) {
+    const summary = Array.from(folderLibrary.querySelectorAll<HTMLElement>('summary[data-plan-folder]'))
+      .find(node => node.dataset.planFolder === path)
+    const anchor = summary ?? folderRootButton
+    anchor?.focus({ preventScroll: true })
+  }
+  function openFolderMenu(event: MouseEvent | KeyboardEvent, target: string, anchor: HTMLElement) {
+    if (!canOrganize || folderEdit) return
+    event.preventDefault()
+    event.stopPropagation()
+    folderMenuPath = target
+    folderMenuAnchor = anchor
+    if (!folderMenu.matches(':popover-open')) folderMenu.showPopover()
+    void positionFolderMenu(event, anchor)
+  }
+  async function positionFolderMenu(event: MouseEvent | KeyboardEvent, anchor: HTMLElement) {
+    await tick()
+    if (folderMenuAnchor !== anchor || !folderMenu?.matches(':popover-open')) return
+    const rect = anchor.getBoundingClientRect()
+    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+    folderMenuX = Math.max(8, Math.min(pointer ? event.clientX : rect.left, innerWidth - folderMenu.offsetWidth - 8))
+    folderMenuY = Math.max(8, Math.min(pointer ? event.clientY : rect.bottom, innerHeight - folderMenu.offsetHeight - 8))
+    folderMenu.querySelector('button')?.focus()
+  }
+  function folderContextKey(event: KeyboardEvent, path: string) {
+    if (!event.isComposing && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      openFolderMenu(event, path, event.currentTarget as HTMLElement)
+    }
+  }
+  function folderMenuKey(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      folderMenu.hidePopover()
+      folderMenuAnchor?.focus()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const buttons = Array.from(folderMenu.querySelectorAll('button'))
+    const index = buttons.findIndex(button => button === event.target)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next]?.focus()
+  }
+  async function beginFolderEdit(command: PlanFolderCommand) {
+    if (folderMenu.matches(':popover-open')) folderMenu.hidePopover()
+    if (!canOrganize || folderEdit) return
+    const saved = readPlans(storage)
+    if (saved.status !== 'ok') {
+      folderNotice = folderWriteFailed
+      focusFolder(command.kind === 'create' ? command.parent : command.source)
+      return
+    }
+    const anchor = command.kind === 'create' ? command.parent : command.source
+    const initial = command.kind === 'rename' ? anchor.slice(anchor.lastIndexOf('/') + 1) : ''
+    const edit = { command, expected: { layout: $state.snapshot(layout), planRevision: saved.data.revision }, anchor, initial }
+    folderNotice = null
+    folderEdit = edit
+    if (anchor && !openFolders.includes(anchor)) openFolders = [...openFolders, anchor]
+    await tick()
+    if (folderEdit !== edit || !canOrganize) return
+    folderInput?.focus()
+    folderInput?.select()
+  }
+  function finishFolderEdit(input: HTMLInputElement, commit: boolean, restoreFocus: boolean) {
+    const edit = folderEdit
+    if (!edit || input !== folderInput) return
+    folderEdit = null
+    let focus = edit.anchor
+    if (commit && canOrganize && input.isConnected && !input.closest('dialog:not([open]), [hidden]')) {
+      const result = editPlanFolder(storage, edit.expected, edit.command, input.value)
+      switch (result.status) {
+        case 'saved': {
+          const command = edit.command
+          const stillOpen = command.kind === 'rename'
+            ? openFolders.map(path => remapPlanFolder(path, command.source, result.path)) : openFolders
+          openFolders = [...new Set([...stillOpen, result.parent, result.path])]
+          layout = result.data
+          focus = result.path
+          break
+        }
+        case 'unchanged': break
+        case 'invalid': folderNotice = invalidFolderName; break
+        case 'conflict':
+          folderNotice = { key: 'loadouts.conflict', params: {} }
+          refreshLayout()
+          break
+        default: folderNotice = folderWriteFailed
+      }
+    }
+    if (restoreFocus) void tick().then(() => { if (active && !folderEdit) focusFolder(focus) })
+  }
+  $effect(() => {
+    if (!canOrganize) {
+      folderEdit = null
+      if (folderMenu?.matches(':popover-open')) folderMenu.hidePopover()
+    }
+  })
 
   onMount(() => {
     const read = readPlans(storage)
@@ -293,6 +407,20 @@
   }
 </script>
 
+{#snippet inlineFolderInput()}
+  {#if folderEdit}
+    <input class="plan-folder-input" bind:this={folderInput} value={folderEdit.initial} maxlength={PLAN_FOLDER_NAME_LIMIT}
+      aria-label={folderEdit.command.kind === 'rename' ? t('characters.renameFolder') : t('characters.folderName')}
+      placeholder={t('characters.folderName')}
+      onblur={event => finishFolderEdit(event.currentTarget, true, false)}
+      onkeydown={event => {
+        if (event.isComposing || (event.key !== 'Escape' && event.key !== 'Enter')) return
+        event.preventDefault()
+        event.stopPropagation()
+        finishFolderEdit(event.currentTarget, event.key === 'Enter', true)
+      }} />
+  {/if}
+{/snippet}
 {#snippet planRows(plans: LoadoutPlan[])}
   {#each plans as plan (plan.id)}
     {@const counts = planItemCounts(plan.items)}
@@ -306,7 +434,11 @@
 {#snippet folderRows(folders: PlanFolder[], depth: number)}
   {#each folders as folder (folder.path)}
     <details class="plan-tree-group" data-folder-path={folder.path} open={filteringPlans || openFolders.includes(folder.path)}>
-      <summary onclick={event => toggleFolder(event, folder.path)}><span translate="no">{folder.name}</span></summary>
+      <summary data-plan-folder={folder.path} aria-haspopup="menu"
+        onclick={event => toggleFolder(event, folder.path)}
+        oncontextmenu={event => openFolderMenu(event, folder.path, event.currentTarget)}
+        onkeydown={event => folderContextKey(event, folder.path)}><span translate="no">{folder.name}</span></summary>
+      {#if folderEdit?.anchor === folder.path}{@render inlineFolderInput()}{/if}
       <div class="plan-tree-children" class:deep={depth >= 4}>
         {@render folderRows(folder.folders, depth + 1)}
         {@render planRows(folder.plans)}
@@ -317,11 +449,19 @@
 {/snippet}
 
 <div class="loadout-plans" aria-busy={editor.busy}>
-  <aside class="plan-library" aria-label={t('characters.planLibrary')}>
+  <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')}
+    oncontextmenu={event => {
+      if (event.target instanceof Element && !event.target.closest('button,input,summary,.plan-tree-group')) {
+        openFolderMenu(event, '', folderRootButton)
+      }
+    }}>
     <b>{t('characters.planLibrary')}</b>
     <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
+    <button bind:this={folderRootButton} disabled={!canOrganize} onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}
+      onkeydown={event => folderContextKey(event, '')}>{t('characters.newFolder')}</button>
+    {#if folderEdit?.anchor === ''}{@render inlineFolderInput()}{/if}
     {#key filteringPlans}
       <div class="plan-list">
         {#if planTree.ungrouped.length}
@@ -335,6 +475,7 @@
       </div>
     {/key}
     {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
+    {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
   <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
@@ -375,6 +516,15 @@
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
+<div class="plan-actions-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.folderActions')} style:left={folderMenuPosition.left} style:top={folderMenuPosition.top} onkeydown={folderMenuKey}>
+  {#if folderMenuPath}
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: folderMenuPath })}>{t('loadouts.newChildFolder')}</button>
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'rename', source: folderMenuPath })}>{t('characters.renameFolder')}</button>
+  {:else}
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}>{t('characters.newFolder')}</button>
+  {/if}
+</div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
@@ -393,6 +543,8 @@
   input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
   button { white-space: normal; overflow-wrap: anywhere; }
   .plan-library > button { margin: 0 4px 6px 0; }
+  .plan-folder-input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .plan-folder-notice { color: var(--danger); }
   .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
   .catalog-list button, .plan-list button { width: 100%; text-align: left; }
   .plan-list { display: block; }

@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "フォルダー操作",
+  "loadouts.newChildFolder": "新しいサブフォルダー",
+  "loadouts.folderInvalid": "スラッシュを含まない重複のないフォルダー名を指定してください。予約名や階層の上限に注意してください。",
+  "loadouts.folderWriteFailed": "フォルダーの変更を保存できませんでした。元の配置は保持されています。",
   "catalog.locateItem": "装備ブラウザーでこのアイテムを表示",
   "catalog.located": "表示しました：{name}",
   "planPicker.loading": "プランを読み込み中…",
