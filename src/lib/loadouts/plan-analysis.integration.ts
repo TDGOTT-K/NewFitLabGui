@@ -18,6 +18,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
   delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
   env.FITLAB_GUI_DATA_ROOT = join(directory, 'synthetic-profile')
+  env.FITLAB_TEST_OFFSCREEN_CAPTURE = '1'
   const records: TeardownRecord[] = []
   const evidence: Record<string, unknown> = { lock, records, quiet: true }
   const profile = { defaultLevel: 0, levels: { 3300: 0, 3405: 1, 3411: 2 } }
@@ -34,7 +35,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
     await runOwnedElectron(() => _electron.launch({ args: [resolve('tests/fixtures/quiet-desktop.cjs')], env }), async app => {
       const page = await app.firstWindow()
       const errors: string[] = []
-      page.on('pageerror', error => errors.push(error.message))
+      page.on('pageerror', error => errors.push(error.stack ?? error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
@@ -79,20 +80,38 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       expect(await fitCount()).toBe(fittingBefore)
       const pngs = resolve('test-results', 'host-catalog-localization')
       await mkdir(pngs, { recursive: true })
-      // The quiet fixture never shows its OS window. Electron's capture API
-      // requests a frame from hidden webContents and keeps the window hidden.
+      // Capture the offscreen compositor's bitmap while it belongs to the
+      // paint event. An initial invalidation can emit an empty frame.
       const browserWindow = await app.browserWindow(page)
       const capture = async (file: string) => {
-        await page.evaluate(async () => { await document.fonts.ready })
-        const result = await browserWindow.evaluate(async window => {
-          const fullPage = { x: 0, y: 0, width: 0, height: 0 }
-          const image = await window.webContents.capturePage(fullPage, { stayHidden: true })
-          return { png: image.isEmpty() ? '' : image.toPNG().toString('base64'), visible: window.isVisible() }
+        await page.evaluate(async () => {
+          await document.fonts.ready
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
         })
-        expect(result.visible).toBe(false)
-        expect(result.png).not.toBe('')
-        await writeFile(join(pngs, file), Buffer.from(result.png, 'base64'))
+        const png = await browserWindow.evaluate((window, file) => {
+          if (window.isVisible()) throw new Error('Expected the analysis window to stay hidden')
+          const contents: Electron.WebContents = window.webContents
+          if (!contents.isOffscreen()) throw new Error('Expected offscreen analysis capture')
+          return new Promise<string>((resolve, reject) => {
+            const paint = (_event: Electron.Event, _dirty: Electron.Rectangle, image: Electron.NativeImage) => {
+              if (image.isEmpty()) return
+              clearTimeout(deadline)
+              contents.off('paint', paint)
+              resolve(image.toPNG().toString('base64'))
+            }
+            const deadline = setTimeout(() => {
+              contents.off('paint', paint)
+              reject(new Error(`Timed out waiting for analysis evidence: ${file}`))
+            }, 5000)
+            contents.on('paint', paint)
+            contents.invalidate()
+          })
+        }, file)
+        const image = Buffer.from(png, 'base64')
+        await writeFile(join(directory, file), image, { flag: 'wx' })
+        await writeFile(join(pngs, file), image)
       }
+      await analysis.scrollIntoViewIfNeeded()
       await capture('plan-analysis-untrained.png')
       await dialog.getByRole('button', { name: t('en', 'workbenchTitle.close'), exact: true }).click()
       await ui(dialog).not.toBeVisible()
@@ -113,6 +132,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       expect(await page.evaluate(key => localStorage.getItem(key), LOADOUT_KEY)).toBe(raw)
       expect(errors).toEqual([])
       evidence.exchanges = await exchanges()
+      await partial.scrollIntoViewIfNeeded()
       await capture('plan-analysis-partial.png')
       await panel.locator('.plan-list button').filter({ hasText: 'Empty public plan' }).click()
       const empty = panel.locator('.plan-analysis')
@@ -122,6 +142,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
         request: { items: [], pilotMode: 'untrained' },
         response: { coverage: { status: 'complete', requestedSlots: 0, evaluatedSlots: 0 }, prerequisites: [], selected: null },
       })
+      expect(errors).toEqual([])
       evidence.exchanges = await exchanges()
 
       // Retire only the fitting editor's unsaved selector change through the

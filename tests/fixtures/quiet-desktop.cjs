@@ -1,5 +1,6 @@
 // Test-only entry point: real main/preload/Host/IPC, but no OS window or focus.
-// No production options (in particular webPreferences) are changed or omitted.
+// Preserve the production renderer settings. Screenshot tests can opt into
+// offscreen painting for this fixture without opening a window on the desktop.
 const Module = require('node:module')
 const path = require('node:path')
 const electron = require('electron')
@@ -18,7 +19,13 @@ HostTransport.prototype.request = async function (method, params) {
   return response
 }
 const QuietWindow = new Proxy(electron.BrowserWindow, {
-  construct(Target, args) { return new Target({ ...args[0], show: false }) },
+  construct(Target, args) {
+    const options = { ...args[0], show: false }
+    if (process.env.FITLAB_TEST_OFFSCREEN_CAPTURE === '1') {
+      options.webPreferences = { ...options.webPreferences, offscreen: true }
+    }
+    return new Target(options)
+  },
 })
 const original = Module._load
 Module._load = function (request, parent, ...rest) {
