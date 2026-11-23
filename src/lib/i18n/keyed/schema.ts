@@ -480,11 +480,32 @@ export interface MessageParams {
   'libraryHull.select': Record<string, never>
   'libraryHull.tags': Record<string, never>
   'libraryHull.title': { hull: string | number }
+  'loadouts.analysis': Record<string, never>
+  'loadouts.analysisComplete': { evaluated: string | number; requested: string | number }
+  'loadouts.analysisError': Record<string, never>
+  'loadouts.analysisEvaluatedRequirementsMet': Record<string, never>
+  'loadouts.analysisIssues': Record<string, never>
+  'loadouts.analysisNeedsPilot': Record<string, never>
+  'loadouts.analysisNoRequirements': Record<string, never>
+  'loadouts.analysisPartial': { evaluated: string | number; requested: string | number }
+  'loadouts.analysisPilotScope': { name: string | number; version: string | number }
+  'loadouts.analysisPrerequisitesMet': Record<string, never>
+  'loadouts.analysisPrerequisitesUnknown': Record<string, never>
+  'loadouts.analysisPrerequisitesUnmet': Record<string, never>
+  'loadouts.analysisQuerying': Record<string, never>
+  'loadouts.analysisSimulation': Record<string, never>
+  'loadouts.analysisUnavailable': Record<string, never>
+  'loadouts.analysisUnsupported': Record<string, never>
+  'loadouts.analysisUntrainedScope': { version: string | number }
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
   'loadouts.booster': Record<string, never>
+  'loadouts.calculationPilot': Record<string, never>
+  'loadouts.chooseKind': { kind: string | number }
+  'loadouts.chooseSlot': { kind: string | number; slot: string | number }
   'loadouts.clear': Record<string, never>
+  'loadouts.clearSlot': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }
@@ -497,6 +518,9 @@ export interface MessageParams {
   'loadouts.empty': Record<string, never>
   'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.folderActions': Record<string, never>
+  'loadouts.folderInvalid': Record<string, never>
+  'loadouts.folderWriteFailed': Record<string, never>
   'loadouts.implant': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
@@ -509,17 +533,22 @@ export interface MessageParams {
   'loadouts.moreActions': Record<string, never>
   'loadouts.name': Record<string, never>
   'loadouts.new': Record<string, never>
+  'loadouts.newChildFolder': Record<string, never>
+  'loadouts.noCalculationPilot': Record<string, never>
   'loadouts.noMatchingPlans': Record<string, never>
+  'loadouts.pilotChanged': Record<string, never>
   'loadouts.remove': { typeId: string | number }
   'loadouts.restorePrompt': { name: string | number }
   'loadouts.restoreSaved': Record<string, never>
   'loadouts.restored': Record<string, never>
+  'loadouts.retainedPilot': { name: string | number }
   'loadouts.saveAsNew': Record<string, never>
   'loadouts.saveAsNewInvalid': Record<string, never>
   'loadouts.saved': Record<string, never>
   'loadouts.savedAsNew': { name: string | number }
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
+  'loadouts.slotMetadataUnavailable': Record<string, never>
   'loadouts.storageFailed': Record<string, never>
   'loadouts.ungrouped': Record<string, never>
   'loadouts.useCurrent': Record<string, never>

@@ -66,4 +66,5 @@ contextBridge.exposeInMainWorld('fitlabEngine', {
   catalogEffects: params => ipcRenderer.invoke('fitlab:engine', 'catalogEffects', params),
   projectSkillPoints: params => ipcRenderer.invoke('fitlab:engine', 'projectSkillPoints', params),
   adjustSkillPrerequisites: params => ipcRenderer.invoke('fitlab:engine', 'adjustSkillPrerequisites', params),
+  analyzePlan: params => ipcRenderer.invoke('fitlab:engine', 'analyzePlan', params),
 })

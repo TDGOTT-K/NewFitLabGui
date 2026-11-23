@@ -1,15 +1,20 @@
 import type { CatalogClient, LoadoutSlot } from '../catalog/types'
-import type { FitInput } from '../engine/types'
+import type { FitInput, SkillProfile } from '../engine/types'
 import type { DraftStorage } from '../workbench/drafts'
 import { FittingUnavailable, type FittingState } from '../workbench/fitting'
 import type { Message } from '../i18n/keyed/messages'
+import { copyProfile, validProfile } from '../characters/model'
+import { sameDraftValue } from '../workbench/draft-values'
 
 export interface LoadoutItem extends LoadoutSlot { typeId: number }
-/** Basic ID-array plans only. No unrepresentable effects, receipts or pilot fields. */
-export interface LoadoutPlan { id: string; name: string; items: LoadoutItem[] }
+/** GUI-owned calculation input, not a roster reference or an engine admission. */
+export interface PlanPilotSnapshot { name: string; profile: SkillProfile; untrained?: true }
+/** Basic ID-array items plus optional local calculation input. No effects or receipts. */
+export interface LoadoutPlan extends PlanItems { pilot?: PlanPilotSnapshot }
+interface PlanItems { id: string; name: string; items: LoadoutItem[] }
 export interface PlanVersion { created: number; changed: number }
 export interface AppliedPlan {
-  plan: LoadoutPlan
+  plan: PlanItems
   source?: PlanVersion
   customized: boolean
 }
@@ -25,8 +30,14 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const keys = (v: Record<string, unknown>, allowed: string[]) => Object.keys(v).every(key => allowed.includes(key))
 const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && v.length <= 80
 const id = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= 2147483647
+export function validPlanPilot(v: unknown): v is PlanPilotSnapshot {
+  return object(v) && keys(v, ['name', 'profile', 'untrained']) && text(v.name) && object(v.profile) &&
+    keys(v.profile, ['defaultLevel', 'levels']) && validProfile(v.profile) &&
+    (!('untrained' in v) || (v.untrained === true && v.profile.defaultLevel === 0 && !Object.keys(v.profile.levels).length))
+}
 export function validPlan(v: unknown): v is LoadoutPlan {
-  if (!object(v) || !keys(v, ['id', 'name', 'items']) || !text(v.id) || !text(v.name) || !Array.isArray(v.items) || v.items.length > 1000) return false
+  if (!object(v) || !keys(v, ['id', 'name', 'items', 'pilot']) || !text(v.id) || !text(v.name) || !Array.isArray(v.items) || v.items.length > 1000 ||
+    ('pilot' in v && !validPlanPilot(v.pilot))) return false
   return v.items.every(i => object(i) && keys(i, ['typeId', 'kind', 'slot']) && id(i.typeId) &&
     (i.kind === 'implant' || i.kind === 'booster') && id(i.slot) && i.slot <= 1000) &&
     new Set(v.items.map(i => `${i.kind}:${i.slot}`)).size === v.items.length &&
@@ -56,7 +67,7 @@ export function planVersion(library: LoadoutLibrary, id: string): PlanVersion {
     ? library.versions[id]! : { created: 0, changed: 0 }
 }
 
-function samePlan(a: LoadoutPlan, b: LoadoutPlan): boolean {
+function samePlanItems(a: PlanItems, b: PlanItems): boolean {
   return a.id === b.id && a.name === b.name && a.items.length === b.items.length &&
     a.items.every((item, index) => {
       const other = b.items[index]!
@@ -67,7 +78,7 @@ function samePlan(a: LoadoutPlan, b: LoadoutPlan): boolean {
 export function appliedPlanStatus(applied: AppliedPlan | undefined, row: LoadoutPlan, version: PlanVersion) {
   if (!applied?.source || applied.plan.id !== row.id || applied.source.created !== version.created) return undefined
   if (applied.customized) return 'customized'
-  if (applied.source.changed !== version.changed || !samePlan(applied.plan, row)) return 'updated'
+  if (applied.source.changed !== version.changed || !samePlanItems(applied.plan, row)) return 'updated'
   return 'current'
 }
 export function readPlans(storage: DraftStorage): ReadResult {
@@ -91,7 +102,9 @@ export function writePlans(storage: DraftStorage, current: LoadoutLibrary, plans
     const old = previous.get(plan.id)
     if (!old) return [[plan.id, { created: data.revision, changed: data.revision }] as const]
     const version = planVersion(latest.data, plan.id)
-    if (!samePlan(old, plan)) return [[plan.id, { ...version, changed: data.revision }] as const]
+    if (!samePlanItems(old, plan) || !sameDraftValue(old.pilot, plan.pilot)) {
+      return [[plan.id, { ...version, changed: data.revision }] as const]
+    }
     return version.changed ? [[plan.id, version] as const] : []
   })
   if (versions.length) data.versions = Object.fromEntries(versions)
@@ -99,6 +112,12 @@ export function writePlans(storage: DraftStorage, current: LoadoutLibrary, plans
   catch { return { ok: false, reason: 'write-failed' } }
 }
 function invalid(): never { throw new FittingUnavailable({ key: 'loadouts.invalid', params: {} } satisfies Message) }
+export function withPlanPilot(plan: LoadoutPlan, pilot: PlanPilotSnapshot): LoadoutPlan {
+  if (!validPlan(plan) || !validPlanPilot(pilot)) return invalid()
+  return { ...structuredClone(plan), pilot: {
+    name: pilot.name, profile: copyProfile(pilot.profile), ...(pilot.untrained ? { untrained: true } : {}),
+  } }
+}
 async function resolve(client: CatalogClient, typeId: number): Promise<LoadoutItem> {
   if (!id(typeId)) return invalid()
   const result = await client.loadout?.(typeId)
@@ -132,6 +151,8 @@ export async function applyPlan(current: FittingState, plan: LoadoutPlan, client
     if (actual.kind !== declared.kind || actual.slot !== declared.slot) return invalid()
   }
   const next = structuredClone(current)
+  // This action applies item IDs only. Calculation input stays with its plan;
+  // it must never replace the separately owned fitting pilot/skill snapshot.
   next.input.implants = plan.items.filter(i => i.kind === 'implant').map(i => i.typeId)
   next.input.boosters = plan.items.filter(i => i.kind === 'booster').map(i => i.typeId)
   return next

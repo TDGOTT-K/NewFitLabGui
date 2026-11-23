@@ -4,6 +4,7 @@ import { decodeCapacitorUsage, decodeCapacitorAverage, decodeCapacitorDiscrete, 
   type CapacitorUsage, type CapacitorAverage, type CapacitorDiscrete, type TurretApplication, type MissileApplication,
   type TurretTarget, type MissileTarget } from './derived-contract'
 import { assertContract } from './schema'
+import { decodePlanAnalysis, type PlanAnalysis, type PlanAnalysisRequest } from './plan-analysis'
 
 /** Everything the UI asks of the engine. Views depend on this interface, never on a transport. */
 export interface EngineClient {
@@ -13,6 +14,7 @@ export interface EngineClient {
   capacitorDiscrete?(input: FitInput): Promise<CapacitorDiscrete>
   turretApplication?(input: FitInput, modulePath: string, target: TurretTarget): Promise<TurretApplication>
   missileApplication?(input: FitInput, modulePath: string, target: MissileTarget): Promise<MissileApplication>
+  analyzePlan?(input: PlanAnalysisRequest): Promise<PlanAnalysis>
 }
 
 /** Development-only unavailable fixture; never a live calculation. */
@@ -38,11 +40,23 @@ export class UnavailableEngineClient implements EngineClient {
 }
 
 export class HostEngineClient implements EngineClient {
+  private analysisIdentity?: Pick<PlanAnalysis, 'engineVersion' | 'dataBuild' | 'dataSourceSha256'>
   constructor(private bridge: HostBridge) {}
   async evaluateFit(input: FitInput) {
     return decodeFitResult(unwrapHost(await this.bridge.evaluateFit({ ...structuredClone(input), schemaVersion: HOST_SCHEMA, includeStatInfo: true })))
   }
   async info() { return decodeEngineInfo(unwrapHost(await this.bridge.engineInfo())) }
+  async analyzePlan(input: PlanAnalysisRequest) {
+    if (!this.bridge.analyzePlan) throw new HostClientError('ENGINE_UNAVAILABLE', 'Plan analysis unavailable.')
+    const params = structuredClone(input)
+    assertContract('pilot-plan-v1', 'request', params)
+    if (Object.hasOwn(params, 'selected')) throw new HostClientError('ENGINE_SCHEMA', 'Expected a whole-draft analysis request.')
+    if (!this.analysisIdentity) {
+      const { engineVersion, dataBuild, dataSourceSha256 } = await this.info()
+      this.analysisIdentity = { engineVersion, dataBuild, dataSourceSha256 }
+    }
+    return decodePlanAnalysis(unwrapHost(await this.bridge.analyzePlan(params)), params, this.analysisIdentity)
+  }
   private fit(input: FitInput) { return { ...structuredClone(input), schemaVersion: HOST_SCHEMA } }
   async capacitorUsage(input: FitInput) {
     const params = { schemaVersion: 'capacitor-usage-v1' as const, fit: this.fit(input) }

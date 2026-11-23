@@ -185,7 +185,7 @@ test('Save As New keeps the applied original until the acknowledged copy is expl
   await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
   await editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true }).click()
   await editor.getByRole('menuitem', { name: t('en', 'loadouts.saveAsNew'), exact: true }).click()
-  await expect(editor.locator('.plan-editor').getByRole('status')).toContainText(
+  await expect(editor.locator('.plan-action-status')).toContainText(
     t('en', 'loadouts.savedAsNew', { name: plans[0]!.name + ' · 副本' }),
   )
   const saved = await snapshot(page)

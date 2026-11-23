@@ -240,7 +240,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     const save = root.getByRole('button', { name: t('en', 'characters.save'), exact: true })
     if (problem === 'write-failed') {
       await save.click()
-      await expect(root.locator('.plan-editor [role="status"]')).toHaveText(t('en', 'loadouts.storageFailed'))
+      await expect(root.locator('.plan-editor .plan-action-status')).toHaveText(t('en', 'loadouts.storageFailed'))
       expect((await sideEffects(page)).effects.writes).toBe(1)
     } else {
       await expect(save).toBeDisabled()

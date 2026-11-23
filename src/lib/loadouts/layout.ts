@@ -1,17 +1,13 @@
-import type { LoadoutPlan } from './model'
+import { readPlans, type LoadoutPlan } from './model'
 import type { DraftStorage } from '../workbench/drafts'
+import { catalogs } from '../i18n/keyed/messages'
 
 /**
  * GUI-only presentation metadata, independent of the strict basic-plan/Host
  * contracts. Paths are exact, case-sensitive logical names separated by '/'
  * (not filesystem paths). An absent assignment or path '' means ungrouped.
- * Missing ancestors are projected, never written back. Array order is retained;
- * no reorder, open preference or folder mutation contract is introduced here.
- *
- * Future writers (issues 249/250) must re-read this record and the saved library,
- * guard revision/errors, and retain unrelated/temporarily orphaned assignments.
- * They must not amend LoadoutPlan, silently repair unknown versions/fields, or
- * treat this read-only projection as a normalized record to persist.
+ * Missing ancestors are projected. The ordered folder paths are the ordering
+ * keys, and assignment order is retained. Folder commands write only this key.
  */
 export interface PlanLayout {
   version: 1
@@ -44,6 +40,66 @@ export function readPlanLayout(storage: Pick<DraftStorage, 'getItem'>): PlanLayo
     const data: unknown = JSON.parse(raw)
     return validPlanLayout(data) ? { status: 'ok', data: structuredClone(data) } : { status: 'corrupt' }
   } catch { return { status: 'corrupt' } }
+}
+
+export type PlanFolderCommand = { kind: 'create'; parent: string } | { kind: 'rename'; source: string }
+export type PlanFolderEdit = { layout: PlanLayout | null; planRevision: number }
+type PlanFolderResult =
+  | { status: 'saved'; data: PlanLayout; path: string; parent: string }
+  | { status: 'unchanged' | 'conflict' | 'invalid' | 'corrupt' | 'unavailable' | 'write-failed' }
+
+export const PLAN_FOLDER_NAME_LIMIT = 40
+const reservedNames = new Set(Object.values(catalogs).map(catalog => catalog['loadouts.ungrouped'].toLowerCase()))
+export const planFolderParent = (folder: string) => folder.slice(0, Math.max(0, folder.lastIndexOf('/')))
+export function remapPlanFolder(path: string, source: string, target: string): string {
+  return path === source || path.startsWith(source + '/') ? target + path.slice(source.length) : path
+}
+const under = (path: string, parent: string) => path === parent || path.startsWith(parent + '/')
+
+/** Check both records read at edit time and acknowledge create/rename in one layout write. */
+export function editPlanFolder(storage: DraftStorage, expected: PlanFolderEdit, command: PlanFolderCommand, value: string): PlanFolderResult {
+  const name = value.trim()
+  if (!name) return { status: 'unchanged' }
+  const parent = command.kind === 'create' ? command.parent : planFolderParent(command.source)
+  const target = parent ? parent + '/' + name : name
+  if (command.kind === 'rename' && target === command.source) return { status: 'unchanged' }
+  if (name.length > PLAN_FOLDER_NAME_LIMIT || /[\\/\u0000-\u001f\u007f]/u.test(name) || name === '.' || name === '..' ||
+      reservedNames.has(name.toLowerCase()) || !path(target)) return { status: 'invalid' }
+
+  const latest = readPlanLayout(storage)
+  if (latest.status !== 'ok') return { status: latest.status }
+  const library = readPlans(storage)
+  if (library.status !== 'ok') return { status: library.status }
+  if (JSON.stringify(latest.data) !== JSON.stringify(expected.layout) || library.data.revision !== expected.planRevision) {
+    return { status: 'conflict' }
+  }
+
+  const layout = latest.data ?? { version: 1, revision: 0, folders: [], assignments: [] }
+  const required = command.kind === 'create' ? parent : command.source
+  const currentIds = new Set(library.data.plans.map(plan => plan.id))
+  const livePaths = [...layout.folders, ...layout.assignments.filter(a => currentIds.has(a.planId)).map(a => a.path)]
+  if (required && !livePaths.some(path => under(path, required))) return { status: 'conflict' }
+  if (command.kind === 'rename' && !command.source) return { status: 'invalid' }
+  // Include orphaned assignments in collision checks to avoid silently joining
+  // distinct groups when a temporarily missing plan comes back.
+  if ([...layout.folders, ...layout.assignments.map(a => a.path)].some(path => under(path, target))) {
+    return { status: 'invalid' }
+  }
+  const data: PlanLayout = {
+    version: 1,
+    revision: layout.revision + 1,
+    folders: command.kind === 'create' ? [...layout.folders, target]
+      : layout.folders.map(path => remapPlanFolder(path, command.source, target)),
+    assignments: command.kind === 'create' ? layout.assignments
+      : layout.assignments.map(a => ({ ...a, path: remapPlanFolder(a.path, command.source, target) })),
+  }
+  if (!validPlanLayout(data)) return { status: 'invalid' }
+  try {
+    storage.setItem(PLAN_LAYOUT_KEY, JSON.stringify(data))
+    return { status: 'saved', data, path: target, parent }
+  } catch {
+    return { status: 'write-failed' }
+  }
 }
 
 export interface PlanFolder {
