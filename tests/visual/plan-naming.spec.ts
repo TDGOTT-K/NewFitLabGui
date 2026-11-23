@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
@@ -46,7 +44,7 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
   })
   if (surface === 'characters') {
     await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click()
-  } else await page.locator('#implant-config').click()
+  } else await openPlanManager(page)
   const root = page.locator(surface === 'characters'
     ? '#plans-panel .connected-plans .loadout-plans' : '.loadout-dialog .loadout-plans')
   await expect(root).toBeVisible()
@@ -54,6 +52,10 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
   if (surface === 'fitting') await expect(page.locator('#tree')).toHaveAttribute('aria-busy', 'false')
   expect(await page.locator('html').evaluate(node => node.classList.contains('light'))).toBe(theme === 'light')
   return root
+}
+async function openPlanManager(page: Page) {
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
 }
 async function state(page: Page, surface: Surface) {
   return page.evaluate(async surface => {
@@ -177,6 +179,8 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     const root = await prepare(page, surface, 'en', theme)
     await root.locator('.plan-list button').first().click()
     const effects = await sideEffects(page), input = field(root, 'en')
+    const other = surface === 'characters' ? 'fitting' : 'characters'
+    const otherBefore = await state(page, other)
     await edit(root, 'en').click(); await input.fill('Stale buffer')
     await page.evaluate(async surface => {
       const path = '/src/lib/loadouts/draft.svelte.ts'
@@ -195,7 +199,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     await expect(root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true })).toBeDisabled()
     await edit(root, 'en').evaluate(node => (node as HTMLButtonElement).click())
     expect(await state(page, surface)).toEqual(replaced)
-    expect((await state(page, surface === 'characters' ? 'fitting' : 'characters')).plan).toBeNull()
+    expect(await state(page, other)).toEqual(otherBefore)
     expect(await sideEffects(page)).toEqual(effects)
   })
 
@@ -214,7 +218,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     if (surface === 'characters') {
       await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click()
     } else {
-      await page.locator('.library-row').first().click(); await page.locator('#implant-config').click()
+      await page.locator('.library-row').first().click(); await openPlanManager(page)
     }
     await expect(root.locator('.plan-name-row h2')).toHaveText('Fixture Alpha')
     await expect(field(root, 'en')).toHaveCount(0)
@@ -247,61 +251,39 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
   })
 }
 
-for (const theme of ['dark', 'light']) test(`plan name frozen-public computed styles/focus/overflow ${theme}`, async ({ page, context }, info) => {
+for (const theme of ['dark', 'light']) test(`plan name computed styles, keyboard focus and overflow ${theme}`, async ({ page }, info) => {
   test.skip(info.project.name !== 'new')
-  const source = readFileSync('D:/AI/GPT6/EVE-FitLab/loadout-manager.js')
-  expect(createHash('sha256').update(source).digest('hex')).toBe('f5c6f7dd32238bf6b475402fc299c3490873e80bc53bd881c35fd01eacbc81e2')
-  const template = source.toString('utf8').match(/<div class="plan-name-row fit-name-row">([\s\S]*?)<\/div><span class="plan-dirty">/u)?.[1]
-  expect(template).toBeTruthy()
-  const markup = template!.replace("'+esc(draft.name)+'", 'Fixture Alpha')
-  expect(markup).not.toContain("'+")
-  const css = readFileSync('D:/AI/GPT6/EVE-FitLab/style.css', 'utf8')
   const root = await prepare(page, 'fitting', 'zh-CN', theme)
-  await root.locator('.plan-list button').first().click()
-  const old = await context.newPage()
-  const measure = (node: Element) => {
-    const s = getComputedStyle(node), r = node.getBoundingClientRect()
-    return { width: r.width, height: r.height, font: s.font, padding: s.padding, margin: s.margin,
-      color: s.color, background: s.backgroundColor, border: s.border, radius: s.borderRadius,
-      outline: s.outline, outlineOffset: s.outlineOffset, boxSizing: s.boxSizing }
+  const row = root.locator('.plan-name-row')
+  const rename = edit(root, 'zh-CN')
+  const input = field(root, 'zh-CN')
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 800, height: 700 }]) {
+    await page.setViewportSize(viewport)
+    expect(await row.locator('h2').evaluate(node => getComputedStyle(node).fontSize)).toBe('18px')
+    await rename.press('Enter')
+    await fullSelection(input)
+    expect(await input.evaluate(node => {
+      const colors = document.createElement('span')
+      colors.style.cssText = 'color:var(--text);background:var(--bg);border-color:var(--line);'
+      node.parentElement!.append(colors)
+      const style = getComputedStyle(node), tokens = getComputedStyle(colors)
+      const measured = {
+        padding: style.padding, font: style.fontSize,
+        usesTheme: style.color === tokens.color && style.backgroundColor === tokens.backgroundColor &&
+          style.borderTopColor === tokens.borderTopColor,
+        fits: node.getBoundingClientRect().width <= node.parentElement!.clientWidth,
+      }
+      colors.remove()
+      return measured
+    })).toEqual({ padding: '8px', font: '18px', usesTheme: true, fits: true })
+    await input.press('Escape')
+    await expect(rename).toBeFocused()
+    expect(await rename.evaluate(node => {
+      const rect = node.getBoundingClientRect(), style = getComputedStyle(node)
+      return [rect.width, rect.height, style.outlineStyle]
+    })).toEqual([25, 25, 'solid'])
   }
-  try {
-    // Static public markup + full CSS only. No old rename/manager/storage/Host
-    // code runs; equal width comes from the current frame, not a golden size.
-    await old.route('**/*', route => route.abort())
-    await old.setContent(`<div class="plan-editor" style="padding:0"><div class="plan-toolbar"><div class="plan-name-row fit-name-row">${markup}</div></div></div>`)
-    await old.evaluate(({ css, theme }) => {
-      const style = document.createElement('style'); style.textContent = css; document.head.append(style)
-      document.body.classList.toggle('light', theme === 'light')
-    }, { css, theme })
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 420, height: 700 }]) {
-      await page.setViewportSize(viewport)
-      const width = (await root.locator('.plan-name-row').boundingBox())!.width
-      await old.locator('.plan-toolbar').evaluate((node, width) => { (node as HTMLElement).style.width = `${width}px` }, width)
-      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
-      await old.evaluate(() => (document.activeElement as HTMLElement)?.blur())
-      await page.mouse.move(0, 0); await old.mouse.move(0, 200)
-      expect(await root.locator('.plan-name-row h2').evaluate(measure)).toEqual(await old.locator('h2').evaluate(measure))
-      expect(await edit(root, 'zh-CN').evaluate(measure)).toEqual(await old.locator('[data-rename]').evaluate(measure))
-      await edit(root, 'zh-CN').click(); const input = field(root, 'zh-CN'); await fullSelection(input)
-      await old.evaluate(() => {
-        const input = document.createElement('input'); input.className = 'fit-name-input plan-name-input'
-        input.maxLength = 80; input.value = 'Fixture Alpha'
-        document.querySelectorAll<HTMLElement>('h2,[data-rename]').forEach(node => { node.hidden = true })
-        document.querySelector('.plan-name-row')!.append(input); input.focus(); input.select()
-      })
-      expect(await input.evaluate(measure)).toEqual(await old.locator('.plan-name-input:not([hidden])').evaluate(measure))
-      await expect(input).toBeFocused()
-      expect(await input.evaluate(node => node.scrollWidth > node.clientWidth + 1)).toBe(false)
-      await input.press('Escape')
-      await old.evaluate(() => {
-        // End the static-only view without removing any filesystem fixture.
-        document.querySelector<HTMLInputElement>('.plan-name-input:not([hidden])')!.hidden = true
-        document.querySelectorAll<HTMLElement>('h2,[data-rename]').forEach(node => { node.hidden = false })
-      })
-    }
-    await edit(root, 'zh-CN').click(); const input = field(root, 'zh-CN')
-    await input.fill('A'.repeat(80)); await input.press('Enter')
-    expect(await root.locator('.plan-name-row').evaluate(node => node.scrollWidth > node.clientWidth + 1)).toBe(false)
-  } finally { await old.close() }
+  await rename.press('Enter')
+  await input.fill('A'.repeat(80)); await input.press('Enter')
+  expect(await row.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
 })

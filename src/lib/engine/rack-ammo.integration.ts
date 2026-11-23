@@ -104,7 +104,9 @@ it('real Host rack ammo-only removal cancels without RPC/write, preserves module
       await page.locator('#save-fit').click(); await ui(page.locator('#save')).toHaveText(t('zh-CN', 'personal.saved'))
       saved = await readFile(file, 'utf8')
       const expected = JSON.parse(beforeDisk)
-      expect(JSON.parse(saved)).toEqual({ ...expected, fits: [{ ...expected.fits[0], request: final }] })
+      const { includeStatInfo: displayOnly, ...storedRequest } = final
+      expect(displayOnly).toBe(true)
+      expect(JSON.parse(saved)).toEqual({ ...expected, fits: [{ ...expected.fits[0], request: storedRequest }] })
       actual.identities = identities; actual.before = before; actual.exchanges = await exchanges(app)
       actual.saved = JSON.parse(saved); actual.errors = errors; expect(errors).toEqual([])
       await trigger.click(); await ui(action).toBeDisabled()

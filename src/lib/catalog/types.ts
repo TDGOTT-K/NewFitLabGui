@@ -1,5 +1,6 @@
 import type { ModuleState, Rack } from '../engine/types'
 import type { HostAttributeInfo, HostNames } from './metadata'
+import type { TypeDescription, TypeTraits, TypeEffects } from '../engine/catalog-contract'
 
 export interface FittingLayout {
   source: 'display-fixture' | 'engine'
@@ -57,6 +58,9 @@ export interface CatalogClient {
   inventory?(typeId: number): Promise<Availability<'drone' | 'cargo'>>
   /** Explicit category/attribute metadata, never a name-based rule table. */
   loadout?(typeId: number): Promise<Availability<LoadoutSlot>>
+  description?(typeId: number): Promise<Availability<TypeDescription>>
+  traits?(typeId: number): Promise<Availability<TypeTraits>>
+  effects?(typeId: number): Promise<Availability<TypeEffects>>
 }
 
 export interface CatalogBranch { key: string; name: string; names?: HostNames; path: string[]; children: CatalogBranch[]; items: CatalogItem[] }

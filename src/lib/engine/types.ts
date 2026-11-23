@@ -1,4 +1,6 @@
-// NewFitlab Host fit-eval-v1 (merged PR 324), not internal Dogma DTOs.
+import type { HostNames } from '../catalog/metadata'
+
+// NewFitlab Host fit-eval-v1, not internal Dogma DTOs.
 
 export type ModuleState = 'offline' | 'online' | 'active' | 'overload'
 export type Rack = 'low' | 'med' | 'high' | 'rig' | 'sub'
@@ -38,6 +40,14 @@ export interface FitInput {
 
 export type IssueSeverity = 'warning' | 'error'
 
+/** Output metadata describes the returned number, never a conversion instruction. */
+export interface FitStatInfo {
+  scale: 'tf' | 'MW' | 'count' | 'GJ' | 's' | 'GJ/s' | 'HP/s' | 'm/s' | 'm' | 'mm' | 'points' | 'm3' | 'Mbit/s' | 'AU/s' | 'HP' | 'fraction'
+  unitId: number | null
+  unit: { displayName: HostNames } | null
+  provenance: { traits: string[]; sourceAttributes: { attributeId: number; name: string; unitId: number | null }[] }
+}
+
 export interface FitIssue {
   severity: IssueSeverity
   code: string
@@ -56,6 +66,7 @@ export interface FitResult {
   items: Record<string, Record<number, number>>
   /** derived stats such as "dps.total" */
   stats: Record<string, number>
+  statInfo?: Record<string, FitStatInfo>
   issues: FitIssue[]
 }
 

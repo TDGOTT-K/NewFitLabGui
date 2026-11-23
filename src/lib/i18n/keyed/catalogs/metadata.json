@@ -1,4 +1,9 @@
 {
+  "derivedHostIntegration": {
+    "scope": "Issue #222: capacitor summaries, explicit selected-source target conditions and static catalog/skill-point availability labels.",
+    "translations": "Machine-assisted repository-owned UI copy in en/ja/de/ru/fr; native-language review pending. zh-TW uses unchanged pinned OpenCC.",
+    "boundary": "Official source declarations and Host status/reason tokens remain opaque data. No game formulas, curve synthesis, account SP or whole-fit applied-DPS claim."
+  },
   "characters": {
     "scope": "Issue #79, child of #45: Characters shell, Portrait accessible names, complete existing dialogs and retained GUI-only skill diagnostics.",
     "translations": "Machine-assisted owned UI copy in en/ja/de/ru/fr; native-language review pending. zh-CN interaction wording preserved; zh-TW uses unchanged pinned OpenCC. Existing reused keyed copy retains its license notices.",

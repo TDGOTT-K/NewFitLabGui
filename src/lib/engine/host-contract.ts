@@ -1,10 +1,14 @@
 import type { FitInput, HostFitResult, ModuleState, Rack } from './types'
 import type { HostAttributeInfo, HostNames } from '../catalog/metadata'
+import type { CapacitorRequest, MissileApplicationRequest, TurretApplicationRequest } from './derived-contract'
+import type { SkillPointRequest } from './catalog-contract'
+import type { SkillAdjustmentRequest } from './skill-adjustment'
+import { assertContract } from './schema'
 export type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 
-// Source: TDGOTT-K/NewFitlab 411430f9433fff3971fb55bfa53fbd4441c5170b / src/NEngine.Host/Fitting/.
+// Source: TDGOTT-K/NewFitlab 3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f / src/NEngine.Host/Fitting/.
 export const HOST_SCHEMA = 'fit-eval-v1' as const
-export type FitEvalRequest = FitInput & { schemaVersion: typeof HOST_SCHEMA }
+export type FitEvalRequest = FitInput & { schemaVersion: typeof HOST_SCHEMA; includeStatInfo?: boolean }
 export interface CatalogSearchRequest {
   query?: string; prefix?: boolean; groupId?: number; categoryId?: number
   publishedOnly?: boolean; offset?: number; limit?: number
@@ -39,6 +43,17 @@ export interface HostBridge {
   catalogType(params: { typeId: number }): Promise<HostReply>
   catalogCharges(params: CatalogChargesRequest): Promise<HostReply>
   engineInfo(): Promise<HostReply>
+  /** Absent on a legacy preload; never substitute mock calculations. */
+  capacitorUsage?(params: CapacitorRequest<'capacitor-usage-v1'>): Promise<HostReply>
+  capacitorAverage?(params: CapacitorRequest<'capacitor-average-v1'>): Promise<HostReply>
+  capacitorDiscrete?(params: CapacitorRequest<'capacitor-discrete-v1'>): Promise<HostReply>
+  turretApplication?(params: TurretApplicationRequest): Promise<HostReply>
+  missileApplication?(params: MissileApplicationRequest): Promise<HostReply>
+  catalogDescription?(params: { schemaVersion: 'type-description-v1'; typeId: number }): Promise<HostReply>
+  catalogTraits?(params: { schemaVersion: 'type-traits-v1'; typeId: number }): Promise<HostReply>
+  catalogEffects?(params: { schemaVersion: 'type-effects-v1'; typeId: number }): Promise<HostReply>
+  projectSkillPoints?(params: SkillPointRequest): Promise<HostReply>
+  adjustSkillPrerequisites?(params: SkillAdjustmentRequest): Promise<HostReply>
 }
 export class HostClientError extends Error {
   constructor(public code: string | number, message: string, public data?: unknown) {
@@ -94,6 +109,10 @@ export function decodeFitResult(value: unknown): HostFitResult {
   versions(result)
   for (const attributes of Object.values(object(result.items))) numbers(attributes, true)
   const stats = numbers(result.stats)
+  if (Object.hasOwn(result, 'statInfo')) for (const [key, metadata] of Object.entries(object(result.statInfo))) {
+    if (!Object.hasOwn(stats, key)) invalid()
+    assertContract(HOST_SCHEMA, 'statInfo', metadata)
+  }
   for (const unsupported of list(result.unsupported).map(string)) {
     if (Object.hasOwn(stats, unsupported)) invalid()
   }

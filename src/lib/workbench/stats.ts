@@ -76,3 +76,10 @@ export function stat(result: FitResult | null | undefined, key: string): number 
   const value = result.stats[key]
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
+/** Whole-output metadata takes precedence over legacy raw-attribute labels. No rescaling. */
+export function outputStatUnit(result: FitResult | null | undefined, key: string,
+  official: (names: HostNames | undefined) => string | undefined, legacy?: string): string | undefined {
+  const metadata = result?.statInfo?.[key]
+  if (!metadata || stat(result, key) === undefined) return legacy
+  return official(metadata.unit?.displayName) ?? (['count', 'fraction'].includes(metadata.scale) ? '' : metadata.scale)
+}
