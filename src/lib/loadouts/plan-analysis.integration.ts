@@ -79,7 +79,21 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       expect(await fitCount()).toBe(fittingBefore)
       const pngs = resolve('test-results', 'host-catalog-localization')
       await mkdir(pngs, { recursive: true })
-      await page.screenshot({ path: join(pngs, 'plan-analysis-untrained.png') })
+      // The quiet fixture never shows its OS window. Electron's capture API
+      // requests a frame from hidden webContents and keeps the window hidden.
+      const browserWindow = await app.browserWindow(page)
+      const capture = async (file: string) => {
+        await page.evaluate(async () => { await document.fonts.ready })
+        const result = await browserWindow.evaluate(async window => {
+          const fullPage = { x: 0, y: 0, width: 0, height: 0 }
+          const image = await window.webContents.capturePage(fullPage, { stayHidden: true })
+          return { png: image.isEmpty() ? '' : image.toPNG().toString('base64'), visible: window.isVisible() }
+        })
+        expect(result.visible).toBe(false)
+        expect(result.png).not.toBe('')
+        await writeFile(join(pngs, file), Buffer.from(result.png, 'base64'))
+      }
+      await capture('plan-analysis-untrained.png')
       await dialog.getByRole('button', { name: t('en', 'workbenchTitle.close'), exact: true }).click()
       await ui(dialog).not.toBeVisible()
 
@@ -99,7 +113,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       expect(await page.evaluate(key => localStorage.getItem(key), LOADOUT_KEY)).toBe(raw)
       expect(errors).toEqual([])
       evidence.exchanges = await exchanges()
-      await page.screenshot({ path: join(pngs, 'plan-analysis-partial.png') })
+      await capture('plan-analysis-partial.png')
       await panel.locator('.plan-list button').filter({ hasText: 'Empty public plan' }).click()
       const empty = panel.locator('.plan-analysis')
       await ui(empty.locator('.analysis-status strong')).toHaveText(t('en', 'loadouts.analysisComplete', { requested: 0, evaluated: 0 }))
