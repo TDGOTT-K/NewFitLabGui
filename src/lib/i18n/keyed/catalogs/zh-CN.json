@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "清除槽位筛选",
+  "loadouts.chooseSlot": "选择{kind}槽位 {slot}",
+  "loadouts.chooseKind": "选择{kind}",
+  "loadouts.slotMetadataUnavailable": "部分物品的种类或槽位元数据不可用，仅显示已核实的物品。",
   "catalog.locateItem": "在装备浏览器中定位此物品",
   "catalog.located": "已定位：{name}",
   "planPicker.loading": "正在读取方案…",

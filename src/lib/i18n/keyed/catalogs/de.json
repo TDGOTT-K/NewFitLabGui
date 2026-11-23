@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "Slotfilter löschen",
+  "loadouts.chooseSlot": "{kind}: Slot {slot} wählen",
+  "loadouts.chooseKind": "{kind} wählen",
+  "loadouts.slotMetadataUnavailable": "Art- oder Slotmetadaten einiger Gegenstände sind nicht verfügbar. Nur bestätigte Gegenstände werden angezeigt.",
   "catalog.locateItem": "Diesen Gegenstand im Ausrüstungsbrowser anzeigen",
   "catalog.located": "Angezeigt: {name}",
   "planPicker.loading": "Pläne werden gelesen…",

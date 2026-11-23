@@ -1,4 +1,8 @@
 {
+  "loadouts.clearSlot": "Effacer le filtre d’emplacement",
+  "loadouts.chooseSlot": "Choisir {kind}, emplacement {slot}",
+  "loadouts.chooseKind": "Choisir {kind}",
+  "loadouts.slotMetadataUnavailable": "Les métadonnées de type ou d’emplacement de certains objets sont indisponibles. Seuls les objets vérifiés sont affichés.",
   "catalog.locateItem": "Afficher cet objet dans le navigateur d’équipement",
   "catalog.located": "Objet trouvé : {name}",
   "planPicker.loading": "Lecture des plans…",

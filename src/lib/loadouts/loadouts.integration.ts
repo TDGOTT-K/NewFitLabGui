@@ -89,7 +89,8 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(baseline.stats['hp.shield']))
     await openPlanManager(page)
     const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
-    for (const [typeId, name] of [[19540, 'High-grade Snake Alpha'], [9950, 'Standard Blue Pill Booster']] as const) {
+    for (const [typeId, name, kind] of [[19540, 'High-grade Snake Alpha', 'implant'], [9950, 'Standard Blue Pill Booster', 'booster']] as const) {
+      await dialog.locator('.plan-browser-tabs').getByRole('button', { name: t('en', `loadouts.${kind}`), exact: true }).click()
       await dialog.getByRole('textbox', { name: t('en', 'loadouts.searchItems') }).fill(name)
       await dialog.locator(`[data-type-id="${typeId}"]`).click()
     }
