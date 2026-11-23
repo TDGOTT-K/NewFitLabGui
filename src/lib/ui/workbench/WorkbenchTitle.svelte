@@ -34,6 +34,12 @@
   let planPickerOpen = $state(false)
   let planPickerBusy = $state(false)
   function openLoadouts() { loadoutOpen = true; loadoutDialog.showModal() }
+  function closeLoadouts(event: Event) {
+    // The native close event can arrive after navigation unbinds this dialog.
+    if (!loadoutDialog || loadoutDialog !== event.currentTarget || loadoutDialog.open) return
+    loadoutOpen = false
+    if (!planPickerOpen) loadoutButton?.focus()
+  }
   let pilotOpen = $state(false)
   let pilotButton = $state<HTMLButtonElement>()
   let pilotPicker: { toggle(): void }
@@ -177,7 +183,7 @@
 <dialog class="title-unavailable-dialog" bind:this={unavailableDialog} aria-label={t('workbenchTitle.unavailable')}><p>{personalLibrary.bridge ? unavailable === 'scenario' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable')
   : unavailable === 'pilot' ? t('workbenchTitle.pilotUnavailable') : unavailable === 'implants' ? t('workbenchTitle.implantsUnavailable') : t('workbenchTitle.scenarioUnavailable')}</p><button onclick={() => unavailableDialog.close()}>{t('workbenchTitle.close')}</button></dialog>
 <ShareDialog bind:open={shareOpen} mode="export" />
-<dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={() => { if (loadoutDialog.open) return; loadoutOpen = false; if (!planPickerOpen) loadoutButton?.focus() }}>
+<dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={closeLoadouts}>
   <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
   <LoadoutPlans active={loadoutOpen} onapplied={() => loadoutDialog.close()} />
 </dialog>
