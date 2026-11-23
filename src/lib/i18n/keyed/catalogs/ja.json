@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "フォルダー操作",
+  "loadouts.newChildFolder": "新しいサブフォルダー",
+  "loadouts.folderInvalid": "スラッシュを含まない重複のないフォルダー名を指定してください。予約名や階層の上限に注意してください。",
+  "loadouts.folderWriteFailed": "フォルダーの変更を保存できませんでした。元の配置は保持されています。",
   "loadouts.clearSlot": "スロット絞り込みを解除",
   "loadouts.chooseSlot": "{kind}のスロット {slot} を選択",
   "loadouts.chooseKind": "{kind}を選択",

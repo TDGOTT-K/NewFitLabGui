@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "Действия с папкой",
+  "loadouts.newChildFolder": "Создать вложенную папку",
+  "loadouts.folderInvalid": "Выберите уникальное имя папки без косых черт. Учитывайте зарезервированные имена и предел вложенности.",
+  "loadouts.folderWriteFailed": "Не удалось сохранить изменение папки. Исходная структура сохранена.",
   "loadouts.clearSlot": "Сбросить фильтр слота",
   "loadouts.chooseSlot": "Выбрать {kind}, слот {slot}",
   "loadouts.chooseKind": "Выбрать {kind}",

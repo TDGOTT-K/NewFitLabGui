@@ -1,4 +1,8 @@
 {
+  "loadouts.folderActions": "Folder actions",
+  "loadouts.newChildFolder": "New child folder",
+  "loadouts.folderInvalid": "Choose a unique folder name without slashes. Reserved names and folder depth limits apply.",
+  "loadouts.folderWriteFailed": "Folder change could not be saved. The original layout was kept.",
   "loadouts.clearSlot": "Clear slot filter",
   "loadouts.chooseSlot": "Choose {kind} slot {slot}",
   "loadouts.chooseKind": "Choose {kind}",
