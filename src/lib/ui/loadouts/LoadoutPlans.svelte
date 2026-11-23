@@ -35,7 +35,7 @@
   let nameInput = $state<HTMLInputElement>()
   let renameButton = $state<HTMLButtonElement>()
   let name = $state('')
-  let naming = $state.raw<{ owner: typeof editor; edit: PlanNameEdit } | null>(null)
+  let naming = $state.raw<{ owner: typeof editor; edit: PlanNameEdit; hash: string } | null>(null)
   let newButton: HTMLButtonElement
   let actionsOpen = $state(false)
   let actionsX = $state(8), actionsY = $state(8)
@@ -139,7 +139,7 @@
   async function rename() {
     if (!active || editor.busy || !editor.plan || naming) return
     closeActions(false)
-    const current = { owner: editor, edit: beginPlanName(editor.plan) }
+    const current = { owner: editor, edit: beginPlanName(editor.plan), hash: location.hash }
     name = current.edit.original; naming = current
     await tick()
     if (naming === current && active && !editor.busy && current.owner === editor && editor.plan === current.edit.plan) {
@@ -149,10 +149,13 @@
   async function finishName(current: NonNullable<typeof naming>, commit: boolean, restoreFocus = false) {
     if (naming !== current) return
     naming = null
+    // Unmounting the fitting dialog can fire blur before the input is detached.
+    if (location.hash !== current.hash) return
     if (active && !editor.busy && current.owner === editor && nameInput?.isConnected &&
       !nameInput.closest('[hidden], dialog:not([open])')) finishPlanName(current.edit, editor.plan, name, commit)
     await tick()
-    if (restoreFocus && !naming && active && !editor.busy && current.owner === editor && editor.plan === current.edit.plan) renameButton?.focus()
+    if (restoreFocus && !naming && active && !editor.busy && location.hash === current.hash &&
+      current.owner === editor && editor.plan === current.edit.plan) renameButton?.focus()
   }
   function closeActions(restoreFocus = true) {
     if (actionsMenu?.matches(':popover-open')) actionsMenu.hidePopover()

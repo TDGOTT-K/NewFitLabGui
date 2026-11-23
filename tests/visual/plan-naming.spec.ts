@@ -81,6 +81,7 @@ async function fullSelection(input: Locator) {
 }
 const field = (root: Locator, locale: Language) => root.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })
 const edit = (root: Locator, locale: Language) => root.getByRole('button', { name: t(locale, 'loadouts.editName'), exact: true })
+const newPlan = (root: Locator) => root.locator('.plan-library').getByRole('button', { name: t('en', 'loadouts.new'), exact: true })
 
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
   for (const surface of ['characters', 'fitting'] as const) test(`plan name transaction ${surface}/${locale}/${theme}`, async ({ page }, info) => {
@@ -134,7 +135,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
   test(`New plan focus/selection and canceled naming/consent ${surface}/${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, surface, 'en', theme), effects = await sideEffects(page)
-    const create = root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true }), input = field(root, 'en')
+    const create = newPlan(root), input = field(root, 'en')
     await create.press('Enter'); await fullSelection(input)
     await expect(input).toHaveValue(t('en', 'loadouts.new'))
     const created = await state(page, surface)
@@ -196,7 +197,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
       const path = '/src/lib/loadouts/draft.svelte.ts'; (await import(/* @vite-ignore */ path)).loadoutDrafts[surface].busy = true
     }, surface)
     await expect(input).toHaveCount(0); await expect(edit(root, 'en')).toBeDisabled()
-    await expect(root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true })).toBeDisabled()
+    await expect(newPlan(root)).toBeDisabled()
     await edit(root, 'en').evaluate(node => (node as HTMLButtonElement).click())
     expect(await state(page, surface)).toEqual(replaced)
     expect(await state(page, other)).toEqual(otherBefore)
@@ -231,7 +232,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
   for (const problem of ['corrupt', 'unavailable', 'write-failed'] as const) test(`plan name ${problem} storage guard ${surface}/${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, surface, 'en', theme, problem), effects = await sideEffects(page)
-    await root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true }).click()
+    await newPlan(root).click()
     const input = field(root, 'en'); await fullSelection(input)
     await input.fill('  Independent unsaved name  '); await input.press('Enter')
     expect((await state(page, surface)).plan.name).toBe('Independent unsaved name')
