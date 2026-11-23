@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { t } from '../../settings/language.svelte'
+  import { renderMessage, t } from '../../settings/language.svelte'
   import { ALL_FIVE, NO_SKILLS } from '../../engine/types'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterFolder } from '../../characters/model'
+  import { pilotSkillSummary } from '../../characters/pilot-summary'
   import { sameDraftValue } from '../../workbench/draft-values'
   import { workbench } from '../../workbench/store.svelte'
   import Portrait from '../characters/Portrait.svelte'
@@ -24,7 +25,10 @@
   const query = $derived(search.trim().toLocaleLowerCase())
   const folderName = (folder: CharacterFolder) => folder.id === 'default' ? t('characters.defaultFolder') : folder.name
   const matches = (person: GuiCharacter, folder = '') => !query || (name(person) + ' ' + folder).toLocaleLowerCase().includes(query)
-  const visible = $derived(people.filter(person => matches(person, folders.find(folder => folder.id === person.folder)?.name)))
+  const folderRows = $derived(folders.map(folder => ({ folder,
+    rows: people.filter(person => person.folder === folder.id && matches(person, folderName(folder))),
+  })).filter(({ folder, rows }) => !query || rows.length || folderName(folder).toLocaleLowerCase().includes(query)))
+  const rootRows = $derived(people.filter(person => !person.folder && matches(person)))
   const pixels = (value: number) => value + 'px'
   function position() {
     if (!open || !anchor) return
@@ -100,19 +104,17 @@
   <div class="pilot-picker-tools"><input bind:this={searchInput} aria-label={t('characters.searchCharacters')} placeholder={t('characters.searchRoster')} bind:value={search}
     oninput={() => { savedScroll = 0; if (tree) tree.scrollTop = 0 }} /></div>
   <div class="pilot-tree" bind:this={tree} role="group" aria-label={t('workbenchTitle.pilot')}>
-    {#each folders as folder (folder.id)}
-      {@const rows = people.filter(person => person.folder === folder.id && matches(person, folderName(folder)))}
-      {#if !query || rows.length || folderName(folder).toLocaleLowerCase().includes(query)}
-        <details open={!!query || !collapsed.includes(folder.id)} ontoggle={event => {
-          if (!query) collapsed = event.currentTarget.open ? collapsed.filter(id => id !== folder.id) : [...new Set([...collapsed, folder.id])]
-        }}>
-          <summary><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
-          {#each rows as person (person.id)}{@render row(person)}{/each}
-        </details>
-      {/if}
+    {#each folderRows as { folder, rows } (folder.id)}
+      <details open={!!query || !collapsed.includes(folder.id)} ontoggle={event => {
+        if (!query) collapsed = event.currentTarget.open ? collapsed.filter(id => id !== folder.id) : [...new Set([...collapsed, folder.id])]
+      }}>
+        <summary><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
+        {#each rows as person (person.id)}{@render row(person)}{/each}
+        {#if !rows.length}<div class="pilot-empty">{t('pilotSelection.folderEmpty')}</div>{/if}
+      </details>
     {/each}
-    <div class="pilot-root">{#each visible.filter(person => !person.folder) as person (person.id)}{@render row(person)}{/each}</div>
-    {#if !visible.length}<p class="pilot-empty">{t('pilotSelection.empty')}</p>{/if}
+    <div class="pilot-root">{#each rootRows as person (person.id)}{@render row(person)}{/each}</div>
+    {#if !folderRows.length && !rootRows.length}<p class="pilot-empty">{t('pilotSelection.empty')}</p>{/if}
   </div>
   <div class="pilot-picker-footer" title={t('pilotSelection.snapshot')}>{t('pilotSelection.local')}</div>
   {#if problem}<p role="alert">{problem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
@@ -125,7 +127,7 @@
     aria-pressed={current} aria-current={current} onclick={() => choose(person)}>
     <span class="pilot-list-portrait"><Portrait level={person.id === 'all5' ? 5 : 0} custom={person.id !== 'all5' && person.id !== 'none'} /></span>
     <span class="pilot-person-copy"><span class="pilot-person-name" translate={person.id === 'all5' || person.id === 'none' ? 'yes' : 'no'}>{name(person)}</span>
-      <small>{person.id === 'all5' || person.id === 'none' ? t('characters.builtinUnknown') : t('characters.customUnknown')}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
+      <small>{renderMessage(pilotSkillSummary(person))}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
     {#if current}<b aria-hidden="true">✓</b>{/if}
   </button>
 {/snippet}
