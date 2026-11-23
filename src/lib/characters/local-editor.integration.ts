@@ -1,4 +1,4 @@
-import { _electron, expect as browserExpect, type Page } from '@playwright/test'
+import { _electron, expect as browserExpect, type ElectronApplication, type Page } from '@playwright/test'
 import { afterEach, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -6,6 +6,34 @@ import { CHARACTER_KEY } from './model'
 import { t } from '../i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
 import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
+import { decodeCatalogPage, unwrapHost } from '../engine/host-contract'
+import { decodeSkillPoints } from '../engine/catalog-decode'
+import { assertContract } from '../engine/schema'
+import type { SkillPointRequest } from '../engine/catalog-contract'
+import { decodeSkillAdjustment, type SkillAdjustmentRequest } from '../engine/skill-adjustment'
+import lock from '../../../tools/host-artifact-lock.json'
+
+type PointExchange = { params: SkillPointRequest; response: unknown }
+type AdjustmentExchange = { params: SkillAdjustmentRequest; response: unknown }
+type NativeObservation = { points: PointExchange[]; adjustments: AdjustmentExchange[]; unloadVetoes: number }
+async function observe(app: ElectronApplication) {
+  await app.evaluate(({ BrowserWindow }, source) => {
+    const { createRequire } = process.getBuiltinModule('module')
+    const { HostTransport } = createRequire(source)(source), original = HostTransport.prototype.request
+    const observation: NativeObservation = { points: [], adjustments: [], unloadVetoes: 0 }
+    ;(globalThis as unknown as { localSkillObservation: NativeObservation }).localSkillObservation = observation
+    HostTransport.prototype.request = async function (method: string, params: SkillPointRequest | SkillAdjustmentRequest) {
+      const captured = structuredClone(params), response = await original.call(this, method, params)
+      // Observe real responses unchanged; never replace a successful Host result.
+      if (method === 'skills.projectPoints') observation.points.push({ params: captured as SkillPointRequest, response: structuredClone(response) })
+      if (method === 'skills.adjustPrerequisites') observation.adjustments.push({ params: captured as SkillAdjustmentRequest, response: structuredClone(response) })
+      return response
+    }
+    BrowserWindow.getAllWindows()[0]!.webContents.on('will-prevent-unload', () => { observation.unloadVetoes++ })
+  }, resolve('desktop/host-transport.cjs'))
+}
+const observation = (app: ElectronApplication) => app.evaluate(() =>
+  (globalThis as unknown as { localSkillObservation: NativeObservation }).localSkillObservation)
 
 afterEach(cleanupActiveOwnedElectron)
 it('real native local skill editing preserves exact comparison snapshots through undo and main restart', async () => {
@@ -15,7 +43,8 @@ it('real native local skill editing preserves exact comparison snapshots through
   delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_DEV_URL; delete env.FITLAB_MARKET_CONSENT
   const dataRoot = join(evidence, 'synthetic-profile')
   env.FITLAB_GUI_DATA_ROOT = dataRoot
-  const records: TeardownRecord[] = [], replies: unknown[] = []
+  const records: TeardownRecord[] = [], replies: unknown[] = [], nativeDialogs: string[] = []
+  let actualObservation: NativeObservation | undefined
   let saved: any, person: any, characterRaw: string | null = null, failure: unknown
   const launch = () => _electron.launch({ args: ['.'], env })
   async function readback(page: Page) {
@@ -33,9 +62,14 @@ it('real native local skill editing preserves exact comparison snapshots through
     return library.library
   }
   try {
-    await runOwnedElectron(launch, async app => {
+    await runOwnedElectron(launch, async (app, root) => {
       const page = await app.firstWindow()
+      // Electron owns renderer beforeunload vetoes. Claim the notification so
+      // Playwright cannot auto-dismiss a native dialog that Chromium never shows.
+      // Do not send CDP accept/dismiss or bypass the actual main-process veto.
+      page.on('dialog', dialog => { nativeDialogs.push(dialog.type()) })
       await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      await observe(app)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
       await page.locator('#settings-language').selectOption('en'); await page.keyboard.press('Escape')
@@ -46,10 +80,83 @@ it('real native local skill editing preserves exact comparison snapshots through
       await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
       await page.getByRole('textbox', { name: t('en', 'characters.name'), exact: true }).fill('Synthetic local level3')
       await page.getByRole('button', { name: t('en', 'characters.create'), exact: true }).click()
+      const mode = page.locator('#skill-adjust-prerequisites')
+      const receipt = page.locator('#skill-adjustment')
+      await browserExpect(mode).not.toBeChecked()
+      const beforeEditing = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+      await mode.check()
+      await page.locator('#skill-search').fill('3302')
+      await page.locator('[data-skill-type-id="3302"] .skill-level-box').first().click()
+      await browserExpect(receipt).toBeVisible()
+      actualObservation = await observation(app)
+      const edit = actualObservation.adjustments[0]!
+      expect(edit.params).toMatchObject({ dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256,
+        typeIds: [3302], profile: { defaultLevel: 0, levels: { 3302: 1 } } })
+      expect(decodeSkillAdjustment(edit.response, edit.params, lock.engineVersion)).toMatchObject({
+        profile: { defaultLevel: 0, levels: { 3300: 1, 3302: 1 } },
+        raisedSkills: [{ typeId: 3300, fromLevel: 0, toLevel: 1, wasExplicit: false }],
+      })
+      await page.locator('#skill-search').fill('3300')
+      await browserExpect(page.locator('[data-skill-type-id="3300"] .skill-level-box').first()).toHaveAttribute('aria-pressed', 'true')
+      await page.locator('#skill-presets').getByRole('button', { name: t('en', 'characters.preset', { level: 'I' }), exact: true }).click()
+      await browserExpect.poll(async () => {
+        actualObservation = await observation(app)
+        return actualObservation.adjustments.length
+      }).toBe(2)
+      const preset = actualObservation.adjustments[1]!
+      expect(preset.params.profile).toEqual({ defaultLevel: 1, levels: {} })
+      expect(preset.params.typeIds).toEqual(expect.arrayContaining([3300, 3302, 11084]))
+      const adjusted = decodeSkillAdjustment(preset.response, preset.params, lock.engineVersion)
+      expect(adjusted.profile.levels[3302]).toBe(5)
+      await page.locator('#skill-search').fill('3302')
+      await browserExpect(page.locator('[data-skill-type-id="3302"] .skill-level-box').nth(4)).toHaveAttribute('aria-pressed', 'true')
+      await browserExpect(receipt.locator('summary')).toHaveText(t('en', 'characters.prerequisiteReceipt', {
+        raised: adjusted.raisedSkills.length, unavailable: adjusted.unavailable.length,
+      }))
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(beforeEditing)
+      await mode.uncheck()
+      await page.getByRole('button', { name: t('en', 'characters.clear'), exact: true }).click()
+      await browserExpect(receipt).toHaveCount(0)
       await page.locator('#skill-search').fill('Gunnery')
       await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
       await browserExpect(page.locator('#character-status')).toHaveText(t('en', 'characters.manualNotice'))
-      await browserExpect(page.locator('#character-skill-points strong')).toHaveText('—')
+      // The adopted contract intentionally replaces the old always-unavailable
+      // expectation with selected-level minima, never account SP or a subtotal.
+      const catalogReply = await page.evaluate(() => window.fitlabEngine!.searchCatalog({ categoryId: 16,
+        publishedOnly: true, offset: 0, limit: 1 }))
+      const catalog = decodeCatalogPage(unwrapHost(catalogReply))
+      expect(catalog.total).toBeGreaterThan(0)
+      replies.push({ request: { categoryId: 16, publishedOnly: true, offset: 0, limit: 1 }, reply: catalogReply })
+      const selectedProjection = async () => {
+        actualObservation = await observation(app)
+        return actualObservation.points.find(({ params }) => params.skills.length === catalog.total &&
+          params.skills.some(row => row.typeId === 3300 && row.level === 3))
+      }
+      await browserExpect.poll(async () => Boolean(await selectedProjection())).toBe(true)
+      const projection = (await selectedProjection())!
+      replies.push({ request: projection.params, reply: projection.response })
+      assertContract('skill-points-v1', 'request', projection.params)
+      expect(projection.params.skills.filter(row => row.typeId === 3300)).toEqual([{ typeId: 3300, level: 3 }])
+      expect(projection.params.skills.filter(row => row.typeId !== 3300).every(row => row.level === 0)).toBe(true)
+      const minimum = decodeSkillPoints(projection.response)
+      expect(minimum).toMatchObject({ engineVersion: lock.engineVersion, dataBuild: lock.dataBuild,
+        dataSourceSha256: lock.dataSourceSha256, skillPointSemantics: 'minimumAtRequestedLevels', complete: true })
+      expect(minimum.minimumTotal).not.toBeNull()
+      expect(minimum.skills.map(({ typeId, level }) => ({ typeId, level }))).toEqual(projection.params.skills)
+      expect(minimum.skills.every(row => row.minimumSkillPoints !== null && row.unavailableReason === null)).toBe(true)
+      await browserExpect(page.locator('#character-skill-points > span')).toHaveText(t('en', 'catalog.minimumSkillPoints'))
+      await browserExpect(page.locator('#character-skill-points')).toHaveAttribute('title', t('en', 'catalog.minimumPointsNote'))
+      await browserExpect(page.locator('#character-skill-points strong')).toHaveText(new Intl.NumberFormat('en').format(minimum.minimumTotal!))
+      // A dirty renderer must still veto a normal native close. Await that actual
+      // event, then explicitly Save; neither the listener nor teardown grants consent.
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
+      await browserExpect.poll(async () => {
+        actualObservation = await observation(app)
+        return actualObservation.unloadVetoes
+      }).toBe(1)
+      expect(root.exited).toBe(false)
+      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true)
+      await browserExpect(page.locator('#character-status')).toHaveText(t('en', 'characters.manualNotice'))
       await page.locator('#character-save').click()
       await browserExpect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
       characterRaw = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
@@ -68,6 +175,9 @@ it('real native local skill editing preserves exact comparison snapshots through
       await browserExpect(page.locator('#save')).toHaveText(t('en', 'personal.saved'))
       saved = await readback(page)
       expect(saved.fits[0]).toMatchObject({ characterId: person.id, characterName: person.name })
+      actualObservation = await observation(app)
+      expect(actualObservation.adjustments).toHaveLength(2)
+      expect(nativeDialogs.every(type => type === 'beforeunload')).toBe(true)
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
@@ -90,7 +200,8 @@ it('real native local skill editing preserves exact comparison snapshots through
   } catch (error) { failure = error; throw error }
   finally {
     writeFileSync(join(evidence, 'actual.json'), JSON.stringify({ fixedHost: JSON.parse(readFileSync('tools/host-artifact-lock.json', 'utf8')),
-      syntheticOnly: true, characterRaw, saved, replies, records, error: failure instanceof Error ? failure.stack : null }, null, 2), { flag: 'wx' })
+      syntheticOnly: true, characterRaw, saved, replies, records, actualObservation, nativeDialogs,
+      error: failure instanceof Error ? failure.stack : null }, null, 2), { flag: 'wx' })
     console.log('Retained native local-skill originals:', evidence)
   }
 })

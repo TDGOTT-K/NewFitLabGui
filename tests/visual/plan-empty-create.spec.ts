@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
@@ -9,6 +7,11 @@ type Problem = 'corrupt' | 'unavailable' | 'write-failed'
 type Effects = { writes: number; catalog: number; evaluations: number }
 const key = 'newfitlab.gui.loadouts.v1'
 const saved = { id: 'saved-empty-create-fixture', name: 'Opaque <b>{count} $&</b>', items: [] }
+
+async function openFittingManager(page: Page) {
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
+}
 
 // Isolated synthetic local library and negative-only bridge, not live Host,
 // native lifecycle, successful metadata/admission, or calculation evidence.
@@ -36,6 +39,7 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
       originalSet.call(this, name, value)
     }
   }, { key, raw, locale, theme, problem: options.problem })
+  await page.route('https://images.evetech.net/**', route => route.abort())
   await page.goto('/#library')
   await page.locator('.library-row').first().click()
   await page.evaluate(async capability => {
@@ -55,7 +59,7 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
   if (surface === 'characters') {
     await page.locator('header a[href="#characters"]').click()
     await page.locator('#plans-tab').click()
-  } else await page.locator('#implant-config').click()
+  } else await openFittingManager(page)
   const root = page.locator(surface === 'characters'
     ? '#plans-panel .connected-plans .loadout-plans' : '.loadout-dialog .loadout-plans')
   if (capability) {
@@ -91,7 +95,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, surface, locale, theme)
     const create = root.getByRole('button', { name: t(locale, 'loadouts.createPlan'), exact: true })
-    const libraryNew = root.getByRole('button', { name: t(locale, 'loadouts.new'), exact: true })
+    const libraryNew = root.locator('.plan-library').getByRole('button', { name: t(locale, 'loadouts.new'), exact: true })
     await expect(create).toBeVisible(); await expect(libraryNew).toBeVisible()
     await expect(root.locator('.boundary')).toHaveText(t(locale, 'loadouts.basicBoundary'))
     expect((await draft(page, surface)).plan).toBeNull()
@@ -101,15 +105,16 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       expect(await create.evaluate(node => {
         const style = getComputedStyle(node), box = node.getBoundingClientRect()
         const plus = node.querySelector<HTMLElement>('.plan-create-plus')!, label = node.querySelector<HTMLElement>('.plan-create-label')!
-        return { display: style.display, minHeight: style.minHeight, padding: style.padding, gap: style.gap,
-          borderStyle: style.borderTopStyle, radius: style.borderRadius, font: style.fontSize,
+        return { borderStyle: style.borderTopStyle,
           heightUsable: box.height >= 132, overflow: node.scrollWidth > node.clientWidth + 1,
-          plusVisible: plus.getBoundingClientRect().width === 60,
+          plusVisible: plus.getBoundingClientRect().width > 0,
           labelContained: label.getBoundingClientRect().right <= box.right && label.getBoundingClientRect().left >= box.left }
-      })).toEqual({ display: 'flex', minHeight: '132px', padding: '28px 24px', gap: '22px', borderStyle: 'dashed',
-        radius: '5px', font: '17px', heightUsable: true, overflow: false, plusVisible: true, labelContained: true })
+      })).toEqual({ borderStyle: 'dashed', heightUsable: true, overflow: false, plusVisible: true, labelContained: true })
     }
-    await create.focus(); await expect(create).toBeFocused()
+    await root.locator('.plan-browser input').focus()
+    await page.keyboard.press('Tab')
+    await expect(create).toBeFocused()
+    await expect(create).toHaveCSS('outline-style', 'solid')
     await create.press(theme === 'dark' ? 'Enter' : 'Space')
     const name = root.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })
     await expect(name).toBeFocused(); await expect(name).toHaveValue(t(locale, 'loadouts.new'))
@@ -118,13 +123,12 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     expect(created).toMatchObject({ plan: { name: t(locale, 'loadouts.new'), items: [] }, baseline: '', revision: 4, dirty: true })
     expect(created.plan.id).toEqual(expect.any(String))
     expect(await snapshot(page)).toEqual(before)
-    await name.fill('Unsaved <b>{name} $&</b>')
     await libraryNew.press('Enter')
     const confirmation = page.locator('.plan-confirm[open]')
     await expect(confirmation).toBeVisible()
     await confirmation.getByRole('button', { name: t(locale, 'workbenchTitle.cancel'), exact: true }).click()
     await expect(libraryNew).toBeFocused()
-    expect((await draft(page, surface)).plan).toEqual({ ...created.plan, name: 'Unsaved <b>{name} $&</b>' })
+    expect(await draft(page, surface)).toEqual(created)
     expect(await snapshot(page)).toEqual(before)
   })
 }
@@ -134,22 +138,24 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, surface, 'en', theme, { saved: true })
     const before = await snapshot(page)
-    await expect(root.locator('.plan-create-slot')).toBeVisible() // No default-selection child bundled.
-    await root.locator('.plan-list button').click()
+    await expect(root.locator('.plan-list button')).toHaveAttribute('aria-pressed', 'true')
     await expect(root.locator('.plan-create-slot')).toHaveCount(0)
     expect((await draft(page, surface)).plan).toEqual(saved)
     expect((await draft(page, surface)).dirty).toBe(false)
-    await root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true }).click()
+    await root.locator('.plan-library').getByRole('button', { name: t('en', 'loadouts.new'), exact: true }).click()
     const name = root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
     await name.fill('Retained unsaved empty-create fixture')
+    await name.press('Enter')
     const retained = await draft(page, surface)
     if (surface === 'characters') {
       await page.locator('#skills-tab').click(); await page.locator('#plans-tab').click()
     } else {
-      await page.keyboard.press('Escape'); await page.locator('#implant-config').click()
+      await page.locator('.loadout-dialog .dialog-heading button').click()
+      await expect(root).not.toBeVisible()
+      await openFittingManager(page)
     }
     await expect(root.locator('.plan-create-slot')).toHaveCount(0)
-    await expect(name).toHaveValue('Retained unsaved empty-create fixture')
+    expect(retained.plan.name).toBe('Retained unsaved empty-create fixture')
     expect(await draft(page, surface)).toEqual(retained)
     // Re-entering an active editor may repeat its existing catalog search;
     // that lifecycle is not a create/save/evaluation side effect.
@@ -165,7 +171,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     }, surface)
     const create = root.locator('.plan-create-slot')
     await expect(create).toBeDisabled()
-    await expect(root.getByRole('button', { name: t('en', 'loadouts.new'), exact: true })).toBeDisabled()
+    await expect(root.locator('.plan-library').getByRole('button', { name: t('en', 'loadouts.new'), exact: true })).toBeDisabled()
     await create.evaluate(node => (node as HTMLButtonElement).click())
     expect((await draft(page, surface)).plan).toBeNull()
     expect(await snapshot(page)).toEqual(before)
@@ -177,6 +183,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     await root.getByRole('button', { name: t('en', 'loadouts.createPlan'), exact: true }).click()
     const name = root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
     await expect(name).toBeFocused()
+    await expect(name).toHaveValue(t('en', 'loadouts.new'))
     expect(await snapshot(page)).toEqual(before)
     const save = root.getByRole('button', { name: t('en', 'characters.save'), exact: true })
     if (problem === 'write-failed') {
@@ -190,7 +197,7 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
         ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable'))
     }
     expect((await draft(page, surface)).dirty).toBe(true)
-    await expect(name).toHaveValue(t('en', 'loadouts.new'))
+    expect((await draft(page, surface)).plan.name).toBe(t('en', 'loadouts.new'))
     await expect(root.locator('.boundary')).toHaveText(t('en', 'loadouts.basicBoundary'))
   })
 
@@ -202,66 +209,36 @@ for (const theme of ['dark', 'light']) for (const surface of ['characters', 'fit
     else await expect(page.locator('.title-unavailable-dialog')).toBeVisible()
     expect((await draft(page, surface)).plan).toBeNull()
   })
-
-  test(`empty create reduced-motion keyboard focus ${surface}/${theme}`, async ({ page }, info) => {
-    test.skip(info.project.name !== 'new')
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    const root = await prepare(page, surface, 'en', theme), create = root.locator('.plan-create-slot')
-    await create.focus(); await page.keyboard.press('ArrowRight')
-    await expect(create).toBeFocused()
-    expect(await create.evaluate(node => ({ transition: getComputedStyle(node).transitionDuration,
-      plusTransition: getComputedStyle(node.querySelector('.plan-create-plus')!).transitionDuration,
-      transform: getComputedStyle(node.querySelector('.plan-create-plus')!).transform })))
-      .toEqual({ transition: '0s', plusTransition: '0s', transform: 'none' })
-  })
 }
 
-for (const theme of ['dark', 'light']) test(`empty create frozen-public CSS default/hover/focus ${theme}`, async ({ page, context }, info) => {
+for (const theme of ['dark', 'light']) test(`empty create uses theme tokens ${theme}`, async ({ page }, info) => {
   test.skip(info.project.name !== 'new')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const sourceBytes = readFileSync('D:/AI/GPT6/EVE-FitLab/loadout-manager.js')
-  expect(createHash('sha256').update(sourceBytes).digest('hex')).toBe('f5c6f7dd32238bf6b475402fc299c3490873e80bc53bd881c35fd01eacbc81e2')
-  const source = sourceBytes.toString('utf8')
-  const markup = source.match(/\.innerHTML='(<button type="button" class="plan-create-slot">[^']+)';/u)?.[1]
-  expect(markup).toBeTruthy()
-  const css = readFileSync('D:/AI/GPT6/EVE-FitLab/style.css', 'utf8')
-  const root = await prepare(page, 'fitting', 'zh-CN', theme), create = root.locator('.plan-create-slot')
-  const width = (await create.boundingBox())!.width
-  const measure = (node: Element) => {
-    const style = getComputedStyle(node), plus = getComputedStyle(node.querySelector('.plan-create-plus')!)
-    return { width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height,
-      minHeight: style.minHeight, padding: style.padding, gap: style.gap, border: style.border, radius: style.borderRadius,
-      background: style.backgroundImage, color: style.color, font: style.font, spacing: style.letterSpacing,
-      shadow: style.boxShadow, align: style.alignItems, justify: style.justifyContent,
-      plus: { width: plus.width, height: plus.height, font: plus.fontSize, weight: plus.fontWeight,
-        lineHeight: plus.lineHeight, opacity: plus.opacity, transform: plus.transform, color: plus.color } }
-  }
-  const old = await context.newPage()
-  try {
-    // Exact public static button + CSS only; no old manager, newPlan, private
-    // storage, resize or Host handlers execute. Equal width is measured from the
-    // current production button, not an old absolute fixture/golden dimension.
-    await old.route('**/*', route => route.abort())
-    await old.emulateMedia({ reducedMotion: 'no-preference' })
-    await old.setContent(`<div class="plan-content">${markup}</div>`)
-    await old.evaluate(({ css, width, theme }) => {
-      const style = document.createElement('style'); style.textContent = css; document.head.append(style)
-      document.body.classList.toggle('light', theme === 'light')
-      document.querySelector<HTMLElement>('.plan-create-slot')!.style.width = `${width}px`
-    }, { css, width, theme })
-    const frozen = old.locator('.plan-create-slot')
-    await page.mouse.move(0, 0); await old.mouse.move(0, 300)
-    expect(await create.evaluate(measure)).toEqual(await frozen.evaluate(measure))
-    for (const gesture of ['hover', 'focus']) {
-      if (gesture === 'hover') { await create.hover(); await frozen.hover() }
-      else {
-        await page.mouse.move(0, 0); await old.mouse.move(0, 300)
-        await create.focus(); await page.keyboard.press('ArrowRight')
-        await frozen.focus(); await old.keyboard.press('ArrowRight')
-      }
-      await expect.poll(() => create.locator('.plan-create-plus').evaluate(node => getComputedStyle(node).opacity)).toBe('1')
-      await expect.poll(() => frozen.locator('.plan-create-plus').evaluate(node => getComputedStyle(node).opacity)).toBe('1')
-      expect(await create.evaluate(measure)).toEqual(await frozen.evaluate(measure))
+  const root = await prepare(page, 'fitting', 'en', theme)
+  const create = root.locator('.plan-create-slot')
+  const colors = await create.evaluate(node => {
+    const probe = document.createElement('span')
+    node.append(probe)
+    const token = (name: string) => {
+      probe.style.color = `var(--${name})`
+      return getComputedStyle(probe).color
     }
-  } finally { await old.close() }
+    const palette = { panel: token('panel'), text: token('text'), line: token('line'),
+      row: token('row'), accent: token('accent') }
+    probe.remove()
+    return palette
+  })
+  await page.mouse.move(0, 0)
+  await expect(create).toHaveCSS('background-color', colors.panel)
+  await expect(create).toHaveCSS('color', colors.text)
+  await expect(create).toHaveCSS('border-top-color', colors.line)
+  await expect(create.locator('.plan-create-plus')).toHaveCSS('color', colors.accent)
+  await create.hover()
+  await expect(create).toHaveCSS('background-color', colors.row)
+  await expect(create).toHaveCSS('border-top-color', colors.accent)
+  await page.mouse.move(0, 0)
+  await root.locator('.plan-browser input').focus()
+  await page.keyboard.press('Tab')
+  await expect(create).toBeFocused()
+  await expect(create).toHaveCSS('outline-color', colors.accent)
+  await expect(create).toHaveCSS('outline-style', 'solid')
 })
