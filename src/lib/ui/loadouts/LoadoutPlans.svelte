@@ -16,6 +16,7 @@
   import { planItemCounts } from '../../loadouts/summary'
   import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, projectPlanTree, readPlanLayout,
     remapPlanFolder, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit } from '../../loadouts/layout'
+  import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
@@ -545,9 +546,10 @@
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
     {:else}<p>{t('loadouts.empty')}</p>{/if}
+    <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
-    {#if status}<p role="status">{renderMessage(status)}</p>{/if}
+    {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
 <div class="plan-folder-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"

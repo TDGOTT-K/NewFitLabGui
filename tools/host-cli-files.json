@@ -1,29 +1,18 @@
 {
   "format": 1,
-  "commit": "a5d892c7c2cc367714f10a2c2c87dd689d1d85aa",
+  "commit": "9e1cfc89d046801b3109b7b758e47273fdc2d7a9",
   "sdk": "10.0.401",
-  "buildCommand": "Two fresh exact detached clones, independent locked NuGet caches: dotnet restore src/NEngine.Cli/NEngine.Cli.csproj --locked-mode --packages <clone-cache> --disable-parallel --nologo -v:minimal -p:UseSharedCompilation=false; dotnet build src/NEngine.Cli/NEngine.Cli.csproj -c Release --no-restore -m:1 --nologo -v:minimal -p:RestoreLockedMode=true -p:RestorePackagesPath=<clone-cache> -p:UseSharedCompilation=false -p:ContinuousIntegrationBuild=true -p:PathMap=<absolute-clone>=C:\\newfitlab-reviewed\\a5d892c7c2cc367714f10a2c2c87dd689d1d85aa",
-  "evidence": "Both fresh normal Release builds exited zero. Every CLI output relative path, byte length and SHA256 matched before separate DataTool build/import. No Clean/Rebuild or omitted PDB/native/license/sidecar output. Clones, complete build logs and caches retained.",
-  "comparison": {
-    "result": "PASS",
-    "fileCount": 34,
-    "totalBytes": 105344343.0,
-    "source": "D:/AI/Workspaces/OrchestratorPilot/newfitlab/state/artifacts/newfitlab-815-gui222-a5d892c7/source",
-    "rebuild": "D:/AI/Workspaces/OrchestratorPilot/newfitlab/state/artifacts/newfitlab-815-gui222-a5d892c7/rebuild",
-    "sourcePackages": "E:/AO-Scratch-NewFitlab/engine/temp/local-815/host-a5d892c7/packages-source",
-    "rebuildPackages": "E:/AO-Scratch-NewFitlab/engine/temp/local-815/host-a5d892c7/packages-rebuild",
-    "pathMapTarget": "C:\\newfitlab-reviewed\\a5d892c7c2cc367714f10a2c2c87dd689d1d85aa"
-  },
+  "buildCommand": "Two detached locked restores in separate caches and Release -m:1 --no-restore with deterministic PathMap and no shared compiler.",
+  "evidence": "Independent CLI inventories and bytes match. Logs and exact source inputs are retained.",
   "sdkArchive": {
     "path": "D:/AI/ar/_work/_tool/newfitlab/dotnet-10.0.401-sdk.zip",
     "sha512": "24b670ad3d923bfcf47df6c3b034152398b42f6dbc388e10d783aee1cfb5e5817d399fc0ae2a12cfa822a55e61d34830ccb15c50ef6efee437ab874bb7c79430"
   },
-  "acceptedMain": {
-    "commit": "a5d892c7c2cc367714f10a2c2c87dd689d1d85aa",
-    "run": "https://github.com/TDGOTT-K/NewFitlab/actions/runs/41086634229/job/124169385935",
-    "result": "SUCCESS",
-    "completed": "2026-10-30T16:35:36Z",
-    "provenance": "Sole owner819 full provider/gates/E-cleanup verification, consumed via GUI52 and coordinator809; no duplicate main observer"
+  "comparison": {
+    "result": "PASS",
+    "fileCount": 34,
+    "source": "D:\\AO-Scratch-NewFitLab\\engine\\diagnostics\\local-815\\host-9e1cfc89/source",
+    "rebuild": "D:\\AO-Scratch-NewFitLab\\engine\\diagnostics\\local-815\\host-9e1cfc89/rebuild"
   },
   "files": [
     {
@@ -64,7 +53,7 @@
     {
       "path": "NEngine.Cli.dll",
       "bytes": 8192,
-      "sha256": "a06fd5fcf91e92611358562f005cc4f546018e136177de576975728b1096169c"
+      "sha256": "e5f48e9c06951c67401012324ff181f51efb70be492d7f7ad1d2907eea52fde3"
     },
     {
       "path": "NEngine.Cli.exe",
@@ -73,8 +62,8 @@
     },
     {
       "path": "NEngine.Cli.pdb",
-      "bytes": 12432,
-      "sha256": "b3674a37c08ceb5483e009d097d0e09db14c2fe098058c44b8e131fb978127c4"
+      "bytes": 12572,
+      "sha256": "7f06b52cda277cd95293ef310681a181351af4998dcc7d4470170d592e752907"
     },
     {
       "path": "NEngine.Cli.runtimeconfig.json",
@@ -83,93 +72,93 @@
     },
     {
       "path": "NEngine.Data.dll",
-      "bytes": 98816,
-      "sha256": "faadb85b4e4ebdb29baa0ac75b080be78d244446dd95f59cb497f08fb6fcf690"
+      "bytes": 102400,
+      "sha256": "62ebf40105afebe095b2126db0625f7714f31f61e05ef98926bb257beb443d46"
     },
     {
       "path": "NEngine.Data.pdb",
-      "bytes": 34496,
-      "sha256": "ee6d06a26189c41ef918bbba68b9538bdb29af20bffad66d065882cb4ce2fcd0"
+      "bytes": 35684,
+      "sha256": "8c2e63a60e39d6d16dc95a196b0724030b8436b4ea7a4823cad7dd26d8021000"
     },
     {
       "path": "NEngine.Dogma.dll",
-      "bytes": 459776,
-      "sha256": "1fc7074fd6cc5eb982ea4a91825dacc27fdd6aebc9321977cfdcd17eb5e9c800"
+      "bytes": 478208,
+      "sha256": "df18fa806e9dab102de3161287ea3258f70c464ee302bfb3e0ed93198237d8e7"
     },
     {
       "path": "NEngine.Dogma.pdb",
-      "bytes": 76832,
-      "sha256": "3e9d5837a9bb495d1e3fd14e7a89eac56965b97040813cdba2f7a7d1f78ca3ce"
+      "bytes": 80912,
+      "sha256": "36cf11af38bd0ed6f7b7dec56d56d37aad7d1ef62dd714b930017f4f718a4f56"
     },
     {
       "path": "NEngine.Host.dll",
-      "bytes": 1918464,
-      "sha256": "25a7c1115bf3b784436ff31d68721eb1a9166d185ba943b3c55891990d9fa458"
+      "bytes": 2028032,
+      "sha256": "196ae8b2822056799783decf7d411212bc7cc35bea501ca8584b5ec6b8a09938"
     },
     {
       "path": "NEngine.Host.pdb",
-      "bytes": 178920,
-      "sha256": "001108a369ca4685e37d8a1a581f71d073ef9cbb11a6164399dd4124bf3bbc2b"
+      "bytes": 189000,
+      "sha256": "3125cce0c8b8c43bd46555a9a040b13dc76b0e67c229e0d625ba3f19332ce987"
     },
     {
       "path": "NEngine.Kernel.dll",
       "bytes": 132096,
-      "sha256": "974065faa3afcf036fbcc39b4fa695ae6110d2cd6a1b746a73868898c92618df"
+      "sha256": "d8d60b9fa317bdbbc9600048b6877c42cb679a08cef5c0fa2c26b3dfc21e5711"
     },
     {
       "path": "NEngine.Kernel.pdb",
-      "bytes": 52456,
-      "sha256": "9a66a47a3e032206180c56c06ac14369261eddb967b638d07fc850e0655b9188"
+      "bytes": 52596,
+      "sha256": "e063d37069a19a43b8c1ea95dee6f8b7111298988c869bd8bd2469b7b39f6a10"
     },
     {
       "path": "NEngine.Mcp.dll",
-      "bytes": 56320,
-      "sha256": "f42a1a1de4d0e24ad622d3aa631ab60879e5dd0cd54b08628541d0ae0df7a992"
+      "bytes": 58368,
+      "sha256": "ae651c3eb04b1d25f04f208742ad4ed837d881dd0e24db50d40265fcd4d61f9b"
     },
     {
       "path": "NEngine.Mcp.pdb",
-      "bytes": 18016,
-      "sha256": "aecf6d74350e1b7c143fed70c60711d86cba3743587cd94fabcab4718febf8bf"
+      "bytes": 18220,
+      "sha256": "fbee597a38dec56460a211c3f78bd74c55127b4dca3716ca8ee9182f31c42a9e"
     },
     {
       "path": "NEngine.Rules.Eve.dll",
       "bytes": 470016,
-      "sha256": "ac8c02b7a9b597508210bdf1231308c7e64f0491d2f9a2b3825a09530c749216"
+      "sha256": "21adf8669a039ade63b3cf741bc5ab295af84a8a959563169b2d9ee776ef36b0"
     },
     {
       "path": "NEngine.Rules.Eve.pdb",
-      "bytes": 144848,
-      "sha256": "e79463301dfe28ca57df89e9eb44270ab6ef6b24f5bff5ed892fee9dd104d67b"
+      "bytes": 144996,
+      "sha256": "81a458235e073620f8d7cb4ce4426ba9326038bf2220b6eb8d7f9f64d1c913f0"
     },
     {
       "path": "NEngine.Rules.Sample.dll",
       "bytes": 14336,
-      "sha256": "28213f47e8bdb7b7b9cc19791eac0b76d927f820ad38c9f44ead44658da8e262"
+      "sha256": "8f4fa358d845f3047807776037016a209be2d501330a8b102beb47e99539ec22"
     },
     {
       "path": "NEngine.Rules.Sample.pdb",
-      "bytes": 13632,
-      "sha256": "569a6d536b4ccde4cc30510e320f24e2e3912a817dc8b141d3327e4530917da8"
+      "bytes": 13776,
+      "sha256": "02dc3a967dc4d44fc149572ab758cb643b9c8463f1999dc53588d0dce2059248"
     },
     {
       "path": "NEngine.Scripting.dll",
       "bytes": 124416,
-      "sha256": "163bd067b1ad94ca16fd142abb7aa6f9ed0fd564bf548b803a6d44afa402d87b"
+      "sha256": "c7e2581c1c7ef75d84b7633f9cafb2a688d18387fd1bc297b92ac5570e546393"
     },
     {
       "path": "NEngine.Scripting.pdb",
-      "bytes": 18252,
-      "sha256": "9abf472967648277829b36ff51ef806a3bad3d413109b30d4957e9b25fc1b38d"
+      "bytes": 18396,
+      "sha256": "3f2319cc1eb2e2f2d905adc6b367bb32f6c078c260baeb8823eb5827bb50e03d"
     },
     {
       "path": "NEngine.World.dll",
       "bytes": 51200,
-      "sha256": "ef64ea4a217e12bdf7eb839a5f2a9169c490a3c2f539a8654b0e823fa6b09a8d"
+      "sha256": "def13119c12ac27ccdb8fd88df3cd9518c407feaa791f5d1900645cbddd94e9c"
     },
     {
       "path": "NEngine.World.pdb",
-      "bytes": 20160,
-      "sha256": "10a238f1ecce6e0c5e14ee6e936e8c9ae837efb24b29264ebd1f1115d13aea4d"
+      "bytes": 20304,
+      "sha256": "439c097c8a0b86daa438c2a524373285c71a2b3a3bacc052a593645444d3b756"
     },
     {
       "path": "Newtonsoft.Json.dll",
@@ -196,12 +185,5 @@
       "bytes": 29893768,
       "sha256": "23f7b297c59cd77e103e5c3e39eb784e7d43d50670d2dd9ae51bdcefe51a883a"
     }
-  ],
-  "dataImport": {
-    "importerSha256": "a2d9ac0b314cf0fb7cf77486fce08868c8b527315baced9ed7d0951791e403a7",
-    "command": "dotnet tools/NEngine.DataTool/bin/Release/net10.0/NEngine.DataTool.dll import .cache/sde/eve-online-static-data-3503375-jsonl.zip 3503375 .cache/static/3503375.bin",
-    "validation": "Fresh exact-source importer Release and fresh pinned-public-SDE import; supported NENGINE_STATIC DataTool validate exited zero",
-    "bytes": 162102456,
-    "sha256": "a746e52360815e1e1be48054be63238083272789262c1dd6d834e46a4a8dd64c"
-  }
+  ]
 }

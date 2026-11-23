@@ -149,7 +149,7 @@ for (const owner of ['fitting', 'characters'] as const) for (const failure of ['
     const originalBytes = await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))
     if (failure === 'quota' || failure === 'conflict') {
       await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
-      await expect(editor.getByRole('status')).toHaveText(t('en', failure === 'quota' ? 'loadouts.storageFailed' : 'loadouts.conflict'))
+      await expect(editor.locator('.plan-action-status')).toHaveText(t('en', failure === 'quota' ? 'loadouts.storageFailed' : 'loadouts.conflict'))
     } else if (failure === 'inactive' || failure === 'busy' || failure === 'foreground') {
       if (failure === 'inactive' && owner === 'characters') await page.locator('#skills-tab').click()
       const closeFitting = failure === 'inactive' && owner === 'fitting'
@@ -166,7 +166,7 @@ for (const owner of ['fitting', 'characters'] as const) for (const failure of ['
       // selectOption dispatches change without refocusing, so this tests a stale
       // open choice, not a newly refreshed and deliberately chosen roster entry.
       await select.selectOption('roster:beta')
-      await expect(editor.getByRole('status')).toHaveText(t('en', 'loadouts.pilotChanged'))
+      await expect(editor.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.pilotChanged'))
       if (failure === 'corrupt' || failure === 'unavailable') await expect(root.getByRole('alert')).toHaveText(t('en', failure === 'corrupt' ? 'characters.libraryCorrupt' : 'characters.libraryUnavailable'))
     }
     const after = await state(page, owner)

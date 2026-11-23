@@ -480,6 +480,23 @@ export interface MessageParams {
   'libraryHull.select': Record<string, never>
   'libraryHull.tags': Record<string, never>
   'libraryHull.title': { hull: string | number }
+  'loadouts.analysis': Record<string, never>
+  'loadouts.analysisComplete': { evaluated: string | number; requested: string | number }
+  'loadouts.analysisError': Record<string, never>
+  'loadouts.analysisEvaluatedRequirementsMet': Record<string, never>
+  'loadouts.analysisIssues': Record<string, never>
+  'loadouts.analysisNeedsPilot': Record<string, never>
+  'loadouts.analysisNoRequirements': Record<string, never>
+  'loadouts.analysisPartial': { evaluated: string | number; requested: string | number }
+  'loadouts.analysisPilotScope': { name: string | number; version: string | number }
+  'loadouts.analysisPrerequisitesMet': Record<string, never>
+  'loadouts.analysisPrerequisitesUnknown': Record<string, never>
+  'loadouts.analysisPrerequisitesUnmet': Record<string, never>
+  'loadouts.analysisQuerying': Record<string, never>
+  'loadouts.analysisSimulation': Record<string, never>
+  'loadouts.analysisUnavailable': Record<string, never>
+  'loadouts.analysisUnsupported': Record<string, never>
+  'loadouts.analysisUntrainedScope': { version: string | number }
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
