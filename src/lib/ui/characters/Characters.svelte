@@ -2,7 +2,7 @@
   import { language, renderMessage, t } from "../../settings/language.svelte"
   import { accountDiagnostic } from '../../providers/accounts'
   import type { Message } from '../../i18n/keyed/messages'
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import Portrait from './Portrait.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import { workbench } from '../../workbench/store.svelte'
@@ -13,6 +13,7 @@
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
+  import { mergeFolderPreferences } from '../../characters/folder-preferences'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -112,6 +113,17 @@
   })
   $effect(() => {
     if (hidden) { editVersion++; busy = false }
+  })
+  $effect(() => {
+    if (hidden) return
+    // Characters stays mounted while the fitting picker writes the shared library.
+    // Refresh preferences on reentry without replacing an independent editor draft.
+    untrack(() => {
+      if (storageProblem) return
+      const loaded = readCharacters(storage)
+      if ('data' in loaded) data = { ...data, folders: mergeFolderPreferences(data.folders, loaded.data.folders) }
+      else storageProblem = loaded.status
+    })
   })
   $effect(() => {
     const profile = copyProfile(current.profile)

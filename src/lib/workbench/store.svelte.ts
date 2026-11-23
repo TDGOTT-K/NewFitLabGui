@@ -325,7 +325,8 @@ export class WorkbenchStore {
     const selected = plan ? structuredClone($state.snapshot(plan)) : null
     const source = options.source && structuredClone(options.source)
     const applied: AppliedPlan | undefined = selected
-      ? { plan: selected, ...(source ? { source } : {}), customized: !source || !!options.customized }
+      ? { plan: { id: selected.id, name: selected.name, items: selected.items },
+          ...(source ? { source } : {}), customized: !source || !!options.customized }
       : undefined
     const client = this.catalogClient, engine = this.engineClient
     return this.enqueueEdit(async current => {
