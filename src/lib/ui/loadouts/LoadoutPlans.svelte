@@ -516,7 +516,7 @@
     {#if status}<p role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
-<div class="plan-actions-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
+<div class="plan-folder-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.folderActions')} style:left={folderMenuPosition.left} style:top={folderMenuPosition.top} onkeydown={folderMenuKey}>
   {#if folderMenuPath}
     <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: folderMenuPath })}>{t('loadouts.newChildFolder')}</button>
@@ -567,9 +567,9 @@
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
   /* Active old style.css:437-440,565; this slice restores only rollback. */
-  .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
-  .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
-  .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
+  :is(.plan-actions-menu, .plan-folder-menu) { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
+  :is(.plan-actions-menu, .plan-folder-menu) > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  :is(.plan-actions-menu, .plan-folder-menu) > button:is(:hover, :focus-visible) { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
   @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
