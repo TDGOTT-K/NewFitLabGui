@@ -6,13 +6,14 @@
   import type { LoadoutPlan } from '../../loadouts/model'
 
   let { draft, engine, active }: { draft: LoadoutPlan | null; engine: EngineClient; active: boolean } = $props()
-  const context = $derived(active && draft ? { draft: $state.snapshot(draft), engine } : null)
+  type Context = { draft: LoadoutPlan; engine: EngineClient }
+  let observation = $state.raw<{ owner: Context; state: PlanAnalysisObservation } | null>(null)
+  const context: Context | null = $derived(active && draft ? { draft: $state.snapshot(draft), engine } : null)
   const request = $derived(context?.draft.pilot
     ? makePlanAnalysisRequest(context.draft.items, context.draft.pilot.untrained ? 'untrained' : 'profile', context.draft.pilot.profile)
     : null)
-  let observation = $state.raw<{ owner: NonNullable<typeof context>; state: PlanAnalysisObservation } | null>(null)
-  const state = $derived(observation?.owner === context ? observation.state : null)
-  const result = $derived(state?.phase === 'ready' ? state.result : null)
+  const analysisState = $derived(observation && observation.owner === context ? observation.state : null)
+  const result = $derived(analysisState?.phase === 'ready' ? analysisState.result : null)
 
   $effect(() => {
     const owner = context
@@ -32,9 +33,9 @@
         <strong>{t('loadouts.analysisNeedsPilot')}</strong>
       {:else if !request}
         <strong>{t('loadouts.analysisUnsupported')}</strong>
-      {:else if state?.phase === 'unavailable' || result?.coverage.status === 'unavailable'}
+      {:else if analysisState?.phase === 'unavailable' || result?.coverage.status === 'unavailable'}
         <strong>{t('loadouts.analysisUnavailable')}</strong>
-      {:else if state?.phase === 'error'}
+      {:else if analysisState?.phase === 'error'}
         <strong>{t('loadouts.analysisError')}</strong>
       {:else if !result}
         <strong>{t('loadouts.analysisQuerying')}</strong>

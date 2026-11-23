@@ -1,34 +1,13 @@
 import { HostClientError } from './host-contract'
 import { assertContract } from './schema'
 import type { SkillProfile } from './types'
+import type { PlanAnalysis, PlanAnalysisIdentity, PlanAnalysisRequest, PlanAnalysisRow, PlanPilotMode } from './plan-analysis-types'
 
 const VERSION = 'pilot-plan-v1'
-type PilotMode = 'profile' | 'untrained'
-interface PlanRow { kind: 'implant' | 'booster'; slot: number; typeId: number }
-interface EngineIdentity { engineVersion: string; dataBuild: number; dataSourceSha256: string }
-
-/** Whole-draft analysis without a selected row. */
-export interface PlanAnalysisRequest {
-  schemaVersion: typeof VERSION
-  items: PlanRow[]
-  pilotMode: PilotMode
-  profile: SkillProfile
-}
-
-export interface PlanAnalysis extends EngineIdentity {
-  schemaVersion: typeof VERSION
-  scope: 'independentPilotPlanStatic'
-  planHash: string
-  pilot: { mode: PilotMode; profileHash: string }
-  coverage: { status: 'complete' | 'partial' | 'unavailable'; requestedSlots: number; admittedSlots: number; evaluatedSlots: number }
-  prerequisiteStatus: 'satisfied' | 'unsatisfied' | 'unknown'
-  prerequisites: { item: PlanRow; skillTypeId: number; requiredLevel: number; actualLevel: number; met: boolean }[]
-  issues: { severity: 'warning' | 'error'; code: string; path: string | null; message: string }[]
-  selected: null
-}
+export type { PlanAnalysis, PlanAnalysisRequest } from './plan-analysis-types'
 
 /** Returns null for inputs the Host cannot represent, preserving the saved draft as-is. */
-export function makePlanAnalysisRequest(items: readonly PlanRow[], pilotMode: PilotMode, profile: SkillProfile): PlanAnalysisRequest | null {
+export function makePlanAnalysisRequest(items: readonly PlanAnalysisRow[], pilotMode: PlanPilotMode, profile: SkillProfile): PlanAnalysisRequest | null {
   const request = { schemaVersion: VERSION, items: structuredClone([...items]), pilotMode, profile: structuredClone(profile) } as const
   try {
     assertContract(VERSION, 'request', request)
@@ -42,14 +21,14 @@ export function makePlanAnalysisRequest(items: readonly PlanRow[], pilotMode: Pi
   return request
 }
 
-const tuple = ({ kind, slot, typeId }: PlanRow) => [kind, slot, typeId] as const
+const tuple = ({ kind, slot, typeId }: PlanAnalysisRow) => [kind, slot, typeId] as const
 async function digest(value: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(value))
   const hash = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export async function decodePlanAnalysis(value: unknown, request: PlanAnalysisRequest, identity: EngineIdentity): Promise<PlanAnalysis> {
+export async function decodePlanAnalysis(value: unknown, request: PlanAnalysisRequest, identity: PlanAnalysisIdentity): Promise<PlanAnalysis> {
   assertContract(VERSION, 'response', value)
   const result = value as PlanAnalysis
   const invalid = (): never => { throw new HostClientError('ENGINE_SCHEMA', 'Invalid whole-draft analysis response.') }
