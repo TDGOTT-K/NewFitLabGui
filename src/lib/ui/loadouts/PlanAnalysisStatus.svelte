@@ -2,14 +2,10 @@
   import { t } from '../../settings/language.svelte'
   import type { EngineClient } from '../../engine/client'
   import { makePlanAnalysisRequest } from '../../engine/plan-analysis'
-  import type { SkillProfile } from '../../engine/types'
   import { observePlanAnalysis, type PlanAnalysisObservation } from '../../loadouts/analysis-observation'
   import type { LoadoutPlan } from '../../loadouts/model'
 
-  type Draft = Pick<LoadoutPlan, 'id' | 'name' | 'items'> & {
-    pilot?: { name: string; profile: SkillProfile; untrained?: true }
-  }
-  let { draft, engine, active }: { draft: Draft | null; engine: EngineClient; active: boolean } = $props()
+  let { draft, engine, active }: { draft: LoadoutPlan | null; engine: EngineClient; active: boolean } = $props()
   const context = $derived(active && draft ? { draft: $state.snapshot(draft), engine } : null)
   const request = $derived(context?.draft.pilot
     ? makePlanAnalysisRequest(context.draft.items, context.draft.pilot.untrained ? 'untrained' : 'profile', context.draft.pilot.profile)

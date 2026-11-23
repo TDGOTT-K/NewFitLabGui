@@ -7,6 +7,9 @@
   import { installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterReadProblem } from '../../characters/model'
+  import { NO_SKILLS } from '../../engine/types'
+  import { sameDraftValue } from '../../workbench/draft-values'
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
   import { planItemCounts } from '../../loadouts/summary'
   import { projectPlanTree, readPlanLayout, type PlanLayout, type PlanFolder } from '../../loadouts/layout'
@@ -27,6 +30,8 @@
   let names = $state<Record<number, CatalogItem>>({})
   let searching = $state(false)
   let searchError = $state<Message | null>(null)
+  let pilots = $state<GuiCharacter[]>([])
+  let pilotProblem = $state<CharacterReadProblem | null>(null)
   let nextOffset = $state<number>()
   let controller: AbortController | undefined
   let confirmDialog: HTMLDialogElement
@@ -50,6 +55,32 @@
   const planTree = $derived(projectPlanTree(library.plans, layout, planSearch))
   const filteringPlans = $derived(!!planSearch.trim())
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
+
+  function refreshPilots() {
+    const read = readCharacters(storage)
+    pilots = 'data' in read ? read.data.characters : []
+    pilotProblem = 'data' in read ? null : read.status
+  }
+  $effect(() => { if (active) untrack(refreshPilots) })
+  function choosePilot(event: Event, owner: LoadoutPlan) {
+    const control = event.currentTarget as HTMLSelectElement, choice = control.value
+    control.value = 'snapshot'
+    if (!active || !control.isConnected || editor.busy || answer || editor.plan !== owner || choice === 'snapshot') return
+    if ([...document.querySelectorAll('dialog[open]')].some(dialog => !dialog.contains(control))) return
+    if (choice === 'untrained') {
+      if (editor.setPilot(owner, { name: NO_SKILLS_NAME, profile: NO_SKILLS, untrained: true })) status = null
+      return
+    }
+    const selected = pilots.find(person => 'roster:' + person.id === choice)
+    // The visible choice and current saved roster must agree. A rename/profile
+    // replacement while this control is open never changes the user's intent.
+    const read = readCharacters(storage)
+    const current = 'data' in read ? read.data.characters.find(person => person.id === selected?.id) : undefined
+    if (!selected || !current || selected.name !== current.name || !sameDraftValue(selected.profile, current.profile)) {
+      refreshPilots(); status = { key: 'loadouts.pilotChanged', params: {} } satisfies Message; return
+    }
+    if (editor.setPilot(owner, { name: current.name, profile: current.profile })) status = null
+  }
 
   function refreshLayout() {
     const read = readPlanLayout(storage)
@@ -352,8 +383,23 @@
   </section>
   <section class="plan-editor" aria-label={t('loadouts.name')}>
     {#if editor.plan}
+      {@const owner = editor.plan}
       <label>{t('loadouts.name')}<input bind:this={nameInput} maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
+      <div class="plan-meta">
+        {#key owner.id}
+        <label>{t('loadouts.calculationPilot')}
+          <select aria-label={t('loadouts.calculationPilot')} value="snapshot" disabled={editor.busy || !active || !validPlan(editor.plan)}
+            onfocus={refreshPilots} onpointerdown={refreshPilots} onchange={event => choosePilot(event, owner)}>
+            <option value="snapshot">{!owner.pilot ? t('loadouts.noCalculationPilot')
+              : owner.pilot.untrained ? t('characters.none') : t('loadouts.retainedPilot', { name: owner.pilot.name })}</option>
+            <option value="untrained">{t('characters.none')}</option>
+            {#each pilots as person (person.id)}<option value={'roster:' + person.id}>{person.name}</option>{/each}
+          </select>
+        </label>
+        {/key}
+      </div>
+      {#if pilotProblem}<p role="alert">{pilotProblem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
       <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId}>
           <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
@@ -374,7 +420,7 @@
     <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
-    {#if status}<p role="status">{renderMessage(status)}</p>{/if}
+    {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
@@ -413,6 +459,9 @@
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .boundary { color: var(--muted); }
+  .plan-meta label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; }
+  .plan-meta select { font: inherit; width: min(100%, 18rem); min-width: 0; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
