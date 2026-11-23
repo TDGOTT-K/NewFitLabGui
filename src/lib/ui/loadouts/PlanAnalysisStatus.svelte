@@ -14,6 +14,17 @@
     : null)
   const analysisState = $derived(observation && observation.owner === context ? observation.state : null)
   const result = $derived(analysisState?.phase === 'ready' ? analysisState.result : null)
+  const prerequisiteLabel = $derived.by(() => {
+    if (!result) return null
+    if (result.prerequisiteStatus === 'satisfied' && result.coverage.status === 'complete' &&
+      result.coverage.requestedSlots === 0 && !result.prerequisites.length)
+      return t('loadouts.analysisNoRequirements')
+    if (result.prerequisiteStatus === 'unknown') return t('loadouts.analysisPrerequisitesUnknown')
+    if (result.prerequisiteStatus === 'unsatisfied') return t('loadouts.analysisPrerequisitesUnmet')
+    return result.coverage.status === 'partial'
+      ? t('loadouts.analysisEvaluatedRequirementsMet')
+      : t('loadouts.analysisPrerequisitesMet')
+  })
 
   $effect(() => {
     const owner = context
@@ -41,15 +52,11 @@
         <strong>{t('loadouts.analysisQuerying')}</strong>
       {:else if result.coverage.status === 'partial'}
         <strong>{t('loadouts.analysisPartial', { evaluated: result.coverage.evaluatedSlots, requested: result.coverage.requestedSlots })}</strong>
-      {:else if result.prerequisiteStatus === 'satisfied'}
-        <strong>{t('loadouts.analysisPrerequisitesMet')}</strong>
-      {:else if result.prerequisiteStatus === 'unsatisfied'}
-        <strong>{t('loadouts.analysisPrerequisitesUnmet')}</strong>
       {:else}
-        <strong>{t('loadouts.analysisPrerequisitesUnknown')}</strong>
+        <strong>{t('loadouts.analysisComplete', { evaluated: result.coverage.evaluatedSlots, requested: result.coverage.requestedSlots })}</strong>
       {/if}
-      {#if result?.coverage.status === 'partial' && result.prerequisiteStatus === 'unsatisfied'}
-        <span>{t('loadouts.analysisPrerequisitesUnmet')}</span>
+      {#if prerequisiteLabel}
+        <span class="analysis-prerequisites">{prerequisiteLabel}</span>
       {/if}
     </div>
     {#if result && context.draft.pilot}

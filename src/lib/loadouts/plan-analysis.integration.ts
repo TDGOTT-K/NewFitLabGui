@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
-import { CHARACTER_KEY } from '../characters/model'
+import { CHARACTER_KEY, NO_SKILLS_NAME } from '../characters/model'
 import type { PlanAnalysis, PlanAnalysisRequest } from '../engine/plan-analysis'
 import { t } from '../i18n/keyed/messages'
 import { LOADOUT_KEY, type LoadoutLibrary } from './model'
@@ -26,6 +26,9 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
   const library: LoadoutLibrary = { version: 1, revision: 1, plans: [
     { id: 'complete', name: 'Complete public plan', items: [...items] },
     { id: 'partial', name: 'Partial public plan', items: [{ ...items[0], slot: 2 }, items[1]], pilot },
+    { id: 'empty', name: 'Empty public plan', items: [], pilot: {
+      name: NO_SKILLS_NAME, profile: { defaultLevel: 0, levels: {} }, untrained: true,
+    } },
   ] }
   try {
     await runOwnedElectron(() => _electron.launch({ args: [resolve('tests/fixtures/quiet-desktop.cjs')], env }), async app => {
@@ -59,14 +62,15 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       const fittingBefore = await fitCount()
 
       await selector.selectOption('roster:public-pilot')
-      await ui(status).toHaveText(t('en', 'loadouts.analysisPrerequisitesMet'))
+      await ui(status.locator('strong')).toHaveText(t('en', 'loadouts.analysisComplete', { requested: 2, evaluated: 2 }))
+      await ui(status.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisPrerequisitesMet'))
       await ui(analysis).toContainText(t('en', 'loadouts.analysisPilotScope', { version: lock.engineVersion, name: pilot.name }))
       expect((await exchanges()).at(-1)).toMatchObject({
         request: { schemaVersion: 'pilot-plan-v1', items, pilotMode: 'profile', profile },
         response: { prerequisiteStatus: 'satisfied', coverage: { status: 'complete', evaluatedSlots: 2 }, selected: null },
       })
       await selector.selectOption('untrained')
-      await ui(status).toHaveText(t('en', 'loadouts.analysisPrerequisitesUnmet'))
+      await ui(status.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisPrerequisitesUnmet'))
       await ui(analysis).toContainText(t('en', 'loadouts.analysisUntrainedScope', { version: lock.engineVersion }))
       expect((await exchanges()).at(-1)).toMatchObject({
         request: { items, pilotMode: 'untrained', profile: { defaultLevel: 0, levels: {} } },
@@ -84,7 +88,8 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       const panel = page.locator('#plans-panel')
       await panel.locator('.plan-list button').filter({ hasText: 'Partial public plan' }).click()
       const partial = panel.locator('.plan-analysis')
-      await ui(partial.getByRole('status')).toHaveText(t('en', 'loadouts.analysisPartial', { requested: 2, evaluated: 1 }))
+      await ui(partial.locator('.analysis-status strong')).toHaveText(t('en', 'loadouts.analysisPartial', { requested: 2, evaluated: 1 }))
+      await ui(partial.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisPrerequisitesUnknown'))
       await ui(partial).toContainText('PLAN_SLOT_MISMATCH')
       await ui(partial).toContainText(t('en', 'loadouts.analysisSimulation'))
       expect((await exchanges()).at(-1)).toMatchObject({
@@ -95,6 +100,15 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       expect(errors).toEqual([])
       evidence.exchanges = await exchanges()
       await page.screenshot({ path: join(pngs, 'plan-analysis-partial.png') })
+      await panel.locator('.plan-list button').filter({ hasText: 'Empty public plan' }).click()
+      const empty = panel.locator('.plan-analysis')
+      await ui(empty.locator('.analysis-status strong')).toHaveText(t('en', 'loadouts.analysisComplete', { requested: 0, evaluated: 0 }))
+      await ui(empty.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisNoRequirements'))
+      expect((await exchanges()).at(-1)).toMatchObject({
+        request: { items: [], pilotMode: 'untrained' },
+        response: { coverage: { status: 'complete', requestedSlots: 0, evaluatedSlots: 0 }, prerequisites: [], selected: null },
+      })
+      evidence.exchanges = await exchanges()
 
       // Retire only the fitting editor's unsaved selector change through the
       // existing native quit consent. Both original saved rows stay intact.

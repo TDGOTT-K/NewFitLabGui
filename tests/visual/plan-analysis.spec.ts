@@ -27,19 +27,21 @@ async function installClient(page: Page) {
   })
 }
 
-async function answer(page: Page, index: number, outcome: 'partial' | 'error' | 'stale') {
+async function answer(page: Page, index: number, outcome: 'partial-unknown' | 'partial-satisfied' | 'complete' | 'error') {
   await page.evaluate(({ index, outcome }) => {
     const call = window.planAnalysisCalls[index]!
     if (outcome === 'error') { call.reject(new Error('synthetic analysis failure')); return }
+    const partial = outcome === 'partial-unknown' || outcome === 'partial-satisfied'
+    const count = call.input.items.length
     call.resolve({
       engineVersion: 'synthetic', dataBuild: 3503375, dataSourceSha256: 'a'.repeat(64),
       schemaVersion: 'pilot-plan-v1', scope: 'independentPilotPlanStatic', planHash: 'b'.repeat(64),
       pilot: { mode: call.input.pilotMode, profileHash: 'c'.repeat(64) },
-      coverage: outcome === 'partial'
+      coverage: partial
         ? { status: 'partial', requestedSlots: 2, admittedSlots: 1, evaluatedSlots: 1 }
-        : { status: 'complete', requestedSlots: 2, admittedSlots: 2, evaluatedSlots: 2 },
-      prerequisiteStatus: 'satisfied', prerequisites: [], selected: null,
-      issues: outcome === 'partial'
+        : { status: 'complete', requestedSlots: count, admittedSlots: count, evaluatedSlots: count },
+      prerequisiteStatus: outcome === 'partial-unknown' ? 'unknown' : 'satisfied', prerequisites: [], selected: null,
+      issues: partial
         ? [{ severity: 'error', code: 'PLAN_SLOT_MISMATCH', path: 'implant:2', message: 'Synthetic slot mismatch' }]
         : [],
     })
@@ -89,10 +91,13 @@ for (const owner of ['characters', 'fitting'] as const) for (const theme of ['da
     await pilot.selectOption('untrained')
     await expect.poll(async () => (await requests()).length).toBe(2)
     expect((await requests())[1]).toMatchObject({ pilotMode: 'untrained', profile: { defaultLevel: 0, levels: {} } })
-    await answer(page, 0, 'stale')
+    await answer(page, 0, 'complete')
     await expect(status).toHaveText(t('en', 'loadouts.analysisQuerying'))
-    await answer(page, 1, 'partial')
-    await expect(status).toHaveText(t('en', 'loadouts.analysisPartial', { requested: 2, evaluated: 1 }))
+    await answer(page, 1, theme === 'dark' ? 'partial-unknown' : 'partial-satisfied')
+    await expect(status.locator('strong')).toHaveText(t('en', 'loadouts.analysisPartial', { requested: 2, evaluated: 1 }))
+    await expect(status.locator('.analysis-prerequisites')).toHaveText(t('en', theme === 'dark'
+      ? 'loadouts.analysisPrerequisitesUnknown' : 'loadouts.analysisEvaluatedRequirementsMet'))
+    await expect(status.getByText(t('en', 'loadouts.analysisPrerequisitesMet'), { exact: true })).toHaveCount(0)
     await expect(root.locator('.plan-analysis')).toContainText('PLAN_SLOT_MISMATCH')
     await expect(root.locator('.plan-analysis')).toContainText(t('en', 'loadouts.analysisSimulation'))
 
@@ -110,7 +115,7 @@ for (const owner of ['characters', 'fitting'] as const) for (const theme of ['da
     if (owner === 'characters') await page.locator('#skills-tab').click()
     else await page.keyboard.press('Escape')
     await expect(status).toBeHidden()
-    await answer(page, 4, 'stale')
+    await answer(page, 4, 'complete')
     await open()
     await expect(status).toHaveText(t('en', 'loadouts.analysisQuerying'))
     await expect.poll(async () => (await requests()).length).toBe(6)
@@ -121,9 +126,15 @@ for (const owner of ['characters', 'fitting'] as const) for (const theme of ['da
     await expect(status).toHaveText(t('en', 'loadouts.analysisQuerying'))
     await root.locator('.plan-list button').filter({ hasText: 'Other saved plan' }).click()
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
-    await answer(page, 6, 'stale')
+    await answer(page, 6, 'complete')
     await expect(status).toHaveText(t('en', 'loadouts.analysisNeedsPilot'))
     expect((await requests()).length).toBe(7)
+    await pilot.selectOption('untrained')
+    await expect.poll(async () => (await requests()).length).toBe(8)
+    expect((await requests())[7]?.items).toEqual([])
+    await answer(page, 7, 'complete')
+    await expect(status.locator('strong')).toHaveText(t('en', 'loadouts.analysisComplete', { requested: 0, evaluated: 0 }))
+    await expect(status.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisNoRequirements'))
     expect(await savedBytes()).toBe(original)
   })
 }

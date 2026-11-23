@@ -481,9 +481,12 @@ export interface MessageParams {
   'libraryHull.tags': Record<string, never>
   'libraryHull.title': { hull: string | number }
   'loadouts.analysis': Record<string, never>
+  'loadouts.analysisComplete': { evaluated: string | number; requested: string | number }
   'loadouts.analysisError': Record<string, never>
+  'loadouts.analysisEvaluatedRequirementsMet': Record<string, never>
   'loadouts.analysisIssues': Record<string, never>
   'loadouts.analysisNeedsPilot': Record<string, never>
+  'loadouts.analysisNoRequirements': Record<string, never>
   'loadouts.analysisPartial': { evaluated: string | number; requested: string | number }
   'loadouts.analysisPilotScope': { name: string | number; version: string | number }
   'loadouts.analysisPrerequisitesMet': Record<string, never>
