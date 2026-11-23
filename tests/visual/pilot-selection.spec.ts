@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { CHARACTER_KEY } from '../../src/lib/characters/model'
+import { languages, type Language } from '../../src/lib/i18n/languages'
+import { t } from '../../src/lib/i18n/keyed/messages'
 import codes from '../../src/lib/share/fixtures.json' with { type: 'json' }
 
 const person = { id: 'synthetic-local-pilot', name: 'Local <b>{name} $&</b>', folder: '',
   profile: { defaultLevel: 5, levels: { 3300: 0, 3311: 3 } } }
+const known = { ...person, id: 'synthetic-known', profile: { defaultLevel: 0, levels: { 3300: 3, 3311: 0 } } }
 async function state(page: Page) {
   return page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -18,6 +21,89 @@ test.beforeEach(async ({ page }, info) => {
     localStorage.setItem(key, JSON.stringify({ characters: [person], folders: [] }))
   }, { key: CHARACTER_KEY, person })
   await page.goto('/#fitting')
+})
+
+test('local counts use existing localized summaries; explicit zero and unenumerated defaults stay truthful without an engine', async ({ page }) => {
+  // Synthetic local input only. No catalog universe, SP, admission or successful engine output.
+  const people = [known, { ...known, id: 'synthetic-two', profile: { defaultLevel: 0, levels: { 3300: 3, 3311: 4 } } },
+    { ...known, id: 'synthetic-zero', profile: { defaultLevel: 0, levels: { 3300: 0 } } }, person]
+  await page.evaluate(async ({ key, people }) => {
+    localStorage.setItem(key, JSON.stringify({ characters: people, folders: [] }))
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.engineClient = { evaluateFit: async () => { throw new Error('Isolated count presentation: engine unavailable') } }
+  }, { key: CHARACTER_KEY, people })
+  const roster = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+  const picker = page.locator('#pilot-dialog')
+  for (const locale of Object.keys(languages) as Language[]) {
+    await page.evaluate(async locale => {
+      const path = '/src/lib/settings/language.svelte.ts'
+      const { language } = await import(/* @vite-ignore */ path); language.set(locale)
+    }, locale)
+    const before = await state(page)
+    await page.locator('#pilot').click()
+    for (const [id, count] of [[known.id, 1], ['synthetic-two', 2], ['synthetic-zero', 0]] as const) {
+      const row = picker.locator(`[data-pilot-id="${id}"]`)
+      await expect(row.locator('.pilot-person-copy > small').first()).toHaveText(t(locale, 'characters.customSummary', { count }))
+      await expect(row.locator('.pilot-person-sp')).toHaveText(t(locale, 'characters.groupPoints', { points: '—' }))
+      await expect(row.locator('.pilot-person-name')).toHaveText(person.name)
+      await expect(row.locator('.pilot-person-name b')).toHaveCount(0)
+    }
+    await expect(picker.locator(`[data-pilot-id="${person.id}"] .pilot-person-copy > small`).first()).toHaveText(t(locale, 'characters.customUnknown'))
+    await expect(picker.locator('[data-pilot-id="all5"] .pilot-person-copy > small').first()).toHaveText(t(locale, 'characters.builtinUnknown'))
+    await expect(picker.locator('[data-pilot-id="none"] .pilot-person-copy > small').first()).toHaveText(t(locale, 'characters.builtinSummary', { count: 0 }))
+    await expect(picker.locator('.pilot-picker-footer')).toHaveText(t(locale, 'pilotSelection.local'))
+    await expect(picker.locator('.pilot-picker-footer')).toHaveAttribute('title', t(locale, 'pilotSelection.snapshot'))
+    await page.keyboard.press('Escape')
+    expect(await state(page)).toBe(before)
+    expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(roster)
+  }
+})
+
+test('same-count roster edits and duplicate names cannot replace ID-plus-exact-profile selection or the independent fit snapshot', async ({ page }) => {
+  const duplicate = { ...known, id: 'synthetic-other' }
+  await page.evaluate(async ({ key, people }) => {
+    localStorage.setItem(key, JSON.stringify({ characters: people, folders: [] }))
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.engineClient = { evaluateFit: async () => { throw new Error('Isolated snapshot test: engine unavailable') } }
+  }, { key: CHARACTER_KEY, people: [known, duplicate] })
+  const before = await state(page), picker = page.locator('#pilot-dialog')
+  const roster = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+  await page.locator('#pilot').click(); await picker.locator(`[data-pilot-id="${known.id}"]`).click()
+  await expect(picker).not.toBeVisible()
+  const selected = JSON.parse(await state(page))
+  expect(selected.snapshot.fitting.input.skills).toEqual(known.profile)
+  expect(selected.snapshot.identity.characterId).toBe(known.id)
+  expect(selected.dirty).toBe(true)
+  expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(roster)
+  await page.locator('#pilot').click()
+  await expect(picker.locator(`[data-pilot-id="${known.id}"]`)).toHaveAttribute('aria-pressed', 'true')
+  await expect(picker.locator(`[data-pilot-id="${duplicate.id}"]`)).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Escape')
+  const changed = { ...known, profile: { defaultLevel: 0, levels: { 3300: 4, 3311: 0 } } }
+  await page.evaluate(({ key, people }) => localStorage.setItem(key, JSON.stringify({ characters: people, folders: [] })),
+    { key: CHARACTER_KEY, people: [changed, duplicate] })
+  const changedRoster = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+  const beforeCancel = await state(page)
+  await page.locator('#pilot').click()
+  const changedRow = picker.locator(`[data-pilot-id="${known.id}"]`)
+  await expect(changedRow.locator('.pilot-person-copy > small').first()).toHaveText('Custom character · 1 skill')
+  await expect(changedRow).toHaveAttribute('aria-pressed', 'false')
+  await expect(picker.locator(`[data-pilot-id="${duplicate.id}"]`)).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Escape')
+  expect(await state(page)).toBe(beforeCancel)
+  expect(JSON.parse(beforeCancel).snapshot).toEqual(selected.snapshot)
+  await page.locator('#pilot').click(); await changedRow.click()
+  await expect(picker).not.toBeVisible()
+  expect(JSON.parse(await state(page)).snapshot.fitting.input.skills).toEqual(changed.profile)
+  expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(changedRoster)
+  await page.locator('#undo').click()
+  expect(JSON.parse(await state(page)).snapshot).toEqual(selected.snapshot)
+  await page.locator('#undo').click()
+  expect(JSON.parse(await state(page)).snapshot).toEqual(JSON.parse(before).snapshot)
+  await page.locator('#redo').click()
+  expect(JSON.parse(await state(page)).snapshot).toEqual(selected.snapshot)
 })
 
 test('search and cancel do not mutate; selection copies manual skills with atomic undo/redo and no roster writes', async ({ page }) => {

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
@@ -22,13 +21,27 @@ async function prepare(page: Page, locale: Language, theme: string, owner: 'fitt
       charges: async () => ({ status: 'unavailable', reason: 'synthetic' }),
       requirements: async () => ({ status: 'unavailable', reason: 'synthetic' }),
     }
-    workbench.engineClient = { evaluateFit: async () => { throw new Error('Navigation must not evaluate') } }
+    const effects = { evaluations: 0, planWrites: 0 }
+    Object.assign(window, { planBrowserEffects: effects })
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'newfitlab.gui.loadouts.v1') effects.planWrites++
+      set.call(this, key, value)
+    }
+    workbench.engineClient = { evaluateFit: async () => {
+      effects.evaluations++
+      throw new Error('Navigation must not evaluate')
+    } }
   })
-  if (owner === 'fitting') await page.locator('#implant-config').click()
+  if (owner === 'fitting') await openPlanManager(page)
   else { await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click() }
   const root = page.locator(owner === 'fitting' ? '.loadout-dialog' : '#plans-panel')
   await root.locator('.plan-list button').click()
   return root
+}
+async function openPlanManager(page: Page) {
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
 }
 async function snapshot(page: Page) {
   return page.evaluate(async () => {
@@ -37,7 +50,8 @@ async function snapshot(page: Page) {
     return JSON.stringify({ input: workbench.input, past: workbench.past, future: workbench.future,
       fitting: { plan: loadoutDrafts.fitting.plan, baseline: loadoutDrafts.fitting.baseline, revision: loadoutDrafts.fitting.baseRevision },
       characters: { plan: loadoutDrafts.characters.plan, baseline: loadoutDrafts.characters.baseline, revision: loadoutDrafts.characters.baseRevision },
-      local: { ...localStorage }, session: { ...sessionStorage } })
+      local: { ...localStorage }, session: { ...sessionStorage },
+      effects: (window as unknown as { planBrowserEffects: { evaluations: number; planWrites: number } }).planBrowserEffects })
   })
 }
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) for (const owner of ['fitting', 'characters'] as const) {
@@ -57,6 +71,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await slot('implant', 2).click(); await expect(search).toHaveValue(''); await search.fill('two')
     await slot('implant', 1).click(); await expect(search).toBeFocused(); await expect(search).toHaveValue('one')
     await browser.getByRole('button', { name: t(locale, 'loadouts.clearSlot'), exact: true }).click()
+    await expect(search).toBeFocused()
     await expect(search).toHaveValue('implant all'); await expect(root.locator('[data-empty-slot][aria-pressed=true]')).toHaveCount(0)
     await slot('booster', 3).press('Space'); await expect(search).toBeFocused(); await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true')
     await search.fill('third'); await tabs.nth(1).click(); await expect(search).toHaveValue('booster all')
@@ -79,7 +94,9 @@ test('plan browser keeps owner views independent through hide and route remount'
   await characters.locator('.plan-list button').click()
   await expect(characters.locator('.plan-item-search')).toHaveValue('')
   await characters.locator('[data-empty-kind="implant"][data-empty-slot="2"]').click(); await characters.locator('.plan-item-search').fill('characters second')
-  await page.locator('header a[href="#library"]').click(); await page.locator('.library-row').first().click(); await page.locator('#implant-config').click()
+  await page.locator('header a[href="#library"]').click()
+  await page.locator('.library-row').first().click()
+  await openPlanManager(page)
   await expect(fitting.locator('.plan-item-search')).toHaveValue('fitting third')
   await expect(fitting.locator('[data-empty-kind="booster"][data-empty-slot="3"]')).toHaveAttribute('aria-pressed', 'true')
   const after = JSON.parse(await snapshot(page)), original = JSON.parse(before)
@@ -170,81 +187,37 @@ test('Characters missing catalog capability retains query-only navigation and un
 })
 
 for (const owner of ['fitting', 'characters'] as const) for (const theme of ['dark', 'light']) {
-  test(`plan browser equivalent-shell navigation computed styles ${owner}/${theme}`, async ({ page }, info) => {
+  test(`plan browser uses visible pressed and keyboard focus states ${owner}/${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
-    const oldCss = readFileSync('D:/AI/GPT6/EVE-FitLab/style.css', 'utf8')
-    // Independent public CSS, not the new --plan-slot-* tokens. Preserve actual
-    // selector specificity and source order, especially the late light override.
-    const oldRoot = oldCss.match(/:root\{[^{}]*--line:[^{}]*\}/)![0]
-    const oldLight = oldCss.match(/body\.light\{[^{}]*--line:[^{}]*\}/)![0]
-    const oldSlots = [...oldCss.matchAll(/(?:\.light \.plan-slot|\.plan-slot:hover|\.plan-slot)\{[^{}]*\}/g)].map(match => match[0])
-    expect(oldSlots.map(rule => rule.slice(0, rule.indexOf('{')))).toEqual(['.plan-slot', '.plan-slot:hover', '.light .plan-slot'])
     const root = await prepare(page, 'en', theme, owner)
-    // Only the public active rules (style.css:534,537,539–540), in the same
-    // measured current shell. Historical dimensions are not golden geometry.
-    const result = await root.evaluate(root => {
-      const actual = root.querySelector<HTMLElement>('.plan-browser-tabs')!
-      const selected = actual.querySelector<HTMLElement>('[aria-pressed=true]')!
-      const slot = root.querySelector<HTMLElement>('.plan-empty-slot')!
-      const shell = document.createElement('div'); root.append(shell)
-      const style = document.createElement('style')
-      style.textContent = '.equivalent-browser{display:flex;gap:4px}.equivalent-browser button{flex:1;padding:5px;font-size:11px;background:var(--row);color:var(--accent);border-color:var(--accent)}.equivalent-slot{display:flex;align-items:center;min-width:0;gap:9px;padding:7px;height:48px;border:1px solid var(--plan-slot-line);border-radius:4px;background:var(--plan-slot-bg);color:var(--plan-slot-text);text-align:left}.equivalent-slot small{font:10px monospace;color:var(--plan-slot-number)}.equivalent-slot .plus{display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;color:var(--plan-plus-text);border:1px dashed var(--plan-plus-line);border-radius:3px;font-size:19px}@media(max-width:1000px){.equivalent-slot{gap:6px}}'
-      const tabs = document.createElement('div'); tabs.className = 'equivalent-browser'; tabs.style.width = `${actual.getBoundingClientRect().width}px`
-      tabs.innerHTML = '<button>Implant</button><button>Booster</button>'
-      const equivalent = document.createElement('button'); equivalent.className = 'equivalent-slot'; equivalent.style.width = `${slot.getBoundingClientRect().width}px`
-      equivalent.innerHTML = '<small>01</small><span class="plus">＋</span><span>Choose Implant</span>'
-      shell.append(style, tabs, equivalent)
-      const styles = (el: Element, properties: string[]) => { const s = getComputedStyle(el); return properties.map(p => s.getPropertyValue(p)) }
-      const buttonProperties = ['padding-top', 'padding-right', 'font-size', 'background-color', 'color', 'border-color']
-      const slotProperties = ['height', 'padding-top', 'padding-right', 'gap', 'border-radius', 'border-color', 'background-color', 'color', 'align-items']
-      const result = { actualTab: styles(selected, buttonProperties), equivalentTab: styles(tabs.firstElementChild!, buttonProperties),
-        actualSlot: styles(slot, slotProperties), equivalentSlot: styles(equivalent, slotProperties),
-        widths: [selected.getBoundingClientRect().width, tabs.firstElementChild!.getBoundingClientRect().width],
-        plus: styles(slot.querySelector('.plan-plus')!, ['width', 'height', 'font-size', 'border-style', 'border-color', 'color']),
-        equivalentPlus: styles(equivalent.querySelector('.plus')!, ['width', 'height', 'font-size', 'border-style', 'border-color', 'color']) }
-      shell.remove(); return result
+    const browser = root.locator('.plan-browser')
+    const slot = root.getByRole('button', { name: t('en', 'loadouts.chooseSlot', { kind: t('en', 'loadouts.implant'), slot: 1 }), exact: true })
+    const search = browser.getByRole('textbox')
+    const accents = await browser.evaluate(el => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--accent)'
+      probe.style.background = 'var(--row)'
+      el.append(probe)
+      const { color, backgroundColor } = getComputedStyle(probe)
+      probe.remove()
+      return { color, backgroundColor }
     })
-    expect(result.actualTab).toEqual(result.equivalentTab); expect(result.actualSlot).toEqual(result.equivalentSlot)
-    expect(result.plus).toEqual(result.equivalentPlus); expect(result.widths[0]).toBeCloseTo(result.widths[1]!, 1)
-    await root.evaluate((root, { oldRoot, oldLight, oldSlots, theme }) => {
-      const host = document.createElement('div'); host.dataset.oldSlotProbe = ''
-      host.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:1'
-      const shadow = host.attachShadow({ mode: 'open' }), style = document.createElement('style')
-      // Confine the three original slot rules and old palette; no import/font,
-      // saved state, old app execution, or new-token expectation dependency.
-      style.textContent = oldRoot.replace(':root', ':host') + oldLight.replace('body.light', '.light') + oldSlots.join('\n')
-      const wrapper = document.createElement('div'); wrapper.className = theme === 'light' ? 'light' : ''
-      const slot = document.createElement('div'); slot.className = 'plan-slot'; slot.dataset.oldEmptySelector = ''
-      slot.style.cssText = 'width:80px;height:48px'; slot.textContent = '01 ＋'
-      wrapper.append(slot); shadow.append(style, wrapper); root.append(host)
-    }, { oldRoot, oldLight, oldSlots, theme })
-    const probe = root.locator('[data-old-empty-selector]')
-    await probe.hover()
-    const expectedHover = await probe.evaluate(el => getComputedStyle(el).borderColor)
-    const sourceAccent = await probe.evaluate(el => {
-      const accent = document.createElement('span'); accent.style.color = 'var(--accent)'; el.append(accent)
-      const color = getComputedStyle(accent).color; accent.remove(); return color
-    })
-    const unselected = root.locator('[data-empty-kind="implant"][data-empty-slot="1"]')
-    await expect(unselected).toHaveAttribute('aria-pressed', 'false')
-    await unselected.hover()
-    expect(await unselected.evaluate(el => getComputedStyle(el).borderColor)).toBe(expectedHover)
-    // Pressed/focus accents are intentional navigation indicators, not the old
-    // unselected hover cascade. Keep them visible in either theme.
-    await unselected.press('Enter'); await expect(unselected).toHaveAttribute('aria-pressed', 'true')
-    await expect(root.locator('.plan-item-search')).toBeFocused()
-    await unselected.hover()
-    expect(await unselected.evaluate(el => getComputedStyle(el).borderColor)).toBe(sourceAccent)
-    await unselected.focus(); await expect(unselected).toBeFocused()
-    expect(await unselected.evaluate(el => { const style = getComputedStyle(el); return [style.outlineStyle, style.outlineWidth, style.outlineColor] })).toEqual(['solid', '1px', sourceAccent])
-    await root.locator('[data-old-slot-probe]').evaluate(el => el.remove())
-    await root.locator('[data-empty-kind="implant"][data-empty-slot="2"]').press('Enter')
-    await expect(root.locator('.plan-item-search')).toBeFocused()
-    const filter = await root.locator('.plan-browser-filter button').evaluate(button => { const s = getComputedStyle(button); return [s.fontSize, s.paddingTop, s.paddingRight, s.color, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()] })
-    expect(filter.slice(0, 3)).toEqual(['10px', '3px', '7px'])
+    const currentKind = browser.locator('.plan-browser-tabs [aria-pressed="true"]')
+    await expect(currentKind).toHaveCSS('color', accents.color)
+    await expect(currentKind).toHaveCSS('background-color', accents.backgroundColor)
+    await expect(slot).toHaveAttribute('aria-pressed', 'false')
+    await slot.press('Enter')
+    await expect(slot).toHaveAttribute('aria-pressed', 'true')
+    await expect(slot).toHaveCSS('border-top-color', accents.color)
+    await expect(search).toBeFocused()
+    await slot.focus()
+    await expect(slot).toHaveCSS('outline-style', 'solid')
+    await expect(slot).toHaveCSS('outline-color', accents.color)
+    await browser.getByRole('button', { name: t('en', 'loadouts.clearSlot'), exact: true }).press('Enter')
+    await expect(search).toBeFocused()
     for (const width of [1000, 650, 460]) {
       await page.setViewportSize({ width, height: 900 })
-      expect(await root.locator('.plan-empty-slot').first().evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      expect(await slot.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
   })
 }

@@ -92,6 +92,23 @@ describe('Electron main stdio lifecycle', () => {
 })
 
 describe('narrow main IPC boundary', () => {
+  it('admits explicit derived, catalog and skill operations through IPC and stdio without exposing generic dispatch', async () => {
+    const operations = { capacitorUsage: 'fit.capacitorUsage', capacitorAverage: 'fit.capacitorAverage',
+      capacitorDiscrete: 'fit.capacitorDiscrete', turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
+      catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
+      projectSkillPoints: 'skills.projectPoints', adjustSkillPrerequisites: 'skills.adjustPrerequisites' }
+    const ipc = { handle: vi.fn() }, h = harness()
+    registerHostIpc(ipc, h.transport, () => true)
+    const handler = ipc.handle.mock.calls[0]![1]
+    for (const [operation, method] of Object.entries(operations)) {
+      const params = { syntheticProtocolControl: operation }, pending = handler({}, operation, params)
+      const request = h.requests().at(-1)!
+      expect(request.method).toBe(method); expect(request.params).toEqual(params)
+      h.reply(request.id, { method })
+      expect(await pending).toEqual({ ok: true, result: { method } })
+    }
+    expect(h.spawn).toHaveBeenCalledTimes(1)
+  })
   it('allows fixed operations only from the registered main frame, preserving stable fault codes', async () => {
     const ipc = { handle: vi.fn() }, transport = { request: vi.fn(async () => ({ value: true })) }
     registerHostIpc(ipc, transport, (event: { trusted: boolean }) => event.trusted)

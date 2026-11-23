@@ -18,6 +18,10 @@
   let nextOffset = $state<number>()
   let controller: AbortController | undefined
   export function focusSearch() { browserSearch?.focus({ preventScroll: true }) }
+  function clearSlot() {
+    navigation.select(navigation.kind)
+    focusSearch()
+  }
 
   $effect(() => {
     const view = browserView, query = view.query, kind = navigation.kind, slot = navigation.slot
@@ -62,7 +66,7 @@
     <input class="plan-item-search" bind:this={browserSearch} aria-label={t('loadouts.searchItems')} placeholder={t('loadouts.searchItems')}
       bind:value={browserView.query} oninput={() => { browserView.scroll = 0 }} />
     {#if navigation.slot !== null}<div class="plan-browser-filter"><button aria-label={t('loadouts.clearSlot')}
-      onclick={() => navigation.select(navigation.kind)}>{t('loadouts.slot', { slot: navigation.slot })} ×</button></div>{/if}
+      onclick={clearSlot}>{t('loadouts.slot', { slot: navigation.slot })} ×</button></div>{/if}
     {#if !workbench.catalogClient.loadout}<p>{t('characters.plansCatalogUnavailable')}</p>{/if}
     {#if searchError}<p role="alert">{renderMessage(searchError)}</p>{/if}
     {#if metadataUnavailable}<p role="status">{t('loadouts.slotMetadataUnavailable')}</p>{/if}
@@ -77,7 +81,6 @@
   </section>
 
 <style>
-  /* Active public style.css:537,539–540; no benefit/set/risk taxonomy inferred. */
   .plan-browser { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 8px 8px; }
   .plan-browser > b { margin: 0; padding: 0 4px; font-size: 12px; }
   .plan-browser-tabs { display: flex; gap: 4px; }
