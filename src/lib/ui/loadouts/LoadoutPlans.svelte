@@ -63,6 +63,8 @@
     const control = event.currentTarget as HTMLSelectElement, choice = control.value
     control.value = 'snapshot'
     if (!active || !control.isConnected || editor.busy || answer || editor.plan !== owner || choice === 'snapshot') return
+    // The fitting dialog closes before its close event updates active.
+    if (control.closest('dialog:not([open])')) return
     if ([...document.querySelectorAll('dialog[open]')].some(dialog => !dialog.contains(control))) return
     if (choice === 'untrained') {
       if (editor.setPilot(owner, { name: NO_SKILLS_NAME, profile: NO_SKILLS, untrained: true })) status = null
