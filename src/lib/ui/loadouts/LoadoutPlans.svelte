@@ -381,6 +381,13 @@
       buttons[next]?.focus()
     }
   }
+  function rowKeyUp(event: KeyboardEvent) {
+    // Windows Chromium can dispatch another contextmenu on release after
+    // keydown opens the popover and moves focus to the first menu item.
+    if (!event.isComposing && event.key === 'ContextMenu' && rowMenu.matches(':popover-open')) {
+      event.preventDefault()
+    }
+  }
   async function createCopy() {
     const target = rowContext, owner = editor, requested = editor.plan
     const serialized = JSON.stringify(requested)
@@ -872,7 +879,8 @@
 </div>
 <div class="plan-row-menu" bind:this={rowMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
-  ontoggle={() => { rowOpen = rowMenu.matches(':popover-open'); if (!rowOpen) rowContext = null }} onkeydown={rowKeys}>
+  ontoggle={() => { rowOpen = rowMenu.matches(':popover-open'); if (!rowOpen) rowContext = null }}
+  onkeydown={rowKeys} onkeyup={rowKeyUp}>
   <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={createCopy}>{t('loadouts.createCopy')}</button>
   <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>
   <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
