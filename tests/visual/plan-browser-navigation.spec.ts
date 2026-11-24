@@ -179,6 +179,7 @@ test('Characters missing catalog capability retains query-only navigation and un
   const root = await prepare(page, 'en', 'light', 'characters')
   const before = await snapshot(page)
   await page.evaluate(async () => { const path = '/src/lib/workbench/store.svelte.ts'; const { workbench } = await import(/* @vite-ignore */ path); workbench.catalogClient = { ...workbench.catalogClient, loadout: undefined } })
+  await page.setViewportSize({ width: 420, height: 600 })
   const browser = root.locator('.plan-workspace .plan-browser')
   await expect(browser).toContainText(t('en', 'characters.plansCatalogUnavailable'))
   await browser.locator('.plan-browser-tabs button').nth(1).click(); await browser.getByRole('textbox').fill('unavailable booster query')
@@ -186,6 +187,12 @@ test('Characters missing catalog capability retains query-only navigation and un
   await browser.locator('.plan-browser-tabs button').nth(1).click(); await expect(browser.getByRole('textbox')).toHaveValue('unavailable booster query')
   await expect(root.locator('.plan-workspace .plan-editor')).toContainText(t('en', 'characters.plansUnavailable'))
   await expect(browser.locator('[data-type-id]')).toHaveCount(0)
+  expect(await root.locator('.plan-workspace').evaluate(workspace => {
+    const bounds = (selector: string) => workspace.querySelector(selector)!.getBoundingClientRect()
+    const library = bounds('.plan-library'), browser = bounds('.plan-browser'), editor = bounds('.plan-editor')
+    return library.width === workspace.clientWidth && library.bottom === browser.top && browser.bottom === editor.top &&
+      workspace.scrollWidth <= workspace.clientWidth
+  })).toBe(true)
   expect(await snapshot(page)).toBe(before)
 })
 

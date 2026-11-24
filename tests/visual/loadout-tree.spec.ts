@@ -231,7 +231,7 @@ test('plan folder commands acknowledge create and rename without changing either
   const draftsBefore = await drafts(true)
   const before = await unchanged(page)
 
-  await libraryPanel.locator(':scope > b').click({ button: 'right' })
+  await libraryPanel.getByText(t(locale, 'characters.planLibrary'), { exact: true }).click({ button: 'right' })
   await menu.getByRole('menuitem', { name: newFolder, exact: true }).click()
   await expect(input).toBeFocused()
   await expect(input).toHaveAttribute('maxlength', '40')
@@ -398,6 +398,8 @@ async function beginDrag(page: Page, panel: Locator, from: Locator) {
 }
 
 async function aimDrag(page: Page, target: Locator, ratio: number) {
+  // The bounded library list can place a valid drop target below the current scroll position.
+  await target.scrollIntoViewIfNeeded()
   const box = (await target.boundingBox())!
   const x = box.x + box.width / 2, y = box.y + box.height * ratio
   await page.mouse.move(x, y, { steps: 8 })
