@@ -164,7 +164,17 @@ for (const theme of ['dark', 'light']) {
     })).toEqual({ padding: '5px', fontSize: '12px', width: '240px', itemPadding: '9px', itemFont: '12px', tokenText: true, tokenPanel: true, fits: true, overflow: false })
     await page.keyboard.press('Escape'); await expect(menu).not.toBeVisible(); await expect(row).toBeFocused()
     await expect(root).toBeVisible(); expect(await snapshot(page, 'fitting')).toEqual(before)
-    await row.press('ContextMenu'); await page.keyboard.press('Tab'); await expect(menu).not.toBeVisible()
+    await root.locator('.plan-row-menu').evaluate(node => {
+      window.addEventListener('keyup', event => {
+        if (event.key === 'ContextMenu' && node.contains(event.target as Node)) {
+          node.setAttribute('data-context-menu-keyup-canceled', String(event.defaultPrevented))
+        }
+      }, { once: true })
+    })
+    await row.press('ContextMenu')
+    await expect(item).toBeFocused()
+    await expect(menu).toHaveAttribute('data-context-menu-keyup-canceled', 'true')
+    await page.keyboard.press('Tab'); await expect(menu).not.toBeVisible()
     await row.click({ button: 'right' })
     const search = root.getByRole('textbox', { name: t('en', 'characters.searchPlans'), exact: true })
     await search.click()
