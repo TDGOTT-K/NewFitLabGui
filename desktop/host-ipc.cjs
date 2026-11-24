@@ -5,6 +5,8 @@ const OPERATIONS = Object.freeze({
   turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
   catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
   projectSkillPoints: 'skills.projectPoints',
+  adjustSkillPrerequisites: 'skills.adjustPrerequisites',
+  analyzePlan: 'plan.analyze',
 })
 
 const FAILURE_MESSAGES = Object.freeze({

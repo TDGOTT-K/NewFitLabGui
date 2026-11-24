@@ -191,9 +191,9 @@ export async function capture({ repo, oldRoot, outputRoot, name, theme, chromium
   if (existsSync(join(repo, 'reference', 'old-ui', `populated-${name}-${theme}.png`))) {
     throw new Error('Refusing to recapture a name with an existing frozen reference')
   }
-  const allowedRoots = [resolve('E:/AO-Scratch-NewFitlab/gui'), resolve(repo, 'output')]
+  const allowedRoots = [resolve('D:/AO-Scratch-NewFitLabGui'), resolve(repo, 'output')]
   const parent = realpathSync(outputRoot)
-  if (!allowedRoots.some(root => parent === root || within(root, parent))) throw new Error('Capture output must stay in healthy GUI E scratch or repository output')
+  if (!allowedRoots.some(root => parent === root || within(root, parent))) throw new Error('Capture output must stay in internal GUI scratch or repository output')
   const directory = mkdtempSync(join(parent, 'populated-reference-'))
   const destination = outputPath(directory, name, theme)
   const server = serverFactory({ repo, oldRoot, fixture, runDirectory: join(directory, 'state'), port })

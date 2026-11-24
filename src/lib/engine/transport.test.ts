@@ -92,10 +92,12 @@ describe('Electron main stdio lifecycle', () => {
 })
 
 describe('narrow main IPC boundary', () => {
-  it('admits the nine explicit derived/catalog operations through IPC and stdio without exposing generic dispatch', async () => {
+  it('routes explicit read and analysis operations through IPC and stdio', async () => {
     const operations = { capacitorUsage: 'fit.capacitorUsage', capacitorAverage: 'fit.capacitorAverage',
       capacitorDiscrete: 'fit.capacitorDiscrete', turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
-      catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects', projectSkillPoints: 'skills.projectPoints' }
+      catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
+      projectSkillPoints: 'skills.projectPoints', adjustSkillPrerequisites: 'skills.adjustPrerequisites',
+      analyzePlan: 'plan.analyze' }
     const ipc = { handle: vi.fn() }, h = harness()
     registerHostIpc(ipc, h.transport, () => true)
     const handler = ipc.handle.mock.calls[0]![1]
@@ -114,6 +116,7 @@ describe('narrow main IPC boundary', () => {
     const handler = ipc.handle.mock.calls[0]![1]
     expect(ipc.handle.mock.calls[0]![0]).toBe('fitlab:engine')
     expect(await handler({ trusted: false }, 'engineInfo', {})).toMatchObject({ ok: false, error: { code: 'IPC_DENIED' } })
+    expect(await handler({ trusted: false }, 'analyzePlan', {})).toMatchObject({ ok: false, error: { code: 'IPC_DENIED' } })
     expect(await handler({ trusted: true }, 'toString', {})).toMatchObject({ ok: false, error: { code: 'IPC_DENIED' } })
     expect(transport.request).not.toHaveBeenCalled()
     expect(await handler({ trusted: true }, 'engineInfo', {})).toEqual({ ok: true, result: { value: true } })

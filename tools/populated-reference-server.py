@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 STAMP = '2026-10-01T00:00:00Z'
-STORAGE_LABEL = 'E:/AO-Scratch-NewFitlab/gui/populated-reference-fixture'
+STORAGE_LABEL = 'D:/AO-Scratch-NewFitLabGui/populated-reference-fixture'
 CALCULATION_LIMIT = 'No verified isolated old-workbench/legacy calculator transport is provisioned (#319).'
 METADATA_LIMITS = {
     'loadoutCatalog': 'No verified immutable old loadout-catalog response/index is provisioned (#321); '
@@ -66,10 +66,10 @@ def public_files(root):
 class FixtureApp:
     def __init__(self, root, fixture, run_directory):
         self.root = root.resolve(strict=True)
-        allowed = [Path(__file__).resolve().parents[1] / 'output', Path('E:/AO-Scratch-NewFitlab/gui').resolve()]
+        allowed = [Path(__file__).resolve().parents[1] / 'output', Path('D:/AO-Scratch-NewFitLabGui').resolve()]
         self.run_directory = run_directory.resolve()
         if not any(parent in self.run_directory.parents for parent in allowed) or self.root in self.run_directory.parents:
-            raise ValueError('Fresh run directory must be under GUI E scratch or repository output, outside old source')
+            raise ValueError('Fresh run directory must be under internal GUI scratch or repository output, outside old source')
         # Resolve must not silently redirect a test-owned output through a link.
         for parent in run_directory.absolute().parents:
             if parent.exists() and (parent.is_symlink() or getattr(parent.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):

@@ -1,19 +1,23 @@
 {
-  "commit": "3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f",
-  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f",
+  "commit": "9e1cfc89d046801b3109b7b758e47273fdc2d7a9",
+  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9",
   "schemaVersion": "fit-eval-v1",
   "engineVersion": "0.1.0",
   "sdk": "10.0.401",
   "dotnetVersion": "10.0.12",
   "dotnetArchiveSha512": "844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297",
-  "cliSha256": "302042e12b8e106df4236fe3da2d7bf321c837057f0b77ceed5978512c08a096",
+  "cliSha256": "e5f48e9c06951c67401012324ff181f51efb70be492d7f7ad1d2907eea52fde3",
   "dataBuild": 3503375,
   "dataSourceBytes": 99102935,
   "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
-  "dataBytes": 162102456,
-  "dataSha256": "a746e52360815e1e1be48054be63238083272789262c1dd6d834e46a4a8dd64c",
-  "manifestSha256": "e33de09aed77ba7d1994d5366ad6e08e0da7d9fd07fbf7198a32ea0fc735e02e",
+  "dataBytes": 162270983,
+  "dataSha256": "f3bbc878686067e59cddb36280434af58aa4996bb0c8c23667a614aa3fefd8d5",
   "schemaFiles": [
+    {
+      "path": "attribute-info-v1.schema.json",
+      "bytes": 3471,
+      "sha256": "74db8d64b085ffa57fa57c3a3220d90019ac0baa1b7e33dee9802b5a0e784d12"
+    },
     {
       "path": "capacitor-average-v1.schema.json",
       "bytes": 4015,
@@ -23,6 +27,11 @@
       "path": "capacitor-discrete-v1.schema.json",
       "bytes": 6453,
       "sha256": "969ba32575c663e9862e13afcfe12ed41ba61f402a842e7be55fbd53f33aae52"
+    },
+    {
+      "path": "capacitor-discrete-v2.schema.json",
+      "bytes": 3370,
+      "sha256": "f2053b7b4ecd27fb5a43756c66813e6b60e7b10d81c48777cffec12b21ee83fa"
     },
     {
       "path": "capacitor-usage-v1.schema.json",
@@ -40,6 +49,11 @@
       "sha256": "d4d739e13755dcb46b1745694f697d0de239740fc2d264573b9971b3e9a36a1a"
     },
     {
+      "path": "fit-explain-v1.schema.json",
+      "bytes": 6947,
+      "sha256": "c44d8949f00ad1d29f7e32aa8b6a0dc307c560a87113355c6cfd20be0a735679"
+    },
+    {
       "path": "market-taxonomy-v1.schema.json",
       "bytes": 3011,
       "sha256": "ef72e9249cb0ab0e91a309e96b3aa7602053ba96ab7e2953033178751cc25adc"
@@ -48,6 +62,11 @@
       "path": "missile-application-v1.schema.json",
       "bytes": 6001,
       "sha256": "cc2bd06d35a77e64f3b2dd30e0d2d9edec7e3f5d393a6d7aba96be0856539e41"
+    },
+    {
+      "path": "missile-application-v2.schema.json",
+      "bytes": 6031,
+      "sha256": "1c5fc24e1112852184f1bb5ebb1211ce0bf359b89b9739616dbe4880517d2ba0"
     },
     {
       "path": "mutation-catalog-v1.schema.json",
@@ -60,9 +79,19 @@
       "sha256": "f7a4429c985d3f354f8e0103a79f84268701e13f0585273c5685ce2d0242d01f"
     },
     {
+      "path": "pilot-plan-v1.schema.json",
+      "bytes": 6563,
+      "sha256": "fff09ac165ab05015a525e846d9e5d552219f7cb85cd445510c110280154f710"
+    },
+    {
       "path": "skill-points-v1.schema.json",
       "bytes": 4730,
       "sha256": "b85aea2d2dd8209436cadf3057d72d8d61187ae343f3d2d019dde87016eb0762"
+    },
+    {
+      "path": "skill-prerequisites-v1.schema.json",
+      "bytes": 3811,
+      "sha256": "d7ba8986a3dbcb39eba49fc32cb5ec7129b9c4bc36e0d00dfaf3a7d21906c9bd"
     },
     {
       "path": "turret-application-v1.schema.json",
@@ -83,6 +112,12 @@
       "path": "type-traits-v1.schema.json",
       "bytes": 4739,
       "sha256": "d55ebc412e9892f93141676d9b72aa6138d0d9f66268780b4139d35d91200e94"
+    },
+    {
+      "path": "type-variations-v1.schema.json",
+      "bytes": 3616,
+      "sha256": "f854976f53e3d6e09a2e71b7987d4886d3f5b2e57d4687ef12e3926dd908d5d8"
     }
-  ]
+  ],
+  "manifestSha256": "1996cfa2018d67eaeb313917724724e51d84ace357dbf6640acf609e4ab12748"
 }
