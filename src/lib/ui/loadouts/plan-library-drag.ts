@@ -136,7 +136,7 @@ export function planLibraryDrag(node: HTMLElement, options: Options) {
       return
     }
     clearTarget()
-    if (element.matches('.plan-list, .plan-library, [data-plan-drag-blank]')) {
+    if (element.matches('.plan-list, .plan-library, .plan-library-head, .plan-library-actions, .plan-library-body, [data-plan-drag-blank]')) {
       mark(element as HTMLElement, { mode: 'inside', target: null })
     }
   }

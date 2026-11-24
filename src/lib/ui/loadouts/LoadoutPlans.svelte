@@ -937,34 +937,40 @@
         openFolderMenu(event, '', folderRootButton)
       }
     }}>
-    <b>{t('characters.planLibrary')}</b>
-    <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch}
-      oninput={() => closeRowMenu(false)} />
-    <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
-    <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
-    <button bind:this={folderRootButton} disabled={!canOrganize} onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}
-      onkeydown={event => folderContextKey(event, '')}>{t('characters.newFolder')}</button>
-    {#if folderEdit?.anchor === ''}{@render inlineFolderInput()}{/if}
-    {#key filteringPlans}
-      <div class="plan-list">
-        {#if planTree.ungrouped.length}
-          <details class="plan-tree-group" data-folder-path="" open={filteringPlans || openFolders.includes('')}>
-            <summary data-plan-drag-key="f:" onclick={event => toggleFolder(event, '')}>{t('loadouts.ungrouped')}</summary>
-            <div class="plan-tree-children">{@render treeRows([], planTree.ungrouped, 0)}</div>
-          </details>
-        {/if}
-        {@render treeRows(planTree.folders, [], 0)}
-        {#if !filteringPlans && (planTree.ungrouped.length || planTree.folders.length)}
-          <div class="plan-library-blank" data-plan-drag-blank aria-hidden="true"></div>
-        {/if}
-        {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
+    <div class="plan-library-head">
+      <b>{t('characters.planLibrary')}</b>
+      <div class="plan-library-actions">
+        <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
+        <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
+        <button bind:this={folderRootButton} disabled={!canOrganize} onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}
+          onkeydown={event => folderContextKey(event, '')}>{t('characters.newFolder')}</button>
+        <button class="plan-paste" disabled={editor.busy || clipboardBusy || !!blocked}
+          onclick={event => { void pasteClipboard(() => navigator.clipboard.readText(), event.currentTarget) }}>{t('loadouts.clipboardPaste')}</button>
       </div>
-    {/key}
-    <button class="plan-paste" disabled={editor.busy || clipboardBusy || !!blocked}
-      onclick={event => { void pasteClipboard(() => navigator.clipboard.readText(), event.currentTarget) }}>{t('loadouts.clipboardPaste')}</button>
-    {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
-    {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
-    {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
+    </div>
+    <div class="plan-library-body">
+      <input class="plan-search" aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')}
+        bind:value={planSearch} oninput={() => closeRowMenu(false)} />
+      {#if folderEdit?.anchor === ''}{@render inlineFolderInput()}{/if}
+      {#key filteringPlans}
+        <div class="plan-list">
+          {#if planTree.ungrouped.length}
+            <details class="plan-tree-group" data-folder-path="" open={filteringPlans || openFolders.includes('')}>
+              <summary data-plan-drag-key="f:" onclick={event => toggleFolder(event, '')}>{t('loadouts.ungrouped')}</summary>
+              <div class="plan-tree-children">{@render treeRows([], planTree.ungrouped, 0)}</div>
+            </details>
+          {/if}
+          {@render treeRows(planTree.folders, [], 0)}
+          {#if !filteringPlans && (planTree.ungrouped.length || planTree.folders.length)}
+            <div class="plan-library-blank" data-plan-drag-blank aria-hidden="true"></div>
+          {/if}
+          {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
+        </div>
+      {/key}
+      {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
+      {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
+      {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
+    </div>
     {#if canDrag && hold}
       <div class="plan-drag-hold" aria-hidden="true" style:left={pixels(hold.x + 14)} style:top={pixels(hold.y + 14)}
         class:ready={hold.progress === 1} style:--hold-progress={hold.progress}></div>
@@ -1087,17 +1093,27 @@
 </dialog>
 
 <style>
-  .loadout-plans { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(200px, 1fr) minmax(250px, 1.3fr); height: 100%; min-height: 350px; background: var(--panel); color: var(--text); }
-  aside, section { min-width: 0; padding: 12px; overflow: auto; }
-  aside { border-right: 1px solid var(--line); }
-  b, label { display: block; margin-bottom: 10px; }
-  input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
+  /* The active plan manager places the library above the two working panes (old style.css:542–559, 566–567). */
+  .loadout-plans { display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    box-sizing: border-box; height: 100%; min-width: 0; min-height: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .plan-library { grid-column: 1 / -1; display: flex; flex-direction: column; min-width: 0; border-bottom: 1px solid var(--line); }
+  .plan-library-head { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 50px; padding: 8px 12px; }
+  .plan-library-head b { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+  .plan-library-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .plan-library-actions button { padding: 4px 10px; font-size: 11px; }
+  .plan-library-body { box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; height: 205px; max-height: 35vh; padding: 0 12px 10px; overflow: auto; }
+  .plan-library-body > .plan-search { width: 240px; max-width: 100%; flex-shrink: 0; margin: 0; font-size: 11px; }
+  .plan-library-body > :is(.plan-folder-input, p) { flex-shrink: 0; margin: 0; }
+  .loadout-plans > :global(.plan-browser) { grid-column: 1; grid-row: 2; }
+  .loadout-plans > :global(.plan-browser .catalog-list:not(:empty)) { min-height: 4rem; }
+  .plan-editor { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; padding: 12px; overflow: auto; }
+  label { display: block; margin-bottom: 10px; }
+  input { box-sizing: border-box; display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
   button { white-space: normal; overflow-wrap: anywhere; }
-  .plan-library > button { margin: 0 4px 6px 0; }
   .plan-folder-input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
   .plan-folder-notice { color: var(--danger); }
-  .plan-list { margin-top: 10px; max-height: 400px; overflow: auto; }
-  .plan-list button { width: 100%; text-align: left; }
+  .plan-list { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+  .plan-list button { width: 100%; font-size: 11px; text-align: left; }
   .plan-library-blank { min-height: 12px; }
   .plan-library :global([data-plan-drag-key][draggable=true]) { cursor: grab; }
   .plan-drag-hold, .plan-drag-line { position: fixed; z-index: 3; pointer-events: none; }
@@ -1116,7 +1132,7 @@
   .plan-tree-group > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
   .plan-tree-children { border-inline-start: 1px solid var(--line); margin: 0 0 4px 5px; padding-inline-start: 8px; }
   .plan-tree-children.deep { margin-inline-start: 0; padding-inline-start: 2px; }
-  .plan-tree-children > button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; min-width: 0; padding: 6px 8px; }
+  .plan-tree-children > button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; min-width: 0; padding: 5px 9px; }
   .plan-entry-name { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .plan-entry-counts { flex: 0 1 auto; min-width: 0; max-width: 100%; }
   .plan-tree-empty { font-size: 11px; color: var(--muted); padding: 6px 8px; display: block; }
@@ -1166,6 +1182,12 @@
   :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) > button:is(:hover, :focus-visible) { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
-  @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
-  @media (max-width: 500px) { .loadout-plans { display: block; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
+  @media (max-height: 720px) { .plan-library-body { height: 160px; } }
+  @media (max-width: 1000px) { .loadout-plans { grid-template-columns: 260px minmax(0, 1fr); } }
+  @media (max-width: 650px) { .loadout-plans { grid-template-columns: 200px minmax(0, 1fr); } }
+  @media (max-width: 500px) {
+    .loadout-plans { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.4fr) minmax(0, 1fr); }
+    .loadout-plans > :global(.plan-browser) { gap: 6px; }
+    .plan-editor { grid-column: 1; grid-row: 3; }
+  }
 </style>

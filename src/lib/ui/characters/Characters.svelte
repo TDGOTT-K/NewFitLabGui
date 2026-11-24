@@ -545,10 +545,14 @@
   .loadout-management { flex:1; min-height:0; }
   .connected-plans { height:100%; }
   .plan-workspace { display:grid; grid-template-columns:280px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); height:100%; background:var(--panel); border:1px solid var(--line); }
-  .plan-library { grid-column:1/-1; border-bottom:1px solid var(--line); padding:12px; display:flex; gap:12px; align-items:center; }
-  .plan-library input { width:260px; }
-  .plan-editor { padding:18px; }
+  .plan-library { grid-column:1/-1; border-bottom:1px solid var(--line); padding:12px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .plan-library input { width:260px; max-width:100%; min-width:0; }
+  .plan-editor { min-width:0; min-height:0; padding:18px; overflow:auto; }
   .plan-workspace p,.plan-library small { color:var(--muted); font-size:11px; }
+  @media(max-width:1000px) { .plan-workspace { grid-template-columns:260px minmax(0,1fr); } }
   @media(max-width:800px) { .character-workspace { grid-template-columns:220px minmax(0,1fr); } .character-editor { padding:12px; } }
+  @media(max-width:650px) { .plan-workspace { grid-template-columns:200px minmax(0,1fr); } }
   @media(max-width:550px) { #characters-page { height:auto; } .character-workspace { display:flex; flex-direction:column; } .character-roster { max-height:320px; border-right:0; border-bottom:1px solid var(--line); } #character-skills { max-height:460px; } }
+  @media(max-width:550px) { .loadout-management { flex:none; height:max(360px, 70vh); } }
+  @media(max-width:500px) { .plan-workspace { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; } }
 </style>
