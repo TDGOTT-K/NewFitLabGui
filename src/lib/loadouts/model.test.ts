@@ -48,6 +48,17 @@ describe('basic ID-array loadout plans', () => {
     const imported = { ...current, share: {} } as typeof current
     await expect(applyPlan(imported, plan, client)).rejects.toThrow()
   })
+  it('checks an expected drop slot before making or acknowledging a change', async () => {
+    const original = structuredClone(plan)
+    const implant = { kind: 'implant', slot: 1 } as const
+    await expect(installPlanItem(plan, client, 9950, implant)).rejects.toThrow()
+    await expect(installPlanItem(plan, client, 19540, { ...implant, slot: 2 })).rejects.toThrow()
+    await expect(installPlanItem(plan, {} as CatalogClient, 19540, implant)).rejects.toThrow()
+    expect(await installPlanItem(plan, client, 19540, implant)).toBe(plan)
+    const replacement = await installPlanItem(plan, client, 42, implant)
+    expect(replacement.items).toContainEqual({ ...implant, typeId: 42 })
+    expect(plan).toEqual(original)
+  })
 })
 
 describe('independent GUI loadout library', () => {
