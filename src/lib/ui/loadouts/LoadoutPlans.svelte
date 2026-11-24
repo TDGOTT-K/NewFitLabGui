@@ -95,6 +95,7 @@
   let previewMove: ReturnType<typeof planRelocator> | undefined
   let hold = $state<{ x: number; y: number; progress: number } | null>(null)
   let dropLine = $state<{ left: number; top: number; width: number } | null>(null)
+  const pixels = (value: number) => value + 'px'
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
   function refreshPilots() {
@@ -847,12 +848,12 @@
     {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
     {#if canDrag && hold}
-      <div class="plan-drag-hold" aria-hidden="true" style:left={hold.x + 14 + 'px'} style:top={hold.y + 14 + 'px'}
-        class:ready={hold.progress === 1} style:--hold-angle={hold.progress * 360 + 'deg'}></div>
+      <div class="plan-drag-hold" aria-hidden="true" style:left={pixels(hold.x + 14)} style:top={pixels(hold.y + 14)}
+        class:ready={hold.progress === 1} style:--hold-progress={hold.progress}></div>
     {/if}
     {#if canDrag && dropLine}
-      <div class="plan-drag-line" aria-hidden="true" style:left={dropLine.left + 'px'} style:top={dropLine.top + 'px'}
-        style:width={dropLine.width + 'px'}></div>
+      <div class="plan-drag-line" aria-hidden="true" style:left={pixels(dropLine.left)} style:top={pixels(dropLine.top)}
+        style:width={pixels(dropLine.width)}></div>
     {/if}
   </aside>
   <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install}
@@ -980,7 +981,7 @@
   .plan-library :global([data-plan-drag-key][draggable=true]) { cursor: grab; }
   .plan-drag-hold, .plan-drag-line { position: fixed; z-index: 3; pointer-events: none; }
   .plan-drag-hold { width: 20px; height: 20px; border-radius: 50%;
-    background: conic-gradient(var(--accent) var(--hold-angle), var(--line) 0); }
+    background: conic-gradient(var(--accent) calc(var(--hold-progress) * 1turn), var(--line) 0); }
   .plan-drag-hold::after { content: ''; position: absolute; inset: 3px; border-radius: inherit; background: var(--bg); }
   .plan-drag-hold.ready::after { background: var(--row); }
   .plan-drag-line { border-top: 2px dashed var(--accent); }
