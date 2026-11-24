@@ -78,6 +78,7 @@ describe('bounded plan clipboard representation', () => {
   it('never serializes unknown/advanced fields by narrowing a source', () => {
     expect(encodePlanClipboard({ ...source, effects: [] })).toBeNull()
     expect(encodePlanClipboard({ ...source, items: [{ ...source.items[0], enabledSideEffects: [] }] })).toBeNull()
+    expect(encodePlanClipboard({ ...source, pilot: { name: 'Synthetic', profile: { defaultLevel: 5, levels: { 3301: 0 } } } })).toBeNull()
   })
   it('requires engine-source metadata and never uses guessed slots or numeric/name fallback', async () => {
     const raw = encodePlanClipboard(source)!, { client, calls } = catalog()

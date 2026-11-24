@@ -66,13 +66,31 @@ function validateRequest(v) {
     levels(v.skills.levels) &&
     (v.cargo === undefined || v.cargo === null || list(v.cargo, c => keys(c, ['typeId', 'quantity']) && typeId(c.typeId) && integer(c.quantity, 1, 2147483647)))
 }
+function validateAppliedPlan(value, request) {
+  if (!keys(value, ['plan', 'source', 'customized']) || typeof value.customized !== 'boolean') return false
+  const { plan, source } = value
+  if (source === undefined ? !value.customized :
+    !keys(source, ['created', 'changed']) || !integer(source.created) || !integer(source.changed, source.created)) return false
+  if (!keys(plan, ['id', 'name', 'items']) || !text(plan.id, 80) || !plan.id.trim() ||
+    !text(plan.name, 80) || !plan.name.trim() || !list(plan.items, item =>
+      keys(item, ['kind', 'slot', 'typeId']) && ['implant', 'booster'].includes(item.kind) &&
+      integer(item.slot, 1, 1000) && typeId(item.typeId)) || plan.items.length > 1000 ||
+    new Set(plan.items.map(item => item.kind + ':' + item.slot)).size !== plan.items.length ||
+    new Set(plan.items.map(item => item.typeId)).size !== plan.items.length) return false
+  return ['implant', 'booster'].every(kind => {
+    const ids = plan.items.filter(item => item.kind === kind).map(item => item.typeId)
+    const installed = kind === 'implant' ? request.implants : request.boosters
+    return ids.length === installed.length && ids.every((id, index) => id === installed[index])
+  })
+}
 function validateFit(v) {
-  return keys(v, ['id', 'name', 'tags', 'notes', 'characterName', 'characterId', 'request', 'share']) &&
+  return keys(v, ['id', 'name', 'tags', 'notes', 'characterName', 'characterId', 'request', 'share', 'appliedPlan']) &&
     typeof v.id === 'string' && /^personal-[0-9a-f-]{36}$/.test(v.id) &&
     text(v.name, 120) && !!v.name.trim() && text(v.notes, 4000) && text(v.characterName, 200) &&
     (v.characterId === undefined || text(v.characterId, 80) && !!v.characterId.trim()) &&
     list(v.tags, tag => text(tag, 120) && !!tag.trim()) && v.tags.length <= 128 && new Set(v.tags).size === v.tags.length &&
-    validateRequest(v.request) && (v.share === undefined || validateShare(v.share) && v.share.hullTypeId === v.request.hullTypeId)
+    validateRequest(v.request) && (v.share === undefined || validateShare(v.share) && v.share.hullTypeId === v.request.hullTypeId) &&
+    (v.appliedPlan === undefined || v.share === undefined && validateAppliedPlan(v.appliedPlan, v.request))
 }
 
 class PersonalFitLibrary {

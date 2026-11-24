@@ -1,10 +1,11 @@
 # Basic plan-library clipboard
 
 Copy/Paste is explicit, library-scoped, and uses `text/plain` JSON with
-`format: "fitlab-loadout"` and a `plan` object. It never saves, applies, evaluates,
-or updates an existing plan. Paste allocates a fresh GUI identity and a unique
+`format: "fitlab-loadout"` and a `plan` object. The original saved records and
+installed fitting stay intact. Paste allocates a fresh GUI identity and a unique
 canonical ` · 副本` name, with an unsaved baseline. Saved-row Copy exports that
-saved row; a library Copy event exports the current draft.
+saved row. Copy on the focused library exports the current draft. The saved-row
+menu also offers Paste, and the library Paste button works for an empty library.
 
 Supported content is a name and `implants`/`boosters` arrays of exact
 `{typeId, slot}` records. Empty plans need no catalog. Every nonempty import
@@ -34,5 +35,5 @@ Late permission/metadata responses cannot replace a changed or retired draft.
 Clipboard API failures are reported without internal diagnostics or fallback
 clipboard access. There is no automatic startup clipboard read or write.
 
-Synthetic clipboard events and in-memory API doubles exercise only app handlers.
-They are not OS clipboard, native-keyboard, computed-style, or real-Host proof.
+The tests cover synthetic clipboard events, a sandboxed Electron keyboard
+round-trip with public fixture text, and slot admission using the pinned Host.

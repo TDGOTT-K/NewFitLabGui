@@ -4,41 +4,71 @@
   import type { Message } from '../../i18n/keyed/messages'
   import type { CatalogItem } from '../../catalog/types'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
-  import { installPlanItem, planFromInput, readPlans, writePlans, validPlan,
+  import { installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { copyPlan } from '../../loadouts/copy'
   import { admitPlanClipboard, encodePlanClipboard, pastedPlan } from '../../loadouts/clipboard'
   import { planClipboardScope } from '../../loadouts/clipboard-scope'
+  import { beginPlanName, finishPlanName, type PlanNameEdit } from '../../loadouts/name-edit'
+  import { planBrowserNavigation, type BrowserKind } from '../../loadouts/browser.svelte'
+  import PlanItemBrowser from './PlanItemBrowser.svelte'
+  import { NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterReadProblem } from '../../characters/model'
+  import { NO_SKILLS } from '../../engine/types'
+  import { sameDraftValue } from '../../workbench/draft-values'
+  import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
+  import { planItemCounts } from '../../loadouts/summary'
+  import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, projectPlanTree, readPlanLayout,
+    remapPlanFolder, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit } from '../../loadouts/layout'
+  import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
   let status = $state<Message | null>(null)
-  let search = $state('')
+  const navigation = $derived(planBrowserNavigation[workspace])
+  let browser: { focusSearch(): void }
   let planSearch = $state('')
-  let items = $state<CatalogItem[]>([])
+  let layout = $state<PlanLayout | null>(null)
+  let layoutProblem = $state<Message | null>(null)
+  // Document-local expansion only; search never overwrites it or storage.
+  let openFolders = $state<string[]>([''])
+  const invalidFolderName: Message = { key: 'loadouts.folderInvalid', params: {} }
+  const folderWriteFailed: Message = { key: 'loadouts.folderWriteFailed', params: {} }
+  let folderNotice = $state<Message | null>(null)
+  let folderEdit = $state.raw<{ command: PlanFolderCommand; expected: PlanFolderEdit; anchor: string; initial: string } | null>(null)
+  let folderInput = $state<HTMLInputElement>()
+  let folderMenu: HTMLDivElement
+  let folderMenuPath = $state('')
+  let folderMenuAnchor: HTMLElement | undefined
+  let folderMenuX = $state(0), folderMenuY = $state(0)
+  const folderMenuPosition = $derived({ left: `${folderMenuX}px`, top: `${folderMenuY}px` })
+  let folderRootButton: HTMLButtonElement
+  let folderLibrary: HTMLElement
+  const canOrganize = $derived(active && !editor.busy && !blocked && !layoutProblem)
   let names = $state<Record<number, CatalogItem>>({})
-  let searching = $state(false)
-  let searchError = $state<Message | null>(null)
-  let nextOffset = $state<number>()
-  let controller: AbortController | undefined
+  let pilots = $state<GuiCharacter[]>([])
+  let pilotProblem = $state<CharacterReadProblem | null>(null)
   let confirmDialog: HTMLDialogElement
   let actionsMenu: HTMLDivElement
   let moreButton = $state<HTMLButtonElement>()
   let nameInput = $state<HTMLInputElement>()
+  let renameButton = $state<HTMLButtonElement>()
+  let name = $state('')
+  let naming = $state.raw<{ owner: typeof editor; edit: PlanNameEdit; hash: string } | null>(null)
   let newButton: HTMLButtonElement
   let actionsOpen = $state(false)
   let actionsX = $state(8), actionsY = $state(8)
   const actionsPosition = $derived({ left: `${actionsX}px`, top: `${actionsY}px` })
-  let planLibrary: HTMLElement
-  let clipboardMenu: HTMLDivElement
-  let clipboardOpen = $state(false)
-  let clipboardBusy = $state(false)
-  let clipboardTarget = $state<{ origin: HTMLElement; id?: string; source?: string } | null>(null)
-  let clipboardX = $state(8), clipboardY = $state(8)
-  const clipboardPosition = $derived({ left: `${clipboardX}px`, top: `${clipboardY}px` })
+  let rowMenu: HTMLDivElement
+  type RowContext = { id: string; source: string; version: string | undefined; origin: HTMLButtonElement; route: string }
+  let rowContext = $state.raw<RowContext | null>(null)
+  let rowOpen = $state(false)
+  let rowX = $state(8), rowY = $state(8)
+  const rowPosition = $derived({ left: `${rowX}px`, top: `${rowY}px` })
   let mounted = false
+  let clipboardBusy = $state(false)
   let pendingClipboard: object | null = null
   function liftConfirmation(node: HTMLDialogElement) {
     // Drafts outlive the editor's tab/modal. A confirmation must not inherit a
@@ -50,13 +80,161 @@
   let answer: ((value: boolean) => void) | null = null
   const dirty = $derived(editor.dirty)
   const hasSavedVersion = $derived(editor.baseline !== '')
-  const visiblePlans = $derived(library.plans.filter(p => p.name.toLocaleLowerCase().includes(planSearch.trim().toLocaleLowerCase())))
+  const planTree = $derived(projectPlanTree(library.plans, layout, planSearch))
+  const filteringPlans = $derived(!!planSearch.trim())
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
+
+  function refreshPilots() {
+    const read = readCharacters(storage)
+    pilots = 'data' in read ? read.data.characters : []
+    pilotProblem = 'data' in read ? null : read.status
+  }
+  $effect(() => { if (active) untrack(refreshPilots) })
+  function choosePilot(event: Event, owner: LoadoutPlan) {
+    const control = event.currentTarget as HTMLSelectElement, choice = control.value
+    control.value = 'snapshot'
+    if (!active || !control.isConnected || editor.busy || answer || editor.plan !== owner || choice === 'snapshot') return
+    // The fitting dialog closes before its close event updates active.
+    if (control.closest('dialog:not([open])')) return
+    if ([...document.querySelectorAll('dialog[open]')].some(dialog => !dialog.contains(control))) return
+    if (choice === 'untrained') {
+      if (editor.setPilot(owner, { name: NO_SKILLS_NAME, profile: NO_SKILLS, untrained: true })) status = null
+      return
+    }
+    const selected = pilots.find(person => 'roster:' + person.id === choice)
+    // The visible choice and current saved roster must agree. A rename/profile
+    // replacement while this control is open never changes the user's intent.
+    const read = readCharacters(storage)
+    const current = 'data' in read ? read.data.characters.find(person => person.id === selected?.id) : undefined
+    if (!selected || !current || selected.name !== current.name || !sameDraftValue(selected.profile, current.profile)) {
+      refreshPilots(); status = { key: 'loadouts.pilotChanged', params: {} } satisfies Message; return
+    }
+    if (editor.setPilot(owner, { name: current.name, profile: current.profile })) status = null
+  }
+
+  function refreshLayout() {
+    const read = readPlanLayout(storage)
+    layout = read.status === 'ok' ? read.data : null
+    layoutProblem = read.status === 'corrupt' ? { key: 'loadouts.layoutCorrupt', params: {} } satisfies Message
+      : read.status === 'unavailable' ? { key: 'loadouts.layoutUnavailable', params: {} } satisfies Message : null
+  }
+  function toggleFolder(event: MouseEvent, path: string) {
+    event.preventDefault()
+    if (filteringPlans) return
+    closeRowMenu(false)
+    openFolders = openFolders.includes(path) ? openFolders.filter(open => open !== path) : [...openFolders, path]
+  }
+  function focusFolder(path: string) {
+    const summary = Array.from(folderLibrary.querySelectorAll<HTMLElement>('summary[data-plan-folder]'))
+      .find(node => node.dataset.planFolder === path)
+    const anchor = summary ?? folderRootButton
+    anchor?.focus({ preventScroll: true })
+  }
+  function openFolderMenu(event: MouseEvent | KeyboardEvent, target: string, anchor: HTMLElement) {
+    if (!canOrganize || folderEdit) return
+    event.preventDefault()
+    event.stopPropagation()
+    folderMenuPath = target
+    folderMenuAnchor = anchor
+    if (!folderMenu.matches(':popover-open')) folderMenu.showPopover()
+    void positionFolderMenu(event, anchor)
+  }
+  async function positionFolderMenu(event: MouseEvent | KeyboardEvent, anchor: HTMLElement) {
+    await tick()
+    if (folderMenuAnchor !== anchor || !folderMenu?.matches(':popover-open')) return
+    const rect = anchor.getBoundingClientRect()
+    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+    folderMenuX = Math.max(8, Math.min(pointer ? event.clientX : rect.left, innerWidth - folderMenu.offsetWidth - 8))
+    folderMenuY = Math.max(8, Math.min(pointer ? event.clientY : rect.bottom, innerHeight - folderMenu.offsetHeight - 8))
+    folderMenu.querySelector('button')?.focus()
+  }
+  function folderContextKey(event: KeyboardEvent, path: string) {
+    if (!event.isComposing && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      openFolderMenu(event, path, event.currentTarget as HTMLElement)
+    }
+  }
+  function folderMenuKey(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      folderMenu.hidePopover()
+      folderMenuAnchor?.focus()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const buttons = Array.from(folderMenu.querySelectorAll('button'))
+    const index = buttons.findIndex(button => button === event.target)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next]?.focus()
+  }
+  async function beginFolderEdit(command: PlanFolderCommand) {
+    if (folderMenu.matches(':popover-open')) folderMenu.hidePopover()
+    if (!canOrganize || folderEdit) return
+    const saved = readPlans(storage)
+    if (saved.status !== 'ok') {
+      folderNotice = folderWriteFailed
+      focusFolder(command.kind === 'create' ? command.parent : command.source)
+      return
+    }
+    const anchor = command.kind === 'create' ? command.parent : command.source
+    const initial = command.kind === 'rename' ? anchor.slice(anchor.lastIndexOf('/') + 1) : ''
+    const edit = { command, expected: { layout: $state.snapshot(layout), planRevision: saved.data.revision }, anchor, initial }
+    folderNotice = null
+    folderEdit = edit
+    if (anchor && !openFolders.includes(anchor)) openFolders = [...openFolders, anchor]
+    await tick()
+    if (folderEdit !== edit || !canOrganize) return
+    folderInput?.focus()
+    folderInput?.select()
+  }
+  function finishFolderEdit(input: HTMLInputElement, commit: boolean, restoreFocus: boolean) {
+    const edit = folderEdit
+    if (!edit || input !== folderInput) return
+    folderEdit = null
+    let focus = edit.anchor
+    if (commit && canOrganize && input.isConnected && !input.closest('dialog:not([open]), [hidden]')) {
+      const result = editPlanFolder(storage, edit.expected, edit.command, input.value)
+      switch (result.status) {
+        case 'saved': {
+          const command = edit.command
+          const stillOpen = command.kind === 'rename'
+            ? openFolders.map(path => remapPlanFolder(path, command.source, result.path)) : openFolders
+          openFolders = [...new Set([...stillOpen, result.parent, result.path])]
+          layout = result.data
+          focus = result.path
+          break
+        }
+        case 'unchanged': break
+        case 'invalid': folderNotice = invalidFolderName; break
+        case 'conflict':
+          folderNotice = { key: 'loadouts.conflict', params: {} }
+          refreshLayout()
+          break
+        default: folderNotice = folderWriteFailed
+      }
+    }
+    if (restoreFocus) void tick().then(() => { if (active && !folderEdit) focusFolder(focus) })
+  }
+  $effect(() => {
+    if (!canOrganize) {
+      folderEdit = null
+      if (folderMenu?.matches(':popover-open')) folderMenu.hidePopover()
+    }
+  })
 
   onMount(() => {
     mounted = true
     const read = readPlans(storage)
-    if (read.status === 'ok') refresh(read.data)
+    if (read.status === 'ok') {
+      // Only initial entry into an idle, empty editor defaults to the first plan.
+      // Reconciliation clearing a retained selection must not select a different ID.
+      const first = !editor.plan && !editor.busy ? read.data.plans[0] : undefined
+      refresh(read.data)
+      if (first) select(first)
+    }
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     const navigate = (event: MouseEvent) => {
@@ -67,23 +245,32 @@
       void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
     document.addEventListener('click', navigate, true)
-    return () => { mounted = false; pendingClipboard = null; controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
+    return () => { mounted = false; pendingClipboard = null; answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
-    if (!active || editor.busy || !dirty) closeActions(false)
+    if (!active || editor.busy || !editor.plan) closeActions(false)
   })
   $effect(() => {
-    // Retire pending permissions/metadata on hide, another owner operation, or
-    // adapter replacement. A late result must never revive a retired request.
-    void workbench.catalogClient
-    pendingClipboard = null; clipboardBusy = false
-    if (!active || editor.busy) closeClipboard(false)
+    const current = naming
+    if (current && (!active || editor.busy || current.owner !== editor || editor.plan !== current.edit.plan ||
+      editor.plan.name !== current.edit.original)) naming = null
+  })
+  $effect(() => {
+    const target = rowContext
+    if (!active || editor.busy || blocked || (target && !library.plans.some(plan =>
+      plan.id === target.id && JSON.stringify(plan) === target.source))) closeRowMenu(false)
+  })
+  $effect(() => {
+    void active; void editor.busy; void workbench.catalogClient
+    pendingClipboard = null
+    clipboardBusy = false
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
     // subsequently cancels. Refresh the mounted editor's clean library too.
     void editor.baseRevision
     if (active) untrack(() => {
+      refreshLayout()
       if (dirty || editor.busy || blocked) return
       const read = readPlans(storage)
       if (read.status === 'ok') refresh(read.data)
@@ -91,170 +278,245 @@
         : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     })
   })
-  $effect(() => {
-    const query = search, enabled = active, client = workbench.catalogClient
-    controller?.abort()
-    if (!enabled || !client.loadout) { items = []; searching = false; return }
-    const abort = new AbortController()
-    controller = abort
-    items = []; nextOffset = undefined; searchError = null; searching = true
-    const timer = setTimeout(() => { void page(query, undefined, abort, client) }, 150)
-    return () => { clearTimeout(timer); abort.abort() }
-  })
-  async function page(query: string, offset: number | undefined, abort: AbortController, client = workbench.catalogClient) {
-    searching = true; searchError = null
-    try {
-      const result = await client.search({ query, filter: { path: ['Category 20'] }, offset, signal: abort.signal })
-      if (abort.signal.aborted) return
-      if (result.source !== 'engine' || result.unavailable) throw new Error('unavailable')
-      items = offset === undefined ? result.items : [...items, ...result.items]
-      nextOffset = result.nextOffset
-      for (const item of result.items) names[item.typeId] = item
-    } catch (error) {
-      if (!abort.signal.aborted) searchError = fittingFailure(error)
-    } finally { if (!abort.signal.aborted) searching = false }
+  const browserKinds: readonly BrowserKind[] = ['implant', 'booster']
+  function browse(kind: BrowserKind, slot: number) {
+    navigation.select(kind, slot)
+    browser?.focusSearch()
   }
   function ask(message: Message) {
     confirmation = message; confirmDialog.showModal()
     return new Promise<boolean>(resolve => { answer = resolve })
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
+  async function rename() {
+    if (!active || editor.busy || !editor.plan || naming) return
+    closeActions(false)
+    const current = { owner: editor, edit: beginPlanName(editor.plan), hash: location.hash }
+    name = current.edit.original; naming = current
+    await tick()
+    if (naming === current && active && !editor.busy && current.owner === editor && editor.plan === current.edit.plan) {
+      nameInput?.focus(); nameInput?.select()
+    }
+  }
+  async function finishName(current: NonNullable<typeof naming>, commit: boolean, restoreFocus = false) {
+    if (naming !== current) return
+    naming = null
+    // Unmounting the fitting dialog can fire blur before the input is detached.
+    if (location.hash !== current.hash) return
+    if (active && !editor.busy && current.owner === editor && nameInput?.isConnected &&
+      !nameInput.closest('[hidden], dialog:not([open])')) finishPlanName(current.edit, editor.plan, name, commit)
+    await tick()
+    if (restoreFocus && !naming && active && !editor.busy && location.hash === current.hash &&
+      current.owner === editor && editor.plan === current.edit.plan) renameButton?.focus()
+  }
   function closeActions(restoreFocus = true) {
     if (actionsMenu?.matches(':popover-open')) actionsMenu.hidePopover()
     if (restoreFocus) moreButton?.focus()
   }
   function openActions() {
-    if (editor.busy || !dirty || !moreButton) return
+    if (!active || editor.busy || !editor.plan || !moreButton) return
     actionsMenu.showPopover()
     const anchor = moreButton.getBoundingClientRect()
     actionsX = Math.max(8, Math.min(anchor.left, innerWidth - actionsMenu.offsetWidth - 8))
     actionsY = Math.max(8, Math.min(anchor.bottom + 4, innerHeight - actionsMenu.offsetHeight - 8))
-    actionsMenu.querySelector('button')?.focus()
+    actionsMenu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }
   function actionsKey(event: KeyboardEvent) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeActions() }
-    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault(); actionsMenu.querySelector('button')?.focus()
-    }
-  }
-  function clipboardScope(target: EventTarget | null) { return planClipboardScope(planLibrary, target, active, editor.busy) }
-  function closeClipboard(focus = true) {
-    if (clipboardMenu?.matches(':popover-open')) clipboardMenu.hidePopover()
-    if (focus && mounted && clipboardTarget && clipboardScope(clipboardTarget.origin)) clipboardTarget.origin.focus()
-  }
-  async function openClipboard(event: MouseEvent | KeyboardEvent, plan?: LoadoutPlan) {
-    if (!clipboardScope(event.target) || clipboardBusy) return
-    event.preventDefault(); event.stopPropagation(); closeActions(false)
-    const origin = event.currentTarget as HTMLElement, bounds = origin.getBoundingClientRect()
-    clipboardTarget = { origin, ...(plan ? { id: plan.id, source: JSON.stringify(plan) } : {}) }
-    const target = clipboardTarget
-    await tick()
-    if (clipboardTarget !== target || !clipboardScope(origin) || clipboardBusy) return
-    clipboardMenu.showPopover()
-    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
-    clipboardX = Math.max(8, Math.min(pointer ? event.clientX : bounds.left, innerWidth - clipboardMenu.offsetWidth - 8))
-    clipboardY = Math.max(8, Math.min(pointer ? event.clientY : bounds.bottom, innerHeight - clipboardMenu.offsetHeight - 8))
-    clipboardMenu.querySelector('button')?.focus()
-  }
-  function clipboardKeys(event: KeyboardEvent) {
     if (event.isComposing) return
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeClipboard() }
-    else if (event.key === 'Tab') closeClipboard(false)
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeActions() }
     else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault()
-      const buttons = [...clipboardMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const buttons = [...actionsMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
       const index = buttons.indexOf(event.target as HTMLButtonElement)
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
         (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
       buttons[next]?.focus()
     }
   }
-  function copyEvent(event: ClipboardEvent) {
-    if (!clipboardScope(event.target) || clipboardBusy || !event.clipboardData || !editor.plan) return
-    const raw = encodePlanClipboard($state.snapshot(editor.plan))
-    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; return }
-    try { event.clipboardData.setData('text/plain', raw); event.preventDefault(); status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message }
-    catch { status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message }
+  function focusRow(target: RowContext) {
+    if (mounted && active && location.hash === target.route && target.origin.isConnected && target.origin.getClientRects().length) {
+      target.origin.focus({ preventScroll: true })
+    }
   }
-  function pasteEvent(event: ClipboardEvent) {
-    if (!clipboardScope(event.target) || clipboardBusy || !event.clipboardData) return
-    event.preventDefault()
-    try { const raw = event.clipboardData.getData('text/plain'); void pasteClipboard(() => Promise.resolve(raw), event.target as HTMLElement) }
-    catch { status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message }
+  function closeRowMenu(restoreFocus = true) {
+    const target = rowContext
+    rowContext = null
+    if (rowMenu?.matches(':popover-open')) rowMenu.hidePopover()
+    if (restoreFocus && target) focusRow(target)
   }
-  function clipboardRequest(origin: HTMLElement) {
-    const owner = editor, plan = editor.plan, content = JSON.stringify(plan), baseline = editor.baseline,
-      revision = editor.baseRevision, client = workbench.catalogClient, request = {}
-    pendingClipboard = request; clipboardBusy = true
-    return { client, current: () => mounted && pendingClipboard === request && editor === owner && editor.plan === plan &&
-      JSON.stringify(editor.plan) === content && editor.baseline === baseline && editor.baseRevision === revision &&
-      workbench.catalogClient === client && clipboardScope(origin),
-      finish: () => { if (pendingClipboard === request) { pendingClipboard = null; clipboardBusy = false } },
-      focus: () => { void tick().then(() => {
-        // Paste is disabled until finish() settles the request. Restore focus
-        // after that DOM update, never onto a changed or newly occupied owner.
-        if (mounted && !pendingClipboard && editor === owner && editor.plan === plan &&
-          JSON.stringify(editor.plan) === content && editor.baseline === baseline && editor.baseRevision === revision &&
-          clipboardScope(origin)) origin.focus()
-      }) } }
+  function openRowMenu(event: MouseEvent | KeyboardEvent, plan: LoadoutPlan) {
+    event.preventDefault(); event.stopPropagation()
+    if (!clipboardScope(event.target) || blocked) return
+    closeActions(false)
+    const origin = event.currentTarget as HTMLButtonElement, bounds = origin.getBoundingClientRect()
+    rowContext = { id: plan.id, source: JSON.stringify(plan),
+      version: JSON.stringify(planVersion(library, plan.id)), origin, route: location.hash }
+    rowMenu.showPopover()
+    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+    const x = pointer ? event.clientX : bounds.left
+    const y = pointer ? event.clientY : bounds.bottom
+    rowX = Math.max(8, Math.min(x, innerWidth - rowMenu.offsetWidth - 8))
+    rowY = Math.max(8, Math.min(y, innerHeight - rowMenu.offsetHeight - 8))
+    rowMenu.querySelector('button')?.focus()
   }
-  async function copySaved() {
-    const target = clipboardTarget
-    closeClipboard(false)
-    if (!target?.id || !clipboardScope(target.origin) || clipboardBusy) return
+  function rowKeys(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRowMenu() }
+    else if (event.key === 'Tab') closeRowMenu()
+    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault()
+      const buttons = [...rowMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = buttons.indexOf(event.target as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next]?.focus()
+    }
+  }
+  async function createCopy() {
+    const target = rowContext, owner = editor, requested = editor.plan
+    const serialized = JSON.stringify(requested)
+    const baseline = editor.baseline, revision = editor.baseRevision, version = JSON.stringify(editor.sourceVersion)
+    closeRowMenu(false)
+    if (!target || !active || editor.busy || blocked || confirmDialog?.open) return
+    if (!await guard()) { focusRow(target); return }
+    // Consent belongs to this owner and exact draft, not a later native-close,
+    // route, or other editor operation. No shared saved records are modified.
+    if (!mounted || !active || editor !== owner || editor.busy || blocked || location.hash !== target.route ||
+      !target.origin.isConnected || !target.origin.getClientRects().length || editor.plan !== requested ||
+      JSON.stringify(editor.plan) !== serialized || editor.baseline !== baseline || editor.baseRevision !== revision ||
+      JSON.stringify(editor.sourceVersion) !== version) return
     const read = readPlans(storage)
     if (read.status !== 'ok') {
-      blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
-      target.origin.focus(); return
+      blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} }
+        : { key: 'loadouts.libraryUnavailable', params: {} }
+      focusRow(target); return
     }
     const source = read.data.plans.find(plan => plan.id === target.id)
-    if (!source || JSON.stringify(source) !== target.source) { status = { key: 'loadouts.conflict', params: {} }; target.origin.focus(); return }
+    if (!source || JSON.stringify(source) !== target.source || JSON.stringify(planVersion(read.data, source.id)) !== target.version) {
+      status = { key: 'loadouts.conflict', params: {} }; focusRow(target); return
+    }
+    const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
+    const copy = copyPlan(source, [...read.data.plans, ...drafts], t('library.copySuffix'))
+    if (!copy) { status = { key: 'loadouts.copyUnavailable', params: {} } satisfies Message; focusRow(target); return }
+    await adoptUnsavedCopy(read.data, copy, target.route, { key: 'loadouts.copyUnsaved', params: {} } satisfies Message)
+  }
+  async function adoptUnsavedCopy(data: LoadoutLibrary, copy: LoadoutPlan, route: string, message: Message) {
+    const owner = editor
+    library = data
+    select(copy, false); editor.revokeQuitApproval()
+    status = message
+    const selected = editor.plan
+    await tick()
+    if (mounted && active && !editor.busy && editor === owner && editor.plan === selected &&
+      location.hash === route && renameButton?.isConnected &&
+      !renameButton.closest('[hidden], dialog:not([open])')) renameButton.focus()
+  }
+  function clipboardScope(target: EventTarget | null) {
+    return planClipboardScope(folderLibrary, target, active, editor.busy)
+  }
+  function copyEvent(event: ClipboardEvent) {
+    if (!clipboardScope(event.target) || clipboardBusy || blocked || !event.clipboardData || !editor.plan) return
+    const raw = encodePlanClipboard($state.snapshot(editor.plan))
+    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; return }
+    try {
+      event.clipboardData.setData('text/plain', raw)
+      event.preventDefault()
+      status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message
+    } catch { status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message }
+  }
+  function pasteEvent(event: ClipboardEvent) {
+    const origin = event.target
+    if (!(origin instanceof HTMLElement) || !clipboardScope(origin) || clipboardBusy || blocked || !event.clipboardData) return
+    event.preventDefault()
+    try {
+      const raw = event.clipboardData.getData('text/plain')
+      void pasteClipboard(async () => raw, origin)
+    } catch { status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message }
+  }
+  function clipboardRequest(origin: HTMLElement) {
+    const owner = editor, plan = editor.plan, content = JSON.stringify(plan)
+    const baseline = editor.baseline, revision = editor.baseRevision, version = JSON.stringify(editor.sourceVersion)
+    const client = workbench.catalogClient, route = location.hash, request = {}
+    const sameOwner = () => mounted && editor === owner && editor.plan === plan && JSON.stringify(editor.plan) === content &&
+      editor.baseline === baseline && editor.baseRevision === revision && JSON.stringify(editor.sourceVersion) === version &&
+      workbench.catalogClient === client && location.hash === route && clipboardScope(origin)
+    pendingClipboard = request
+    clipboardBusy = true
+    return {
+      client, route,
+      current: () => pendingClipboard === request && !blocked && sameOwner(),
+      finish(restoreFocus: boolean) {
+        if (pendingClipboard !== request) return
+        pendingClipboard = null
+        clipboardBusy = false
+        if (restoreFocus) void tick().then(() => {
+          if (!pendingClipboard && sameOwner()) origin.focus({ preventScroll: true })
+        })
+      },
+    }
+  }
+  async function copySaved() {
+    const target = rowContext
+    closeRowMenu(false)
+    if (!target || !clipboardScope(target.origin) || clipboardBusy || blocked || location.hash !== target.route) return
+    const read = readPlans(storage)
+    if (read.status !== 'ok') {
+      blocked = { key: read.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }
+      focusRow(target); return
+    }
+    const source = read.data.plans.find(plan => plan.id === target.id)
+    if (!source || JSON.stringify(source) !== target.source || JSON.stringify(planVersion(read.data, source.id)) !== target.version) {
+      status = { key: 'loadouts.conflict', params: {} }; focusRow(target); return
+    }
     const raw = encodePlanClipboard(source)
-    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; target.origin.focus(); return }
+    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; focusRow(target); return }
     const request = clipboardRequest(target.origin)
     try {
       await navigator.clipboard.writeText(raw)
       if (request.current()) status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message
-    } catch { if (request.current()) status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message }
-    finally { if (request.current()) request.focus(); request.finish() }
+    } catch {
+      if (request.current()) status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message
+    } finally { request.finish(request.current()) }
   }
   function pasteSaved() {
-    const target = clipboardTarget
-    closeClipboard(false)
-    if (!target || !clipboardScope(target.origin) || clipboardBusy) return
-    // Call from the explicit menu activation, not from startup or a polling loop.
-    void pasteClipboard(() => navigator.clipboard.readText(), target.origin)
+    const target = rowContext
+    closeRowMenu(false)
+    if (target?.route === location.hash) void pasteClipboard(() => navigator.clipboard.readText(), target.origin)
   }
-  async function pasteClipboard(text: () => Promise<string>, origin: HTMLElement) {
+  async function pasteClipboard(readText: () => Promise<string>, origin: HTMLElement) {
     if (!clipboardScope(origin) || clipboardBusy || blocked) return
     const request = clipboardRequest(origin)
+    let restoreFocus = false
     try {
-      const raw = await text()
+      let raw: string
+      try { raw = await readText() }
+      catch {
+        if (request.current()) {
+          status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message
+          restoreFocus = true
+        }
+        return
+      }
       if (!request.current()) return
       const result = await admitPlanClipboard(raw, request.client)
       if (!request.current()) return
       if (result.status !== 'available') {
         status = result.status === 'invalid' ? { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message
           : { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message
-        request.focus(); return
+        restoreFocus = true; return
       }
-      if (!await guard()) { if (request.current()) request.focus(); return }
+      if (!await guard()) { restoreFocus = request.current(); return }
       if (!request.current()) return
       const read = readPlans(storage)
       if (read.status !== 'ok') {
-        blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
-        request.focus(); return
+        blocked = { key: read.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }
+        restoreFocus = true; return
       }
       const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
       const copy = pastedPlan(result.value, [...read.data.plans, ...drafts])
-      if (!copy) { status = { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message; request.focus(); return }
-      library = read.data; select(copy, false); editor.revokeQuitApproval()
-      status = { key: 'loadouts.clipboardUnsaved', params: {} } satisfies Message
-      const owner = editor, selected = editor.plan
-      await tick()
-      if (mounted && active && !editor.busy && editor === owner && editor.plan === selected) nameInput?.focus()
-    } catch { if (request.current()) { status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message; request.focus() } }
-    finally { request.finish() }
+      if (!copy) { status = { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message; restoreFocus = true; return }
+      await adoptUnsavedCopy(read.data, copy, request.route, { key: 'loadouts.clipboardUnsaved', params: {} } satisfies Message)
+    } finally { request.finish(restoreFocus) }
   }
   async function rollback() {
     closeActions(false)
@@ -280,11 +542,14 @@
       else { clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message }
     } else { clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message }
     await tick()
-    if (editor.plan) nameInput?.focus()
+    if (editor.plan) renameButton?.focus()
     else newButton?.focus()
   }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
-  function clearDraft() { editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.revokeQuitApproval() }
+  function clearDraft() {
+    naming = null
+    editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.sourceVersion = undefined; editor.revokeQuitApproval()
+  }
   function refresh(data: LoadoutLibrary) {
     library = data
     // A clean selection follows the same saved ID, including deletion. Dirty
@@ -295,14 +560,19 @@
         if (JSON.stringify(current) !== editor.baseline) select(current)
         // A same-content refresh must not erase the just-acknowledged Save
         // message. The clean editor can adopt the freshly read library revision.
-        else editor.baseRevision = data.revision
+        else {
+          editor.baseRevision = data.revision
+          editor.sourceVersion = planVersion(data, current.id)
+        }
       }
       else { clearDraft(); status = null }
     }
   }
   function select(plan: LoadoutPlan, saved = true) {
+    naming = null
     editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
     editor.baseRevision = library.revision; status = null
+    editor.sourceVersion = saved ? planVersion(library, plan.id) : undefined
     // Name lookups are presentation only. Missing names retain the exact type ID.
     for (const item of plan.items) if (!names[item.typeId]) {
       void workbench.catalogClient.type(item.typeId).then(result => {
@@ -312,7 +582,9 @@
   }
   async function choose(plan: LoadoutPlan) { if (await guard()) select(plan) }
   async function create() {
-    if (await guard()) select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+    if (!active || !await guard() || !active || editor.busy) return
+    select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+    await rename()
   }
   async function useCurrent() {
     if (workbench.fitting.share) { status = { key: 'fitting.importImmutable', params: {} } satisfies Message; return }
@@ -348,6 +620,30 @@
     const plans = library.plans.some(p => p.id === plan.id) ? library.plans.map(p => p.id === plan.id ? plan : $state.snapshot(p)) : [...$state.snapshot(library.plans), plan]
     if (persist(plans)) { select(plan); status = { key: 'loadouts.saved', params: {} } satisfies Message }
   }
+  async function saveAsNew() {
+    closeActions(false)
+    if (!active || editor.busy || !editor.plan || blocked) { moreButton?.focus(); return }
+    let result: SaveAsNewResult
+    try {
+      const reserved = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
+      result = savePlanAsNew(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision },
+        $state.snapshot(editor.plan), reserved)
+    } catch { status = { key: 'loadouts.storageFailed', params: {} } satisfies Message; moreButton?.focus(); return }
+    if (!result.ok) {
+      status = result.reason === 'invalid' ? { key: 'loadouts.saveAsNewInvalid', params: {} } satisfies Message
+        : result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
+        : { key: 'loadouts.storageFailed', params: {} } satisfies Message
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') blocked = result.reason === 'corrupt'
+        ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
+      moreButton?.focus(); return
+    }
+    // No selection/baseline/revision/quit change before acknowledged storage.
+    library = result.data; select(result.plan); editor.revokeQuitApproval()
+    status = { key: 'loadouts.savedAsNew', params: { name: result.plan.name } } satisfies Message
+    const owner = editor, selected = editor.plan
+    await tick()
+    if (active && !editor.busy && editor === owner && editor.plan === selected && renameButton?.isConnected) renameButton.focus()
+  }
   async function removePlan() {
     if (!editor.plan || editor.busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: editor.plan.name } } satisfies Message)) return
     if (persist($state.snapshot(library.plans).filter(p => p.id !== editor.plan!.id))) {
@@ -358,46 +654,132 @@
     if (!editor.plan || editor.busy) return
     editor.busy = true; status = null
     try {
-      const applied = await workbench.applyLoadout($state.snapshot(editor.plan))
+      const applied = await workbench.applyLoadout($state.snapshot(editor.plan), {
+        source: editor.baseline ? $state.snapshot(editor.sourceVersion) : undefined,
+        customized: dirty,
+      })
       if (applied) { status = { key: 'loadouts.applied', params: {} } satisfies Message; onapplied?.() }
       else status = 'kind' in workbench.message ? { key: 'loadouts.evaluationFailed', params: {} } satisfies Message : workbench.message
     } finally { editor.busy = false }
   }
 </script>
 
+{#snippet inlineFolderInput()}
+  {#if folderEdit}
+    <input class="plan-folder-input" bind:this={folderInput} value={folderEdit.initial} maxlength={PLAN_FOLDER_NAME_LIMIT}
+      aria-label={folderEdit.command.kind === 'rename' ? t('characters.renameFolder') : t('characters.folderName')}
+      placeholder={t('characters.folderName')}
+      onblur={event => finishFolderEdit(event.currentTarget, true, false)}
+      onkeydown={event => {
+        if (event.isComposing || (event.key !== 'Escape' && event.key !== 'Enter')) return
+        event.preventDefault()
+        event.stopPropagation()
+        finishFolderEdit(event.currentTarget, event.key === 'Enter', true)
+      }} />
+  {/if}
+{/snippet}
+{#snippet planRows(plans: LoadoutPlan[])}
+  {#each plans as plan (plan.id)}
+    {@const counts = planItemCounts(plan.items)}
+    <button data-plan-id={plan.id} class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id}
+      aria-haspopup="menu" aria-expanded={rowOpen && rowContext?.origin.dataset.planId === plan.id}
+      oncontextmenu={event => openRowMenu(event, plan)} onkeydown={event => {
+        if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openRowMenu(event, plan)
+      }}
+      disabled={editor.busy} onclick={() => choose(plan)}>
+      <span class="plan-entry-name" translate="no" title={plan.name}>{plan.name}</span>
+      <small class="plan-entry-counts">{t('loadouts.itemCounts', counts)}</small>
+    </button>
+  {/each}
+{/snippet}
+{#snippet folderRows(folders: PlanFolder[], depth: number)}
+  {#each folders as folder (folder.path)}
+    <details class="plan-tree-group" data-folder-path={folder.path} open={filteringPlans || openFolders.includes(folder.path)}>
+      <summary data-plan-folder={folder.path} aria-haspopup="menu"
+        onclick={event => toggleFolder(event, folder.path)}
+        oncontextmenu={event => openFolderMenu(event, folder.path, event.currentTarget)}
+        onkeydown={event => folderContextKey(event, folder.path)}><span translate="no">{folder.name}</span></summary>
+      {#if folderEdit?.anchor === folder.path}{@render inlineFolderInput()}{/if}
+      <div class="plan-tree-children" class:deep={depth >= 4}>
+        {@render folderRows(folder.folders, depth + 1)}
+        {@render planRows(folder.plans)}
+        {#if !folder.folders.length && !folder.plans.length}<span class="plan-tree-empty">{t('loadouts.emptyFolder')}</span>{/if}
+      </div>
+    </details>
+  {/each}
+{/snippet}
+
 <div class="loadout-plans" aria-busy={editor.busy}>
-  <aside class="plan-library" bind:this={planLibrary} aria-label={t('characters.planLibrary')} oncopy={copyEvent} onpaste={pasteEvent}>
+  <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')} oncopy={copyEvent} onpaste={pasteEvent}
+    oncontextmenu={event => {
+      if (event.target instanceof Element && !event.target.closest('button,input,summary,.plan-tree-group')) {
+        openFolderMenu(event, '', folderRootButton)
+      }
+    }}>
     <b>{t('characters.planLibrary')}</b>
-    <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch} />
+    <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch}
+      oninput={() => closeRowMenu(false)} />
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
-    <div class="plan-list">{#each visiblePlans as plan (plan.id)}
-      <button class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id} disabled={editor.busy}
-        data-plan-id={plan.id} aria-haspopup="menu" aria-expanded={clipboardOpen && clipboardTarget?.id === plan.id}
-        oncontextmenu={event => openClipboard(event, plan)} onkeydown={event => {
-          if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openClipboard(event, plan)
-        }} onclick={() => choose(plan)}>{plan.name}</button>
-    {/each}</div>
+    <button bind:this={folderRootButton} disabled={!canOrganize} onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}
+      onkeydown={event => folderContextKey(event, '')}>{t('characters.newFolder')}</button>
+    {#if folderEdit?.anchor === ''}{@render inlineFolderInput()}{/if}
+    {#key filteringPlans}
+      <div class="plan-list">
+        {#if planTree.ungrouped.length}
+          <details class="plan-tree-group" data-folder-path="" open={filteringPlans || openFolders.includes('')}>
+            <summary onclick={event => toggleFolder(event, '')}>{t('loadouts.ungrouped')}</summary>
+            <div class="plan-tree-children">{@render planRows(planTree.ungrouped)}</div>
+          </details>
+        {/if}
+        {@render folderRows(planTree.folders, 0)}
+        {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
+      </div>
+    {/key}
     <button class="plan-paste" disabled={editor.busy || clipboardBusy || !!blocked}
       onclick={event => { void pasteClipboard(() => navigator.clipboard.readText(), event.currentTarget) }}>{t('loadouts.clipboardPaste')}</button>
+    {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
+    {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
-  <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
-    <b>{t('workbenchTitle.implants')}</b>
-    <input aria-label={t('loadouts.searchItems')} placeholder={t('loadouts.searchItems')} bind:value={search} disabled={!workbench.catalogClient.loadout} />
-    {#if !workbench.catalogClient.loadout}<p>{t('characters.plansCatalogUnavailable')}</p>{/if}
-    {#if searchError}<p role="alert">{renderMessage(searchError)}</p>{/if}
-    <div class="catalog-list">{#each items as item (item.typeId)}
-      <button disabled={editor.busy} data-type-id={item.typeId} onclick={() => install(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
-    {/each}</div>
-    {#if searching}<p role="status">{t('catalog.loading')}</p>
-    {:else if nextOffset !== undefined}<button onclick={() => controller && page(search, nextOffset, controller)}>{t('catalog.loadMore')}</button>
-    {:else if !items.length && workbench.catalogClient.loadout && !searchError}<p>{t('catalog.noMatches')}</p>{/if}
-  </section>
+  <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install}
+    onnames={items => { for (const item of items) names[item.typeId] = item }} />
   <section class="plan-editor" aria-label={t('loadouts.name')}>
     {#if editor.plan}
-      <label>{t('loadouts.name')}<input bind:this={nameInput} maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
+      {@const owner = editor.plan}
+      <div class="plan-name-row">
+        {#if naming}
+          {@const current = naming}
+          <input class="plan-name-input" bind:this={nameInput} aria-label={t('loadouts.name')} maxlength="80" bind:value={name} disabled={editor.busy}
+            onblur={() => finishName(current, true)} onkeydown={event => {
+              if (event.isComposing || event.keyCode === 229) return
+              if (event.key === 'Enter' || event.key === 'Escape') {
+                event.preventDefault(); event.stopPropagation()
+                void finishName(current, event.key === 'Enter', true)
+              }
+            }} />
+        {:else}
+          <h2 translate="no"><button type="button" class="plan-name-heading" disabled={editor.busy} onclick={rename}>{editor.plan.name}</button></h2>
+          <button type="button" class="edit-name-icon" disabled={editor.busy} bind:this={renameButton} aria-label={t('loadouts.editName')} title={t('loadouts.editName')} onclick={rename}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
+          </button>
+        {/if}
+      </div>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
+      <div class="plan-meta">
+        {#key owner.id}
+        <label>{t('loadouts.calculationPilot')}
+          <select aria-label={t('loadouts.calculationPilot')} value="snapshot" disabled={editor.busy || !active || !validPlan(editor.plan)}
+            onfocus={refreshPilots} onpointerdown={refreshPilots} onchange={event => choosePilot(event, owner)}>
+            <option value="snapshot">{!owner.pilot ? t('loadouts.noCalculationPilot')
+              : owner.pilot.untrained ? t('characters.none') : t('loadouts.retainedPilot', { name: owner.pilot.name })}</option>
+            <option value="untrained">{t('characters.none')}</option>
+            {#each pilots as person (person.id)}<option value={'roster:' + person.id}>{person.name}</option>{/each}
+          </select>
+        </label>
+        {/key}
+      </div>
+      {#if pilotProblem}<p role="alert">{pilotProblem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
       <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId}>
           <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
@@ -406,30 +788,60 @@
           <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => { if (editor.plan) editor.plan.items = editor.plan.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
         </div>
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
+      {#each browserKinds as kind}
+        <div class="plan-section-head">{kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')}</div>
+        <div class:plan-boosters={kind === 'booster'} class="plan-slots">
+          {#each Array.from({ length: kind === 'implant' ? 10 : 3 }, (_, index) => index + 1) as slot}
+            {#if !editor.plan.items.some(item => item.kind === kind && item.slot === slot)}
+              <button class="plan-empty-slot" data-empty-kind={kind} data-empty-slot={slot}
+                aria-label={t('loadouts.chooseSlot', { kind: kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster'), slot })}
+                aria-pressed={navigation.kind === kind && navigation.slot === slot}
+                onclick={() => browse(kind, slot)}>
+                <small>{language.number(slot, { minimumIntegerDigits: 2, useGrouping: false })}</small><span class="plan-plus" aria-hidden="true">＋</span>
+                <span>{t('loadouts.chooseKind', { kind: kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster') })}</span>
+              </button>
+            {/if}
+          {/each}
+        </div>
+      {/each}
       <div class="plan-actions">
         <button disabled={editor.busy || !!blocked || !validPlan(editor.plan)} onclick={save}>{t('characters.save')}</button>
         <button disabled={editor.busy || !!blocked || !library.plans.some(p => p.id === editor.plan?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
         <button disabled={editor.busy || !editor.plan.items.length} onclick={() => { if (editor.plan) editor.plan.items = [] }}>{t('loadouts.clear')}</button>
         <button disabled={editor.busy || !validPlan(editor.plan) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
-        {#if dirty}<button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
-          aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>{/if}
+        <button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
+          aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
-    {:else}<p>{t('loadouts.empty')}</p>{/if}
+    {:else}<button type="button" class="plan-create-slot" disabled={editor.busy} onclick={create}>
+      <span class="plan-create-plus" aria-hidden="true">＋</span><span class="plan-create-label">{t('loadouts.createPlan')}</span>
+    </button>{/if}
+    <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
-    {#if status}<p role="status">{renderMessage(status)}</p>{/if}
+    {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}
   </section>
 </div>
-<div class="plan-clipboard-menu" bind:this={clipboardMenu} popover="auto" role="menu" tabindex="-1"
-  aria-label={t('loadouts.clipboardActions')} style:left={clipboardPosition.left} style:top={clipboardPosition.top}
-  ontoggle={event => { clipboardOpen = event.newState === 'open' }} onkeydown={clipboardKeys}>
-  {#if clipboardTarget?.id}<button role="menuitem" disabled={editor.busy || clipboardBusy || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>{/if}
-  <button role="menuitem" disabled={editor.busy || clipboardBusy || !active || !!blocked} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
+<div class="plan-folder-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.folderActions')} style:left={folderMenuPosition.left} style:top={folderMenuPosition.top} onkeydown={folderMenuKey}>
+  {#if folderMenuPath}
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: folderMenuPath })}>{t('loadouts.newChildFolder')}</button>
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'rename', source: folderMenuPath })}>{t('characters.renameFolder')}</button>
+  {:else}
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}>{t('characters.newFolder')}</button>
+  {/if}
+</div>
+<div class="plan-row-menu" bind:this={rowMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
+  ontoggle={() => { rowOpen = rowMenu.matches(':popover-open'); if (!rowOpen) rowContext = null }} onkeydown={rowKeys}>
+  <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={createCopy}>{t('loadouts.createCopy')}</button>
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
 </div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
-  <button role="menuitem" onclick={rollback}>{hasSavedVersion ? t('loadouts.restoreSaved') : t('loadouts.discardUnsaved')}</button>
+  <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={saveAsNew}>{t('loadouts.saveAsNew')}</button>
+  {#if dirty}<button role="menuitem" onclick={rollback}>{hasSavedVersion ? t('loadouts.restoreSaved') : t('loadouts.discardUnsaved')}</button>{/if}
 </div>
 <dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
@@ -438,30 +850,68 @@
 <style>
   .loadout-plans { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(200px, 1fr) minmax(250px, 1.3fr); height: 100%; min-height: 350px; background: var(--panel); color: var(--text); }
   aside, section { min-width: 0; padding: 12px; overflow: auto; }
-  aside, .plan-browser { border-right: 1px solid var(--line); }
+  aside { border-right: 1px solid var(--line); }
   b, label { display: block; margin-bottom: 10px; }
   input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
   button { white-space: normal; overflow-wrap: anywhere; }
   .plan-library > button { margin: 0 4px 6px 0; }
-  .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
-  .catalog-list button, .plan-list button { width: 100%; text-align: left; }
+  .plan-folder-input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .plan-folder-notice { color: var(--danger); }
+  .plan-list { margin-top: 10px; max-height: 400px; overflow: auto; }
+  .plan-list button { width: 100%; text-align: left; }
+  .plan-tree-group { margin: 0; min-width: 0; }
+  .plan-tree-group > summary { padding: 7px 6px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+  .plan-tree-group > summary::marker { color: var(--accent); }
+  .plan-tree-group > summary:hover { background: var(--row); }
+  .plan-tree-group > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .plan-tree-children { border-inline-start: 1px solid var(--line); margin: 0 0 4px 5px; padding-inline-start: 8px; }
+  .plan-tree-children.deep { margin-inline-start: 0; padding-inline-start: 2px; }
+  .plan-tree-children > button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; min-width: 0; padding: 6px 8px; }
+  .plan-entry-name { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plan-entry-counts { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .plan-tree-empty { font-size: 11px; color: var(--muted); padding: 6px 8px; display: block; }
   .selected { border-color: var(--accent); }
+  .plan-section-head { margin: 13px 0 9px; font-size: 12px; }
+  .plan-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .plan-boosters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .plan-empty-slot { display: flex; align-items: center; min-width: 0; gap: 6px; padding: 6px; min-height: 34px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); text-align: left; }
+  .plan-empty-slot:hover { background: var(--row); }
+  .plan-empty-slot[aria-pressed=true] { border-color: var(--accent); }
+  .plan-empty-slot:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .plan-empty-slot > small { font: 10px monospace; color: var(--muted); }
+  .plan-empty-slot > span:last-child { font-size: 11px; line-height: 1.45; }
+  .plan-plus { flex-shrink: 0; color: var(--accent); font-size: 16px; line-height: 1; }
+  @media (max-width: 650px) { .plan-slots { grid-template-columns: minmax(0, 1fr); } }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .boundary { color: var(--muted); }
+  .plan-meta label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; }
+  .plan-meta select { font: inherit; width: min(100%, 18rem); min-width: 0; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-  /* Active old style.css:437-440,565; this slice restores only rollback. */
-  .plan-actions-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
-  .plan-actions-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
-  .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
-  /* Public old folderMenu uses scenario-quick-menu (style.css:437-440). */
-  .plan-clipboard-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 240px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
-  .plan-clipboard-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
-  .plan-clipboard-menu > button:hover, .plan-clipboard-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
+  /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
+  .plan-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; min-width: 0; }
+  .plan-name-row h2 { box-sizing: border-box; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  .plan-name-heading { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; }
+  .plan-name-heading:hover { background: transparent; }
+  .edit-name-icon { box-sizing: border-box; display: grid; place-items: center; width: 25px; height: 25px; padding: 4px; border-color: transparent; color: var(--muted); font-size: 11px; flex-shrink: 0; }
+  .edit-name-icon svg { width: 16px; height: 16px; }
+  .edit-name-icon:hover { color: var(--accent); border-color: var(--line); }
+  /* The later old plan-editor input rule (536) wins border/padding/radius. */
+  .plan-name-input { box-sizing: border-box; font: inherit; font-size: 18px; min-width: 0; max-width: 100%; width: 340px; margin: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 8px; border-radius: 3px; }
+  .plan-create-slot { box-sizing: border-box; width: 100%; min-width: 0; min-height: 132px; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 20px 16px; border: 1px dashed var(--line); background: var(--panel); color: var(--text); font-size: 17px; text-align: start; }
+  .plan-create-plus { flex: none; font-size: 32px; line-height: 1; color: var(--accent); }
+  .plan-create-label { min-width: 0; overflow-wrap: anywhere; }
+  .plan-create-slot:not(:disabled):hover, .plan-create-slot:focus-visible { border-color: var(--accent); background: var(--row); }
+  .plan-create-slot:focus-visible { outline-offset: -3px; }
+  :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
+  .plan-row-menu { width: 240px; }
+  :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) > button:is(:hover, :focus-visible) { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
   @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
-  @media (max-width: 500px) { .loadout-plans { display: block; } aside, .plan-browser { border-right: 0; border-bottom: 1px solid var(--line); } }
+  @media (max-width: 500px) { .loadout-plans { display: block; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>

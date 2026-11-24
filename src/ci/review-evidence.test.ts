@@ -85,17 +85,22 @@ describe('lossless screenshot review evidence transport', () => {
     const actual = ['plan', 'applied', 'reopened'].map(state => ({
       path: `host-catalog-localization/loadout-real-${state}.png`,
     }))
-    const shots = [...synthetic, ...actual]
+    const analysis = ['untrained', 'partial'].map(state => ({
+      path: `host-catalog-localization/plan-analysis-${state}.png`,
+    }))
+    const shots = [...synthetic, ...actual, ...analysis]
     const declarations = DECLARED_EVIDENCE.host!.filter(declaration => typeof declaration === 'object'
-      && (declaration.pattern?.test(synthetic[0]!.path) || declaration.paths?.includes(actual[0]!.path)))
+      && (declaration.pattern?.test(synthetic[0]!.path)
+        || declaration.paths?.includes(actual[0]!.path)
+        || declaration.paths?.includes(analysis[0]!.path)))
     const registry: Registry = { host: declarations }
-    it('accepts both complete groups with exactly 31 required paths', () => {
-      expect(declarations).toHaveLength(2)
-      expect(synthetic).toHaveLength(28); expect(actual).toHaveLength(3)
+    it('accepts all 33 required paths', () => {
+      expect(declarations).toHaveLength(3)
+      expect(synthetic).toHaveLength(28); expect(actual).toHaveLength(3); expect(analysis).toHaveLength(2)
       expect(validateDeclaredEntries(shots, 'host', registry)).toEqual(shots)
       const required = declarations.flatMap(declaration => typeof declaration === 'object'
         ? [...(declaration.required ?? []), ...(declaration.paths ?? [])] : [declaration])
-      expect(required).toHaveLength(31)
+      expect(required).toHaveLength(33)
       for (const requirement of required) {
         expect(shots.filter(shot => typeof requirement === 'string'
           ? shot.path === requirement : requirement.test(shot.path))).toHaveLength(1)
@@ -113,6 +118,7 @@ describe('lossless screenshot review evidence transport', () => {
       'host-catalog-localization/loadout-real-saved.png',
       'host-catalog-localization/loadout-real-applied-extra.png',
       'host-catalog-localization/loadout-en-dark-plan.png',
+      'host-catalog-localization/plan-analysis-partial-extra.png',
       'other/loadout-real-plan.png',
     ])('rejects unknown loadout path %s', path => {
       expect(() => validateDeclaredEntries([...shots, { path }], 'host', registry))

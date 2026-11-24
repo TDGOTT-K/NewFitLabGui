@@ -5,6 +5,7 @@ import { _electron, expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
+import { renamePlan } from '../helpers/plan-name'
 
 test.afterEach(cleanupActiveOwnedElectron)
 type Surface = 'characters' | 'fitting'
@@ -44,10 +45,15 @@ async function prepare(page: Page, locale: Language, theme: string, surface: Sur
     workbench.engineClient = { evaluateFit: async () => { calls.evaluate++; throw new Error('Synthetic unavailable engine') } }
     workbench.applyLoadout = async () => { calls.apply++; return false }
   })
-  if (surface === 'fitting') { await page.locator('.library-row').first().click(); await page.locator('#implant-config').click() }
+  if (surface === 'fitting') {
+    await page.locator('.library-row').first().click()
+    await page.locator('#implant-config').click()
+    await page.locator('#plan-picker .loadout-manage').click()
+  }
   else { await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click() }
   const root = page.locator(surface === 'fitting' ? '.loadout-dialog' : '#plans-panel')
   await expect(root).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { planClipboardFixture: { reads: number } }).planClipboardFixture.reads)).toBe(0)
   await page.evaluate(async surface => {
     const path = '/src/lib/loadouts/draft.svelte.ts', { loadoutDrafts } = await import(/* @vite-ignore */ path)
     loadoutDrafts[surface === 'fitting' ? 'characters' : 'fitting'].plan = { id: 'other', name: 'Other independent owner', items: [] }
@@ -81,8 +87,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
   test(`scoped synthetic plan clipboard unsaved Cancel and clone ${locale}/${theme}/${surface}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, locale, theme, surface), row = root.locator('[data-plan-id="alpha"]')
-    const name = root.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })
-    await row.click(); await name.fill('Dirty opaque <b>{count} $&</b>')
+    const heading = root.locator('.plan-name-row h2')
+    const rename = root.getByRole('button', { name: t(locale, 'loadouts.editName'), exact: true })
+    await row.click(); await renamePlan(root, locale, 'Dirty opaque <b>{count} $&</b>')
     const selector = surface === 'fitting' ? '.loadout-dialog .plan-paste' : '#plans-panel .plan-paste'
     const before = await state(page, surface)
     const copied = await clipboardEvent(page, selector, 'copy')
@@ -93,18 +100,19 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(root.locator('.plan-paste')).toBeFocused(); expect(await state(page, surface)).toEqual(before)
     await clipboardEvent(page, selector, 'paste', payload)
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t(locale, 'characters.confirm'), exact: true }).click()
-    await expect(name).toHaveValue('Fixture Alpha · 副本 2'); await expect(name).toBeFocused()
+    await expect(heading).toHaveText('Fixture Alpha · 副本 2'); await expect(rename).toBeFocused()
     const first = await state(page, surface)
     expect(first.baseline).toBe(''); expect(first.dirty).toBe(true); expect(first.revision).toBe(7)
     expect(first.plan.id).not.toBe('old-fixture'); expect(first.plan.id).not.toBe('alpha')
     originalsUnchanged(before, first)
     await expect(root.locator('.plan-list [aria-pressed="true"]')).toHaveCount(0)
-    await expect(root.locator('.plan-editor [role="status"]')).toContainText(t(locale, 'loadouts.clipboardUnsaved'))
+    await expect(root.locator('.plan-action-status')).toHaveText(t(locale, 'loadouts.clipboardUnsaved'))
     await clipboardEvent(page, selector, 'paste', payload)
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t(locale, 'characters.confirm'), exact: true }).click()
-    await expect(name).toHaveValue('Fixture Alpha · 副本 3')
+    await expect(heading).toHaveText('Fixture Alpha · 副本 3')
     expect((await state(page, surface)).plan.id).not.toBe(first.plan.id)
-    await name.fill('Independent pasted edit'); originalsUnchanged(before, await state(page, surface))
+    await renamePlan(root, locale, 'Independent pasted edit')
+    originalsUnchanged(before, await state(page, surface))
   })
 }
 
@@ -112,16 +120,18 @@ for (const theme of ['dark', 'light']) {
   test(`saved-row clipboard menu source, keyboard, token geometry and failures ${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, 'en', theme, 'characters'), row = root.locator('[data-plan-id="alpha"]')
-    await row.click(); await root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Dirty draft not saved row')
+    await row.click(); await renamePlan(root, 'en', 'Dirty draft not saved row')
     const before = await state(page, 'characters')
     await row.press('Shift+F10')
-    const menu = root.getByRole('menu', { name: t('en', 'loadouts.clipboardActions'), exact: true })
+    const menu = root.getByRole('menu', { name: t('en', 'loadouts.savedActions'), exact: true })
+    const createCopy = menu.getByRole('menuitem', { name: t('en', 'loadouts.createCopy'), exact: true })
     const copy = menu.getByRole('menuitem', { name: t('en', 'loadouts.clipboardCopy'), exact: true })
     const paste = menu.getByRole('menuitem', { name: t('en', 'loadouts.clipboardPaste'), exact: true })
-    await expect(copy).toBeFocused(); await page.keyboard.press('ArrowDown'); await expect(paste).toBeFocused()
-    await page.keyboard.press('Home'); await expect(copy).toBeFocused(); await page.keyboard.press('End'); await expect(paste).toBeFocused()
+    await expect(createCopy).toBeFocused(); await page.keyboard.press('ArrowDown'); await expect(copy).toBeFocused()
+    await page.keyboard.press('ArrowDown'); await expect(paste).toBeFocused()
+    await page.keyboard.press('Home'); await expect(createCopy).toBeFocused(); await page.keyboard.press('End'); await expect(paste).toBeFocused()
     await page.keyboard.press('Escape'); await expect(menu).not.toBeVisible(); await expect(row).toBeFocused()
-    await row.press('ContextMenu'); await page.keyboard.press('Enter')
+    await row.press('ContextMenu'); await copy.press('Enter')
     expect(await page.evaluate(() => JSON.parse((window as unknown as { planClipboardFixture: { text: string } }).planClipboardFixture.text).plan.name)).toBe('Fixture Alpha')
     expect(await state(page, 'characters')).toEqual(before); await expect(row).toBeFocused()
     await row.click({ button: 'right' })
@@ -136,13 +146,13 @@ for (const theme of ['dark', 'light']) {
     })).toEqual({ width: '240px', padding: '5px', font: '12px', itemPadding: '9px', tokenText: true, tokenPanel: true, overflow: false, fits: true })
     await page.keyboard.press('Tab'); await expect(menu).not.toBeVisible()
     await page.evaluate(() => { const f = (window as unknown as { planClipboardFixture: { failWrite: boolean } }).planClipboardFixture; f.failWrite = true })
-    await row.press('ContextMenu'); await page.keyboard.press('Enter')
-    await expect(root.locator('.plan-editor [role="status"]')).toContainText(t('en', 'loadouts.clipboardWriteFailed'))
+    await row.press('ContextMenu'); await copy.press('Enter')
+    await expect(root.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.clipboardWriteFailed'))
     await expect(row).toBeFocused()
     await page.evaluate(() => { const f = (window as unknown as { planClipboardFixture: { failRead: boolean } }).planClipboardFixture; f.failRead = true })
-    await root.locator('.plan-paste').click()
-    await expect(root.locator('.plan-editor [role="status"]')).toContainText(t('en', 'loadouts.clipboardReadFailed'))
-    await expect(root.locator('.plan-paste')).toBeFocused()
+    await row.press('ContextMenu'); await paste.press('Enter')
+    await expect(root.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.clipboardReadFailed'))
+    await expect(row).toBeFocused()
     expect(await state(page, 'characters')).toEqual(before)
   })
 }
@@ -152,10 +162,16 @@ test('plan clipboard preserves editable, hidden, modal, missing-data and busy ev
   const root = await prepare(page, 'en', 'dark', 'characters')
   await root.locator('[data-plan-id="alpha"]').click()
   const before = await state(page, 'characters')
-  for (const selector of ['#plans-panel .plan-library input', '#plans-panel .plan-editor input']) {
+  await root.getByRole('button', { name: t('en', 'loadouts.editName'), exact: true }).click()
+  for (const selector of ['#plans-panel .plan-library input', '#plans-panel .plan-name-input']) {
     expect((await clipboardEvent(page, selector, 'copy')).prevented).toBe(false)
     expect((await clipboardEvent(page, selector, 'paste', payload)).prevented).toBe(false)
   }
+  await root.locator('.plan-name-input').press('Escape')
+  expect(await root.locator('.plan-paste').evaluate(node => {
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+    return node.dispatchEvent(event)
+  })).toBe(true)
   await root.locator('.plan-library').evaluate(node => { const editable = document.createElement('div'); editable.contentEditable = 'true'; editable.className = 'synthetic-editable'; node.append(editable) })
   expect((await clipboardEvent(page, '.synthetic-editable', 'paste', payload)).prevented).toBe(false)
   await page.evaluate(async () => { const path = '/src/lib/loadouts/draft.svelte.ts'; (await import(/* @vite-ignore */ path)).loadoutDrafts.characters.busy = true })
@@ -164,7 +180,7 @@ test('plan clipboard preserves editable, hidden, modal, missing-data and busy ev
   await page.locator('#skills-tab').click()
   expect((await clipboardEvent(page, '#plans-panel .plan-paste', 'copy')).prevented).toBe(false)
   await page.locator('#plans-tab').click()
-  await root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Dirty consent owner')
+  await renamePlan(root, 'en', 'Dirty consent owner')
   await clipboardEvent(page, '#plans-panel .plan-paste', 'paste', payload)
   await expect(page.locator('.plan-confirm[open]')).toBeVisible()
   expect((await clipboardEvent(page, '#plans-panel .plan-paste', 'copy')).prevented).toBe(false)
@@ -187,10 +203,10 @@ for (const scenario of ['invalid', 'unknown', 'effects-empty', 'effects-selected
     const text = scenario === 'invalid' ? '{' : JSON.stringify({ format: 'fitlab-loadout', plan })
     await clipboardEvent(page, '#plans-panel .plan-paste', 'paste', text)
     if (scenario === 'basic-available') {
-      await expect(root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Synthetic nonempty · 副本')
+      await expect(root.locator('.plan-name-row h2')).toHaveText('Synthetic nonempty · 副本')
       expect((await state(page, 'characters')).plan.items).toEqual([{ typeId: 19540, kind: 'implant', slot: 1 }])
     } else {
-      await expect(root.locator('.plan-editor [role="status"]')).toContainText(t('en', scenario === 'invalid' || scenario === 'mismatch' ? 'loadouts.clipboardInvalid' : 'loadouts.clipboardUnavailable'))
+      await expect(root.locator('.plan-action-status')).toHaveText(t('en', scenario === 'invalid' || scenario === 'mismatch' ? 'loadouts.clipboardInvalid' : 'loadouts.clipboardUnavailable'))
       const after = await state(page, 'characters'); expect(after.plan).toEqual(before.plan); expect(after.library).toEqual(before.library)
       for (const key of ['other', 'fit', 'past', 'future']) expect(after[key]).toEqual(before[key])
       for (const key of ['writes', 'apply', 'evaluate']) expect(after.calls[key]).toEqual(before.calls[key])
@@ -223,12 +239,38 @@ for (const stale of ['draft', 'baseline', 'busy', 'hidden', 'adapter', 'unmount'
   })
 }
 
+test('metadata arriving after an owner replacement cannot create a draft or ask consent', async ({ page }) => {
+  const root = await prepare(page, 'en', 'dark', 'characters')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    Object.assign(window, { releasePlanMetadata: release })
+    workbench.catalogClient = { ...workbench.catalogClient, loadout: async () => {
+      Object.assign(window, { planMetadataRequested: true })
+      await pending
+      return { status: 'available', value: { kind: 'implant', slot: 1 } }
+    } }
+  })
+  const raw = JSON.stringify({ format: 'fitlab-loadout', plan: { name: 'Late metadata',
+    implants: [{ typeId: 19540, slot: 1 }], boosters: [] } })
+  await clipboardEvent(page, '#plans-panel .plan-paste', 'paste', raw)
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'planMetadataRequested'))).toBe(true)
+  await root.locator('[data-plan-id="collision"]').click()
+  await expect(root.locator('.plan-name-row h2')).toHaveText('Fixture Alpha · 副本')
+  const before = await state(page, 'characters')
+  await page.evaluate(() => Reflect.get(window, 'releasePlanMetadata')())
+  await expect(root.locator('.plan-paste')).toBeEnabled()
+  await expect(page.locator('.plan-confirm[open]')).toHaveCount(0)
+  expect(await state(page, 'characters')).toEqual(before)
+})
+
 for (const change of ['draft', 'baseline', 'revision'] as const) {
   test(`plan paste confirmation belongs to exact ${change}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     const root = await prepare(page, 'en', 'dark', 'characters')
     await root.locator('[data-plan-id="alpha"]').click()
-    await root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Dirty consent owner')
+    await renamePlan(root, 'en', 'Dirty consent owner')
     await clipboardEvent(page, '#plans-panel .plan-paste', 'paste', payload)
     await expect(page.locator('.plan-confirm[open]')).toBeVisible()
     await page.evaluate(async change => {
@@ -257,8 +299,8 @@ test('native sandboxed system clipboard keyboard Copy/Paste creates only an unsa
     await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), payload)
     const before = await state(page, 'characters')
     await root.locator('.plan-paste').focus(); await page.keyboard.press('Control+V')
-    const name = root.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
-    await expect(name).toHaveValue('Fixture Alpha · 副本 2')
+    await expect(root.locator('.plan-name-row h2')).toHaveText('Fixture Alpha · 副本 2')
+    await expect(root.getByRole('button', { name: t('en', 'loadouts.editName'), exact: true })).toBeFocused()
     await root.locator('.plan-paste').focus(); await page.keyboard.press('Control+C')
     const exported = await app.evaluate(({ clipboard }) => clipboard.readText())
     expect(JSON.parse(exported).plan.name).toBe('Fixture Alpha · 副本 2')

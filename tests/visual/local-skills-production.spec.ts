@@ -12,7 +12,7 @@ async function setup(page: Page) {
   const root = resolve('dist')
   await page.addInitScript(key => {
     localStorage.setItem('fitlab-language', 'en')
-    const controls = { calls: 0, denyWrite: false }
+    const controls = { calls: 0, denyWrite: false, staleAdjustment: false }
     Object.assign(window, { localSkillControls: controls })
     const set = Storage.prototype.setItem
     Storage.prototype.setItem = function(name, value) {
@@ -25,7 +25,7 @@ async function setup(page: Page) {
     const success = (result: unknown) => { controls.calls++; return Promise.resolve({ ok: true as const, result }) }
     Object.assign(window, { fitlabEngine: {
       engineInfo: () => success({ schemaVersion: 'fit-eval-v1', engineVersion: '0.1.0', dataBuild: 3503375,
-        dataSourceSha256: 'synthetic', unsupported: [], categories: [{ categoryId: 16,
+        dataSourceSha256: 'a'.repeat(64), unsupported: [], categories: [{ categoryId: 16,
           groups: [{ groupId: 255, name: 'Official group', published: true }] }] }),
       searchCatalog: (params: { categoryId?: number; offset?: number }) => success({ total: params.categoryId === 16 ? 2 : 0,
         offset: params.offset ?? 0, types: params.categoryId === 16 ? skills.slice(params.offset ?? 0, (params.offset ?? 0) + 1) : [] }),
@@ -33,6 +33,18 @@ async function setup(page: Page) {
       catalogCharges: () => success({ total: 0, offset: 0, types: [] }),
       evaluateFit: () => success({ schemaVersion: 'fit-eval-v1', engineVersion: '0.1.0', dataBuild: 3503375,
         items: {}, stats: {}, issues: [], unsupported: ['cap.stability', 'damage.applied', 'fighters'] }),
+      adjustSkillPrerequisites: (request: { schemaVersion: string; dataBuild: number; dataSourceSha256: string }) => success({
+        schemaVersion: request.schemaVersion,
+        engineVersion: '0.1.0',
+        dataBuild: request.dataBuild + (controls.staleAdjustment ? 1 : 0),
+        dataSourceSha256: request.dataSourceSha256,
+        semantics: 'raiseSelectedPrerequisites',
+        profile: { defaultLevel: 0, levels: { 3302: 1, 3300: 1 } },
+        evaluatedTypeIds: [3300, 3302],
+        raisedSkills: [{ typeId: 3300, fromLevel: 0, toLevel: 1, wasExplicit: false }],
+        unavailable: [{ typeId: 3302, slot: 2, reason: 'incompletePair' }],
+        complete: false,
+      }),
     } })
   }, CHARACTER_KEY)
   await page.route('https://images.evetech.net/**', route => route.abort())
@@ -118,4 +130,51 @@ test('failed local snapshot save retains both the prior saved profile and the ed
   await page.evaluate(() => { (window as any).localSkillControls.denyWrite = false })
   await page.locator('#character-save').click()
   await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+})
+
+test('prerequisite receipts stay in their draft through stale response, cancel, save and reentry', async ({ page }) => {
+  const raw = () => page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
+  await create(page)
+  await page.locator('#skill-search').fill('3300')
+  await level(page, 3300, 3).click()
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+  const first = await raw()
+  await create(page)
+
+  const mode = page.locator('#skill-adjust-prerequisites')
+  const receipt = page.locator('#skill-adjustment')
+  await expect(mode).not.toBeChecked()
+  await mode.check()
+  await page.locator('#skill-search').fill('3302')
+  await page.evaluate(() => { (window as any).localSkillControls.staleAdjustment = true })
+  await level(page, 3302, 1).click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.selectionFailed'))
+  await expect(level(page, 3302, 1)).toHaveAttribute('aria-pressed', 'false')
+  await expect(receipt).toHaveCount(0)
+  expect(await raw()).toBe(first)
+
+  await page.evaluate(() => { (window as any).localSkillControls.staleAdjustment = false })
+  await level(page, 3302, 1).click()
+  await expect(receipt.locator('summary')).toHaveText(t('en', 'characters.prerequisiteReceipt', { raised: 1, unavailable: 1 }))
+  await receipt.locator('summary').click()
+  await expect(receipt.getByText('incompletePair #2', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: t('en', 'characters.endEdit'), exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
+  await expect(level(page, 3302, 1)).toHaveAttribute('aria-pressed', 'true')
+  expect(await raw()).toBe(first)
+
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+  const saved = JSON.parse((await raw())!).characters
+  expect(saved).toHaveLength(2)
+  expect(saved[0]).toEqual(JSON.parse(first!).characters[0])
+  expect(saved[1].profile).toEqual({ defaultLevel: 0, levels: { 3300: 1, 3302: 1 } })
+  await page.reload()
+  await page.locator(`[data-id="${saved[1].id}"]`).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: t('en', 'characters.edit'), exact: true }).click()
+  await expect(mode).not.toBeChecked()
+  await expect(receipt).toHaveCount(0)
+  await page.locator('#skill-search').fill('3300')
+  await expect(level(page, 3300, 1)).toHaveAttribute('aria-pressed', 'true')
 })

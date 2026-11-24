@@ -1,6 +1,7 @@
 import type { CatalogClient } from '../catalog/types'
 import { validPlan, type LoadoutItem, type LoadoutPlan } from './model'
 import { t } from '../i18n/keyed/messages'
+import { copyPlan } from './copy'
 
 const MAX_TEXT = 256 * 1024
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -59,7 +60,7 @@ export async function admitPlanClipboard(raw: string, client: CatalogClient): Pr
 
 /** Exact basic content only; never serialize advanced fields through projection. */
 export function encodePlanClipboard(source: unknown): string | null {
-  if (!validPlan(source)) return null
+  if (!validPlan(source) || 'pilot' in source) return null
   const plan = { name: source.name, folder: '',
     implants: source.items.filter(item => item.kind === 'implant').map(({ typeId, slot }) => ({ typeId, slot })),
     boosters: source.items.filter(item => item.kind === 'booster').map(({ typeId, slot }) => ({ typeId, slot })),
@@ -70,17 +71,7 @@ export function encodePlanClipboard(source: unknown): string | null {
 
 /** The destination is an independent unsaved GUI record, never a library write. */
 export function pastedPlan(value: ClipboardPlan, reserved: readonly Pick<LoadoutPlan, 'id' | 'name'>[], newId: string = crypto.randomUUID()): LoadoutPlan | null {
-  if (value.sourceId === newId || reserved.some(plan => plan.id === newId)) return null
-  const names = new Set(reserved.map(plan => plan.name))
-  for (let number = 1; number <= names.size + 1; number++) {
-    // Persisted copy content follows the public canonical suffix, not the UI locale.
-    const suffix = t('zh-CN', 'library.copySuffix') + (number > 1 ? ` ${number}` : '')
-    let stem = value.name.slice(0, Math.min(65, 80 - suffix.length))
-    if (/[\uD800-\uDBFF]$/.test(stem)) stem = stem.slice(0, -1)
-    const name = stem + suffix
-    if (names.has(name)) continue
-    const plan = { id: newId, name, items: structuredClone(value.items) }
-    return validPlan(plan) ? plan : null
-  }
-  return null
+  const source = { id: value.sourceId ?? (newId === 'clipboard-source' ? 'clipboard-import' : 'clipboard-source'),
+    name: value.name, items: value.items }
+  return copyPlan(source, reserved, t('zh-CN', 'library.copySuffix'), newId)
 }
