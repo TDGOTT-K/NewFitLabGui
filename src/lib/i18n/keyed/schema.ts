@@ -507,6 +507,9 @@ export interface MessageParams {
   'loadouts.clear': Record<string, never>
   'loadouts.clearSlot': Record<string, never>
   'loadouts.conflict': Record<string, never>
+  'loadouts.copyUnavailable': Record<string, never>
+  'loadouts.copyUnsaved': Record<string, never>
+  'loadouts.createCopy': Record<string, never>
   'loadouts.createPlan': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }
@@ -546,6 +549,7 @@ export interface MessageParams {
   'loadouts.saveAsNew': Record<string, never>
   'loadouts.saveAsNewInvalid': Record<string, never>
   'loadouts.saved': Record<string, never>
+  'loadouts.savedActions': Record<string, never>
   'loadouts.savedAsNew': { name: string | number }
   'loadouts.searchItems': Record<string, never>
   'loadouts.slot': { slot: string | number }
