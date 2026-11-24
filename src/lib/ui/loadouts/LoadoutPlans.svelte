@@ -15,6 +15,7 @@
   import { planBrowserNavigation, type BrowserKind } from '../../loadouts/browser.svelte'
   import type { PlanBrowserDragSource } from '../../loadouts/browser-page'
   import PlanItemBrowser from './PlanItemBrowser.svelte'
+  import { implantSetChanges, projectImplantSet, verifyImplantSet, type ImplantSet } from '../../loadouts/implant-sets'
   import { NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterReadProblem } from '../../characters/model'
   import { NO_SKILLS } from '../../engine/types'
   import { sameDraftValue } from '../../workbench/draft-values'
@@ -794,6 +795,27 @@
       owner.busy = false
     }
   }
+  async function installSet(set: ImplantSet, fill: boolean, sourceIsCurrent: () => boolean) {
+    if (editor.busy || !canInstallHere() || !sourceIsCurrent() || !implantSetChanges(editor.plan?.items ?? [], set, fill).length) return
+    const owner = editor, plan = owner.plan, client = workbench.catalogClient
+    const contents = JSON.stringify(plan), baseline = owner.baseline, baseRevision = owner.baseRevision
+    const sourceVersion = JSON.stringify(owner.sourceVersion), revision = library.revision
+    const current = plan ? $state.snapshot(plan) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
+    const stillCurrent = () => canInstallHere() && sourceIsCurrent() && owner === editor &&
+      workbench.catalogClient === client && owner.plan === plan && JSON.stringify(plan) === contents &&
+      owner.baseline === baseline && owner.baseRevision === baseRevision &&
+      JSON.stringify(owner.sourceVersion) === sourceVersion && library.revision === revision
+    owner.busy = true
+    status = null
+    try {
+      const verified = await verifyImplantSet(client, set)
+      if (!stillCurrent()) return
+      const next = verified ? projectImplantSet(current, set, fill) : null
+      if (!next) { status = { key: 'loadouts.setsUnavailable', params: {} }; return }
+      if (!plan) owner.baseRevision = revision
+      owner.plan = next
+    } finally { owner.busy = false }
+  }
   function persist(plans: LoadoutPlan[]) {
     if (blocked) return false
     const result = editor.commitSession(() => writePlans(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, plans))
@@ -953,6 +975,7 @@
     {/if}
   </aside>
   <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install} onitemdrag={beginItemDrag}
+    plan={editor.plan} {names} oninstallset={installSet}
     onnames={items => { for (const item of items) names[item.typeId] = item }} />
   <section class="plan-editor" bind:this={planEditor} aria-label={t('loadouts.name')} ondragover={overPlanItem} ondrop={dropPlanItem}>
     {#if editor.plan}

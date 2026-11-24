@@ -534,6 +534,7 @@ export interface MessageParams {
   'loadouts.folderInvalid': Record<string, never>
   'loadouts.folderWriteFailed': Record<string, never>
   'loadouts.implant': Record<string, never>
+  'loadouts.installItem': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
   'loadouts.itemCounts': { boosters: string | number; implants: string | number }
@@ -562,6 +563,17 @@ export interface MessageParams {
   'loadouts.searchItems': Record<string, never>
   'loadouts.sessionFailed': Record<string, never>
   'loadouts.sessionRestored': Record<string, never>
+  'loadouts.setAlready': Record<string, never>
+  'loadouts.setCounts': { install: string | number; replace: string | number }
+  'loadouts.setFill': Record<string, never>
+  'loadouts.setFull': Record<string, never>
+  'loadouts.setInstalled': { count: string | number }
+  'loadouts.setNoEmpty': Record<string, never>
+  'loadouts.setPreviewInstall': { name: string | number; slot: string | number }
+  'loadouts.setPreviewReplace': { name: string | number; previous: string | number; slot: string | number }
+  'loadouts.setTitle': { name: string | number }
+  'loadouts.setsLoading': Record<string, never>
+  'loadouts.setsUnavailable': Record<string, never>
   'loadouts.slot': { slot: string | number }
   'loadouts.slotMetadataUnavailable': Record<string, never>
   'loadouts.storageFailed': Record<string, never>
