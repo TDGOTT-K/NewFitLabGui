@@ -750,7 +750,7 @@
   "catalog.itemCount": "{count, plural, one {# item} other {# items}}",
   "loadouts.new": "New plan",
   "loadouts.sessionRestored": "Unsaved plan restored for this document session; not saved or applied.",
-  "loadouts.sessionFailed": "Cannot safely update the plan session cache. Current draft retained; unknown original data is not repaired or overwritten, and reload recovery is not assured.",
+  "loadouts.sessionFailed": "Cannot safely update the plan session cache. Original data is preserved. Draft recovery after reload is not assured.",
   "loadouts.name": "Plan name",
   "loadouts.clipboardCopy": "Copy",
   "loadouts.clipboardPaste": "Paste",

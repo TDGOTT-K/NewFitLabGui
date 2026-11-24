@@ -226,18 +226,37 @@ test('plan session: a cache quota failure leaves the new edit live and preserves
   expect(await libraryBytes(page)).toBe(saved)
 })
 for (const bad of ['malformed', 'advanced', 'wrong-owner', 'unavailable'] as const) {
-  test(`plan session: ${bad} session never repairs or overwrites originals`, async ({ page }, info) => {
+  test(`plan session: ${bad} cache preserves originals while the live editor can discard and Save`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     await seed(page, 'dark', bad)
     await page.goto('/#library'); const editor = await fitting(page)
-    await expect(editor).toContainText(t('en', 'loadouts.sessionFailed'))
+    const notice = editor.locator('.plan-session-status')
+    await expect(notice).toHaveText(t('en', 'loadouts.sessionFailed'))
     await expect(editor.locator('.plan-name-heading')).toHaveText('Saved Alpha')
-    if (bad !== 'unavailable') {
-      const raw = await sessionBytes(page, 'fitting')
-      await page.locator('.loadout-dialog .plan-list button').click()
-      expect(await sessionBytes(page, 'fitting')).toBe(raw)
-      await expect(editor.locator('.plan-name-heading')).toHaveText('Saved Alpha')
-    }
+    // Inspect fixture bytes even when the application's getItem is denied.
+    const originalCache = () => page.evaluate(key => sessionStorage[key], planSessionKey('fitting'))
+    const raw = await originalCache(), other = await sessionBytes(page, 'characters'), saved = await libraryBytes(page)
+    expect(raw).toBeTruthy()
+    expect(other).toBeTruthy()
+    await renamePlan(editor, 'en', 'Live draft to discard')
+    await page.locator('.loadout-dialog .plan-list button').click()
+    const confirmation = page.locator('.plan-confirm[open]')
+    await confirmation.getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
+    await expect(editor.locator('.plan-name-heading')).toHaveText('Live draft to discard')
+    await page.locator('.loadout-dialog .plan-list button').click()
+    await confirmation.getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+    await expect(editor.locator('.plan-name-heading')).toHaveText('Saved Alpha')
+    expect(await libraryBytes(page)).toBe(saved)
+    expect(await originalCache()).toBe(raw)
+    await renamePlan(editor, 'en', 'Live draft to save')
+    await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
+    await expect(editor.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.saved'))
+    await expect(notice).toHaveText(t('en', 'loadouts.sessionFailed'))
+    expect(JSON.parse((await libraryBytes(page))!)).toMatchObject({
+      revision: 8, plans: [{ id: 'alpha', name: 'Live draft to save', pilot: { profile: { levels: { 3300: 0 } } } }],
+    })
+    expect(await originalCache()).toBe(raw)
+    expect(await sessionBytes(page, 'characters')).toBe(other)
   })
 }
 test('native synthetic plan session: document reload restores; Cancel retains; final Discard ends that session only', async ({ baseURL }, info) => {

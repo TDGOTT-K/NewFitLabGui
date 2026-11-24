@@ -16,7 +16,7 @@ export class LoadoutDraft {
   sessionNotice = $state<Message | null>(null)
   private cache: PlanSessionCache | null = null
   private owner: PlanOwner = 'fitting'
-  private sessionBlocked = false
+  private recoveryUnavailable = false
   private quitSnapshot = $state<string | null>(null)
   get dirty() { return !!this.plan && JSON.stringify(this.plan) !== this.baseline }
   get blocksUnload() { return this.busy || (this.dirty && this.quitSnapshot !== JSON.stringify(this.plan)) }
@@ -28,14 +28,22 @@ export class LoadoutDraft {
   revokeQuitApproval() { this.quitSnapshot = null }
   connectSession(owner: PlanOwner, session: PlanSessionStorage, library: DraftStorage) {
     if (this.sessionReady) return
-    this.owner = owner; this.cache = new PlanSessionCache(session, owner)
-    const restored = this.cache.read()
+    this.owner = owner
+    const cache = new PlanSessionCache(session, owner)
+    const restored = cache.read()
     if ((restored.status === 'ok' && readPlans(library).status !== 'ok') ||
-      (restored.status !== 'ok' && restored.status !== 'empty')) { this.sessionBlocked = true; this.sessionFailure() }
-    else if (restored.status === 'ok' && !this.plan) {
-      this.plan = restored.data.plan; this.baseline = restored.data.baseline; this.baseRevision = restored.data.baseRevision
-      this.sourceVersion = restored.data.sourceVersion
-      this.sessionNotice = { key: 'loadouts.sessionRestored', params: {} } satisfies Message
+      (restored.status !== 'ok' && restored.status !== 'empty')) {
+      // Leave unreadable or unverified recovery bytes alone. A live draft can
+      // still use the regular saved library and its independent guards.
+      this.recoveryUnavailable = true
+      this.sessionFailure()
+    } else {
+      this.cache = cache
+      if (restored.status === 'ok' && !this.plan) {
+        this.plan = restored.data.plan; this.baseline = restored.data.baseline; this.baseRevision = restored.data.baseRevision
+        this.sourceVersion = restored.data.sourceVersion
+        this.sessionNotice = { key: 'loadouts.sessionRestored', params: {} } satisfies Message
+      }
     }
     this.sessionReady = true
   }
@@ -47,20 +55,19 @@ export class LoadoutDraft {
     } : null
   }
   cacheSession(value = this.sessionSnapshot()) {
-    if (!this.sessionReady || !this.cache || this.sessionBlocked || (!value && this.dirty)) return false
+    if (!this.cache || (!value && this.dirty)) return false
     const problem = value ? this.cache.write(value) : this.cache.retire()
     if (problem) this.sessionFailure()
     else if (!value || this.sessionNotice?.key === 'loadouts.sessionFailed') this.sessionNotice = null
     return !problem
   }
   retireSession() {
-    if (this.sessionBlocked) { this.sessionFailure(); return false }
+    if (this.recoveryUnavailable) return true
     if (this.cache?.retire()) { this.sessionFailure(); return false }
     this.sessionNotice = null
     return true
   }
   commitSession<T extends { ok: boolean }>(write: () => T): SessionCommitResult<T> {
-    if (this.sessionBlocked) { this.sessionFailure(); return { ok: false, reason: 'session-failed' } }
     const result = this.cache ? this.cache.commit(write) : write()
     if (!result.ok && 'reason' in result && result.reason === 'session-failed') this.sessionFailure()
     if (result.ok && 'sessionRetirementFailed' in result && result.sessionRetirementFailed) this.sessionFailure()
@@ -92,7 +99,7 @@ export class LoadoutDraft {
       this.plan = plan; this.baseline = JSON.stringify(plan); this.baseRevision = result.data.revision
       this.sourceVersion = planVersion(result.data, plan.id)
       this.revokeQuitApproval()
-      if (!('sessionRetirementFailed' in result && result.sessionRetirementFailed)) this.sessionNotice = null
+      if (!this.recoveryUnavailable && !('sessionRetirementFailed' in result && result.sessionRetirementFailed)) this.sessionNotice = null
     }
     return result
   }

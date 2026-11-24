@@ -750,7 +750,7 @@
   "catalog.itemCount": "{count, plural, other {# 件}}",
   "loadouts.new": "新建方案",
   "loadouts.sessionRestored": "已恢復此文檔會話的未保存方案；尚未保存或應用。",
-  "loadouts.sessionFailed": "無法安全更新方案會話緩存。當前草稿仍保留；未知原始數據不會被修復或覆蓋，無法保證重載恢復。",
+  "loadouts.sessionFailed": "無法安全更新方案會話緩存。原始數據已保留。無法保證重新加載後恢復草稿。",
   "loadouts.name": "方案名稱",
   "loadouts.clipboardCopy": "複製",
   "loadouts.clipboardPaste": "粘貼",

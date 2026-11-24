@@ -750,7 +750,7 @@
   "catalog.itemCount": "{count, plural, other {# 件}}",
   "loadouts.new": "新しいプラン",
   "loadouts.sessionRestored": "この文書セッションの未保存プランを復元しました。保存も適用もしていません。",
-  "loadouts.sessionFailed": "プランのセッションキャッシュを安全に更新できません。現在の下書きを保持しています。不明な元データは修復も上書きもしませんが、再読み込みでの復元は保証されません。",
+  "loadouts.sessionFailed": "プランのセッションキャッシュを安全に更新できません。元のデータは保持されます。再読み込み後の下書きの復元は保証されません。",
   "loadouts.name": "プラン名",
   "loadouts.clipboardCopy": "コピー",
   "loadouts.clipboardPaste": "貼り付け",

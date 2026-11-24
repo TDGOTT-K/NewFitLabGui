@@ -75,7 +75,7 @@ it('retains unparsable original bytes and ignores unrelated legacy personal keys
   const key = planSessionKey('fitting'), storage = memory({ [key]: '{broken', 'fitlab-loadout-draft': 'private-unread' })
   const draft = new LoadoutDraft(); draft.connectSession('fitting', storage, library()); draft.cacheSession()
   assert.equal(draft.plan, null); assert.equal(draft.sessionNotice?.key, 'loadouts.sessionFailed')
-  assert.equal(draft.retireSession(), false); assert.equal(storage.calls.length, 0); assert.equal(storage.getItem(key), '{broken')
+  assert.equal(draft.retireSession(), true); assert.equal(storage.calls.length, 0); assert.equal(storage.getItem(key), '{broken')
   const empty = new LoadoutDraft(); empty.connectSession('characters', storage, library()); assert.equal(empty.plan, null)
 })
 it('read-before-write lease never replaces bytes changed by a different owner of the exact key', () => {
@@ -100,7 +100,7 @@ for (const failure of ['corrupt', 'unavailable'] as const) it(`does not hydrate/
   if (failure === 'corrupt') disk.data.set(LOADOUT_KEY, 'broken saved library')
   else disk.fail = 'get'
   const draft = new LoadoutDraft(); draft.connectSession('fitting', storage, disk); draft.cacheSession()
-  assert.equal(draft.plan, null); assert.equal(draft.retireSession(), false)
+  assert.equal(draft.plan, null); assert.equal(draft.retireSession(), true)
   assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.equal(storage.calls.length, 0)
 })
 for (const saved of [false, true]) it(`explicit Save retires only the ${saved ? 'saved' : 'new'} owner and acknowledges the new clean revision`, () => {
