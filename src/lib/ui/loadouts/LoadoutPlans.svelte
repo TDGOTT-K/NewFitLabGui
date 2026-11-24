@@ -19,8 +19,11 @@
   import { sameDraftValue } from '../../workbench/draft-values'
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
   import { planItemCounts } from '../../loadouts/summary'
-  import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, projectPlanTree, readPlanLayout,
-    remapPlanFolder, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit } from '../../loadouts/layout'
+  import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, planOrderRanks, planTreeEntries, projectPlanTree, readPlanLayout,
+    remapPlanFolder, planFolderKey, planRowKey, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit,
+    type PlanLayoutKey } from '../../loadouts/layout'
+  import { planRelocator, relocateSavedPlan, type PlanDragOrigin, type PlanDropIntent } from '../../loadouts/relocate'
+  import { planLibraryDrag } from './plan-library-drag'
   import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
   import type { SessionCommitResult } from '../../loadouts/session'
 
@@ -85,6 +88,14 @@
   const hasSavedVersion = $derived(editor.baseline !== '')
   const planTree = $derived(projectPlanTree(library.plans, layout, planSearch))
   const filteringPlans = $derived(!!planSearch.trim())
+  const planRanks = $derived(planOrderRanks(layout))
+  const canDrag = $derived(canOrganize && !filteringPlans && !folderEdit && !naming && !clipboardBusy)
+  let dragOrigin: PlanDragOrigin | null = null
+  let dragOwner: typeof editor | undefined
+  let previewMove: ReturnType<typeof planRelocator> | undefined
+  let hold = $state<{ x: number; y: number; progress: number } | null>(null)
+  let dropLine = $state<{ left: number; top: number; width: number } | null>(null)
+  const pixels = (value: number) => value + 'px'
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
   function refreshPilots() {
@@ -120,6 +131,48 @@
     layout = read.status === 'ok' ? read.data : null
     layoutProblem = read.status === 'corrupt' ? { key: 'loadouts.layoutCorrupt', params: {} } satisfies Message
       : read.status === 'unavailable' ? { key: 'loadouts.layoutUnavailable', params: {} } satisfies Message : null
+  }
+  function startLibraryDrag(source: PlanLayoutKey) {
+    if (!canDrag || confirmDialog?.open || folderMenu?.matches(':popover-open') ||
+        rowMenu?.matches(':popover-open') || actionsMenu?.matches(':popover-open')) return false
+    dragOrigin = { source, layout: $state.snapshot(layout), library: $state.snapshot(library) }
+    dragOwner = editor
+    previewMove = planRelocator(dragOrigin.library.plans, dragOrigin.layout)
+    return true
+  }
+  function validLibraryDrop(intent: PlanDropIntent) {
+    return !!(dragOrigin && dragOwner === editor && canDrag && previewMove?.(dragOrigin.source, intent).status === 'saved')
+  }
+  function moveLibraryRow(intent: PlanDropIntent) {
+    if (!dragOrigin || !validLibraryDrop(intent)) return
+    const result = relocateSavedPlan(storage, dragOrigin, intent)
+    if (result.status === 'saved') {
+      const previous = dragOrigin.source
+      const stillOpen = previous.startsWith('f:') && previous !== result.moved
+        ? openFolders.map(path => remapPlanFolder(path, previous.slice(2), result.moved.slice(2))) : openFolders
+      openFolders = [...new Set([...stillOpen, result.destination])]
+      layout = result.data
+      folderNotice = null
+    } else if (result.status === 'conflict') {
+      refreshLayout()
+      folderNotice = { key: 'loadouts.conflict', params: {} }
+    } else if (result.status !== 'unchanged') {
+      folderNotice = result.status === 'invalid' ? invalidFolderName : folderWriteFailed
+    }
+  }
+  const libraryDrag = {
+    enabled: () => canDrag && !confirmDialog?.open,
+    start: startLibraryDrag,
+    validate: validLibraryDrop,
+    commit: moveLibraryRow,
+    hold: (value: typeof hold) => { hold = value },
+    mark: (row: HTMLElement, intent: PlanDropIntent) => {
+      if (intent.mode === 'inside') return
+      const bounds = row.getBoundingClientRect()
+      dropLine = { left: bounds.left, top: intent.mode === 'before' ? bounds.top : bounds.bottom, width: bounds.width }
+    },
+    clear: () => { dropLine = null },
+    end: () => { dragOrigin = null; dragOwner = undefined; previewMove = undefined },
   }
   function toggleFolder(event: MouseEvent, path: string) {
     event.preventDefault()
@@ -722,10 +775,10 @@
       }} />
   {/if}
 {/snippet}
-{#snippet planRows(plans: LoadoutPlan[])}
-  {#each plans as plan (plan.id)}
+{#snippet planRow(plan: LoadoutPlan)}
     {@const counts = planItemCounts(plan.items)}
     <button data-plan-id={plan.id} class:selected={editor.plan?.id === plan.id} aria-pressed={editor.plan?.id === plan.id}
+      data-plan-drag-key={planRowKey(plan.id)} draggable={canDrag}
       aria-haspopup="menu" aria-expanded={rowOpen && rowContext?.origin.dataset.planId === plan.id}
       oncontextmenu={event => openRowMenu(event, plan)} onkeydown={event => {
         if (!event.isComposing && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) openRowMenu(event, plan)
@@ -734,27 +787,33 @@
       <span class="plan-entry-name" translate="no" title={plan.name}>{plan.name}</span>
       <small class="plan-entry-counts">{t('loadouts.itemCounts', counts)}</small>
     </button>
+{/snippet}
+{#snippet treeRows(folders: PlanFolder[], plans: LoadoutPlan[], depth: number)}
+  {#each planTreeEntries(folders, plans, planRanks) as entry (entry.key)}
+    {#if 'folder' in entry}
+      {@render folderRow(entry.folder, depth)}
+    {:else}
+      {@render planRow(entry.plan)}
+    {/if}
   {/each}
 {/snippet}
-{#snippet folderRows(folders: PlanFolder[], depth: number)}
-  {#each folders as folder (folder.path)}
+{#snippet folderRow(folder: PlanFolder, depth: number)}
     <details class="plan-tree-group" data-folder-path={folder.path} open={filteringPlans || openFolders.includes(folder.path)}>
-      <summary data-plan-folder={folder.path} aria-haspopup="menu"
+      <summary data-plan-folder={folder.path} aria-haspopup="menu" data-plan-drag-key={planFolderKey(folder.path)} draggable={canDrag}
         onclick={event => toggleFolder(event, folder.path)}
         oncontextmenu={event => openFolderMenu(event, folder.path, event.currentTarget)}
         onkeydown={event => folderContextKey(event, folder.path)}><span translate="no">{folder.name}</span></summary>
       {#if folderEdit?.anchor === folder.path}{@render inlineFolderInput()}{/if}
       <div class="plan-tree-children" class:deep={depth >= 4}>
-        {@render folderRows(folder.folders, depth + 1)}
-        {@render planRows(folder.plans)}
+        {@render treeRows(folder.folders, folder.plans, depth + 1)}
         {#if !folder.folders.length && !folder.plans.length}<span class="plan-tree-empty">{t('loadouts.emptyFolder')}</span>{/if}
       </div>
     </details>
-  {/each}
 {/snippet}
 
 <div class="loadout-plans" aria-busy={editor.busy}>
   <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')} oncopy={copyEvent} onpaste={pasteEvent}
+    use:planLibraryDrag={libraryDrag}
     oncontextmenu={event => {
       if (event.target instanceof Element && !event.target.closest('button,input,summary,.plan-tree-group')) {
         openFolderMenu(event, '', folderRootButton)
@@ -772,11 +831,14 @@
       <div class="plan-list">
         {#if planTree.ungrouped.length}
           <details class="plan-tree-group" data-folder-path="" open={filteringPlans || openFolders.includes('')}>
-            <summary onclick={event => toggleFolder(event, '')}>{t('loadouts.ungrouped')}</summary>
-            <div class="plan-tree-children">{@render planRows(planTree.ungrouped)}</div>
+            <summary data-plan-drag-key="f:" onclick={event => toggleFolder(event, '')}>{t('loadouts.ungrouped')}</summary>
+            <div class="plan-tree-children">{@render treeRows([], planTree.ungrouped, 0)}</div>
           </details>
         {/if}
-        {@render folderRows(planTree.folders, 0)}
+        {@render treeRows(planTree.folders, [], 0)}
+        {#if !filteringPlans && (planTree.ungrouped.length || planTree.folders.length)}
+          <div class="plan-library-blank" data-plan-drag-blank aria-hidden="true"></div>
+        {/if}
         {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
       </div>
     {/key}
@@ -785,6 +847,14 @@
     {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
     {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
+    {#if canDrag && hold}
+      <div class="plan-drag-hold" aria-hidden="true" style:left={pixels(hold.x + 14)} style:top={pixels(hold.y + 14)}
+        class:ready={hold.progress === 1} style:--hold-progress={hold.progress}></div>
+    {/if}
+    {#if canDrag && dropLine}
+      <div class="plan-drag-line" aria-hidden="true" style:left={pixels(dropLine.left)} style:top={pixels(dropLine.top)}
+        style:width={pixels(dropLine.width)}></div>
+    {/if}
   </aside>
   <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install}
     onnames={items => { for (const item of items) names[item.typeId] = item }} />
@@ -907,6 +977,17 @@
   .plan-folder-notice { color: var(--danger); }
   .plan-list { margin-top: 10px; max-height: 400px; overflow: auto; }
   .plan-list button { width: 100%; text-align: left; }
+  .plan-library-blank { min-height: 12px; }
+  .plan-library :global([data-plan-drag-key][draggable=true]) { cursor: grab; }
+  .plan-drag-hold, .plan-drag-line { position: fixed; z-index: 3; pointer-events: none; }
+  .plan-drag-hold { width: 20px; height: 20px; border-radius: 50%;
+    background: conic-gradient(var(--accent) calc(var(--hold-progress) * 1turn), var(--line) 0); }
+  .plan-drag-hold::after { content: ''; position: absolute; inset: 3px; border-radius: inherit; background: var(--bg); }
+  .plan-drag-hold.ready::after { background: var(--row); }
+  .plan-drag-line { border-top: 2px dashed var(--accent); }
+  .plan-library :global([data-plan-drop-intent=inside]), .plan-library:global([data-plan-drop-intent=inside]) {
+    outline: 2px solid var(--accent); outline-offset: -2px;
+  }
   .plan-tree-group { margin: 0; min-width: 0; }
   .plan-tree-group > summary { padding: 7px 6px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
   .plan-tree-group > summary::marker { color: var(--accent); }

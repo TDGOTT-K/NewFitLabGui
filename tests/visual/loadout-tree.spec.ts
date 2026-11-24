@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { _electron, expect, test, type Page } from '@playwright/test'
+import { _electron, expect, test, type Locator, type Page } from '@playwright/test'
 import { PLAN_LAYOUT_KEY, type PlanLayout } from '../../src/lib/loadouts/layout'
 import { LOADOUT_KEY, type LoadoutLibrary } from '../../src/lib/loadouts/model'
 import { planSessionKey } from '../../src/lib/loadouts/session'
@@ -379,5 +379,187 @@ test('saved-plan folder changes from Characters survive Electron restart and fit
     await expect(folder(page, 'Operations/Sub').locator('[data-plan-id="gamma"]')).toBeVisible()
     await expect(folder(page, 'Fleet')).toHaveCount(0)
     expect(await records(page)).toEqual([JSON.stringify(library), JSON.stringify(organized)])
+  })
+})
+
+const dragLayout: PlanLayout = { ...layout, assignments: [{ planId: 'gamma', path: 'Fleet/Sub' }] }
+const rootRows = (panel: Locator) => panel.locator('details[data-folder-path=""] [data-plan-id]')
+const idsOf = (rows: Locator) => rows.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-plan-id')))
+const summaryOf = (panel: Locator, path: string) => panel.locator(`summary[data-plan-folder="${path}"]`)
+
+async function beginDrag(page: Page, panel: Locator, from: Locator) {
+  await expect(from).toHaveAttribute('draggable', 'true')
+  await from.scrollIntoViewIfNeeded()
+  const start = (await from.boundingBox())!
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+  await page.mouse.down()
+  await expect(panel.locator('.plan-drag-hold.ready')).toBeVisible()
+  await page.mouse.move(start.x + start.width / 2 + 9, start.y + start.height / 2, { steps: 3 })
+}
+
+async function aimDrag(page: Page, target: Locator, ratio: number) {
+  const box = (await target.boundingBox())!
+  const x = box.x + box.width / 2, y = box.y + box.height * ratio
+  await page.mouse.move(x, y, { steps: 8 })
+  await page.mouse.move(x + 1, y)
+}
+
+async function dragRow(page: Page, panel: Locator, from: Locator, target: Locator, mode: 'before' | 'after' | 'inside') {
+  await beginDrag(page, panel, from)
+  await aimDrag(page, target, mode === 'before' ? .18 : mode === 'after' ? .82 : .5)
+  await expect(target).toHaveAttribute('data-plan-drop-intent', mode)
+  await page.mouse.up()
+  await expect(panel.locator('[data-plan-drop-intent]')).toHaveCount(0)
+}
+
+test('held saved-plan rows reorder, move and preserve both editors and the applied fit', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await seed(page, 'en', 'dark', JSON.stringify(dragLayout))
+  await page.goto('/#library'); await open(page)
+  const panel = page.locator('.loadout-dialog')
+  const alpha = plan(page, 'alpha'), beta = plan(page, 'beta')
+  const fleet = summaryOf(panel, 'Fleet'), hangar = summaryOf(panel, 'Empty Bay')
+  await renamePlan(panel, 'en', 'Independent fitting draft')
+  const owners = (setup = false) => page.evaluate(async initialize => {
+    const draftsPath = '/src/lib/loadouts/draft.svelte.ts', fitPath = '/src/lib/workbench/store.svelte.ts'
+    const { loadoutDrafts }: typeof import('../../src/lib/loadouts/draft.svelte') = await import(/* @vite-ignore */ draftsPath)
+    const { workbench }: { workbench: { fitting: { appliedPlan: unknown }; snapshot(): unknown } } =
+      await import(/* @vite-ignore */ fitPath)
+    if (initialize) {
+      loadoutDrafts.characters.plan = { id: 'other', name: 'Independent Characters draft', items: [],
+        pilot: { name: 'Captured pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } } }
+      workbench.fitting.appliedPlan = { plan: { id: 'beta', name: 'Beta', items: [{ typeId: 19540, kind: 'implant', slot: 1 }] },
+        customized: false, source: { created: 0, changed: 0 } }
+    }
+    return JSON.parse(JSON.stringify({ fitting: workbench.snapshot(), drafts: Object.values(loadoutDrafts).map(draft => ({
+      plan: draft.plan, dirty: draft.dirty, baseRevision: draft.baseRevision, baseline: draft.baseline, source: draft.sourceVersion,
+    })) }))
+  }, setup)
+  const ownersBefore = await owners(true)
+  const before = await unchanged(page)
+  await dragRow(page, panel, beta, alpha, 'before')
+  expect(await idsOf(rootRows(panel))).toEqual(['beta', 'alpha'])
+  await dragRow(page, panel, beta, alpha, 'after')
+  expect(await idsOf(rootRows(panel))).toEqual(['alpha', 'beta'])
+  await expect(alpha).toHaveAttribute('aria-pressed', 'true')
+  await expect(beta).toHaveAttribute('aria-pressed', 'false')
+  await dragRow(page, panel, hangar, fleet, 'before')
+  await expect(panel.locator('.plan-list > details[data-folder-path]:nth-child(2) > summary')).toHaveAttribute('data-plan-folder', 'Empty Bay')
+  await dragRow(page, panel, beta, fleet, 'inside')
+  await expect(folder(page, 'Fleet').locator('[data-plan-id="beta"]')).toBeVisible()
+  const sub = summaryOf(panel, 'Fleet/Sub')
+  await dragRow(page, panel, sub, hangar, 'inside')
+  await expect(summaryOf(panel, 'Empty Bay/Sub')).toBeVisible()
+  await dragRow(page, panel, beta, panel.locator('[data-plan-drag-blank]'), 'inside')
+  expect(await idsOf(rootRows(panel))).toEqual(['alpha', 'beta'])
+  const after = await unchanged(page)
+  const data = JSON.parse(after.layout) as PlanLayout
+  expect(data.revision).toBe(dragLayout.revision + 6)
+  expect(data.assignments).toEqual([{ planId: 'gamma', path: 'Empty Bay/Sub' }, { planId: 'beta', path: '' }])
+  expect(after).toEqual({ ...before, layout: after.layout,
+    writes: [...before.writes, ...Array(6).fill(PLAN_LAYOUT_KEY)] })
+  expect(await owners()).toEqual(ownersBefore)
+  await expect(alpha).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.locator('.plan-name-row h2')).toHaveText('Independent fitting draft')
+})
+
+test('search, fast movement, cancellation and write refusal preserve the original plan order', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await seed(page, 'en', 'light', JSON.stringify(dragLayout)); await page.goto('/#library'); await open(page)
+  const panel = page.locator('.loadout-dialog'), alpha = plan(page, 'alpha'), beta = plan(page, 'beta')
+  const search = panel.getByRole('textbox', { name: t('en', 'characters.searchPlans'), exact: true })
+  const before = await unchanged(page)
+  await search.fill('a')
+  await expect(beta).toHaveAttribute('draggable', 'false')
+  await search.clear()
+  const source = (await beta.boundingBox())!
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+  await page.mouse.down()
+  await aimDrag(page, alpha, .2)
+  await page.mouse.up()
+  expect(await idsOf(rootRows(panel))).toEqual(['alpha', 'beta'])
+  await beginDrag(page, panel, beta); await aimDrag(page, alpha, .18)
+  await expect(alpha).toHaveAttribute('data-plan-drop-intent', 'before')
+  await page.keyboard.press('Escape'); await page.mouse.up()
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('[data-plan-drop-intent]')).toHaveCount(0)
+  expect(await unchanged(page)).toEqual(before)
+  // Chord the right button during the hold and release off the row.
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+  await page.mouse.down()
+  await expect(panel.locator('.plan-drag-hold.ready')).toBeVisible()
+  await page.mouse.down({ button: 'right' })
+  await expect(panel.locator('.plan-drag-hold')).toHaveCount(0)
+  await page.mouse.up({ button: 'right' })
+  await aimDrag(page, alpha, .18)
+  await page.mouse.up()
+  await expect(panel.getByRole('menu')).toHaveCount(0)
+  expect(await unchanged(page)).toEqual(before)
+  await page.evaluate(key => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function(k, value) {
+      if (k === key) throw new Error('synthetic layout write refusal')
+      set.call(this, k, value)
+    }
+  }, PLAN_LAYOUT_KEY)
+  await dragRow(page, panel, beta, alpha, 'before')
+  await expect(panel.locator('.plan-folder-notice')).toHaveText(t('en', 'loadouts.folderWriteFailed'))
+  expect(await idsOf(rootRows(panel))).toEqual(['alpha', 'beta'])
+  expect(await unchanged(page)).toEqual(before)
+})
+
+test('dragging at the saved-plan list edge scrolls without writing until drop', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  const tallerLayout = { ...dragLayout, folders: [...dragLayout.folders,
+    ...Array.from({ length: 20 }, (_, index) => 'Warehouse ' + index)] }
+  await seed(page, 'en', 'dark', JSON.stringify(tallerLayout))
+  await page.goto('/#library'); await open(page)
+  const panel = page.locator('.loadout-dialog')
+  const list = panel.locator('.plan-list')
+  const before = await unchanged(page)
+  await beginDrag(page, panel, plan(page, 'beta'))
+  const box = (await list.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 8, { steps: 8 })
+  await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(40)
+  expect(await unchanged(page)).toEqual(before)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(list.locator('[data-plan-drop-intent]')).toHaveCount(0)
+  expect(await unchanged(page)).toEqual(before)
+})
+
+test('saved-plan drag order from Characters survives Electron restart and fitting reentry', async ({ baseURL }, info) => {
+  test.skip(info.project.name !== 'new')
+  const directory = mkdtempSync(join(tmpdir(), 'newfitlab-plan-drag-native-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
+    value !== undefined && !['ELECTRON_RUN_AS_NODE', 'FITLAB_ENGINE_DLL', 'FITLAB_MARKET_CONSENT'].includes(key))) as Record<string, string>
+  env.FITLAB_DEV_URL = baseURL!; env.FITLAB_GUI_DATA_ROOT = directory
+  env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_plan_drag_synthetic_engine__'
+  const launch = () => _electron.launch({ args: ['.'], env })
+  const records = (page: Page) => page.evaluate(({ plans, layout }) => [localStorage.getItem(plans), localStorage.getItem(layout)],
+    { plans: LOADOUT_KEY, layout: PLAN_LAYOUT_KEY })
+  const saved = await runOwnedElectron(launch, async app => {
+    const page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await seed(page, 'en', 'dark', JSON.stringify(dragLayout))
+    await page.goto(new URL('/#characters', baseURL).href)
+    await page.reload()
+    await page.locator('#plans-tab').click()
+    const panel = page.locator('#plans-panel'), beta = panel.locator('[data-plan-id="beta"]'), alpha = panel.locator('[data-plan-id="alpha"]')
+    await dragRow(page, panel, beta, alpha, 'before')
+    expect(await idsOf(rootRows(panel))).toEqual(['beta', 'alpha'])
+    await expect(alpha).toHaveAttribute('aria-pressed', 'true')
+    const stored = await records(page)
+    expect(stored[0]).toBe(JSON.stringify(library))
+    expect(JSON.parse(stored[1]!).revision).toBe(dragLayout.revision + 1)
+    return stored
+  })
+  await runOwnedElectron(launch, async app => {
+    const page = await app.firstWindow()
+    await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await page.goto(new URL('/#library', baseURL).href); await open(page)
+    expect(await idsOf(rootRows(page.locator('.loadout-dialog')))).toEqual(['beta', 'alpha'])
+    await expect(plan(page, 'alpha')).toHaveAttribute('aria-pressed', 'true')
+    expect(await records(page)).toEqual(saved)
   })
 })
