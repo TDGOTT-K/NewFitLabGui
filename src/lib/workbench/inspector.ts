@@ -10,7 +10,7 @@ export interface InspectorEvaluation {
 }
 
 /** Same safe-code policy as the legacy Host boundary; never retain process text/data. */
-function failure(cause: unknown): Message {
+export function inspectorFailure(cause: unknown): Message {
   if (!(cause instanceof HostClientError)) return { key: 'inspector.evaluationFailed', params: {} } satisfies Message
   const code = typeof cause.code === 'number' ? String(cause.code)
     : /^[A-Z_]+$/.test(cause.code) ? cause.code : 'ENGINE_FAILURE'
@@ -35,6 +35,6 @@ export async function evaluateInspector(client: EngineClient, input: FitInput): 
       (!Object.keys(result.stats).length && !Object.values(result.items).some(item => Object.keys(item).length))
     return { status: unavailable ? 'unavailable' : 'received', result: disconnected || unavailable && !result.issues.length ? null : result }
   } catch (cause) {
-    return { status: 'unavailable', result: null, error: failure(cause) }
+    return { status: 'unavailable', result: null, error: inspectorFailure(cause) }
   }
 }

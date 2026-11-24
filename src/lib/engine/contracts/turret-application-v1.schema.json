@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:turret-application-v1",
+  "title": "Selected projectile initial-cycle statistical mean before resistances, NOT runtime damage",
+  "$defs": {
+    "modulePath": {"type": "string", "pattern": "^(high|med|low|rig|sub):(0|[1-9][0-9]*)$"},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["signatureRadiusMeters", "rangeMeters", "angularSpeedRadPerSecond"],
+      "properties": {
+        "signatureRadiusMeters": {"type": "number", "exclusiveMinimum": 0, "maximum": 1.7976931348623157e308},
+        "rangeMeters": {"type": "number", "minimum": 0, "maximum": 1.7976931348623157e308,
+          "description": "Direct pinned-reference surface separation scalar; no radius conversion."},
+        "angularSpeedRadPerSecond": {"type": "number", "minimum": 0, "maximum": 1.7976931348623157e308}
+      }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "fit", "modulePath", "target"],
+      "properties": {
+        "schemaVersion": {"const": "turret-application-v1"},
+        "fit": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/request"},
+        "modulePath": {"$ref": "#/$defs/modulePath"},
+        "target": {"$ref": "#/$defs/target"}
+      }
+    },
+    "damage": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["em", "thermal", "kinetic", "explosive", "total"],
+      "properties": {
+        "em": {"type": "number", "minimum": 0}, "thermal": {"type": "number", "minimum": 0},
+        "kinetic": {"type": "number", "minimum": 0}, "explosive": {"type": "number", "minimum": 0},
+        "total": {"type": "number", "minimum": 0}
+      }
+    },
+    "nullableNumber": {"type": ["number", "null"], "minimum": 0},
+    "source": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["moduleTypeId", "chargeTypeId", "state", "effectId"],
+      "properties": {
+        "moduleTypeId": {"type": "integer", "minimum": 1},
+        "chargeTypeId": {"type": ["integer", "null"], "minimum": 1},
+        "state": {"enum": ["offline", "online", "active", "overload"]},
+        "effectId": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "attributes": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["trackingRadPerSecond", "signatureResolutionMeters", "optimalMeters", "falloffMeters",
+        "cycleSeconds", "damageMultiplier", "chargeDamage", "provenance"],
+      "properties": {
+        "trackingRadPerSecond": {"type": "number", "exclusiveMinimum": 0},
+        "signatureResolutionMeters": {"type": "number", "exclusiveMinimum": 0},
+        "optimalMeters": {"type": "number", "minimum": 0},
+        "falloffMeters": {"type": "number", "minimum": 0},
+        "cycleSeconds": {"type": "number", "exclusiveMinimum": 0},
+        "damageMultiplier": {"type": "number", "exclusiveMinimum": 0},
+        "chargeDamage": {"allOf": [{"$ref": "#/$defs/damage"}, {"type": "object"}]},
+        "provenance": {"type": "array", "minItems": 10, "maxItems": 10, "items": {
+          "type": "object", "additionalProperties": false, "required": ["path", "attributeId", "value", "origin"],
+          "properties": {
+            "path": {"type": "string"}, "attributeId": {"type": "integer", "minimum": 1},
+            "value": {"type": "number"}, "origin": {"enum": ["finalAttribute", "sdeDefault"]}
+          }
+        }}
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "scope", "cyclePolicy",
+        "rangeConvention", "angularConvention", "referenceRevision", "assumptions", "units", "modulePath", "target",
+        "status", "unavailableReason", "source", "attributes", "hitProbability", "meanDamageMultiplier",
+        "expectedShot", "expectedHpPerSecond", "issues"],
+      "properties": {
+        "schemaVersion": {"const": "turret-application-v1"}, "engineVersion": {"type": "string"},
+        "dataBuild": {"type": "integer"}, "dataSourceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "scope": {"const": "selectedProjectileTurretBeforeResistances"},
+        "cyclePolicy": {"const": "initialCycleIgnoreReload"},
+        "rangeConvention": {"const": "directReferenceSurfaceSeparation"},
+        "angularConvention": {"const": "explicitRelativeAngularSpeed"},
+        "referenceRevision": {"const": "075d5c4585b48de6401cb52f74c679c6f994cf19"},
+        "assumptions": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "units": {"type": "object", "additionalProperties": false,
+          "required": ["distance", "angularSpeed", "cycle", "damage", "rate"], "properties": {
+            "distance": {"const": "m"}, "angularSpeed": {"const": "rad/s"}, "cycle": {"const": "s"},
+            "damage": {"const": "HP"}, "rate": {"const": "HP/s"}
+          }},
+        "modulePath": {"$ref": "#/$defs/modulePath"}, "target": {"$ref": "#/$defs/target"},
+        "status": {"enum": ["available", "unsupportedFamily", "inactive", "unloaded", "notAdmitted", "unavailable"]},
+        "unavailableReason": {"type": ["string", "null"]}, "source": {"$ref": "#/$defs/source"},
+        "attributes": {"$ref": "#/$defs/attributes"},
+        "hitProbability": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "meanDamageMultiplier": {"$ref": "#/$defs/nullableNumber"},
+        "expectedShot": {"$ref": "#/$defs/damage"}, "expectedHpPerSecond": {"$ref": "#/$defs/damage"},
+        "issues": {"type": "array", "items": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/issue"}}
+      },
+      "allOf": [{
+        "if": {"properties": {"status": {"const": "available"}}},
+        "then": {"properties": {
+          "unavailableReason": {"type": "null"}, "source": {"type": "object", "properties": {
+            "effectId": {"const": 34}, "chargeTypeId": {"type": "integer"},
+            "state": {"enum": ["active", "overload"]}}},
+          "attributes": {"type": "object"}, "hitProbability": {"type": "number"},
+          "meanDamageMultiplier": {"type": "number"}, "expectedShot": {"type": "object"},
+          "expectedHpPerSecond": {"type": "object"}
+        }},
+        "else": {"properties": {
+          "unavailableReason": {"type": "string", "minLength": 1}, "attributes": {"type": "null"},
+          "hitProbability": {"type": "null"}, "meanDamageMultiplier": {"type": "null"},
+          "expectedShot": {"type": "null"}, "expectedHpPerSecond": {"type": "null"}
+        }}
+      }]
+    }
+  }
+}

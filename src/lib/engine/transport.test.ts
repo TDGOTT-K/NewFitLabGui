@@ -92,12 +92,31 @@ describe('Electron main stdio lifecycle', () => {
 })
 
 describe('narrow main IPC boundary', () => {
+  it('routes explicit read and analysis operations through IPC and stdio', async () => {
+    const operations = { capacitorUsage: 'fit.capacitorUsage', capacitorAverage: 'fit.capacitorAverage',
+      capacitorDiscrete: 'fit.capacitorDiscrete', turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
+      catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
+      projectSkillPoints: 'skills.projectPoints', adjustSkillPrerequisites: 'skills.adjustPrerequisites',
+      analyzePlan: 'plan.analyze' }
+    const ipc = { handle: vi.fn() }, h = harness()
+    registerHostIpc(ipc, h.transport, () => true)
+    const handler = ipc.handle.mock.calls[0]![1]
+    for (const [operation, method] of Object.entries(operations)) {
+      const params = { syntheticProtocolControl: operation }, pending = handler({}, operation, params)
+      const request = h.requests().at(-1)!
+      expect(request.method).toBe(method); expect(request.params).toEqual(params)
+      h.reply(request.id, { method })
+      expect(await pending).toEqual({ ok: true, result: { method } })
+    }
+    expect(h.spawn).toHaveBeenCalledTimes(1)
+  })
   it('allows fixed operations only from the registered main frame, preserving stable fault codes', async () => {
     const ipc = { handle: vi.fn() }, transport = { request: vi.fn(async () => ({ value: true })) }
     registerHostIpc(ipc, transport, (event: { trusted: boolean }) => event.trusted)
     const handler = ipc.handle.mock.calls[0]![1]
     expect(ipc.handle.mock.calls[0]![0]).toBe('fitlab:engine')
     expect(await handler({ trusted: false }, 'engineInfo', {})).toMatchObject({ ok: false, error: { code: 'IPC_DENIED' } })
+    expect(await handler({ trusted: false }, 'analyzePlan', {})).toMatchObject({ ok: false, error: { code: 'IPC_DENIED' } })
     expect(await handler({ trusted: true }, 'toString', {})).toMatchObject({ ok: false, error: { code: 'IPC_DENIED' } })
     expect(transport.request).not.toHaveBeenCalled()
     expect(await handler({ trusted: true }, 'engineInfo', {})).toEqual({ ok: true, result: { value: true } })

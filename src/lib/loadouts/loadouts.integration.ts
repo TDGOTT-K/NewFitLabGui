@@ -16,6 +16,11 @@ const { registerHostIpc } = require('../../../desktop/host-ipc.cjs')
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('../../../desktop/personal-fits.cjs')
 const lock = require('../../../tools/host-artifact-lock.json')
 
+async function openPlanManager(page: Page) {
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
+}
+
 // Actual pinned stdio and production persistence/UI under headless Chromium.
 // The test bridge is not native preload/security/focus/pack acceptance.
 it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs', async () => {
@@ -82,14 +87,22 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('function')
     await createPersonalFit(page)
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(baseline.stats['hp.shield']))
-    await page.locator('#implant-config').click()
+    await openPlanManager(page)
     const dialog = page.locator('.loadout-dialog'), editor = dialog.locator('.plan-editor')
-    for (const [typeId, name] of [[19540, 'High-grade Snake Alpha'], [9950, 'Standard Blue Pill Booster']] as const) {
+    for (const [typeId, name, kind] of [[19540, 'High-grade Snake Alpha', 'implant'], [9950, 'Standard Blue Pill Booster', 'booster']] as const) {
+      await dialog.locator('.plan-browser-tabs').getByRole('button', { name: t('en', `loadouts.${kind}`), exact: true }).click()
       await dialog.getByRole('textbox', { name: t('en', 'loadouts.searchItems') }).fill(name)
       await dialog.locator(`[data-type-id="${typeId}"]`).click()
     }
     await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(2)
-    await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Public fixture basic plan')
+    const rename = editor.getByRole('button', { name: t('en', 'loadouts.editName'), exact: true })
+    await rename.click()
+    const name = editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })
+    await browserExpect(name).toBeFocused()
+    await name.fill('  Public fixture basic plan  ')
+    await name.press('Enter')
+    await browserExpect(editor.locator('.plan-name-row h2')).toHaveText('Public fixture basic plan')
+    await browserExpect(rename).toBeFocused()
     await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
     await browserExpect(editor).toContainText(t('en', 'loadouts.saved'))
     await mkdir(output, { recursive: true })
@@ -117,10 +130,44 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     expect(reloaded).toEqual(savedReply)
     const after = decodeFitResult(await transport.request('fit.evaluate', saved.request))
     expect(after).toEqual(actual)
-    await page.locator('#implant-config').click()
+    await openPlanManager(page)
     await dialog.locator('.plan-list button').click()
     await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(2)
+    await browserExpect(editor.locator('.plan-name-row h2')).toHaveText('Public fixture basic plan')
     await page.screenshot({ path: resolve(output, 'loadout-real-reopened.png') })
+    await page.keyboard.press('Escape')
+    await browserExpect(dialog).not.toBeVisible()
+    const picker = page.locator('#plan-picker')
+    await page.locator('#implant-config').click()
+    await picker.locator('.loadout-clear').click()
+    await browserExpect(picker).not.toBeVisible()
+    await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(baseline.stats['hp.shield']))
+    await page.locator('#implant-config').click()
+    await picker.getByRole('menuitemradio', { name: 'Public fixture basic plan' }).click()
+    await browserExpect(picker).not.toBeVisible()
+    await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(actual.stats['hp.shield']))
+    expect(await libraryInvoke({}, 'list', undefined)).toEqual(savedReply)
+    await openPlanManager(page)
+    const paste = dialog.getByRole('button', { name: t('en', 'loadouts.clipboardPaste'), exact: true })
+    const savedPlans = await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))
+    const pasteImplant = (slot: number) => paste.evaluate((origin, slot) => {
+      const data = new DataTransfer()
+      data.setData('text/plain', JSON.stringify({ format: 'fitlab-loadout',
+        plan: { name: 'Public Host clipboard fixture', implants: [{ typeId: 19540, slot }], boosters: [] } }))
+      return !origin.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, slot)
+    const fitEvaluations = exchanges.filter(call => call.method === 'fit.evaluate').length
+    expect(await pasteImplant(2)).toBe(true)
+    await browserExpect(editor.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.clipboardInvalid'))
+    await browserExpect(editor.locator('.plan-name-row h2')).toHaveText('Public fixture basic plan')
+    expect(await pasteImplant(1)).toBe(true)
+    await browserExpect(editor.locator('.plan-name-row h2')).toHaveText('Public Host clipboard fixture · 副本')
+    await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(1)
+    await browserExpect(editor.locator('[data-installed-type="19540"]')).toBeVisible()
+    await browserExpect(dialog.locator('.plan-list [aria-pressed="true"]')).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBe(savedPlans)
+    expect(await libraryInvoke({}, 'list', undefined)).toEqual(savedReply)
+    expect(exchanges.filter(call => call.method === 'fit.evaluate')).toHaveLength(fitEvaluations)
     expect(errors).toEqual([])
     await writeFile(resolve(output, 'loadout-real-exchanges.json'), JSON.stringify({ lock, nativeElectron: false, productionBuild,
       persistenceDirectory: directory, baseline, actual, saved: savedReply.library, exchanges }, null, 2))

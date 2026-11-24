@@ -5,7 +5,8 @@ import { LoadoutDraft } from './draft.svelte'
 import { LOADOUT_KEY, readPlans, type LoadoutPlan } from './model'
 
 // Isolated in-memory GUI records. No old saves, catalog/effect or runtime claims.
-const original: LoadoutPlan = { id: 'alpha', name: 'Saved Alpha', items: [{ typeId: 19540, kind: 'implant', slot: 1 }] }
+const original: LoadoutPlan = { id: 'alpha', name: 'Saved Alpha', items: [{ typeId: 19540, kind: 'implant', slot: 1 }],
+  pilot: { name: 'Captured pilot', profile: { defaultLevel: 5, levels: { 3300: 0 } } } }
 const value = (owner: PlanOwner = 'fitting', saved = true): PlanSession => ({ version: 1, owner,
   plan: { ...structuredClone(original), name: 'Unsaved Alpha' }, baseline: saved ? JSON.stringify(original) : '', baseRevision: 7 })
 function memory(initial: Record<string, string> = {}) {
@@ -58,6 +59,9 @@ for (const name of ['', '   ', 'Opaque <b>{name}</b>']) it(`preserves the exact 
 const corrupt: unknown[] = [null, [], { ...value(), version: 2 }, { ...value(), owner: 'characters' }, { ...value(), extra: true },
   { ...value(), baseRevision: null }, { ...value(), baseRevision: -1 }, { ...value(), baseRevision: 0.1 },
   { ...value(), baseline: 'broken' }, { ...value(), baseline: JSON.stringify({ ...original, id: 'other' }) },
+  { ...value(), sourceVersion: { created: 3, changed: 8 } },
+  { ...value(), sourceVersion: { created: 4, changed: 3 } },
+  { ...value('fitting', false), sourceVersion: { created: 0, changed: 0 } },
   { ...value(), baseline: JSON.stringify(value().plan) }, { ...value(), plan: { ...original, enabledSideEffects: [] } },
   { ...value(), plan: { ...original, items: [{ typeId: 19540, kind: 'implant', slot: 1, effects: [] }] } },
   { ...value(), plan: { ...original, items: [...original.items, ...original.items] } },
@@ -181,7 +185,8 @@ it('acknowledged Save stays successful and clean when owner-cache retirement fai
   assert.equal('sessionRetirementFailed' in result && result.sessionRetirementFailed, true)
   assert.equal(draft.dirty, false); assert.equal(draft.baseline, JSON.stringify(value().plan)); assert.equal(draft.baseRevision, 8)
   assert.equal(draft.sessionNotice?.key, 'loadouts.sessionFailed')
-  assert.deepEqual(readPlans(disk), { status: 'ok', data: { version: 1, revision: 8, plans: [value().plan] } })
+  assert.deepEqual(readPlans(disk), { status: 'ok', data: { version: 1, revision: 8, plans: [value().plan],
+    versions: { alpha: { created: 0, changed: 8 } } } })
   assert.equal(disk.calls.length, 1); assert.equal(storage.getItem(planSessionKey('fitting')), raw)
   assert.equal(storage.getItem(planSessionKey('characters')), other); assert.deepEqual(storage.calls, [])
   // A later cleanup retry does not write or roll back the acknowledged library.
@@ -189,18 +194,29 @@ it('acknowledged Save stays successful and clean when owner-cache retirement fai
   assert.equal(storage.getItem(planSessionKey('fitting')), null); assert.equal(disk.calls.length, 1)
   assert.equal(storage.getItem(planSessionKey('characters')), other); assert.equal(draft.sessionNotice, null)
 })
-it('native Cancel and intermediate Discard keep caches; final consent retires them and late veto restores them', () => {
+it('native Discard approval preserves recoverable bytes until the window actually closes', () => {
   const { storage, raw } = cacheWith(), draft = new LoadoutDraft(); draft.connectSession('fitting', storage, library())
   draft.revokeQuitApproval(); assert.equal(storage.getItem(planSessionKey('fitting')), raw)
-  draft.approveQuit(); assert.equal(storage.getItem(planSessionKey('fitting')), raw)
+  draft.approveQuit(); assert.equal(draft.blocksUnload, false)
+  draft.cacheSession(); assert.equal(storage.getItem(planSessionKey('fitting')), raw)
   draft.revokeQuitApproval(); assert.equal(draft.blocksUnload, true)
-  draft.approveQuit(); assert.equal(draft.retireForQuit(), true); draft.cacheSession()
-  assert.equal(storage.getItem(planSessionKey('fitting')), null); assert.equal(draft.plan!.name, 'Unsaved Alpha')
-  draft.revokeQuitApproval(); assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.equal(draft.dirty, true)
+  assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.equal(draft.dirty, true)
 })
-it('busy or newer content cannot use prior native Discard consent to retire a cache', () => {
+it('busy or newer content cannot use prior native Discard consent to unload', () => {
   const { storage, raw } = cacheWith(), draft = new LoadoutDraft(); draft.connectSession('fitting', storage, library())
-  draft.approveQuit(); draft.busy = true; assert.equal(draft.retireForQuit(), false)
-  draft.busy = false; draft.plan!.name = 'Newer unsaved'; assert.equal(draft.retireForQuit(), false)
+  draft.approveQuit(); draft.busy = true; assert.equal(draft.blocksUnload, true)
+  draft.busy = false; draft.plan!.name = 'Newer unsaved'; assert.equal(draft.blocksUnload, true)
   assert.equal(storage.getItem(planSessionKey('fitting')), raw)
+})
+it('restores source version and rejects a same-revision replacement with identical plan bytes', () => {
+  const sourceVersion = { created: 1, changed: 4 }
+  const { storage, raw } = cacheWith({ ...value(), sourceVersion })
+  const disk = library()
+  disk.data.set(LOADOUT_KEY, JSON.stringify({ version: 1, revision: 7, plans: [original],
+    versions: { alpha: { created: 3, changed: 7 } } }))
+  const draft = new LoadoutDraft(); draft.connectSession('fitting', storage, disk)
+  assert.deepEqual(draft.sourceVersion, sourceVersion)
+  assert.equal(draft.plan?.pilot?.profile.levels[3300], 0)
+  draft.cacheSession(); assert.equal(storage.getItem(planSessionKey('fitting')), raw)
+  assert.deepEqual(draft.save(disk), { ok: false, reason: 'conflict' })
 })

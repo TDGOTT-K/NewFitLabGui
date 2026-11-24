@@ -13,10 +13,19 @@
   let pendingPlan = $state<LoadoutDraft | null>(null)
   let planError = $state<Message | null>(null)
   let planSaveAcknowledged = $state(false)
-  let quitSessionFailed = $state(false)
   let planQueue: LoadoutDraft[] = []
   let planAnswer: ((approved: boolean) => void) | null = null
   const revokePlans = () => { for (const draft of Object.values(loadoutDrafts)) draft.revokeQuitApproval() }
+  const session = {
+    getItem: (key: string) => sessionStorage.getItem(key),
+    setItem: (key: string, value: string) => sessionStorage.setItem(key, value),
+    removeItem: (key: string) => sessionStorage.removeItem(key),
+  }
+  const library = {
+    getItem: (key: string) => localStorage.getItem(key),
+    setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  }
+  for (const owner of ['fitting', 'characters'] as const) loadoutDrafts[owner].connectSession(owner, session, library)
   $effect(() => {
     for (const draft of Object.values(loadoutDrafts)) {
       if (!draft.sessionReady) continue
@@ -26,27 +35,26 @@
   })
 
   $effect(() => {
-    if ((pendingPlan || quitSessionFailed) && !planDialog.open) { planDialog.showModal(); planCancel.focus() }
-    else if (!pendingPlan && !quitSessionFailed && planDialog.open) planDialog.close()
+    if (pendingPlan && !planDialog.open) { planDialog.showModal(); planCancel.focus() }
+    else if (!pendingPlan && planDialog.open) planDialog.close()
   })
   function requestPlans() {
     revokePlans()
-    quitSessionFailed = false; planError = null; planSaveAcknowledged = false
+    planError = null; planSaveAcknowledged = false
     planQueue = Object.values(loadoutDrafts).filter(draft => draft.dirty || draft.busy)
     if (!planQueue.length) return Promise.resolve(true)
     pendingPlan = planQueue.shift()!
     return new Promise<boolean>(resolve => { planAnswer = resolve })
   }
   function choosePlan(choice: DraftChoice) {
-    if (!pendingPlan) { quitSessionFailed = false; planError = null; planSaveAcknowledged = false; return }
+    if (!pendingPlan) return
     if (choice === 'cancel') {
       revokePlans(); pendingPlan = null; planQueue = []; planSaveAcknowledged = false; planAnswer?.(false); planAnswer = null
       return
     }
     if (pendingPlan.busy) return
-    if (choice === 'save') {
-      planSaveAcknowledged = false
-      const result = pendingPlan.save({ getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) })
+    if (choice === 'save' && !planSaveAcknowledged) {
+      const result = pendingPlan.save(library)
       if (!result.ok) {
         planError = { key: result.reason === 'conflict' ? 'loadouts.conflict' : result.reason === 'corrupt' ? 'loadouts.libraryCorrupt'
           : result.reason === 'unavailable' ? 'loadouts.libraryUnavailable' : result.reason === 'invalid' ? 'loadouts.invalid'
@@ -76,30 +84,34 @@
   })
   function choose(choice: DraftChoice) { void workbench.resolveTransition(choice) }
   onMount(() => {
-    const session = { getItem: (key: string) => sessionStorage.getItem(key), setItem: (key: string, value: string) => sessionStorage.setItem(key, value),
-      removeItem: (key: string) => sessionStorage.removeItem(key) }
-    const library = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
-    for (const owner of ['fitting', 'characters'] as const) loadoutDrafts[owner].connectSession(owner, session, library)
     const bridge = window.fitlabDraftClose
     let active: string | null = null
+    const reply = (id: string, approved: boolean) => {
+      if (active !== id) return
+      if (!approved) {
+        active = null
+        workbench.revokeQuitApproval()
+        revokePlans()
+      }
+      bridge?.reply(id, approved)
+    }
     const unsubscribe = bridge?.subscribe(request => {
       active = request.id
-      void requestPlans().then(approved => approved && active === request.id ? workbench.requestQuit() : false).then(approved => {
-        if (active !== request.id) { workbench.revokeQuitApproval(); revokePlans(); return }
-        // Retire only after ALL owners consent. A subsequent native veto restores
-        // the same dirty caches via revokePlans; a document reload never retires.
-        if (approved && !Object.values(loadoutDrafts).every(draft => draft.retireForQuit())) {
-          approved = false; quitSessionFailed = true; planError = { key: 'loadouts.sessionFailed', params: {} }
-        }
-        if (!approved) { workbench.revokeQuitApproval(); revokePlans() }
-        if (active === request.id) bridge.reply(request.id, approved)
-      }).catch(() => { workbench.revokeQuitApproval(); revokePlans(); if (active === request.id) bridge.reply(request.id, false) })
+      void requestPlans().then(approved => approved && active === request.id ? workbench.requestQuit() : false)
+        .then(approved => reply(request.id, approved)).catch(() => reply(request.id, false))
     }, id => { if (id === active) { active = null; workbench.revokeQuitApproval(); revokePlans() } })
     // Subscription exists before readiness. Main blocks close until this point.
     bridge?.ready()
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      for (const draft of Object.values(loadoutDrafts)) draft.cacheSession()
-      if ((workbench.dirty && !workbench.quitApproved) || Object.values(loadoutDrafts).some(draft => draft.blocksUnload)) {
+      // Electron close always takes the IPC consent path. Keep the cache until
+      // the window actually closes so a late veto leaves both drafts recoverable.
+      // A document reload in that same window may proceed with an exact cache.
+      const nativeReload = !!bridge && active === null
+      const blockedPlans = Object.values(loadoutDrafts).map(draft => {
+        const cached = draft.cacheSession()
+        return nativeReload ? draft.busy || (draft.dirty && !cached) : draft.blocksUnload
+      })
+      if ((workbench.dirty && !workbench.quitApproved) || blockedPlans.some(Boolean)) {
         event.preventDefault(); event.returnValue = ''
       }
     }
@@ -130,7 +142,7 @@
   {#if planSaveAcknowledged}<p role="status">{t('loadouts.saved')}</p>{/if}
   {#if planError}<p role="alert">{renderMessage(planError)}</p>{/if}
   <div class="choices">
-    <button data-loadout-quit-choice="save" disabled={!pendingPlan || pendingPlan.busy || !validPlan(pendingPlan.plan)} onclick={() => choosePlan('save')}>{t('draftGuard.save')}</button>
+    <button data-loadout-quit-choice="save" disabled={!pendingPlan || pendingPlan.busy || planSaveAcknowledged || !validPlan(pendingPlan.plan)} onclick={() => choosePlan('save')}>{t('draftGuard.save')}</button>
     <button data-loadout-quit-choice="discard" disabled={!pendingPlan || pendingPlan.busy} onclick={() => choosePlan('discard')}>{t('draftGuard.discard')}</button>
     <button data-loadout-quit-choice="cancel" bind:this={planCancel} onclick={() => choosePlan('cancel')}>{t('draftGuard.cancel')}</button>
   </div>

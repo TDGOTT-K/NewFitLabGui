@@ -37,14 +37,14 @@ describe('HostEngineClient', () => {
     const bridge = api(), client = new HostEngineClient(bridge)
     const fit = { ...bare, cargo: [{ typeId: 178, quantity: 2 }, { typeId: 178, quantity: 1 }] }
     expect(await client.evaluateFit(fit)).toBe(result)
-    expect(bridge.evaluateFit).toHaveBeenCalledWith({ ...fit, schemaVersion: HOST_SCHEMA })
+    expect(bridge.evaluateFit).toHaveBeenCalledWith({ ...fit, schemaVersion: HOST_SCHEMA, includeStatInfo: true })
     const sent = vi.mocked(bridge.evaluateFit).mock.calls[0]![0]
     expect(sent.cargo).not.toBe(fit.cargo)
     expect(result.stats).not.toHaveProperty('cap.stability')
     expect(result.stats['dps.total']).toBe(0)
     expect((await client.info()).engineVersion).toBe(result.engineVersion)
     await client.evaluateFit(bare)
-    expect(bridge.evaluateFit).toHaveBeenLastCalledWith({ ...bare, schemaVersion: HOST_SCHEMA })
+    expect(bridge.evaluateFit).toHaveBeenLastCalledWith({ ...bare, schemaVersion: HOST_SCHEMA, includeStatInfo: true })
   })
   it('keeps fitting issues in results, but rejects transport faults with their code/message/data', async () => {
     const bridge = api(), client = new HostEngineClient(bridge)

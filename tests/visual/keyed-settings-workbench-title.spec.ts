@@ -113,6 +113,11 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await page.keyboard.press('Escape'); await expect(title.locator('#pilot')).toBeFocused()
     for (const [selector, key] of [['#implant-config', 'workbenchTitle.implantsUnavailable'], ['.scenario-context', 'workbenchTitle.scenarioUnavailable']] as const) {
       await title.locator(selector).click()
+      if (selector === '#implant-config') {
+        await expect(page.locator('#plan-picker .loadout-search')).toBeFocused()
+        await expect(page.locator('#plan-picker .loadout-manage')).toHaveText(catalog['planPicker.manage'])
+        await page.locator('#plan-picker .loadout-manage').click()
+      }
       const dialog = page.locator('.title-unavailable-dialog[open]')
       await expect(dialog).toHaveAttribute('aria-label', catalog['workbenchTitle.unavailable'])
       await expect(dialog.locator('p')).toHaveText(catalog[key])

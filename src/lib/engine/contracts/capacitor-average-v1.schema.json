@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:capacitor-average-v1",
+  "title": "Constant own-load equilibrium, NOT discrete stability or depletion time",
+  "$defs": {
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "fit"],
+      "properties": {
+        "schemaVersion": {"const": "capacitor-average-v1"},
+        "fit": {"$ref": "urn:newfitlab:fit-eval-v1#/$defs/request"}
+      }
+    },
+    "positive": {"type": ["number", "null"], "exclusiveMinimum": 0},
+    "fraction": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "unavailable": {
+      "type": "object", "additionalProperties": false, "required": ["path", "reason"],
+      "properties": {
+        "path": {"type": ["string", "null"]},
+        "reason": {"enum": ["ownUsageIncomplete", "receiptModelRequired", "missingHullAttribute",
+          "unsupportedHullUnits", "invalidHullValue", "invalidModelValue"]}
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "model", "cyclePolicy", "activationAssumption", "supplyAssumption", "units",
+        "usage", "complete", "capacityGj", "rechargeSeconds", "peakRechargeGjPerSecond", "peakSurplusGjPerSecond",
+        "stableFromFullInAverageModel", "stableFraction", "unstableFraction", "unavailableReasons"],
+      "properties": {
+        "schemaVersion": {"const": "capacitor-average-v1"},
+        "model": {"const": "constantOwnLoadNaturalRechargeNotDiscreteActivationGuarantee"},
+        "cyclePolicy": {"const": "initialCycleIgnoreReload"},
+        "activationAssumption": {"const": "successfulActivationWithSelectedCharge"},
+        "supplyAssumption": {"const": "selectedChargeContinuouslyAvailableNoReload"},
+        "units": {
+          "type": "object", "additionalProperties": false, "required": ["capacity", "recharge", "rate", "fraction"],
+          "properties": {"capacity": {"const": "GJ"}, "recharge": {"const": "s"},
+            "rate": {"const": "GJ/s"}, "fraction": {"const": "0..1"}}
+        },
+        "usage": {"$ref": "urn:newfitlab:capacitor-usage-v1#/$defs/response"},
+        "complete": {"type": "boolean"},
+        "capacityGj": {"$ref": "#/$defs/positive"},
+        "rechargeSeconds": {"$ref": "#/$defs/positive"},
+        "peakRechargeGjPerSecond": {"$ref": "#/$defs/positive"},
+        "peakSurplusGjPerSecond": {"type": ["number", "null"]},
+        "stableFromFullInAverageModel": {"type": ["boolean", "null"]},
+        "stableFraction": {"$ref": "#/$defs/fraction"},
+        "unstableFraction": {"$ref": "#/$defs/fraction"},
+        "unavailableReasons": {"type": "array", "items": {"$ref": "#/$defs/unavailable"}}
+      },
+      "allOf": [{
+        "if": {"properties": {"complete": {"const": true}}},
+        "then": {
+          "properties": {
+            "usage": {"properties": {"complete": {"const": true}}},
+            "capacityGj": {"type": "number"}, "rechargeSeconds": {"type": "number"},
+            "peakRechargeGjPerSecond": {"type": "number"}, "peakSurplusGjPerSecond": {"type": "number"},
+            "stableFromFullInAverageModel": {"type": "boolean"}, "unavailableReasons": {"maxItems": 0}
+          }
+        },
+        "else": {
+          "properties": {
+            "capacityGj": {"type": "null"}, "rechargeSeconds": {"type": "null"},
+            "peakRechargeGjPerSecond": {"type": "null"}, "peakSurplusGjPerSecond": {"type": "null"},
+            "stableFromFullInAverageModel": {"type": "null"}, "stableFraction": {"type": "null"},
+            "unstableFraction": {"type": "null"}, "unavailableReasons": {"minItems": 1}
+          }
+        }
+      }, {
+        "if": {"properties": {"stableFromFullInAverageModel": {"const": true}}},
+        "then": {"properties": {"stableFraction": {"type": "number"}, "unstableFraction": {"type": "number"}}},
+        "else": {"properties": {"stableFraction": {"type": "null"}, "unstableFraction": {"type": "null"}}}
+      }]
+    }
+  }
+}

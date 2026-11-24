@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { t } from '../../settings/language.svelte'
+  import { renderMessage, t } from '../../settings/language.svelte'
   import { ALL_FIVE, NO_SKILLS } from '../../engine/types'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterFolder } from '../../characters/model'
+  import { pilotSkillSummary } from '../../characters/pilot-summary'
   import { sameDraftValue } from '../../workbench/draft-values'
   import { workbench } from '../../workbench/store.svelte'
   import Portrait from '../characters/Portrait.svelte'
+  import { FolderToggleIntent, writeFolderOpen } from '../../characters/folder-preferences'
 
   let { open = $bindable(false), anchor }: { open?: boolean; anchor?: HTMLButtonElement } = $props()
   let panel: HTMLElement
@@ -13,8 +15,10 @@
   let tree: HTMLDivElement
   let people = $state<GuiCharacter[]>([])
   let folders = $state<CharacterFolder[]>([])
-  let collapsed = $state<string[]>([])
+  let defaultOpen = $state(true)
+  const folderIntent = new FolderToggleIntent()
   let problem = $state<'corrupt' | 'unavailable' | null>(null)
+  let saveFailed = $state(false)
   let search = $state('')
   let busy = $state(false)
   let left = $state(8), top = $state(8), width = $state(350), maxHeight = $state(120)
@@ -24,7 +28,10 @@
   const query = $derived(search.trim().toLocaleLowerCase())
   const folderName = (folder: CharacterFolder) => folder.id === 'default' ? t('characters.defaultFolder') : folder.name
   const matches = (person: GuiCharacter, folder = '') => !query || (name(person) + ' ' + folder).toLocaleLowerCase().includes(query)
-  const visible = $derived(people.filter(person => matches(person, folders.find(folder => folder.id === person.folder)?.name)))
+  const folderRows = $derived(folders.map(folder => ({ folder,
+    rows: people.filter(person => person.folder === folder.id && matches(person, folderName(folder))),
+  })).filter(({ folder, rows }) => !query || rows.length || folderName(folder).toLocaleLowerCase().includes(query)))
+  const rootRows = $derived(people.filter(person => !person.folder && matches(person)))
   const pixels = (value: number) => value + 'px'
   function position() {
     if (!open || !anchor) return
@@ -54,7 +61,8 @@
       ...('data' in loaded ? loaded.data.characters : []),
     ]
     folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...('data' in loaded ? loaded.data.folders : [])]
-    problem = 'data' in loaded ? null : loaded.status
+    // A failed read remains blocked for this mounted picker, as in Characters.
+    if (!('data' in loaded)) problem = loaded.status
     void tick().then(() => {
       if (!open) return
       position(); searchInput?.focus({ preventScroll: true })
@@ -91,6 +99,21 @@
     finally { busy = false }
     close(true)
   }
+  function toggleFolder(folder: CharacterFolder, element: HTMLDetailsElement) {
+    const intended = folderIntent.take(element, open && !query)
+    if (intended === undefined) return
+    // Builtins have no saved user folder; keep their existing document-local behavior.
+    if (folder.id === 'default') { defaultOpen = intended; return }
+    const result = problem ? { ok: false as const, reason: problem } : writeFolderOpen(storage, folder.id, intended)
+    saveFailed = !result.ok
+    if (result.ok) {
+      folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...result.data.folders]
+    } else {
+      // Revert the browser's native toggle when the shared preference wasn't saved.
+      element.open = folder.open !== false
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') problem = result.reason
+    }
+  }
 </script>
 
 <div id="pilot-dialog" bind:this={panel} hidden={!open} role="dialog" aria-modal="false" aria-label={t('pilotSelection.title')} aria-describedby="pilot-description" tabindex="-1"
@@ -100,22 +123,22 @@
   <div class="pilot-picker-tools"><input bind:this={searchInput} aria-label={t('characters.searchCharacters')} placeholder={t('characters.searchRoster')} bind:value={search}
     oninput={() => { savedScroll = 0; if (tree) tree.scrollTop = 0 }} /></div>
   <div class="pilot-tree" bind:this={tree} role="group" aria-label={t('workbenchTitle.pilot')}>
-    {#each folders as folder (folder.id)}
-      {@const rows = people.filter(person => person.folder === folder.id && matches(person, folderName(folder)))}
-      {#if !query || rows.length || folderName(folder).toLocaleLowerCase().includes(query)}
-        <details open={!!query || !collapsed.includes(folder.id)} ontoggle={event => {
-          if (!query) collapsed = event.currentTarget.open ? collapsed.filter(id => id !== folder.id) : [...new Set([...collapsed, folder.id])]
-        }}>
-          <summary><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
+    {#each folderRows as { folder, rows } (folder.id)}
+      {#key open + ':' + search}
+        <details data-pilot-folder={folder.id} open={!!query || (folder.id === 'default' ? defaultOpen : folder.open !== false)}
+          ontoggle={event => toggleFolder(folder, event.currentTarget)}>
+          <summary onclick={event => folderIntent.arm(event.currentTarget.parentElement as HTMLDetailsElement, event, open && !query)}><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
           {#each rows as person (person.id)}{@render row(person)}{/each}
+          {#if !rows.length}<div class="pilot-empty">{t('pilotSelection.folderEmpty')}</div>{/if}
         </details>
-      {/if}
+      {/key}
     {/each}
-    <div class="pilot-root">{#each visible.filter(person => !person.folder) as person (person.id)}{@render row(person)}{/each}</div>
-    {#if !visible.length}<p class="pilot-empty">{t('pilotSelection.empty')}</p>{/if}
+    <div class="pilot-root">{#each rootRows as person (person.id)}{@render row(person)}{/each}</div>
+    {#if !folderRows.length && !rootRows.length}<p class="pilot-empty">{t('pilotSelection.empty')}</p>{/if}
   </div>
   <div class="pilot-picker-footer" title={t('pilotSelection.snapshot')}>{t('pilotSelection.local')}</div>
   {#if problem}<p role="alert">{problem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
+  {#if saveFailed}<p role="alert">{t('characters.storageFailed')}</p>{/if}
   {#if workbench.fitting.share}<p role="status">{t('personal.importImmutable')}</p>{/if}
 </div>
 
@@ -125,7 +148,7 @@
     aria-pressed={current} aria-current={current} onclick={() => choose(person)}>
     <span class="pilot-list-portrait"><Portrait level={person.id === 'all5' ? 5 : 0} custom={person.id !== 'all5' && person.id !== 'none'} /></span>
     <span class="pilot-person-copy"><span class="pilot-person-name" translate={person.id === 'all5' || person.id === 'none' ? 'yes' : 'no'}>{name(person)}</span>
-      <small>{person.id === 'all5' || person.id === 'none' ? t('characters.builtinUnknown') : t('characters.customUnknown')}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
+      <small>{renderMessage(pilotSkillSummary(person))}</small><small class="pilot-person-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
     {#if current}<b aria-hidden="true">✓</b>{/if}
   </button>
 {/snippet}

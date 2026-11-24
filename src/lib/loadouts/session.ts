@@ -1,5 +1,5 @@
 import type { DraftStorage } from '../workbench/drafts'
-import { validPlan, type LoadoutPlan } from './model'
+import { validPlan, validPlanVersion, type LoadoutPlan, type PlanVersion } from './model'
 
 export type PlanOwner = 'fitting' | 'characters'
 export const planSessionKey = (owner: PlanOwner) => `newfitlab.gui.plan-session.${owner}.v1`
@@ -11,6 +11,7 @@ export interface PlanSession {
   /** Exact saved serialization, not a baseline inferred from today's library. */
   baseline: string
   baseRevision: number
+  sourceVersion?: PlanVersion
 }
 export type SessionProblem = 'corrupt' | 'unavailable' | 'changed' | 'write-failed' | 'invalid'
 export type SessionCommitResult<T extends { ok: boolean }> =
@@ -18,17 +19,18 @@ export type SessionCommitResult<T extends { ok: boolean }> =
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 export function validSession(v: unknown, owner: PlanOwner): v is PlanSession {
-  if (!object(v) || Object.keys(v).some(k => !['version', 'owner', 'plan', 'baseline', 'baseRevision'].includes(k)) ||
+  if (!object(v) || Object.keys(v).some(k => !['version', 'owner', 'plan', 'baseline', 'baseRevision', 'sourceVersion'].includes(k)) ||
     v.version !== 1 || v.owner !== owner || typeof v.baseline !== 'string' ||
     !Number.isSafeInteger(v.baseRevision) || (v.baseRevision as number) < 0 ||
     !object(v.plan) || typeof v.plan.name !== 'string' || v.plan.name.length > 80 ||
     // A temporarily blank name is a valid editor buffer, not a valid saved plan.
     !validPlan({ ...v.plan, name: v.plan.name.trim() ? v.plan.name : 'Draft' })) return false
   if (JSON.stringify(v.plan) === v.baseline) return false
-  if (v.baseline === '') return true
+  if (v.baseline === '') return !('sourceVersion' in v)
   try {
     const original: unknown = JSON.parse(v.baseline)
-    return validPlan(original) && original.id === v.plan.id
+    return validPlan(original) && original.id === v.plan.id &&
+      (!('sourceVersion' in v) || validPlanVersion(v.sourceVersion, v.baseRevision as number))
   } catch { return false }
 }
 
@@ -63,6 +65,7 @@ export class PlanSessionCache {
     if (this.raw !== null) {
       const previous = JSON.parse(this.raw) as PlanSession
       if (previous.baseline === value.baseline && previous.baseRevision === value.baseRevision &&
+        previous.sourceVersion?.created === value.sourceVersion?.created && previous.sourceVersion?.changed === value.sourceVersion?.changed &&
         JSON.stringify(previous.plan) === JSON.stringify(value.plan)) return null
     }
     return this.replace(JSON.stringify(value))
