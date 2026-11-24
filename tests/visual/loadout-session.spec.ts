@@ -126,7 +126,7 @@ test('plan session: explicit same-ID Save retires only its owner and remains sav
   await expect(reopened.getByRole('textbox')).toHaveValue('Unsaved Fitting')
   expect((await drafts(page)).fitting.dirty).toBe(false)
 })
-for (const reason of ['conflict', 'library-corrupt', 'library-denied', 'quota', 'retirement-denied'] as const) {
+for (const reason of ['conflict', 'library-corrupt', 'library-denied', 'quota'] as const) {
   test(`plan session: ${reason} keeps original cache, draft and installed snapshot`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
     await seed(page); await page.goto('/#library'); const editor = await fitting(page)
@@ -134,17 +134,39 @@ for (const reason of ['conflict', 'library-corrupt', 'library-denied', 'quota', 
     await page.evaluate(({ reason, key, sessionKey }) => {
       if (reason === 'conflict') { const data = JSON.parse(localStorage.getItem(key)!); data.revision++; data.plans[0].name = 'Other editor'; localStorage.setItem(key, JSON.stringify(data)) }
       if (reason === 'library-corrupt') localStorage.setItem(key, 'broken saved original')
-      const read = Storage.prototype.getItem, write = Storage.prototype.setItem, remove = Storage.prototype.removeItem
+      const read = Storage.prototype.getItem, write = Storage.prototype.setItem
       Storage.prototype.getItem = function(k) { if (reason === 'library-denied' && this === localStorage && k === key) throw Error('synthetic'); return read.call(this, k) }
-      Storage.prototype.setItem = function(k, v) { if (reason === 'quota' && this === localStorage && k === key) throw Error('synthetic'); write.call(this, k, v) }
-      Storage.prototype.removeItem = function(k) { if (reason === 'retirement-denied' && this === sessionStorage && k === sessionKey) throw Error('synthetic'); remove.call(this, k) }
+      // If the library write fails, even an unavailable session recovery writer
+      // must not cost the original cache: no retirement should have occurred.
+      Storage.prototype.setItem = function(k, v) {
+        if (reason === 'quota' && (this === localStorage && k === key || this === sessionStorage && k === sessionKey)) throw Error('synthetic')
+        write.call(this, k, v)
+      }
     }, { reason, key: LOADOUT_KEY, sessionKey: planSessionKey('fitting') })
     await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
     await expect(editor).toContainText(t('en', reason === 'conflict' ? 'loadouts.conflict' : reason === 'library-corrupt' ? 'loadouts.libraryCorrupt'
-      : reason === 'library-denied' ? 'loadouts.libraryUnavailable' : reason === 'retirement-denied' ? 'loadouts.sessionFailed' : 'loadouts.storageFailed'))
+      : reason === 'library-denied' ? 'loadouts.libraryUnavailable' : 'loadouts.storageFailed'))
     expect(await sessionBytes(page, 'fitting')).toBe(cached); expect(await drafts(page)).toEqual(before)
   })
 }
+test('plan session: acknowledged Save reports cache retirement failure without undoing the saved record', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await seed(page); await page.goto('/#library'); const editor = await fitting(page)
+  const before = await drafts(page), cached = await sessionBytes(page, 'fitting'), other = await sessionBytes(page, 'characters')
+  const saved = JSON.parse((await libraryBytes(page))!)
+  await page.evaluate(sessionKey => {
+    const remove = Storage.prototype.removeItem
+    Storage.prototype.removeItem = function(k) { if (this === sessionStorage && k === sessionKey) throw Error('synthetic'); remove.call(this, k) }
+  }, planSessionKey('fitting'))
+  await editor.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
+  await expect(editor).toContainText(t('en', 'loadouts.saved'))
+  await expect(editor).toContainText(t('en', 'loadouts.sessionFailed'))
+  const after = await drafts(page)
+  expect(after.fitting).toEqual({ ...before.fitting, baseline: JSON.stringify(before.fitting.plan), revision: 8, dirty: false })
+  expect(after.characters).toEqual(before.characters)
+  expect(JSON.parse((await libraryBytes(page))!)).toEqual({ ...saved, revision: 8, plans: [before.fitting.plan] })
+  expect(await sessionBytes(page, 'fitting')).toBe(cached); expect(await sessionBytes(page, 'characters')).toBe(other)
+})
 for (const bad of ['malformed', 'advanced', 'wrong-owner', 'unavailable'] as const) {
   test(`plan session: ${bad} session never repairs or overwrites originals`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
@@ -191,5 +213,47 @@ test('native synthetic plan session: document reload restores; Cancel retains; f
     const page = await app.firstWindow(); await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
     await expect.poll(async () => (await drafts(page)).fitting.plan).toBeNull()
     expect((await drafts(page)).characters.plan).toBeNull(); expect(await libraryBytes(page)).toBe(saved)
+  })
+})
+
+test('native plan Save acknowledgement and cache warning remain visible until a separate close decision', async ({ baseURL }, info) => {
+  test.skip(info.project.name !== 'new')
+  const directory = mkdtempSync(join(tmpdir(), 'newfitlab-plan-session-save-warning-'))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_ENGINE_DLL; delete env.FITLAB_MARKET_CONSENT
+  env.FITLAB_DEV_URL = baseURL!; env.FITLAB_GUI_DATA_ROOT = directory; env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_plan_session_engine__'
+  await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async (app, root) => {
+    const page = await app.firstWindow(); await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
+    await seed(page); await page.goto(new URL('/#library', baseURL).href); await page.reload()
+    await expect.poll(async () => (await drafts(page)).fitting.dirty).toBe(true)
+    const before = await drafts(page), cached = await sessionBytes(page, 'fitting'), other = await sessionBytes(page, 'characters')
+    await page.evaluate(sessionKey => {
+      const remove = Storage.prototype.removeItem
+      Storage.prototype.removeItem = function(k) { if (this === sessionStorage && k === sessionKey) throw Error('synthetic'); remove.call(this, k) }
+    }, planSessionKey('fitting'))
+    await page.locator('.window-close').click()
+    const dialog = page.locator('#loadout-quit-dialog')
+    await dialog.locator('[data-loadout-quit-choice="save"]').click()
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('[role="status"]')).toHaveText(t('en', 'loadouts.saved'))
+    await expect(dialog.locator('[role="alert"]')).toHaveText(t('en', 'loadouts.sessionFailed'))
+    expect(root.exited).toBe(false)
+    const persisted = await libraryBytes(page)
+    expect(JSON.parse(persisted!)).toMatchObject({ revision: 8, plans: [before.fitting.plan] })
+    const after = await drafts(page)
+    expect(after.fitting).toEqual({ ...before.fitting, baseline: JSON.stringify(before.fitting.plan), revision: 8, dirty: false })
+    expect(after.characters).toEqual(before.characters)
+    await dialog.locator('[data-loadout-quit-choice="cancel"]').click()
+    expect(root.exited).toBe(false)
+    expect(await drafts(page)).toEqual(after)
+    expect(await libraryBytes(page)).toBe(persisted)
+    expect(await sessionBytes(page, 'fitting')).toBe(cached); expect(await sessionBytes(page, 'characters')).toBe(other)
+    // A separate explicit close decision handles the remaining dirty owner;
+    // normal exit, not forced test teardown, ends this isolated app session.
+    const closed = app.waitForEvent('close')
+    await page.locator('.window-close').click()
+    await dialog.locator('[data-loadout-quit-choice="discard"]').click()
+    if (await page.locator('#draft-transition-dialog').isVisible()) await page.locator('[data-draft-choice="discard"]').click()
+    await closed; await root.waitForExit(); expect(root.exitCode).toBe(0)
   })
 })

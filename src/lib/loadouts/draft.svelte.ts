@@ -1,6 +1,6 @@
 import { readPlans, validPlan, writePlans, type LoadoutPlan } from './model'
 import type { DraftStorage } from '../workbench/drafts'
-import { PlanSessionCache, type PlanOwner, type PlanSessionStorage, type PlanSession } from './session'
+import { PlanSessionCache, type PlanOwner, type PlanSessionStorage, type PlanSession, type SessionCommitResult } from './session'
 import type { Message } from '../i18n/keyed/messages'
 
 /** Session-only editors outlive route components. Never auto-save an unsaved plan. */
@@ -61,14 +61,15 @@ export class LoadoutDraft {
     if (this.blocksUnload || !this.retireSession()) return false
     this.quitRetired = true; return true
   }
-  commitSession<T extends { ok: boolean }>(write: () => T): T | { ok: false; reason: 'session-failed' } {
+  commitSession<T extends { ok: boolean }>(write: () => T): SessionCommitResult<T> {
     if (this.sessionBlocked) { this.sessionFailure(); return { ok: false, reason: 'session-failed' } }
     const result = this.cache ? this.cache.commit(write) : write()
     if (!result.ok && 'reason' in result && result.reason === 'session-failed') this.sessionFailure()
+    if (result.ok && 'sessionRetirementFailed' in result && result.sessionRetirementFailed) this.sessionFailure()
     return result
   }
   /** Explicit native-close Save, including editors whose route has unmounted. */
-  save(storage: DraftStorage): ReturnType<typeof writePlans> | { ok: false; reason: 'session-failed' } {
+  save(storage: DraftStorage): SessionCommitResult<ReturnType<typeof writePlans>> {
     if (this.busy || !validPlan(this.plan)) return { ok: false, reason: 'invalid' }
     const latest = readPlans(storage)
     if (latest.status !== 'ok') return { ok: false, reason: latest.status }
@@ -79,7 +80,10 @@ export class LoadoutDraft {
     const plans = latest.data.plans.some(saved => saved.id === plan.id)
       ? latest.data.plans.map(saved => saved.id === plan.id ? plan : saved) : [...latest.data.plans, plan]
     const result = this.commitSession(() => writePlans(storage, { ...latest.data, revision: this.baseRevision ?? latest.data.revision }, plans))
-    if (result.ok) { this.plan = plan; this.baseline = JSON.stringify(plan); this.baseRevision = result.data.revision; this.sessionNotice = null }
+    if (result.ok) {
+      this.plan = plan; this.baseline = JSON.stringify(plan); this.baseRevision = result.data.revision
+      if (!('sessionRetirementFailed' in result && result.sessionRetirementFailed)) this.sessionNotice = null
+    }
     return result
   }
 }

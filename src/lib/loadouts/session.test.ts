@@ -100,12 +100,18 @@ for (const failure of ['corrupt', 'unavailable'] as const) it(`does not hydrate/
   assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.equal(storage.calls.length, 0)
 })
 for (const saved of [false, true]) it(`explicit Save retires only the ${saved ? 'saved' : 'new'} owner and acknowledges the new clean revision`, () => {
-  const session = value('fitting', saved), { storage } = cacheWith(session), disk = library(7, saved ? [original] : [])
+  const session = value('fitting', saved), { storage, raw } = cacheWith(session), disk = library(7, saved ? [original] : [])
   storage.data.set(planSessionKey('characters'), JSON.stringify(value('characters')))
   const draft = new LoadoutDraft(); draft.connectSession('fitting', storage, disk)
-  assert.equal(draft.save(disk).ok, true); assert.equal(draft.dirty, false); assert.equal(draft.baseRevision, 8)
+  const result = draft.save({ getItem: disk.getItem, setItem: (key, bytes) => {
+    assert.equal(storage.getItem(planSessionKey('fitting')), raw)
+    disk.setItem(key, bytes)
+  } })
+  assert.equal(result.ok, true); assert.equal('sessionRetirementFailed' in result, false)
+  assert.equal(draft.dirty, false); assert.equal(draft.baseRevision, 8)
   assert.equal(draft.sessionNotice, null)
   assert.equal(storage.getItem(planSessionKey('fitting')), null); assert.notEqual(storage.getItem(planSessionKey('characters')), null)
+  assert.deepEqual(storage.calls, [`remove:${planSessionKey('fitting')}`])
   assert.equal(draft.baseline, JSON.stringify(session.plan)); assert.equal(JSON.parse(disk.getItem(LOADOUT_KEY)!).plans[0].name, 'Unsaved Alpha')
 })
 for (const reason of ['conflict', 'corrupt', 'unavailable', 'write-failed'] as const) it(`failed explicit Save ${reason} preserves exact cached and in-document drafts`, () => {
@@ -132,17 +138,56 @@ it('same-revision replacement or a new-draft ID collision cannot silently overwr
     assert.deepEqual(draft.save(disk), { ok: false, reason: 'conflict' }); assert.equal(storage.calls.length, 0)
   }
 })
-it('blocks library writes if cache retirement is denied, without switching mechanisms', () => {
+it('blocks library writes if the cache lease cannot be verified, without switching mechanisms', () => {
   const { storage, raw } = cacheWith(), disk = library(), draft = new LoadoutDraft()
-  draft.connectSession('fitting', storage, disk); storage.fail = 'remove'
+  draft.connectSession('fitting', storage, disk); storage.fail = 'get'
   assert.deepEqual(draft.save(disk), { ok: false, reason: 'session-failed' })
   assert.equal(disk.calls.length, 0); storage.fail = null
   assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.equal(draft.dirty, true)
 })
-it('reports failed cache recovery as unavailable recovery, never as a successful Save', () => {
-  const { storage } = cacheWith(), cache = new PlanSessionCache(storage, 'fitting'); cache.read()
+it('failed library write preserves exact cache bytes even if a recovery setItem would be unavailable', () => {
+  const raw = JSON.stringify(value(), null, 2), key = planSessionKey('fitting')
+  const storage = memory({ [key]: raw }), cache = new PlanSessionCache(storage, 'fitting'); cache.read()
   const result = cache.commit(() => { storage.fail = 'set'; return { ok: false, reason: 'write-failed' } })
-  assert.deepEqual(result, { ok: false, reason: 'session-failed' })
+  assert.deepEqual(result, { ok: false, reason: 'write-failed' })
+  storage.fail = null
+  assert.equal(storage.getItem(key), raw); assert.deepEqual(storage.calls, [])
+})
+it('failed Save retains the exact dirty owner snapshot without requiring a session recovery write', () => {
+  const raw = JSON.stringify(value(), null, 2), key = planSessionKey('fitting')
+  const storage = memory({ [key]: raw }), disk = library(), draft = new LoadoutDraft()
+  draft.connectSession('fitting', storage, disk)
+  const before = { plan: JSON.stringify(draft.plan), baseline: draft.baseline, revision: draft.baseRevision }
+  const result = draft.save({ getItem: disk.getItem, setItem: () => { storage.fail = 'set'; throw Error('synthetic quota') } })
+  assert.deepEqual(result, { ok: false, reason: 'write-failed' })
+  assert.deepEqual({ plan: JSON.stringify(draft.plan), baseline: draft.baseline, revision: draft.baseRevision }, before)
+  assert.equal(draft.dirty, true); assert.deepEqual(readPlans(disk), { status: 'ok', data: { version: 1, revision: 7, plans: [original] } })
+  storage.fail = null
+  assert.equal(storage.getItem(key), raw); assert.deepEqual(storage.calls, [])
+})
+it('a throwing library writer does not retire or rewrite the cache', () => {
+  const { storage, raw, cache } = cacheWith(), error = Error('synthetic library failure')
+  assert.throws(() => cache.commit(() => { storage.fail = 'set'; throw error }), actual => actual === error)
+  storage.fail = null
+  assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.deepEqual(storage.calls, [])
+})
+it('acknowledged Save stays successful and clean when owner-cache retirement fails', () => {
+  const { storage, raw } = cacheWith(), disk = library(), draft = new LoadoutDraft()
+  const other = JSON.stringify(value('characters'), null, 2)
+  storage.data.set(planSessionKey('characters'), other)
+  draft.connectSession('fitting', storage, disk); storage.fail = 'remove'
+  const result = draft.save(disk)
+  assert.equal(result.ok, true)
+  assert.equal('sessionRetirementFailed' in result && result.sessionRetirementFailed, true)
+  assert.equal(draft.dirty, false); assert.equal(draft.baseline, JSON.stringify(value().plan)); assert.equal(draft.baseRevision, 8)
+  assert.equal(draft.sessionNotice?.key, 'loadouts.sessionFailed')
+  assert.deepEqual(readPlans(disk), { status: 'ok', data: { version: 1, revision: 8, plans: [value().plan] } })
+  assert.equal(disk.calls.length, 1); assert.equal(storage.getItem(planSessionKey('fitting')), raw)
+  assert.equal(storage.getItem(planSessionKey('characters')), other); assert.deepEqual(storage.calls, [])
+  // A later cleanup retry does not write or roll back the acknowledged library.
+  storage.fail = null; draft.cacheSession()
+  assert.equal(storage.getItem(planSessionKey('fitting')), null); assert.equal(disk.calls.length, 1)
+  assert.equal(storage.getItem(planSessionKey('characters')), other); assert.equal(draft.sessionNotice, null)
 })
 it('native Cancel and intermediate Discard keep caches; final consent retires them and late veto restores them', () => {
   const { storage, raw } = cacheWith(), draft = new LoadoutDraft(); draft.connectSession('fitting', storage, library())

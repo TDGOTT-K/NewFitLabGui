@@ -13,6 +13,8 @@ export interface PlanSession {
   baseRevision: number
 }
 export type SessionProblem = 'corrupt' | 'unavailable' | 'changed' | 'write-failed' | 'invalid'
+export type SessionCommitResult<T extends { ok: boolean }> =
+  T | (T & { sessionRetirementFailed: true }) | { ok: false; reason: 'session-failed' }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 export function validSession(v: unknown, owner: PlanOwner): v is PlanSession {
@@ -76,14 +78,13 @@ export class PlanSessionCache {
     } catch { return 'write-failed' }
   }
   retire(): SessionProblem | null { return this.replace(null) }
-  /** Retire before an explicit library mutation; failed writes restore EXACT bytes. */
-  commit<T extends { ok: boolean }>(write: () => T): T | { ok: false; reason: 'session-failed' } {
-    const recovery = this.raw
-    if (this.retire()) return { ok: false, reason: 'session-failed' }
-    let result: T
-    try { result = write() }
-    catch (error) { this.replace(recovery); throw error }
-    if (!result.ok && this.replace(recovery)) return { ok: false, reason: 'session-failed' }
-    return result
+  /** Verify this owner's lease, but retain its exact bytes until the library
+   * acknowledges the mutation. The stores are not an atomic transaction: a
+   * later retirement failure warns about cache cleanup, not a failed Save. */
+  commit<T extends { ok: boolean }>(write: () => T): SessionCommitResult<T> {
+    if (this.available()) return { ok: false, reason: 'session-failed' }
+    const result = write()
+    if (!result.ok) return result
+    return this.retire() ? { ...result, sessionRetirementFailed: true as const } : result
   }
 }

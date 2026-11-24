@@ -12,6 +12,7 @@
   let planCancel: HTMLButtonElement
   let pendingPlan = $state<LoadoutDraft | null>(null)
   let planError = $state<Message | null>(null)
+  let planSaveAcknowledged = $state(false)
   let quitSessionFailed = $state(false)
   let planQueue: LoadoutDraft[] = []
   let planAnswer: ((approved: boolean) => void) | null = null
@@ -30,20 +31,21 @@
   })
   function requestPlans() {
     revokePlans()
-    quitSessionFailed = false; planError = null
+    quitSessionFailed = false; planError = null; planSaveAcknowledged = false
     planQueue = Object.values(loadoutDrafts).filter(draft => draft.dirty || draft.busy)
     if (!planQueue.length) return Promise.resolve(true)
     pendingPlan = planQueue.shift()!
     return new Promise<boolean>(resolve => { planAnswer = resolve })
   }
   function choosePlan(choice: DraftChoice) {
-    if (!pendingPlan) { quitSessionFailed = false; planError = null; return }
+    if (!pendingPlan) { quitSessionFailed = false; planError = null; planSaveAcknowledged = false; return }
     if (choice === 'cancel') {
-      revokePlans(); pendingPlan = null; planQueue = []; planAnswer?.(false); planAnswer = null
+      revokePlans(); pendingPlan = null; planQueue = []; planSaveAcknowledged = false; planAnswer?.(false); planAnswer = null
       return
     }
     if (pendingPlan.busy) return
     if (choice === 'save') {
+      planSaveAcknowledged = false
       const result = pendingPlan.save({ getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) })
       if (!result.ok) {
         planError = { key: result.reason === 'conflict' ? 'loadouts.conflict' : result.reason === 'corrupt' ? 'loadouts.libraryCorrupt'
@@ -51,10 +53,16 @@
           : result.reason === 'session-failed' ? 'loadouts.sessionFailed' : 'loadouts.storageFailed', params: {} }
         return
       }
+      if ('sessionRetirementFailed' in result && result.sessionRetirementFailed) {
+        // The saved library is already acknowledged. Keep the close decision
+        // open with separate saved/cache feedback, never roll that write back.
+        planSaveAcknowledged = true; planError = { key: 'loadouts.sessionFailed', params: {} }
+        return
+      }
     }
     // Discard consents to this exact snapshot, without destroying the draft if
     // fitting consent or another editor later cancels the native close.
-    pendingPlan.approveQuit(); planError = null; pendingPlan = planQueue.shift() ?? null
+    pendingPlan.approveQuit(); planError = null; planSaveAcknowledged = false; pendingPlan = planQueue.shift() ?? null
     if (!pendingPlan) { planAnswer?.(true); planAnswer = null }
   }
 
@@ -119,6 +127,7 @@
   oncancel={event => { event.preventDefault(); choosePlan('cancel') }}>
   <h2 id="loadout-quit-title">{t('loadouts.draft')}</h2>
   <p>{t('draftGuard.message', { name: pendingPlan?.plan?.name ?? t('loadouts.new') })}</p>
+  {#if planSaveAcknowledged}<p role="status">{t('loadouts.saved')}</p>{/if}
   {#if planError}<p role="alert">{renderMessage(planError)}</p>{/if}
   <div class="choices">
     <button data-loadout-quit-choice="save" disabled={!pendingPlan || pendingPlan.busy || !validPlan(pendingPlan.plan)} onclick={() => choosePlan('save')}>{t('draftGuard.save')}</button>
