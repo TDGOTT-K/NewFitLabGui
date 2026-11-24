@@ -8,31 +8,53 @@
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { copyPlan } from '../../loadouts/copy'
+  import { beginPlanName, finishPlanName, type PlanNameEdit } from '../../loadouts/name-edit'
+  import { planBrowserNavigation, type BrowserKind } from '../../loadouts/browser.svelte'
+  import PlanItemBrowser from './PlanItemBrowser.svelte'
+  import { NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterReadProblem } from '../../characters/model'
+  import { NO_SKILLS } from '../../engine/types'
+  import { sameDraftValue } from '../../workbench/draft-values'
   import { savePlanAsNew, type SaveAsNewResult } from '../../loadouts/save-as-new'
   import { planItemCounts } from '../../loadouts/summary'
-  import { projectPlanTree, readPlanLayout, type PlanLayout, type PlanFolder } from '../../loadouts/layout'
+  import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, projectPlanTree, readPlanLayout,
+    remapPlanFolder, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit } from '../../loadouts/layout'
+  import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
   let status = $state<Message | null>(null)
-  let search = $state('')
+  const navigation = $derived(planBrowserNavigation[workspace])
+  let browser: { focusSearch(): void }
   let planSearch = $state('')
   let layout = $state<PlanLayout | null>(null)
   let layoutProblem = $state<Message | null>(null)
   // Document-local expansion only; search never overwrites it or storage.
   let openFolders = $state<string[]>([''])
-  let items = $state<CatalogItem[]>([])
+  const invalidFolderName: Message = { key: 'loadouts.folderInvalid', params: {} }
+  const folderWriteFailed: Message = { key: 'loadouts.folderWriteFailed', params: {} }
+  let folderNotice = $state<Message | null>(null)
+  let folderEdit = $state.raw<{ command: PlanFolderCommand; expected: PlanFolderEdit; anchor: string; initial: string } | null>(null)
+  let folderInput = $state<HTMLInputElement>()
+  let folderMenu: HTMLDivElement
+  let folderMenuPath = $state('')
+  let folderMenuAnchor: HTMLElement | undefined
+  let folderMenuX = $state(0), folderMenuY = $state(0)
+  const folderMenuPosition = $derived({ left: `${folderMenuX}px`, top: `${folderMenuY}px` })
+  let folderRootButton: HTMLButtonElement
+  let folderLibrary: HTMLElement
+  const canOrganize = $derived(active && !editor.busy && !blocked && !layoutProblem)
   let names = $state<Record<number, CatalogItem>>({})
-  let searching = $state(false)
-  let searchError = $state<Message | null>(null)
-  let nextOffset = $state<number>()
-  let controller: AbortController | undefined
+  let pilots = $state<GuiCharacter[]>([])
+  let pilotProblem = $state<CharacterReadProblem | null>(null)
   let confirmDialog: HTMLDialogElement
   let actionsMenu: HTMLDivElement
   let moreButton = $state<HTMLButtonElement>()
   let nameInput = $state<HTMLInputElement>()
+  let renameButton = $state<HTMLButtonElement>()
+  let name = $state('')
+  let naming = $state.raw<{ owner: typeof editor; edit: PlanNameEdit; hash: string } | null>(null)
   let newButton: HTMLButtonElement
   let actionsOpen = $state(false)
   let actionsX = $state(8), actionsY = $state(8)
@@ -58,6 +80,34 @@
   const filteringPlans = $derived(!!planSearch.trim())
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
 
+  function refreshPilots() {
+    const read = readCharacters(storage)
+    pilots = 'data' in read ? read.data.characters : []
+    pilotProblem = 'data' in read ? null : read.status
+  }
+  $effect(() => { if (active) untrack(refreshPilots) })
+  function choosePilot(event: Event, owner: LoadoutPlan) {
+    const control = event.currentTarget as HTMLSelectElement, choice = control.value
+    control.value = 'snapshot'
+    if (!active || !control.isConnected || editor.busy || answer || editor.plan !== owner || choice === 'snapshot') return
+    // The fitting dialog closes before its close event updates active.
+    if (control.closest('dialog:not([open])')) return
+    if ([...document.querySelectorAll('dialog[open]')].some(dialog => !dialog.contains(control))) return
+    if (choice === 'untrained') {
+      if (editor.setPilot(owner, { name: NO_SKILLS_NAME, profile: NO_SKILLS, untrained: true })) status = null
+      return
+    }
+    const selected = pilots.find(person => 'roster:' + person.id === choice)
+    // The visible choice and current saved roster must agree. A rename/profile
+    // replacement while this control is open never changes the user's intent.
+    const read = readCharacters(storage)
+    const current = 'data' in read ? read.data.characters.find(person => person.id === selected?.id) : undefined
+    if (!selected || !current || selected.name !== current.name || !sameDraftValue(selected.profile, current.profile)) {
+      refreshPilots(); status = { key: 'loadouts.pilotChanged', params: {} } satisfies Message; return
+    }
+    if (editor.setPilot(owner, { name: current.name, profile: current.profile })) status = null
+  }
+
   function refreshLayout() {
     const read = readPlanLayout(storage)
     layout = read.status === 'ok' ? read.data : null
@@ -70,6 +120,106 @@
     closeRowMenu(false)
     openFolders = openFolders.includes(path) ? openFolders.filter(open => open !== path) : [...openFolders, path]
   }
+  function focusFolder(path: string) {
+    const summary = Array.from(folderLibrary.querySelectorAll<HTMLElement>('summary[data-plan-folder]'))
+      .find(node => node.dataset.planFolder === path)
+    const anchor = summary ?? folderRootButton
+    anchor?.focus({ preventScroll: true })
+  }
+  function openFolderMenu(event: MouseEvent | KeyboardEvent, target: string, anchor: HTMLElement) {
+    if (!canOrganize || folderEdit) return
+    event.preventDefault()
+    event.stopPropagation()
+    folderMenuPath = target
+    folderMenuAnchor = anchor
+    if (!folderMenu.matches(':popover-open')) folderMenu.showPopover()
+    void positionFolderMenu(event, anchor)
+  }
+  async function positionFolderMenu(event: MouseEvent | KeyboardEvent, anchor: HTMLElement) {
+    await tick()
+    if (folderMenuAnchor !== anchor || !folderMenu?.matches(':popover-open')) return
+    const rect = anchor.getBoundingClientRect()
+    const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+    folderMenuX = Math.max(8, Math.min(pointer ? event.clientX : rect.left, innerWidth - folderMenu.offsetWidth - 8))
+    folderMenuY = Math.max(8, Math.min(pointer ? event.clientY : rect.bottom, innerHeight - folderMenu.offsetHeight - 8))
+    folderMenu.querySelector('button')?.focus()
+  }
+  function folderContextKey(event: KeyboardEvent, path: string) {
+    if (!event.isComposing && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      openFolderMenu(event, path, event.currentTarget as HTMLElement)
+    }
+  }
+  function folderMenuKey(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      folderMenu.hidePopover()
+      folderMenuAnchor?.focus()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const buttons = Array.from(folderMenu.querySelectorAll('button'))
+    const index = buttons.findIndex(button => button === event.target)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next]?.focus()
+  }
+  async function beginFolderEdit(command: PlanFolderCommand) {
+    if (folderMenu.matches(':popover-open')) folderMenu.hidePopover()
+    if (!canOrganize || folderEdit) return
+    const saved = readPlans(storage)
+    if (saved.status !== 'ok') {
+      folderNotice = folderWriteFailed
+      focusFolder(command.kind === 'create' ? command.parent : command.source)
+      return
+    }
+    const anchor = command.kind === 'create' ? command.parent : command.source
+    const initial = command.kind === 'rename' ? anchor.slice(anchor.lastIndexOf('/') + 1) : ''
+    const edit = { command, expected: { layout: $state.snapshot(layout), planRevision: saved.data.revision }, anchor, initial }
+    folderNotice = null
+    folderEdit = edit
+    if (anchor && !openFolders.includes(anchor)) openFolders = [...openFolders, anchor]
+    await tick()
+    if (folderEdit !== edit || !canOrganize) return
+    folderInput?.focus()
+    folderInput?.select()
+  }
+  function finishFolderEdit(input: HTMLInputElement, commit: boolean, restoreFocus: boolean) {
+    const edit = folderEdit
+    if (!edit || input !== folderInput) return
+    folderEdit = null
+    let focus = edit.anchor
+    if (commit && canOrganize && input.isConnected && !input.closest('dialog:not([open]), [hidden]')) {
+      const result = editPlanFolder(storage, edit.expected, edit.command, input.value)
+      switch (result.status) {
+        case 'saved': {
+          const command = edit.command
+          const stillOpen = command.kind === 'rename'
+            ? openFolders.map(path => remapPlanFolder(path, command.source, result.path)) : openFolders
+          openFolders = [...new Set([...stillOpen, result.parent, result.path])]
+          layout = result.data
+          focus = result.path
+          break
+        }
+        case 'unchanged': break
+        case 'invalid': folderNotice = invalidFolderName; break
+        case 'conflict':
+          folderNotice = { key: 'loadouts.conflict', params: {} }
+          refreshLayout()
+          break
+        default: folderNotice = folderWriteFailed
+      }
+    }
+    if (restoreFocus) void tick().then(() => { if (active && !folderEdit) focusFolder(focus) })
+  }
+  $effect(() => {
+    if (!canOrganize) {
+      folderEdit = null
+      if (folderMenu?.matches(':popover-open')) folderMenu.hidePopover()
+    }
+  })
 
   onMount(() => {
     mounted = true
@@ -91,10 +241,15 @@
       void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
     document.addEventListener('click', navigate, true)
-    return () => { mounted = false; controller?.abort(); answer?.(false); document.removeEventListener('click', navigate, true) }
+    return () => { mounted = false; answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
     if (!active || editor.busy || !editor.plan) closeActions(false)
+  })
+  $effect(() => {
+    const current = naming
+    if (current && (!active || editor.busy || current.owner !== editor || editor.plan !== current.edit.plan ||
+      editor.plan.name !== current.edit.original)) naming = null
   })
   $effect(() => {
     const target = rowContext
@@ -114,34 +269,37 @@
         : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     })
   })
-  $effect(() => {
-    const query = search, enabled = active, client = workbench.catalogClient
-    controller?.abort()
-    if (!enabled || !client.loadout) { items = []; searching = false; return }
-    const abort = new AbortController()
-    controller = abort
-    items = []; nextOffset = undefined; searchError = null; searching = true
-    const timer = setTimeout(() => { void page(query, undefined, abort, client) }, 150)
-    return () => { clearTimeout(timer); abort.abort() }
-  })
-  async function page(query: string, offset: number | undefined, abort: AbortController, client = workbench.catalogClient) {
-    searching = true; searchError = null
-    try {
-      const result = await client.search({ query, filter: { path: ['Category 20'] }, offset, signal: abort.signal })
-      if (abort.signal.aborted) return
-      if (result.source !== 'engine' || result.unavailable) throw new Error('unavailable')
-      items = offset === undefined ? result.items : [...items, ...result.items]
-      nextOffset = result.nextOffset
-      for (const item of result.items) names[item.typeId] = item
-    } catch (error) {
-      if (!abort.signal.aborted) searchError = fittingFailure(error)
-    } finally { if (!abort.signal.aborted) searching = false }
+  const browserKinds: readonly BrowserKind[] = ['implant', 'booster']
+  function browse(kind: BrowserKind, slot: number) {
+    navigation.select(kind, slot)
+    browser?.focusSearch()
   }
   function ask(message: Message) {
     confirmation = message; confirmDialog.showModal()
     return new Promise<boolean>(resolve => { answer = resolve })
   }
   function finish(value: boolean) { confirmDialog.close(); answer?.(value); answer = null }
+  async function rename() {
+    if (!active || editor.busy || !editor.plan || naming) return
+    closeActions(false)
+    const current = { owner: editor, edit: beginPlanName(editor.plan), hash: location.hash }
+    name = current.edit.original; naming = current
+    await tick()
+    if (naming === current && active && !editor.busy && current.owner === editor && editor.plan === current.edit.plan) {
+      nameInput?.focus(); nameInput?.select()
+    }
+  }
+  async function finishName(current: NonNullable<typeof naming>, commit: boolean, restoreFocus = false) {
+    if (naming !== current) return
+    naming = null
+    // Unmounting the fitting dialog can fire blur before the input is detached.
+    if (location.hash !== current.hash) return
+    if (active && !editor.busy && current.owner === editor && nameInput?.isConnected &&
+      !nameInput.closest('[hidden], dialog:not([open])')) finishPlanName(current.edit, editor.plan, name, commit)
+    await tick()
+    if (restoreFocus && !naming && active && !editor.busy && location.hash === current.hash &&
+      current.owner === editor && editor.plan === current.edit.plan) renameButton?.focus()
+  }
   function closeActions(restoreFocus = true) {
     if (actionsMenu?.matches(':popover-open')) actionsMenu.hidePopover()
     if (restoreFocus) moreButton?.focus()
@@ -232,7 +390,8 @@
     const selected = editor.plan
     await tick()
     if (mounted && active && !editor.busy && editor === owner && editor.plan === selected &&
-      location.hash === target.route && nameInput?.isConnected) nameInput.focus()
+      location.hash === target.route && renameButton?.isConnected &&
+      !renameButton.closest('[hidden], dialog:not([open])')) renameButton.focus()
   }
   async function rollback() {
     closeActions(false)
@@ -258,11 +417,12 @@
       else { clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message }
     } else { clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message }
     await tick()
-    if (editor.plan) nameInput?.focus()
+    if (editor.plan) renameButton?.focus()
     else newButton?.focus()
   }
   async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
   function clearDraft() {
+    naming = null
     editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.sourceVersion = undefined; editor.revokeQuitApproval()
   }
   function refresh(data: LoadoutLibrary) {
@@ -284,6 +444,7 @@
     }
   }
   function select(plan: LoadoutPlan, saved = true) {
+    naming = null
     editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
     editor.baseRevision = library.revision; status = null
     editor.sourceVersion = saved ? planVersion(library, plan.id) : undefined
@@ -296,7 +457,9 @@
   }
   async function choose(plan: LoadoutPlan) { if (await guard()) select(plan) }
   async function create() {
-    if (await guard()) select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+    if (!active || !await guard() || !active || editor.busy) return
+    select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
+    await rename()
   }
   async function useCurrent() {
     if (workbench.fitting.share) { status = { key: 'fitting.importImmutable', params: {} } satisfies Message; return }
@@ -354,7 +517,7 @@
     status = { key: 'loadouts.savedAsNew', params: { name: result.plan.name } } satisfies Message
     const owner = editor, selected = editor.plan
     await tick()
-    if (active && !editor.busy && editor === owner && editor.plan === selected && nameInput?.isConnected) nameInput.focus()
+    if (active && !editor.busy && editor === owner && editor.plan === selected && renameButton?.isConnected) renameButton.focus()
   }
   async function removePlan() {
     if (!editor.plan || editor.busy || !await ask({ key: 'loadouts.deletePrompt', params: { name: editor.plan.name } } satisfies Message)) return
@@ -376,6 +539,20 @@
   }
 </script>
 
+{#snippet inlineFolderInput()}
+  {#if folderEdit}
+    <input class="plan-folder-input" bind:this={folderInput} value={folderEdit.initial} maxlength={PLAN_FOLDER_NAME_LIMIT}
+      aria-label={folderEdit.command.kind === 'rename' ? t('characters.renameFolder') : t('characters.folderName')}
+      placeholder={t('characters.folderName')}
+      onblur={event => finishFolderEdit(event.currentTarget, true, false)}
+      onkeydown={event => {
+        if (event.isComposing || (event.key !== 'Escape' && event.key !== 'Enter')) return
+        event.preventDefault()
+        event.stopPropagation()
+        finishFolderEdit(event.currentTarget, event.key === 'Enter', true)
+      }} />
+  {/if}
+{/snippet}
 {#snippet planRows(plans: LoadoutPlan[])}
   {#each plans as plan (plan.id)}
     {@const counts = planItemCounts(plan.items)}
@@ -393,7 +570,11 @@
 {#snippet folderRows(folders: PlanFolder[], depth: number)}
   {#each folders as folder (folder.path)}
     <details class="plan-tree-group" data-folder-path={folder.path} open={filteringPlans || openFolders.includes(folder.path)}>
-      <summary onclick={event => toggleFolder(event, folder.path)}><span translate="no">{folder.name}</span></summary>
+      <summary data-plan-folder={folder.path} aria-haspopup="menu"
+        onclick={event => toggleFolder(event, folder.path)}
+        oncontextmenu={event => openFolderMenu(event, folder.path, event.currentTarget)}
+        onkeydown={event => folderContextKey(event, folder.path)}><span translate="no">{folder.name}</span></summary>
+      {#if folderEdit?.anchor === folder.path}{@render inlineFolderInput()}{/if}
       <div class="plan-tree-children" class:deep={depth >= 4}>
         {@render folderRows(folder.folders, depth + 1)}
         {@render planRows(folder.plans)}
@@ -404,12 +585,20 @@
 {/snippet}
 
 <div class="loadout-plans" aria-busy={editor.busy}>
-  <aside class="plan-library" aria-label={t('characters.planLibrary')}>
+  <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')}
+    oncontextmenu={event => {
+      if (event.target instanceof Element && !event.target.closest('button,input,summary,.plan-tree-group')) {
+        openFolderMenu(event, '', folderRootButton)
+      }
+    }}>
     <b>{t('characters.planLibrary')}</b>
     <input aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')} bind:value={planSearch}
       oninput={() => closeRowMenu(false)} />
     <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
     <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
+    <button bind:this={folderRootButton} disabled={!canOrganize} onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}
+      onkeydown={event => folderContextKey(event, '')}>{t('characters.newFolder')}</button>
+    {#if folderEdit?.anchor === ''}{@render inlineFolderInput()}{/if}
     {#key filteringPlans}
       <div class="plan-list">
         {#if planTree.ungrouped.length}
@@ -423,24 +612,47 @@
       </div>
     {/key}
     {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
+    {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
   </aside>
-  <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
-    <b>{t('workbenchTitle.implants')}</b>
-    <input aria-label={t('loadouts.searchItems')} placeholder={t('loadouts.searchItems')} bind:value={search} disabled={!workbench.catalogClient.loadout} />
-    {#if !workbench.catalogClient.loadout}<p>{t('characters.plansCatalogUnavailable')}</p>{/if}
-    {#if searchError}<p role="alert">{renderMessage(searchError)}</p>{/if}
-    <div class="catalog-list">{#each items as item (item.typeId)}
-      <button disabled={editor.busy} data-type-id={item.typeId} onclick={() => install(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
-    {/each}</div>
-    {#if searching}<p role="status">{t('catalog.loading')}</p>
-    {:else if nextOffset !== undefined}<button onclick={() => controller && page(search, nextOffset, controller)}>{t('catalog.loadMore')}</button>
-    {:else if !items.length && workbench.catalogClient.loadout && !searchError}<p>{t('catalog.noMatches')}</p>{/if}
-  </section>
+  <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install}
+    onnames={items => { for (const item of items) names[item.typeId] = item }} />
   <section class="plan-editor" aria-label={t('loadouts.name')}>
     {#if editor.plan}
-      <label>{t('loadouts.name')}<input bind:this={nameInput} maxlength="80" bind:value={editor.plan.name} disabled={editor.busy} /></label>
+      {@const owner = editor.plan}
+      <div class="plan-name-row">
+        {#if naming}
+          {@const current = naming}
+          <input class="plan-name-input" bind:this={nameInput} aria-label={t('loadouts.name')} maxlength="80" bind:value={name} disabled={editor.busy}
+            onblur={() => finishName(current, true)} onkeydown={event => {
+              if (event.isComposing || event.keyCode === 229) return
+              if (event.key === 'Enter' || event.key === 'Escape') {
+                event.preventDefault(); event.stopPropagation()
+                void finishName(current, event.key === 'Enter', true)
+              }
+            }} />
+        {:else}
+          <h2 translate="no"><button type="button" class="plan-name-heading" disabled={editor.busy} onclick={rename}>{editor.plan.name}</button></h2>
+          <button type="button" class="edit-name-icon" disabled={editor.busy} bind:this={renameButton} aria-label={t('loadouts.editName')} title={t('loadouts.editName')} onclick={rename}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
+          </button>
+        {/if}
+      </div>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
+      <div class="plan-meta">
+        {#key owner.id}
+        <label>{t('loadouts.calculationPilot')}
+          <select aria-label={t('loadouts.calculationPilot')} value="snapshot" disabled={editor.busy || !active || !validPlan(editor.plan)}
+            onfocus={refreshPilots} onpointerdown={refreshPilots} onchange={event => choosePilot(event, owner)}>
+            <option value="snapshot">{!owner.pilot ? t('loadouts.noCalculationPilot')
+              : owner.pilot.untrained ? t('characters.none') : t('loadouts.retainedPilot', { name: owner.pilot.name })}</option>
+            <option value="untrained">{t('characters.none')}</option>
+            {#each pilots as person (person.id)}<option value={'roster:' + person.id}>{person.name}</option>{/each}
+          </select>
+        </label>
+        {/key}
+      </div>
+      {#if pilotProblem}<p role="alert">{pilotProblem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
       <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId}>
           <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
@@ -449,6 +661,22 @@
           <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => { if (editor.plan) editor.plan.items = editor.plan.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
         </div>
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
+      {#each browserKinds as kind}
+        <div class="plan-section-head">{kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')}</div>
+        <div class:plan-boosters={kind === 'booster'} class="plan-slots">
+          {#each Array.from({ length: kind === 'implant' ? 10 : 3 }, (_, index) => index + 1) as slot}
+            {#if !editor.plan.items.some(item => item.kind === kind && item.slot === slot)}
+              <button class="plan-empty-slot" data-empty-kind={kind} data-empty-slot={slot}
+                aria-label={t('loadouts.chooseSlot', { kind: kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster'), slot })}
+                aria-pressed={navigation.kind === kind && navigation.slot === slot}
+                onclick={() => browse(kind, slot)}>
+                <small>{language.number(slot, { minimumIntegerDigits: 2, useGrouping: false })}</small><span class="plan-plus" aria-hidden="true">＋</span>
+                <span>{t('loadouts.chooseKind', { kind: kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster') })}</span>
+              </button>
+            {/if}
+          {/each}
+        </div>
+      {/each}
       <div class="plan-actions">
         <button disabled={editor.busy || !!blocked || !validPlan(editor.plan)} onclick={save}>{t('characters.save')}</button>
         <button disabled={editor.busy || !!blocked || !library.plans.some(p => p.id === editor.plan?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
@@ -457,11 +685,23 @@
         <button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
-    {:else}<p>{t('loadouts.empty')}</p>{/if}
+    {:else}<button type="button" class="plan-create-slot" disabled={editor.busy} onclick={create}>
+      <span class="plan-create-plus" aria-hidden="true">＋</span><span class="plan-create-label">{t('loadouts.createPlan')}</span>
+    </button>{/if}
+    <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
-    {#if status}<p role="status">{renderMessage(status)}</p>{/if}
+    {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}
   </section>
+</div>
+<div class="plan-folder-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
+  aria-label={t('loadouts.folderActions')} style:left={folderMenuPosition.left} style:top={folderMenuPosition.top} onkeydown={folderMenuKey}>
+  {#if folderMenuPath}
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: folderMenuPath })}>{t('loadouts.newChildFolder')}</button>
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'rename', source: folderMenuPath })}>{t('characters.renameFolder')}</button>
+  {:else}
+    <button role="menuitem" onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}>{t('characters.newFolder')}</button>
+  {/if}
 </div>
 <div class="plan-row-menu" bind:this={rowMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
@@ -481,14 +721,15 @@
 <style>
   .loadout-plans { display: grid; grid-template-columns: minmax(160px, .7fr) minmax(200px, 1fr) minmax(250px, 1.3fr); height: 100%; min-height: 350px; background: var(--panel); color: var(--text); }
   aside, section { min-width: 0; padding: 12px; overflow: auto; }
-  aside, .plan-browser { border-right: 1px solid var(--line); }
+  aside { border-right: 1px solid var(--line); }
   b, label { display: block; margin-bottom: 10px; }
   input { display: block; width: 100%; min-width: 0; margin: 8px 0; padding: 7px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
   button { white-space: normal; overflow-wrap: anywhere; }
   .plan-library > button { margin: 0 4px 6px 0; }
-  .catalog-list, .plan-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 400px; overflow: auto; }
-  .catalog-list button, .plan-list button { width: 100%; text-align: left; }
-  .plan-list { display: block; }
+  .plan-folder-input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .plan-folder-notice { color: var(--danger); }
+  .plan-list { margin-top: 10px; max-height: 400px; overflow: auto; }
+  .plan-list button { width: 100%; text-align: left; }
   .plan-tree-group { margin: 0; min-width: 0; }
   .plan-tree-group > summary { padding: 7px 6px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
   .plan-tree-group > summary::marker { color: var(--accent); }
@@ -501,19 +742,47 @@
   .plan-entry-counts { flex: 0 1 auto; min-width: 0; max-width: 100%; }
   .plan-tree-empty { font-size: 11px; color: var(--muted); padding: 6px 8px; display: block; }
   .selected { border-color: var(--accent); }
+  .plan-section-head { margin: 13px 0 9px; font-size: 12px; }
+  .plan-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .plan-boosters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .plan-empty-slot { display: flex; align-items: center; min-width: 0; gap: 6px; padding: 6px; min-height: 34px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); text-align: left; }
+  .plan-empty-slot:hover { background: var(--row); }
+  .plan-empty-slot[aria-pressed=true] { border-color: var(--accent); }
+  .plan-empty-slot:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .plan-empty-slot > small { font: 10px monospace; color: var(--muted); }
+  .plan-empty-slot > span:last-child { font-size: 11px; line-height: 1.45; }
+  .plan-plus { flex-shrink: 0; color: var(--accent); font-size: 16px; line-height: 1; }
+  @media (max-width: 650px) { .plan-slots { grid-template-columns: minmax(0, 1fr); } }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .boundary { color: var(--muted); }
+  .plan-meta label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; }
+  .plan-meta select { font: inherit; width: min(100%, 18rem); min-width: 0; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-  /* Both plan menus share the editor's token-based surface. */
-  .plan-actions-menu, .plan-row-menu { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
+  /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
+  .plan-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; min-width: 0; }
+  .plan-name-row h2 { box-sizing: border-box; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  .plan-name-heading { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; }
+  .plan-name-heading:hover { background: transparent; }
+  .edit-name-icon { box-sizing: border-box; display: grid; place-items: center; width: 25px; height: 25px; padding: 4px; border-color: transparent; color: var(--muted); font-size: 11px; flex-shrink: 0; }
+  .edit-name-icon svg { width: 16px; height: 16px; }
+  .edit-name-icon:hover { color: var(--accent); border-color: var(--line); }
+  /* The later old plan-editor input rule (536) wins border/padding/radius. */
+  .plan-name-input { box-sizing: border-box; font: inherit; font-size: 18px; min-width: 0; max-width: 100%; width: 340px; margin: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 8px; border-radius: 3px; }
+  .plan-create-slot { box-sizing: border-box; width: 100%; min-width: 0; min-height: 132px; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 20px 16px; border: 1px dashed var(--line); background: var(--panel); color: var(--text); font-size: 17px; text-align: start; }
+  .plan-create-plus { flex: none; font-size: 32px; line-height: 1; color: var(--accent); }
+  .plan-create-label { min-width: 0; overflow-wrap: anywhere; }
+  .plan-create-slot:not(:disabled):hover, .plan-create-slot:focus-visible { border-color: var(--accent); background: var(--row); }
+  .plan-create-slot:focus-visible { outline-offset: -3px; }
+  :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
   .plan-row-menu { width: 240px; }
-  .plan-actions-menu > button, .plan-row-menu > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
-  .plan-actions-menu > button:hover, .plan-actions-menu > button:focus-visible, .plan-row-menu > button:hover, .plan-row-menu > button:focus-visible { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
+  :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+  :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) > button:is(:hover, :focus-visible) { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
   @media (max-width: 900px) { .loadout-plans { grid-template-columns: minmax(140px, .7fr) minmax(200px, 1fr); } .plan-editor { grid-column: 1 / -1; border-top: 1px solid var(--line); } }
-  @media (max-width: 500px) { .loadout-plans { display: block; } aside, .plan-browser { border-right: 0; border-bottom: 1px solid var(--line); } }
+  @media (max-width: 500px) { .loadout-plans { display: block; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>

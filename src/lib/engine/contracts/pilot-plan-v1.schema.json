@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:pilot-plan-v1",
+  "title": "Independent pilot plan read-only analysis",
+  "$defs": {
+    "version": { "const": "pilot-plan-v1" },
+    "positiveInt": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "level": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "mode": { "enum": ["profile", "untrained"] },
+    "reason": { "type": ["string", "null"], "minLength": 1 },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "slot", "typeId"],
+      "properties": {
+        "kind": { "enum": ["implant", "booster"] },
+        "slot": { "$ref": "#/$defs/positiveInt" },
+        "typeId": { "$ref": "#/$defs/positiveInt" }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultLevel", "levels"],
+      "properties": {
+        "defaultLevel": { "$ref": "#/$defs/level" },
+        "levels": {
+          "type": "object",
+          "maxProperties": 1000,
+          "propertyNames": { "pattern": "^[1-9][0-9]{0,9}$" },
+          "additionalProperties": { "$ref": "#/$defs/level" }
+        }
+      }
+    },
+    "request": {
+      "description": "plan.analyze. Type IDs and kind/slot pairs must be unique. Selection must match a draft row.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "items", "pilotMode", "profile"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "items": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/row" } },
+        "pilotMode": { "$ref": "#/$defs/mode" },
+        "profile": { "$ref": "#/$defs/profile" },
+        "selected": { "oneOf": [{ "$ref": "#/$defs/row" }, { "type": "null" }] }
+      },
+      "if": { "properties": { "pilotMode": { "const": "untrained" } } },
+      "then": { "properties": { "profile": { "properties": {
+        "defaultLevel": { "const": 0 }, "levels": { "maxProperties": 0 }
+      } } } }
+    },
+    "reading": {
+      "description": "Settled Dogma value of the admitted subset, or an explicit reason. Zero is a value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unavailableReason"],
+      "oneOf": [
+        { "properties": { "value": { "type": "number" }, "unavailableReason": { "type": "null" } } },
+        { "properties": { "value": { "type": "null" }, "unavailableReason": { "type": "string", "minLength": 1 } } }
+      ]
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "unavailableReason", "readings"],
+      "properties": {
+        "item": { "$ref": "#/$defs/row" },
+        "unavailableReason": { "$ref": "#/$defs/reason" },
+        "readings": {
+          "description": "Explicit type attribute IDs. Definitions, units and defaults are from catalog.attribute.",
+          "type": "object",
+          "propertyNames": { "pattern": "^(0|[1-9][0-9]{0,9})$" },
+          "additionalProperties": { "$ref": "#/$defs/reading" }
+        }
+      }
+    },
+    "coverage": {
+      "description": "Whole draft. Evaluated slots have at least one value. Complete includes the empty draft.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "requestedSlots", "admittedSlots", "evaluatedSlots"],
+      "properties": {
+        "status": { "enum": ["complete", "partial", "unavailable"] },
+        "requestedSlots": { "type": "integer", "minimum": 0, "maximum": 32 },
+        "admittedSlots": { "type": "integer", "minimum": 0, "maximum": 13 },
+        "evaluatedSlots": { "type": "integer", "minimum": 0, "maximum": 13 }
+      }
+    },
+    "prerequisite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "skillTypeId", "requiredLevel", "actualLevel", "met"],
+      "properties": {
+        "item": { "$ref": "#/$defs/row" },
+        "skillTypeId": { "$ref": "#/$defs/positiveInt" },
+        "requiredLevel": { "$ref": "#/$defs/level", "minimum": 1 },
+        "actualLevel": { "$ref": "#/$defs/level" },
+        "met": { "type": "boolean" }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity", "code", "path", "message"],
+      "properties": {
+        "severity": { "enum": ["warning", "error"] },
+        "code": { "type": "string", "minLength": 1 },
+        "path": { "type": ["string", "null"] },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "scope", "planHash", "pilot",
+        "coverage", "prerequisiteStatus", "prerequisites", "issues", "selected"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "engineVersion": { "type": "string", "minLength": 1 },
+        "dataBuild": { "$ref": "#/$defs/positiveInt" },
+        "dataSourceSha256": { "$ref": "#/$defs/sha256" },
+        "scope": {
+          "const": "independentPilotPlanStatic",
+          "description": "Passive Dogma in character scope, with no ship, combat or live consumption."
+        },
+        "planHash": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 of compact UTF-8 JSON [[kind,slot,typeId],...] sorted implant then booster, by slot."
+        },
+        "pilot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "profileHash"],
+          "properties": {
+            "mode": { "$ref": "#/$defs/mode" },
+            "profileHash": {
+              "$ref": "#/$defs/sha256",
+              "description": "SHA-256 of compact UTF-8 JSON [mode,defaultLevel,[[skillTypeId,level],...]] by skill ID."
+            }
+          }
+        },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "prerequisiteStatus": {
+          "enum": ["satisfied", "unsatisfied", "unknown"],
+          "description": "Direct checks. Known unmet takes precedence. Incomplete evidence otherwise yields unknown."
+        },
+        "prerequisites": { "type": "array", "items": { "$ref": "#/$defs/prerequisite" } },
+        "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+        "selected": { "oneOf": [{ "$ref": "#/$defs/selection" }, { "type": "null" }] }
+      }
+    }
+  }
+}

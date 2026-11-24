@@ -7,6 +7,7 @@
   import { sameDraftValue } from '../../workbench/draft-values'
   import { workbench } from '../../workbench/store.svelte'
   import Portrait from '../characters/Portrait.svelte'
+  import { FolderToggleIntent, writeFolderOpen } from '../../characters/folder-preferences'
 
   let { open = $bindable(false), anchor }: { open?: boolean; anchor?: HTMLButtonElement } = $props()
   let panel: HTMLElement
@@ -14,8 +15,10 @@
   let tree: HTMLDivElement
   let people = $state<GuiCharacter[]>([])
   let folders = $state<CharacterFolder[]>([])
-  let collapsed = $state<string[]>([])
+  let defaultOpen = $state(true)
+  const folderIntent = new FolderToggleIntent()
   let problem = $state<'corrupt' | 'unavailable' | null>(null)
+  let saveFailed = $state(false)
   let search = $state('')
   let busy = $state(false)
   let left = $state(8), top = $state(8), width = $state(350), maxHeight = $state(120)
@@ -58,7 +61,8 @@
       ...('data' in loaded ? loaded.data.characters : []),
     ]
     folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...('data' in loaded ? loaded.data.folders : [])]
-    problem = 'data' in loaded ? null : loaded.status
+    // A failed read remains blocked for this mounted picker, as in Characters.
+    if (!('data' in loaded)) problem = loaded.status
     void tick().then(() => {
       if (!open) return
       position(); searchInput?.focus({ preventScroll: true })
@@ -95,6 +99,21 @@
     finally { busy = false }
     close(true)
   }
+  function toggleFolder(folder: CharacterFolder, element: HTMLDetailsElement) {
+    const intended = folderIntent.take(element, open && !query)
+    if (intended === undefined) return
+    // Builtins have no saved user folder; keep their existing document-local behavior.
+    if (folder.id === 'default') { defaultOpen = intended; return }
+    const result = problem ? { ok: false as const, reason: problem } : writeFolderOpen(storage, folder.id, intended)
+    saveFailed = !result.ok
+    if (result.ok) {
+      folders = [{ id: 'default', name: t('characters.defaultFolder') }, ...result.data.folders]
+    } else {
+      // Revert the browser's native toggle when the shared preference wasn't saved.
+      element.open = folder.open !== false
+      if (result.reason === 'corrupt' || result.reason === 'unavailable') problem = result.reason
+    }
+  }
 </script>
 
 <div id="pilot-dialog" bind:this={panel} hidden={!open} role="dialog" aria-modal="false" aria-label={t('pilotSelection.title')} aria-describedby="pilot-description" tabindex="-1"
@@ -105,19 +124,21 @@
     oninput={() => { savedScroll = 0; if (tree) tree.scrollTop = 0 }} /></div>
   <div class="pilot-tree" bind:this={tree} role="group" aria-label={t('workbenchTitle.pilot')}>
     {#each folderRows as { folder, rows } (folder.id)}
-      <details open={!!query || !collapsed.includes(folder.id)} ontoggle={event => {
-        if (!query) collapsed = event.currentTarget.open ? collapsed.filter(id => id !== folder.id) : [...new Set([...collapsed, folder.id])]
-      }}>
-        <summary><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
-        {#each rows as person (person.id)}{@render row(person)}{/each}
-        {#if !rows.length}<div class="pilot-empty">{t('pilotSelection.folderEmpty')}</div>{/if}
-      </details>
+      {#key open + ':' + search}
+        <details data-pilot-folder={folder.id} open={!!query || (folder.id === 'default' ? defaultOpen : folder.open !== false)}
+          ontoggle={event => toggleFolder(folder, event.currentTarget)}>
+          <summary onclick={event => folderIntent.arm(event.currentTarget.parentElement as HTMLDetailsElement, event, open && !query)}><svg class="pilot-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg>{folderName(folder)}<small>{rows.length}</small></summary>
+          {#each rows as person (person.id)}{@render row(person)}{/each}
+          {#if !rows.length}<div class="pilot-empty">{t('pilotSelection.folderEmpty')}</div>{/if}
+        </details>
+      {/key}
     {/each}
     <div class="pilot-root">{#each rootRows as person (person.id)}{@render row(person)}{/each}</div>
     {#if !folderRows.length && !rootRows.length}<p class="pilot-empty">{t('pilotSelection.empty')}</p>{/if}
   </div>
   <div class="pilot-picker-footer" title={t('pilotSelection.snapshot')}>{t('pilotSelection.local')}</div>
   {#if problem}<p role="alert">{problem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
+  {#if saveFailed}<p role="alert">{t('characters.storageFailed')}</p>{/if}
   {#if workbench.fitting.share}<p role="status">{t('personal.importImmutable')}</p>{/if}
 </div>
 

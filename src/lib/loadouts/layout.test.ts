@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LOADOUT_KEY, readPlans, type LoadoutPlan } from './model'
-import { PLAN_LAYOUT_KEY, projectPlanTree, readPlanLayout, validPlanLayout, type PlanLayout } from './layout'
+import { editPlanFolder, PLAN_LAYOUT_KEY, projectPlanTree, readPlanLayout, validPlanLayout, type PlanLayout } from './layout'
 
 // Synthetic GUI metadata only; no legacy state or Host layout/capability claim.
 const plans: LoadoutPlan[] = [
@@ -12,6 +12,107 @@ const layout: PlanLayout = { version: 1, revision: 7, folders: ['Fleet/Sub', 'Em
   { planId: 'beta', path: 'Fleet' }, { planId: 'gamma', path: 'Fleet/Sub' },
 ] }
 const ids = (rows: LoadoutPlan[]) => rows.map(p => p.id)
+
+describe('saved-plan folder commands', () => {
+  function fixture(data: PlanLayout | null = layout) {
+    const libraryBytes = JSON.stringify({ version: 1, revision: 3, plans })
+    const records = new Map([[LOADOUT_KEY, libraryBytes]])
+    if (data) records.set(PLAN_LAYOUT_KEY, JSON.stringify(data))
+    const storage = {
+      getItem: vi.fn((key: string) => records.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => { records.set(key, value) }),
+    }
+    return { storage, records, libraryBytes, expected: { planRevision: 3, layout: data } }
+  }
+
+  it('creates a trimmed root on a legacy library with exactly one layout write', () => {
+    const { storage, records, libraryBytes, expected } = fixture(null)
+    const data = { version: 1, revision: 1, folders: ['Wing'], assignments: [] }
+    expect(editPlanFolder(storage, expected, { kind: 'create', parent: '' }, ' Wing '))
+      .toEqual({ status: 'saved', data, path: 'Wing', parent: '' })
+    expect(storage.setItem.mock.calls).toEqual([[PLAN_LAYOUT_KEY, JSON.stringify(data)]])
+    expect(records.get(LOADOUT_KEY)).toBe(libraryBytes)
+  })
+
+  it('creates a child of an implicit parent without changing existing keys or assignments', () => {
+    const { storage, expected } = fixture()
+    expect(editPlanFolder(storage, expected, { kind: 'create', parent: 'Fleet' }, 'Reserve'))
+      .toMatchObject({ status: 'saved', path: 'Fleet/Reserve', data: {
+        ...layout, revision: 8, folders: [...layout.folders, 'Fleet/Reserve'],
+      } })
+  })
+
+  it('rewrites the exact subtree, preserving order, orphaned assignments and all plan bytes', () => {
+    const original: PlanLayout = {
+      ...layout, folders: ['Fleet', 'Fleet/Sub', 'Empty Bay', 'Fleetwood/Sub', 'Fleet/Reserve'],
+      assignments: [...layout.assignments, { planId: 'orphan', path: 'Fleet/Sub/Deep' },
+        { planId: 'unrelated', path: 'Fleetwood/Sub' }, { planId: 'alpha', path: '' }],
+    }
+    const { storage, records, libraryBytes, expected } = fixture(original)
+    const data = { ...original, revision: 8,
+      folders: ['Operations', 'Operations/Sub', 'Empty Bay', 'Fleetwood/Sub', 'Operations/Reserve'],
+      assignments: [
+        { planId: 'beta', path: 'Operations' }, { planId: 'gamma', path: 'Operations/Sub' },
+        { planId: 'orphan', path: 'Operations/Sub/Deep' }, { planId: 'unrelated', path: 'Fleetwood/Sub' }, { planId: 'alpha', path: '' },
+      ],
+    }
+    expect(editPlanFolder(storage, expected, { kind: 'rename', source: 'Fleet' }, 'Operations')).toMatchObject({ status: 'saved', data })
+    expect(storage.setItem.mock.calls).toEqual([[PLAN_LAYOUT_KEY, JSON.stringify(data)]])
+    expect(records.get(LOADOUT_KEY)).toBe(libraryBytes)
+    expect(original.folders[0]).toBe('Fleet')
+  })
+
+  it.each(['Fleet', 'Empty Bay', 'Ungrouped', '未分组', 'A/B', 'A\\B', '.', '..', 'A'.repeat(41)])(
+    'rejects an invalid, reserved or duplicate root name %s', name => {
+      const { storage, expected } = fixture()
+      expect(editPlanFolder(storage, expected, { kind: 'create', parent: '' }, name)).toEqual({ status: 'invalid' })
+      expect(storage.setItem).not.toHaveBeenCalled()
+    },
+  )
+
+  it('rejects overflow, a missing parent and a collision with an orphaned assignment', () => {
+    const deep = Array.from({ length: 16 }, () => 'D').join('/')
+    const { storage, expected } = fixture({ ...layout, folders: [...layout.folders, deep],
+      assignments: [...layout.assignments, { planId: 'orphan', path: 'Parked/Child' }] })
+    expect(editPlanFolder(storage, expected, { kind: 'create', parent: deep }, 'Overflow').status).toBe('invalid')
+    expect(editPlanFolder(storage, expected, { kind: 'create', parent: 'Missing' }, 'Child').status).toBe('conflict')
+    expect(editPlanFolder(storage, expected, { kind: 'rename', source: 'Fleet' }, 'Parked').status).toBe('invalid')
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
+  it('does not write for whitespace-only or unchanged input', () => {
+    const { storage, expected } = fixture()
+    for (const value of [' ', ' Fleet ']) {
+      expect(editPlanFolder(storage, expected, { kind: 'rename', source: 'Fleet' }, value).status).toBe('unchanged')
+    }
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
+  it.each([PLAN_LAYOUT_KEY, LOADOUT_KEY])('rejects stale, corrupt and unreadable %s', key => {
+    const { storage, records, expected } = fixture()
+    records.set(key, JSON.stringify({ ...JSON.parse(records.get(key)!), revision: 11 }))
+    const rename = () => editPlanFolder(storage, expected, { kind: 'rename', source: 'Fleet' }, 'Operations')
+    expect(rename().status).toBe('conflict')
+    records.set(key, '{broken')
+    expect(rename().status).toBe('corrupt')
+    expect(records.get(key)).toBe('{broken')
+    storage.getItem.mockImplementation(k => {
+      if (k === key) throw new Error('synthetic unavailable')
+      return records.get(k) ?? null
+    })
+    expect(rename().status).toBe('unavailable')
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
+  it('leaves the original layout and library intact when storage rejects the write', () => {
+    const { storage, records, libraryBytes, expected } = fixture()
+    storage.setItem.mockImplementationOnce(() => { throw new DOMException('Synthetic quota', 'QuotaExceededError') })
+    expect(editPlanFolder(storage, expected, { kind: 'rename', source: 'Fleet' }, 'Operations').status).toBe('write-failed')
+    expect(storage.setItem).toHaveBeenCalledTimes(1)
+    expect(records.get(PLAN_LAYOUT_KEY)).toBe(JSON.stringify(layout))
+    expect(records.get(LOADOUT_KEY)).toBe(libraryBytes)
+  })
+})
 
 describe('GUI-owned read-only plan layout', () => {
   it('reads only its separate key and accepts absent metadata without changing basic plans', () => {

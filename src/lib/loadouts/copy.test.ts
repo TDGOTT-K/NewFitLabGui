@@ -16,6 +16,15 @@ describe('local saved-plan Create Copy', () => {
     copy.items[0]!.typeId = 42; copy.items[1]!.slot = 2; copy.name = '<b>{count} $&</b>'
     expect(source).toEqual(original); expect(saved).toEqual([original])
   })
+  it('deep-clones the saved calculation pilot, including an explicit level-zero override', () => {
+    const pilot = { name: 'Synthetic Alpha', profile: { defaultLevel: 5 as const, levels: { 3300: 3 as const, 3301: 0 as const } } }
+    const plan: LoadoutPlan = { ...source, pilot }
+    const next = copyPlan(plan, [plan], suffix, 'fresh')!
+    expect(next.pilot).toEqual(pilot)
+    expect(next.pilot).not.toBe(pilot)
+    next.pilot!.profile.levels[3301] = 2
+    expect(plan.pilot?.profile.levels[3301]).toBe(0)
+  })
   it('reserves saved names and both independent unsaved owner drafts', () => {
     const occupied = [source, { id: 'saved-copy', name: source.name + suffix },
       { id: 'fitting-copy', name: source.name + suffix + ' 2' }, { id: 'characters-copy', name: source.name + suffix + ' 3' }]
