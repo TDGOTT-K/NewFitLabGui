@@ -749,6 +749,8 @@
   "catalog.engineConnectionFailed": "Не удалось подключиться к движку NewFitlab ({code}); данные недоступны.",
   "catalog.itemCount": "{count, plural, one {# предмет} few {# предмета} many {# предметов} other {# предмета}}",
   "loadouts.new": "Новый план",
+  "loadouts.sessionRestored": "Несохранённый план восстановлен для этого сеанса документа; он не сохранён и не применён.",
+  "loadouts.sessionFailed": "Не удалось безопасно обновить кэш сеанса плана. Исходные данные сохранены. Восстановление черновика после перезагрузки не гарантируется.",
   "loadouts.name": "Название плана",
   "loadouts.clipboardCopy": "Копировать",
   "loadouts.clipboardPaste": "Вставить",

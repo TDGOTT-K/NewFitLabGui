@@ -749,6 +749,8 @@
   "catalog.engineConnectionFailed": "NewFitlab engine connection failed ({code}); data unavailable.",
   "catalog.itemCount": "{count, plural, one {# item} other {# items}}",
   "loadouts.new": "New plan",
+  "loadouts.sessionRestored": "Unsaved plan restored for this document session; not saved or applied.",
+  "loadouts.sessionFailed": "Cannot safely update the plan session cache. Original data is preserved. Draft recovery after reload is not assured.",
   "loadouts.name": "Plan name",
   "loadouts.clipboardCopy": "Copy",
   "loadouts.clipboardPaste": "Paste",

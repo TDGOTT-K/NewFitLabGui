@@ -108,20 +108,26 @@ for (const owner of ['fitting', 'characters'] as const) for (const theme of ['da
     const saved = await state(page, owner)
     expect(saved.dirty).toBe(false)
     expect(JSON.parse(saved.library).plans[0].pilot).toEqual({ name: beta.name, profile: beta.profile })
-    // Saving the new field does not change the editor's unsaved/route lifetime
-    // contract. Reload restores only the explicitly saved library record.
+    // The saved snapshot and the subsequent draft have distinct lifetimes.
     await select.selectOption('roster:alpha')
     await page.evaluate(() => { location.hash = '#about' })
     await page.evaluate(() => { location.hash = '#characters' })
     await page.locator('#plans-tab').click()
-    expect((await state(page, owner)).plan.pilot).toEqual({ name: alpha.name, profile: alpha.profile })
+    const draft = await state(page, owner)
+    expect(draft.plan.pilot).toEqual({ name: alpha.name, profile: alpha.profile })
     // Clear only the fixture's test unload veto by acknowledging this exact
     // draft through its normal consent API; no production storage is removed.
     await page.evaluate(async owner => { const path = '/src/lib/loadouts/draft.svelte.ts'; (await import(/* @vite-ignore */ path)).loadoutDrafts[owner].approveQuit() }, owner)
     await page.reload()
     await installClient(page)
     await page.locator('#plans-tab').click()
+    expect(await state(page, owner)).toMatchObject({
+      plan: draft.plan, dirty: true, baseline: draft.baseline, revision: draft.revision, library: saved.library,
+    })
     await page.locator('#plans-panel .plan-list button').click()
+    if (owner === 'characters') {
+      await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+    }
     await expect(page.locator('#plans-panel').getByRole('combobox', { name: t('en', 'loadouts.calculationPilot'), exact: true }).locator('option:checked'))
       .toHaveText(t('en', 'loadouts.retainedPilot', { name: beta.name }))
     expect(JSON.parse((await state(page, 'characters')).library).plans[0].pilot).toEqual({ name: beta.name, profile: beta.profile })

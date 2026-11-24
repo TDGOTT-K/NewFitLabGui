@@ -6,6 +6,7 @@ import { _electron, expect, test, type Locator, type Page } from '@playwright/te
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import type { FitInput } from '../../src/lib/engine/types'
+import { planSessionKey } from '../../src/lib/loadouts/session'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
 
 test.afterEach(cleanupActiveOwnedElectron)
@@ -488,7 +489,10 @@ test('quiet plan rollback confirmation cannot discard a subsequently changed dra
   await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
   await expect(editor.locator('.plan-name-row h2')).toHaveText('Changed after confirmation opened')
   await expect(editor.locator('[data-installed-type="19540"]')).toHaveCount(1)
-  expect(await planSideEffects(page)).toEqual(before)
+  const cacheKey = planSessionKey('fitting')
+  const draft = await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!), cacheKey)
+  expect(draft).toMatchObject({ owner: 'fitting', plan: { name: 'Changed after confirmation opened', items: [{ typeId: 19540 }] } })
+  expect(await planSideEffects(page)).toEqual({ ...before, writes: [...before.writes, cacheKey] })
 })
 
 test('quiet old active rollback callback and menu computed styles match the bounded new action', async ({ page, context }, info) => {

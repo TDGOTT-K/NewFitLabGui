@@ -560,6 +560,8 @@ export interface MessageParams {
   'loadouts.savedActions': Record<string, never>
   'loadouts.savedAsNew': { name: string | number }
   'loadouts.searchItems': Record<string, never>
+  'loadouts.sessionFailed': Record<string, never>
+  'loadouts.sessionRestored': Record<string, never>
   'loadouts.slot': { slot: string | number }
   'loadouts.slotMetadataUnavailable': Record<string, never>
   'loadouts.storageFailed': Record<string, never>

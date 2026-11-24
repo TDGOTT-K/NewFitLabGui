@@ -54,10 +54,13 @@ function validVersions(value: unknown, plans: LoadoutPlan[], revision: number): 
   if (value === undefined) return true
   if (!object(value)) return false
   const ids = new Set(plans.map(plan => plan.id))
-  return Object.entries(value).every(([id, version]) => ids.has(id) && object(version) &&
-    keys(version, ['created', 'changed']) && typeof version.created === 'number' && typeof version.changed === 'number' &&
-    Number.isSafeInteger(version.created) && Number.isSafeInteger(version.changed) &&
-    0 <= version.created && version.created <= version.changed && version.changed <= revision)
+  return Object.entries(value).every(([id, version]) => ids.has(id) && validPlanVersion(version, revision))
+}
+
+export function validPlanVersion(version: unknown, revision: number): version is PlanVersion {
+  return object(version) && keys(version, ['created', 'changed']) && typeof version.created === 'number' &&
+    typeof version.changed === 'number' && Number.isSafeInteger(version.created) && Number.isSafeInteger(version.changed) &&
+    0 <= version.created && version.created <= version.changed && version.changed <= revision
 }
 
 export function planVersion(library: LoadoutLibrary, id: string): PlanVersion {

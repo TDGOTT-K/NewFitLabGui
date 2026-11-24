@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { _electron, expect, test, type Page } from '@playwright/test'
 import { PLAN_LAYOUT_KEY, type PlanLayout } from '../../src/lib/loadouts/layout'
 import { LOADOUT_KEY, type LoadoutLibrary } from '../../src/lib/loadouts/model'
+import { planSessionKey } from '../../src/lib/loadouts/session'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
@@ -111,12 +112,17 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     // Selection still clones, and the existing dirty Cancel leaves that clone
     // intact even when filtering hides it. No Save/Apply action is exercised.
     await renamePlan(dialog, locale, 'Unsaved Beta')
+    const cacheKey = planSessionKey('fitting')
+    const cached = () => page.evaluate(key => sessionStorage.getItem(key), cacheKey)
+    const draftBytes = await cached()
+    expect(JSON.parse(draftBytes!)).toMatchObject({ owner: 'fitting', plan: { id: 'beta', name: 'Unsaved Beta' } })
     await search.fill('Gamma'); await plan(page, 'gamma').click()
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t(locale, 'workbenchTitle.cancel'), exact: true }).click()
     await expect(dialog.locator('.plan-name-row h2')).toHaveText('Unsaved Beta')
     await search.fill('')
     await expect(plan(page, 'beta')).toHaveAttribute('aria-pressed', 'true')
-    expect(await unchanged(page)).toEqual(before)
+    expect(await cached()).toBe(draftBytes)
+    expect(await unchanged(page)).toEqual({ ...before, writes: [...before.writes, cacheKey] })
     expect(errors).toEqual([])
     await page.screenshot({ path: info.outputPath(`plan-tree-${locale}-${theme}.png`) })
   })
@@ -164,8 +170,11 @@ for (const condition of ['corrupt', 'unavailable'] as const) {
     await expect(dialog.locator('.plan-library [role="alert"]')).toHaveText(t('en', condition === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable'))
     await dialog.getByRole('button', { name: t('en', 'loadouts.new'), exact: true }).click()
     await expect(dialog.getByRole('button', { name: t('en', 'characters.save'), exact: true })).toBeDisabled()
+    const cacheKey = planSessionKey('fitting')
+    const draft = await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!), cacheKey)
+    expect(draft).toMatchObject({ owner: 'fitting', baseline: '', plan: { name: t('en', 'loadouts.new'), items: [] } })
     expect(await page.evaluate(key => ({ layout: localStorage.getItem(key), writes: (window as unknown as { treeWrites: string[] }).treeWrites }), PLAN_LAYOUT_KEY))
-      .toEqual({ layout: JSON.stringify(layout), writes: [] })
+      .toEqual({ layout: JSON.stringify(layout), writes: [cacheKey] })
     if (condition === 'corrupt') expect(await page.evaluate(key => localStorage.getItem(key), LOADOUT_KEY)).toBe('{synthetic-corrupt-library')
   })
 }
@@ -262,7 +271,7 @@ test('plan folder commands acknowledge create and rename without changing either
   await expect(name).toHaveText('Independent fitting draft')
   expect(await drafts()).toEqual(draftsBefore)
   expect(await unchanged(page)).toEqual({ ...before, layout: JSON.stringify(organized),
-    writes: [PLAN_LAYOUT_KEY, PLAN_LAYOUT_KEY, PLAN_LAYOUT_KEY],
+    writes: [...before.writes, PLAN_LAYOUT_KEY, PLAN_LAYOUT_KEY, PLAN_LAYOUT_KEY],
   })
 })
 

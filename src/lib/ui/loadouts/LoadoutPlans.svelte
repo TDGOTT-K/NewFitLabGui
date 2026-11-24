@@ -7,6 +7,7 @@
   import { installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
+  import { route } from '../../router.svelte'
   import { copyPlan } from '../../loadouts/copy'
   import { admitPlanClipboard, encodePlanClipboard, pastedPlan } from '../../loadouts/clipboard'
   import { planClipboardScope } from '../../loadouts/clipboard-scope'
@@ -21,12 +22,14 @@
   import { editPlanFolder, PLAN_FOLDER_NAME_LIMIT, planFolderParent, projectPlanTree, readPlanLayout,
     remapPlanFolder, type PlanLayout, type PlanFolder, type PlanFolderCommand, type PlanFolderEdit } from '../../loadouts/layout'
   import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
+  import type { SessionCommitResult } from '../../loadouts/session'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const editor = $derived(loadoutDrafts[workspace])
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
   let status = $state<Message | null>(null)
+  const storageFailed = { key: 'loadouts.storageFailed', params: {} } satisfies Message
   const navigation = $derived(planBrowserNavigation[workspace])
   let browser: { focusSearch(): void }
   let planSearch = $state('')
@@ -234,15 +237,21 @@
       const first = !editor.plan && !editor.busy ? read.data.plans[0] : undefined
       refresh(read.data)
       if (first) select(first)
+      else if (editor.plan) lookupNames(editor.plan)
     }
     else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
       : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     const navigate = (event: MouseEvent) => {
+      if (route.current !== (workspace === 'characters' ? 'characters' : 'fitting')) return
       if ((!dirty && !editor.busy) || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
       if (!link || link.hash === location.hash) return
       event.preventDefault()
-      void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
+      void guard().then(approved => {
+        if (!approved || !editor.retireSession()) return
+        clearDraft()
+        location.hash = link.hash
+      })
     }
     document.addEventListener('click', navigate, true)
     return () => { mounted = false; pendingClipboard = null; answer?.(false); document.removeEventListener('click', navigate, true) }
@@ -405,9 +414,11 @@
     const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
     const copy = copyPlan(source, [...read.data.plans, ...drafts], t('library.copySuffix'))
     if (!copy) { status = { key: 'loadouts.copyUnavailable', params: {} } satisfies Message; focusRow(target); return }
-    await adoptUnsavedCopy(read.data, copy, target.route, { key: 'loadouts.copyUnsaved', params: {} } satisfies Message)
+    const message: Message = { key: 'loadouts.copyUnsaved', params: {} }
+    if (!await adoptUnsavedCopy(read.data, copy, target.route, message)) focusRow(target)
   }
   async function adoptUnsavedCopy(data: LoadoutLibrary, copy: LoadoutPlan, route: string, message: Message) {
+    if (dirty && !editor.retireSession()) return false
     const owner = editor
     library = data
     select(copy, false); editor.revokeQuitApproval()
@@ -417,6 +428,7 @@
     if (mounted && active && !editor.busy && editor === owner && editor.plan === selected &&
       location.hash === route && renameButton?.isConnected &&
       !renameButton.closest('[hidden], dialog:not([open])')) renameButton.focus()
+    return true
   }
   function clipboardScope(target: EventTarget | null) {
     return planClipboardScope(folderLibrary, target, active, editor.busy)
@@ -522,7 +534,7 @@
       const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
       const copy = pastedPlan(result.value, [...read.data.plans, ...drafts])
       if (!copy) { status = { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message; restoreFocus = true; return }
-      await adoptUnsavedCopy(read.data, copy, request.route, { key: 'loadouts.clipboardUnsaved', params: {} } satisfies Message)
+      restoreFocus = !await adoptUnsavedCopy(read.data, copy, request.route, { key: 'loadouts.clipboardUnsaved', params: {} } satisfies Message)
     } finally { request.finish(restoreFocus) }
   }
   async function rollback() {
@@ -543,16 +555,28 @@
           : { key: 'loadouts.libraryUnavailable', params: {} }
         moreButton?.focus(); return
       }
+      if (!editor.retireSession()) { moreButton?.focus(); return }
       library = read.data; blocked = null
       const plan = read.data.plans.find(plan => plan.id === selectedId)
-      if (plan) { select(plan); editor.revokeQuitApproval(); status = { key: 'loadouts.restored', params: {} } satisfies Message }
+      if (plan) { select(plan); status = { key: 'loadouts.restored', params: {} } satisfies Message }
       else { clearDraft(); status = { key: 'loadouts.deleted', params: {} } satisfies Message }
-    } else { clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message }
+    } else {
+      if (!editor.retireSession()) { moreButton?.focus(); return }
+      clearDraft(); status = { key: 'loadouts.discarded', params: {} } satisfies Message
+    }
     await tick()
     if (editor.plan) renameButton?.focus()
     else newButton?.focus()
   }
-  async function guard() { return !editor.busy && (!dirty || await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message)) }
+  async function guard() {
+    if (editor.busy || answer) return false
+    if (!dirty) return true
+    const owner = editor, plan = editor.plan, requested = JSON.stringify(plan), hash = location.hash
+    const baseline = editor.baseline, revision = editor.baseRevision, version = JSON.stringify(editor.sourceVersion)
+    return await ask({ key: 'loadouts.discardPrompt', params: {} } satisfies Message) && mounted && location.hash === hash &&
+      editor === owner && editor.plan === plan && !editor.busy && JSON.stringify(editor.plan) === requested &&
+      editor.baseline === baseline && editor.baseRevision === revision && JSON.stringify(editor.sourceVersion) === version
+  }
   function clearDraft() {
     naming = null
     editor.plan = null; editor.baseline = ''; editor.baseRevision = null; editor.sourceVersion = undefined; editor.revokeQuitApproval()
@@ -580,6 +604,10 @@
     editor.plan = structuredClone($state.snapshot(plan)); editor.baseline = saved ? JSON.stringify(plan) : ''
     editor.baseRevision = library.revision; status = null
     editor.sourceVersion = saved ? planVersion(library, plan.id) : undefined
+    editor.revokeQuitApproval()
+    lookupNames(plan)
+  }
+  function lookupNames(plan: LoadoutPlan) {
     // Name lookups are presentation only. Missing names retain the exact type ID.
     for (const item of plan.items) if (!names[item.typeId]) {
       void workbench.catalogClient.type(item.typeId).then(result => {
@@ -587,9 +615,12 @@
       }).catch(() => {})
     }
   }
-  async function choose(plan: LoadoutPlan) { if (await guard()) select(plan) }
+  async function choose(plan: LoadoutPlan) {
+    if (await guard() && (!dirty || editor.retireSession())) select(plan)
+  }
   async function create() {
     if (!active || !await guard() || !active || editor.busy) return
+    if (dirty && !editor.retireSession()) return
     select({ id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }, false)
     await rename()
   }
@@ -598,7 +629,10 @@
     if (!await guard()) return
     editor.busy = true; status = null
     const input = structuredClone($state.snapshot(workbench.input)), client = workbench.catalogClient
-    try { select(await planFromInput(input, client, t('loadouts.draft')), false) }
+    try {
+      const plan = await planFromInput(input, client, t('loadouts.draft'))
+      if (!dirty || editor.retireSession()) select(plan, false)
+    }
     catch (error) { status = fittingFailure(error) }
     finally { editor.busy = false }
   }
@@ -613,33 +647,36 @@
   }
   function persist(plans: LoadoutPlan[]) {
     if (blocked) return false
-    const result = writePlans(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, plans)
+    const result = editor.commitSession(() => writePlans(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, plans))
     if (result.ok) { library = result.data; return true }
     status = result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
-      : { key: 'loadouts.storageFailed', params: {} } satisfies Message
+      : result.reason === 'session-failed' ? { key: 'loadouts.sessionFailed', params: {} } satisfies Message : storageFailed
     if (result.reason === 'corrupt' || result.reason === 'unavailable') blocked = result.reason === 'corrupt'
       ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message : { key: 'loadouts.libraryUnavailable', params: {} } satisfies Message
     return false
   }
   function save() {
-    if (!editor.plan || editor.busy || !validPlan(editor.plan)) return
-    const plan = structuredClone($state.snapshot(editor.plan)); plan.name = plan.name.trim()
-    const plans = library.plans.some(p => p.id === plan.id) ? library.plans.map(p => p.id === plan.id ? plan : $state.snapshot(p)) : [...$state.snapshot(library.plans), plan]
-    if (persist(plans)) { select(plan); status = { key: 'loadouts.saved', params: {} } satisfies Message }
+    if (blocked) return
+    const result = editor.save(storage)
+    if (result.ok) { library = result.data; status = { key: 'loadouts.saved', params: {} } satisfies Message }
+    else status = result.reason === 'write-failed' ? storageFailed : { key: result.reason === 'conflict' ? 'loadouts.conflict' : result.reason === 'corrupt' ? 'loadouts.libraryCorrupt'
+      : result.reason === 'unavailable' ? 'loadouts.libraryUnavailable' : result.reason === 'session-failed' ? 'loadouts.sessionFailed'
+      : 'loadouts.invalid', params: {} }
   }
   async function saveAsNew() {
     closeActions(false)
     if (!active || editor.busy || !editor.plan || blocked) { moreButton?.focus(); return }
-    let result: SaveAsNewResult
+    let result: SessionCommitResult<SaveAsNewResult>
     try {
       const reserved = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
-      result = savePlanAsNew(storage, { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision },
-        $state.snapshot(editor.plan), reserved)
+      const source = $state.snapshot(editor.plan)
+      result = editor.commitSession(() => savePlanAsNew(storage,
+        { ...$state.snapshot(library), revision: editor.baseRevision ?? library.revision }, source, reserved))
     } catch { status = { key: 'loadouts.storageFailed', params: {} } satisfies Message; moreButton?.focus(); return }
     if (!result.ok) {
       status = result.reason === 'invalid' ? { key: 'loadouts.saveAsNewInvalid', params: {} } satisfies Message
         : result.reason === 'conflict' ? { key: 'loadouts.conflict', params: {} } satisfies Message
-        : { key: 'loadouts.storageFailed', params: {} } satisfies Message
+        : result.reason === 'session-failed' ? { key: 'loadouts.sessionFailed', params: {} } satisfies Message : storageFailed
       if (result.reason === 'corrupt' || result.reason === 'unavailable') blocked = result.reason === 'corrupt'
         ? { key: 'loadouts.libraryCorrupt', params: {} } : { key: 'loadouts.libraryUnavailable', params: {} }
       moreButton?.focus(); return
@@ -826,6 +863,9 @@
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}
+    {#if editor.sessionNotice && editor.sessionNotice.key !== status?.key}
+      <p class="plan-session-status" role="status">{renderMessage(editor.sessionNotice)}</p>
+    {/if}
   </section>
 </div>
 <div class="plan-folder-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
