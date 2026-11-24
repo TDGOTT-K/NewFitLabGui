@@ -596,7 +596,9 @@
         <button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
-    {:else}<p>{t('loadouts.empty')}</p>{/if}
+    {:else}<button type="button" class="plan-create-slot" disabled={editor.busy} onclick={create}>
+      <span class="plan-create-plus" aria-hidden="true">＋</span><span class="plan-create-label">{t('loadouts.createPlan')}</span>
+    </button>{/if}
     <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
     <p class="boundary">{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
@@ -676,6 +678,11 @@
   .edit-name-icon:hover { color: var(--accent); border-color: var(--line); }
   /* The later old plan-editor input rule (536) wins border/padding/radius. */
   .plan-name-input { box-sizing: border-box; font: inherit; font-size: 18px; min-width: 0; max-width: 100%; width: 340px; margin: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 8px; border-radius: 3px; }
+  .plan-create-slot { box-sizing: border-box; width: 100%; min-width: 0; min-height: 132px; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 20px 16px; border: 1px dashed var(--line); background: var(--panel); color: var(--text); font-size: 17px; text-align: start; }
+  .plan-create-plus { flex: none; font-size: 32px; line-height: 1; color: var(--accent); }
+  .plan-create-label { min-width: 0; overflow-wrap: anywhere; }
+  .plan-create-slot:not(:disabled):hover, .plan-create-slot:focus-visible { border-color: var(--accent); background: var(--row); }
+  .plan-create-slot:focus-visible { outline-offset: -3px; }
   /* Active old style.css:437-440,565; this slice restores only rollback. */
   :is(.plan-actions-menu, .plan-folder-menu) { position: fixed; inset: auto; margin: 0; padding: 5px; width: 205px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); font-size: 12px; }
   :is(.plan-actions-menu, .plan-folder-menu) > button { display: block; width: 100%; padding: 9px; border: 0; background: transparent; text-align: left; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }

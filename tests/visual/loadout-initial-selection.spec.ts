@@ -142,7 +142,7 @@ for (const theme of ['dark', 'light']) {
       const before = await state(page), dialog = await fitting(page)
       await expect(dialog.locator('.plan-list button')).toHaveCount(0)
       await expect(dialog.locator('.plan-name-row')).toHaveCount(0)
-      await expect(dialog.locator('.plan-editor')).toContainText(t('en', 'loadouts.empty'))
+      await expect(dialog.locator('.plan-editor').getByRole('button', { name: t('en', 'loadouts.createPlan'), exact: true })).toBeVisible()
       if (mode === 'corrupt' || mode === 'unavailable') await expect(dialog.locator('.plan-library [role="alert"]')).toHaveText(t('en', mode === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable'))
       else await expect(dialog.locator('.plan-library [role="alert"]')).toHaveCount(0)
       expect((await drafts(page)).fitting.plan).toBeNull()

@@ -507,6 +507,7 @@ export interface MessageParams {
   'loadouts.clear': Record<string, never>
   'loadouts.clearSlot': Record<string, never>
   'loadouts.conflict': Record<string, never>
+  'loadouts.createPlan': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }
   'loadouts.deleted': Record<string, never>

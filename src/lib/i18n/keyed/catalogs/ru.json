@@ -811,6 +811,7 @@
   "loadouts.draft": "Несохранённый план",
   "loadouts.implant": "Имплантат",
   "loadouts.booster": "Бустер",
+  "loadouts.createPlan": "Создать новый план",
   "loadouts.itemCounts": "Имплантаты {implants} · Бустеры {boosters}",
   "libraryHull.new": "Новое оснащение",
   "libraryHull.info": "Сведения о корабле",
