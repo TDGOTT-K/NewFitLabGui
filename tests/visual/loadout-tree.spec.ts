@@ -5,6 +5,7 @@ import { _electron, expect, test, type Locator, type Page } from '@playwright/te
 import { PLAN_LAYOUT_KEY, type PlanLayout } from '../../src/lib/loadouts/layout'
 import { LOADOUT_KEY, type LoadoutLibrary } from '../../src/lib/loadouts/model'
 import { planSessionKey } from '../../src/lib/loadouts/session'
+import { PLAN_WORKSPACE_SIZE_KEY } from '../../src/lib/loadouts/workspace-size'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
@@ -530,7 +531,7 @@ test('dragging at the saved-plan list edge scrolls without writing until drop', 
   expect(await unchanged(page)).toEqual(before)
 })
 
-test('saved-plan drag order from Characters survives Electron restart and fitting reentry', async ({ baseURL }, info) => {
+test('saved-plan drag order and workspace size from Characters survive Electron restart and fitting reentry', async ({ baseURL }, info) => {
   test.skip(info.project.name !== 'new')
   const directory = mkdtempSync(join(tmpdir(), 'newfitlab-plan-drag-native-'))
   const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
@@ -538,8 +539,11 @@ test('saved-plan drag order from Characters survives Electron restart and fittin
   env.FITLAB_DEV_URL = baseURL!; env.FITLAB_GUI_DATA_ROOT = directory
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_plan_drag_synthetic_engine__'
   const launch = () => _electron.launch({ args: ['.'], env })
-  const records = (page: Page) => page.evaluate(({ plans, layout }) => [localStorage.getItem(plans), localStorage.getItem(layout)],
-    { plans: LOADOUT_KEY, layout: PLAN_LAYOUT_KEY })
+  const records = (page: Page) => page.evaluate(({ plans, layout, size }) =>
+    [localStorage.getItem(plans), localStorage.getItem(layout), localStorage.getItem(size)],
+    { plans: LOADOUT_KEY, layout: PLAN_LAYOUT_KEY, size: PLAN_WORKSPACE_SIZE_KEY })
+  const width = (panel: Locator) => panel.getByRole('separator', { name: t('en', 'loadouts.resizeBrowser') })
+  const height = (panel: Locator) => panel.getByRole('separator', { name: t('en', 'loadouts.resizeLibrary') })
   const saved = await runOwnedElectron(launch, async app => {
     const page = await app.firstWindow()
     await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
@@ -551,9 +555,14 @@ test('saved-plan drag order from Characters survives Electron restart and fittin
     await dragRow(page, panel, beta, alpha, 'before')
     expect(await idsOf(rootRows(panel))).toEqual(['beta', 'alpha'])
     await expect(alpha).toHaveAttribute('aria-pressed', 'true')
+    await width(panel).press('Shift+ArrowRight')
+    await height(panel).press('ArrowUp')
+    await expect(width(panel)).toHaveAttribute('aria-valuenow', '290')
+    await expect(height(panel)).toHaveAttribute('aria-valuenow', '195')
     const stored = await records(page)
     expect(stored[0]).toBe(JSON.stringify(library))
     expect(JSON.parse(stored[1]!).revision).toBe(dragLayout.revision + 1)
+    expect(JSON.parse(stored[2]!)).toEqual({ width: 290, height: 195 })
     return stored
   })
   await runOwnedElectron(launch, async app => {
@@ -562,6 +571,8 @@ test('saved-plan drag order from Characters survives Electron restart and fittin
     await page.goto(new URL('/#library', baseURL).href); await open(page)
     expect(await idsOf(rootRows(page.locator('.loadout-dialog')))).toEqual(['beta', 'alpha'])
     await expect(plan(page, 'alpha')).toHaveAttribute('aria-pressed', 'true')
+    await expect(width(page.locator('.loadout-dialog'))).toHaveAttribute('aria-valuenow', '290')
+    await expect(height(page.locator('.loadout-dialog'))).toHaveAttribute('aria-valuenow', '195')
     expect(await records(page)).toEqual(saved)
   })
 })

@@ -1,4 +1,6 @@
 {
+  "loadouts.resizeLibrary": "Изменить высоту библиотеки планов",
+  "loadouts.resizeBrowser": "Изменить ширину браузера предметов",
   "loadouts.setTitle": "{name} · Комплект из шести",
   "loadouts.setsLoading": "Загрузка комплектов имплантатов…",
   "loadouts.setsUnavailable": "Комплекты недоступны: нужен полный проверяемый каталог имплантатов.",
