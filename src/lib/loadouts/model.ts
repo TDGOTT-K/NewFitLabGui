@@ -127,12 +127,14 @@ async function resolve(client: CatalogClient, typeId: number): Promise<LoadoutIt
   if (result?.status !== 'available' || !validPlan({ id: 'check', name: 'check', items: [{ typeId, ...result.value }] })) return invalid()
   return { typeId, ...result.value }
 }
-export async function installPlanItem(plan: LoadoutPlan, client: CatalogClient, typeId: number): Promise<LoadoutPlan> {
+export async function installPlanItem(plan: LoadoutPlan, client: CatalogClient, typeId: number, expected?: LoadoutSlot): Promise<LoadoutPlan> {
   if (!validPlan(plan)) return invalid()
   const item = await resolve(client, typeId)
+  if (expected && (expected.kind !== item.kind || expected.slot !== item.slot)) return invalid()
+  if (expected && plan.items.some(entry => entry.typeId === item.typeId && entry.kind === item.kind && entry.slot === item.slot)) return plan
   const next = structuredClone(plan)
   next.items = [...next.items.filter(i => i.kind !== item.kind || i.slot !== item.slot), item]
-  return next
+  return validPlan(next) ? next : invalid()
 }
 export async function planFromInput(input: FitInput, client: CatalogClient, name: string): Promise<LoadoutPlan> {
   const items: LoadoutItem[] = []

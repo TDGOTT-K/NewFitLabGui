@@ -5,12 +5,16 @@
   import type { CatalogItem } from '../../catalog/types'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { PlanBrowserNavigation } from '../../loadouts/browser.svelte'
-  import { BrowserCatalogUnavailable, loadBrowserPage } from '../../loadouts/browser-page'
-  let { navigation, active, busy = false, oninstall, onnames }: { navigation: PlanBrowserNavigation; active: boolean; busy?: boolean; oninstall?: (id: number) => void; onnames?: (items: CatalogItem[]) => void } = $props()
+  import { BrowserCatalogUnavailable, loadBrowserPage, type PlanBrowserDragSource, type PlanBrowserItem } from '../../loadouts/browser-page'
+  let { navigation, active, busy = false, oninstall, onnames, onitemdrag }: {
+    navigation: PlanBrowserNavigation; active: boolean; busy?: boolean
+    oninstall?: (id: number) => void; onnames?: (items: CatalogItem[]) => void
+    onitemdrag?: (event: DragEvent, source: PlanBrowserDragSource) => void
+  } = $props()
   const browserView = $derived(navigation.view)
   let browserSearch: HTMLInputElement
   let browserList: HTMLDivElement
-  let items = $state<CatalogItem[]>([])
+  let items = $state.raw<PlanBrowserItem[]>([])
   let searching = $state(false)
   let completed = $state(false)
   let searchError = $state<Message | null>(null)
@@ -21,6 +25,19 @@
   function clearSlot() {
     navigation.select(navigation.kind)
     focusSearch()
+  }
+  function dragItem(event: DragEvent, item: PlanBrowserItem) {
+    const origin = event.currentTarget as HTMLButtonElement
+    const view = browserView, query = view.query, kind = navigation.kind, slot = navigation.slot
+    const client = workbench.catalogClient, signal = controller?.signal
+    if (!active || busy || !onitemdrag || !signal || signal.aborted || item.declaredSlot.kind !== kind ||
+      (slot !== null && item.declaredSlot.slot !== slot)) {
+      event.preventDefault()
+      return
+    }
+    onitemdrag(event, { item, client, current: () => active && !signal.aborted && origin.isConnected &&
+      client === workbench.catalogClient && browserView === view && view.query === query &&
+      navigation.kind === kind && navigation.slot === slot && items.includes(item) })
   }
 
   $effect(() => {
@@ -73,7 +90,8 @@
     <div class="catalog-list" bind:this={browserList} onscroll={() => {
       if (!searching && items.length && browserList.clientHeight) browserView.scroll = browserList.scrollTop
     }}>{#each items as item (item.typeId)}
-      <button disabled={busy || !oninstall} data-type-id={item.typeId} onclick={() => oninstall?.(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
+      <button disabled={busy || !oninstall} draggable={active && !busy && !!onitemdrag} data-type-id={item.typeId}
+        ondragstart={event => dragItem(event, item)} onclick={() => oninstall?.(item.typeId)}><span>{language.official(item.names, item.englishName)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small></button>
     {/each}</div>
     {#if searching}<p role="status">{t('catalog.loading')}</p>
     {:else if nextOffset !== undefined}<button onclick={() => controller && page(browserView.query, nextOffset, controller)}>{t('catalog.loadMore')}</button>
@@ -95,6 +113,7 @@
   button { white-space: normal; overflow-wrap: anywhere; }
   .catalog-list { display: flex; flex-direction: column; gap: 4px; max-height: 400px; overflow: auto; }
   .catalog-list button { width: 100%; text-align: left; }
+  .catalog-list button[draggable=true] { cursor: grab; }
   small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
   p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }

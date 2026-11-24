@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import { language, t, renderMessage } from '../../settings/language.svelte'
   import type { Message } from '../../i18n/keyed/messages'
-  import type { CatalogItem } from '../../catalog/types'
+  import type { CatalogItem, LoadoutSlot } from '../../catalog/types'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import { installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
@@ -13,6 +13,7 @@
   import { planClipboardScope } from '../../loadouts/clipboard-scope'
   import { beginPlanName, finishPlanName, type PlanNameEdit } from '../../loadouts/name-edit'
   import { planBrowserNavigation, type BrowserKind } from '../../loadouts/browser.svelte'
+  import type { PlanBrowserDragSource } from '../../loadouts/browser-page'
   import PlanItemBrowser from './PlanItemBrowser.svelte'
   import { NO_SKILLS_NAME, readCharacters, type GuiCharacter, type CharacterReadProblem } from '../../characters/model'
   import { NO_SKILLS } from '../../engine/types'
@@ -74,6 +75,18 @@
   let rowX = $state(8), rowY = $state(8)
   const rowPosition = $derived({ left: `${rowX}px`, top: `${rowY}px` })
   let mounted = false
+  let planEditor: HTMLElement
+  const itemDragType = 'application/x-newfitlab-plan-item'
+  type ItemDrag = {
+    source: PlanBrowserDragSource
+    owner: typeof editor
+    plan: LoadoutPlan | null
+    contents: string
+    hash: string
+    token: string
+  }
+  let itemDrag = $state.raw<ItemDrag | null>(null)
+  let pendingItemDrop: ItemDrag | null = null
   let clipboardBusy = $state(false)
   let pendingClipboard: object | null = null
   function liftConfirmation(node: HTMLDialogElement) {
@@ -89,7 +102,7 @@
   const planTree = $derived(projectPlanTree(library.plans, layout, planSearch))
   const filteringPlans = $derived(!!planSearch.trim())
   const planRanks = $derived(planOrderRanks(layout))
-  const canDrag = $derived(canOrganize && !filteringPlans && !folderEdit && !naming && !clipboardBusy)
+  const canDrag = $derived(canOrganize && !filteringPlans && !folderEdit && !naming && !clipboardBusy && !itemDrag)
   let dragOrigin: PlanDragOrigin | null = null
   let dragOwner: typeof editor | undefined
   let previewMove: ReturnType<typeof planRelocator> | undefined
@@ -307,7 +320,23 @@
       })
     }
     document.addEventListener('click', navigate, true)
-    return () => { mounted = false; pendingClipboard = null; answer?.(false); document.removeEventListener('click', navigate, true) }
+    const events = new AbortController()
+    const capture = { capture: true, signal: events.signal }
+    window.addEventListener('dragend', () => { itemDrag = null }, capture)
+    window.addEventListener('drop', event => {
+      if (!(event.target instanceof Node && planEditor?.contains(event.target))) itemDrag = null
+    }, capture)
+    window.addEventListener('hashchange', cancelItemDrop, capture)
+    window.addEventListener('blur', event => { if (event.target === window) cancelItemDrop() }, capture)
+    window.addEventListener('keydown', event => { if (event.key === 'Escape') cancelItemDrop() }, capture)
+    return () => {
+      mounted = false
+      pendingClipboard = null
+      cancelItemDrop()
+      answer?.(false)
+      events.abort()
+      document.removeEventListener('click', navigate, true)
+    }
   })
   $effect(() => {
     if (!active || editor.busy || !editor.plan) closeActions(false)
@@ -344,6 +373,60 @@
   function browse(kind: BrowserKind, slot: number) {
     navigation.select(kind, slot)
     browser?.focusSearch()
+  }
+  function canInstallHere() {
+    return mounted && active && planEditor?.isConnected && !planEditor.closest('dialog:not([open]), [hidden]') &&
+      !confirmDialog?.open && !naming
+  }
+  function dragIsCurrent(drag: ItemDrag) {
+    return canInstallHere() && drag.owner === editor && drag.plan === editor.plan &&
+      drag.contents === JSON.stringify(editor.plan) && drag.hash === location.hash && drag.source.current()
+  }
+  $effect(() => {
+    if (itemDrag && (editor.busy || !dragIsCurrent(itemDrag))) itemDrag = null
+  })
+  function cancelItemDrop() {
+    itemDrag = null
+    pendingItemDrop = null
+  }
+  function beginItemDrag(event: DragEvent, source: PlanBrowserDragSource) {
+    if (!canInstallHere() || editor.busy || dragOrigin || !source.current() || !event.dataTransfer) {
+      event.preventDefault()
+      return
+    }
+    const token = crypto.randomUUID()
+    event.dataTransfer.clearData()
+    event.dataTransfer.setData(itemDragType, token)
+    event.dataTransfer.effectAllowed = 'copy'
+    itemDrag = { source, owner: editor, plan: editor.plan, contents: JSON.stringify(editor.plan), hash: location.hash, token }
+  }
+  function matchingDropSlot(kind: LoadoutSlot['kind'], slot: number) {
+    const declared = itemDrag?.source.item.declaredSlot
+    return declared?.kind === kind && declared.slot === slot
+  }
+  function canDropItem(drag: ItemDrag, event: DragEvent) {
+    if (editor.busy || !dragIsCurrent(drag) || !event.dataTransfer?.types.includes(itemDragType) ||
+      !(event.target instanceof Element)) return false
+    const slot = event.target.closest<HTMLElement>('[data-plan-item-slot]')
+    if (slot) {
+      const declared = drag.source.item.declaredSlot
+      return slot.dataset.planItemSlot === declared.kind + ':' + declared.slot
+    }
+    return !!event.target.closest('[data-plan-item-content]')
+  }
+  function overPlanItem(event: DragEvent) {
+    if (!itemDrag || !canDropItem(itemDrag, event)) return
+    event.preventDefault()
+    event.dataTransfer!.dropEffect = 'copy'
+  }
+  function dropPlanItem(event: DragEvent) {
+    const drag = itemDrag
+    if (!drag) return
+    itemDrag = null
+    if (!canDropItem(drag, event) || event.dataTransfer!.getData(itemDragType) !== drag.token) return
+    event.preventDefault()
+    pendingItemDrop = drag
+    void install(drag.source.item.typeId, drag)
   }
   function ask(message: Message) {
     confirmation = message; confirmDialog.showModal()
@@ -689,14 +772,27 @@
     catch (error) { status = fittingFailure(error) }
     finally { editor.busy = false }
   }
-  async function install(typeId: number) {
+  async function install(typeId: number, drop?: ItemDrag) {
     if (editor.busy) return
-    editor.busy = true; status = null
-    if (!editor.plan) editor.baseRevision = library.revision
-    const current = editor.plan ? structuredClone($state.snapshot(editor.plan)) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
-    try { editor.plan = await installPlanItem(current, workbench.catalogClient, typeId) }
-    catch (error) { status = fittingFailure(error) }
-    finally { editor.busy = false }
+    const owner = editor, plan = owner.plan, client = workbench.catalogClient
+    const hash = location.hash, contents = JSON.stringify(plan), revision = library.revision
+    const current = plan ? $state.snapshot(plan) : { id: crypto.randomUUID(), name: t('loadouts.new'), items: [] }
+    const stillCurrent = () => drop ? pendingItemDrop === drop && dragIsCurrent(drop)
+      : canInstallHere() && owner === editor && owner.plan === plan && JSON.stringify(plan) === contents &&
+        workbench.catalogClient === client && location.hash === hash
+    owner.busy = true
+    status = null
+    try {
+      const next = await installPlanItem(current, client, typeId, drop?.source.item.declaredSlot)
+      if (!stillCurrent() || next === current) return
+      if (!plan) owner.baseRevision = revision
+      owner.plan = next
+    } catch (error) {
+      if (stillCurrent()) status = fittingFailure(error)
+    } finally {
+      if (pendingItemDrop === drop) pendingItemDrop = null
+      owner.busy = false
+    }
   }
   function persist(plans: LoadoutPlan[]) {
     if (blocked) return false
@@ -856,9 +952,9 @@
         style:width={pixels(dropLine.width)}></div>
     {/if}
   </aside>
-  <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install}
+  <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install} onitemdrag={beginItemDrag}
     onnames={items => { for (const item of items) names[item.typeId] = item }} />
-  <section class="plan-editor" aria-label={t('loadouts.name')}>
+  <section class="plan-editor" bind:this={planEditor} aria-label={t('loadouts.name')} ondragover={overPlanItem} ondrop={dropPlanItem}>
     {#if editor.plan}
       {@const owner = editor.plan}
       <div class="plan-name-row">
@@ -880,7 +976,7 @@
         {/if}
       </div>
       {#if dirty}<small>{t('loadouts.draft')}</small>{/if}
-      <div class="plan-meta">
+      <div class="plan-meta" data-plan-item-content>
         {#key owner.id}
         <label>{t('loadouts.calculationPilot')}
           <select aria-label={t('loadouts.calculationPilot')} value="snapshot" disabled={editor.busy || !active || !validPlan(editor.plan)}
@@ -894,8 +990,9 @@
         {/key}
       </div>
       {#if pilotProblem}<p role="alert">{pilotProblem === 'corrupt' ? t('characters.libraryCorrupt') : t('characters.libraryUnavailable')}</p>{/if}
-      <div class="installed-list">{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
-        <div class="installed" data-installed-type={item.typeId}>
+      <div class="installed-list" data-plan-item-content>{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
+        <div class="installed" data-installed-type={item.typeId} data-plan-item-slot={item.kind + ':' + item.slot}
+          class:drop-compatible={matchingDropSlot(item.kind, item.slot)}>
           <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
             {#if names[item.typeId]}{language.official(names[item.typeId]!.names, names[item.typeId]!.englishName)}{/if}
             <small>{language.number(item.typeId, { useGrouping: false })}</small></span>
@@ -903,11 +1000,12 @@
         </div>
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
       {#each browserKinds as kind}
-        <div class="plan-section-head">{kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')}</div>
-        <div class:plan-boosters={kind === 'booster'} class="plan-slots">
+        <div class="plan-section-head" data-plan-item-content>{kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')}</div>
+        <div class:plan-boosters={kind === 'booster'} class="plan-slots" data-plan-item-content>
           {#each Array.from({ length: kind === 'implant' ? 10 : 3 }, (_, index) => index + 1) as slot}
             {#if !editor.plan.items.some(item => item.kind === kind && item.slot === slot)}
               <button class="plan-empty-slot" data-empty-kind={kind} data-empty-slot={slot}
+                data-plan-item-slot={kind + ':' + slot} class:drop-compatible={matchingDropSlot(kind, slot)}
                 aria-label={t('loadouts.chooseSlot', { kind: kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster'), slot })}
                 aria-pressed={navigation.kind === kind && navigation.slot === slot}
                 onclick={() => browse(kind, slot)}>
@@ -926,11 +1024,11 @@
         <button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
-    {:else}<button type="button" class="plan-create-slot" disabled={editor.busy} onclick={create}>
+    {:else}<button type="button" class="plan-create-slot" data-plan-item-content disabled={editor.busy} onclick={create}>
       <span class="plan-create-plus" aria-hidden="true">＋</span><span class="plan-create-label">{t('loadouts.createPlan')}</span>
     </button>{/if}
     <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
-    <p class="boundary">{t('loadouts.basicBoundary')}</p>
+    <p class="boundary" data-plan-item-content>{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}
     {#if editor.sessionNotice && editor.sessionNotice.key !== status?.key}
@@ -1018,6 +1116,10 @@
   .plan-meta select { font: inherit; width: min(100%, 18rem); min-width: 0; background: var(--bg); color: var(--text);
     border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
   .installed { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
+  :is(.plan-empty-slot, .installed).drop-compatible {
+    border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+  .installed.drop-compatible { outline: 1px solid var(--accent); outline-offset: -1px; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
   /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
