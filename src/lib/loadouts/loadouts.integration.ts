@@ -147,6 +147,27 @@ it('quiet real Host loadout plan: apply, actual stats, save and reopen exact IDs
     await browserExpect(picker).not.toBeVisible()
     await browserExpect(page.locator('[data-stat="hp.shield"]')).toHaveAttribute('data-value', String(actual.stats['hp.shield']))
     expect(await libraryInvoke({}, 'list', undefined)).toEqual(savedReply)
+    await openPlanManager(page)
+    const paste = dialog.getByRole('button', { name: t('en', 'loadouts.clipboardPaste'), exact: true })
+    const savedPlans = await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))
+    const pasteImplant = (slot: number) => paste.evaluate((origin, slot) => {
+      const data = new DataTransfer()
+      data.setData('text/plain', JSON.stringify({ format: 'fitlab-loadout',
+        plan: { name: 'Public Host clipboard fixture', implants: [{ typeId: 19540, slot }], boosters: [] } }))
+      return !origin.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, slot)
+    const fitEvaluations = exchanges.filter(call => call.method === 'fit.evaluate').length
+    expect(await pasteImplant(2)).toBe(true)
+    await browserExpect(editor.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.clipboardInvalid'))
+    await browserExpect(editor.locator('.plan-name-row h2')).toHaveText('Public fixture basic plan')
+    expect(await pasteImplant(1)).toBe(true)
+    await browserExpect(editor.locator('.plan-name-row h2')).toHaveText('Public Host clipboard fixture · 副本')
+    await browserExpect(editor.locator('[data-installed-type]')).toHaveCount(1)
+    await browserExpect(editor.locator('[data-installed-type="19540"]')).toBeVisible()
+    await browserExpect(dialog.locator('.plan-list [aria-pressed="true"]')).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.loadouts.v1'))).toBe(savedPlans)
+    expect(await libraryInvoke({}, 'list', undefined)).toEqual(savedReply)
+    expect(exchanges.filter(call => call.method === 'fit.evaluate')).toHaveLength(fitEvaluations)
     expect(errors).toEqual([])
     await writeFile(resolve(output, 'loadout-real-exchanges.json'), JSON.stringify({ lock, nativeElectron: false, productionBuild,
       persistenceDirectory: directory, baseline, actual, saved: savedReply.library, exchanges }, null, 2))

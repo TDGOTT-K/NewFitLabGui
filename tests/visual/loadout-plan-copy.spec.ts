@@ -143,7 +143,14 @@ for (const theme of ['dark', 'light']) {
     await row.press('Shift+F10'); await expect(row).toHaveAttribute('aria-expanded', 'true')
     const item = menu.getByRole('menuitem', { name: t('en', 'loadouts.createCopy'), exact: true })
     await expect(item).toBeFocused()
-    for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) { await page.keyboard.press(key); await expect(item).toBeFocused() }
+    await page.keyboard.press('ArrowDown')
+    await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.clipboardCopy'), exact: true })).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(item).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(menu.getByRole('menuitem', { name: t('en', 'loadouts.clipboardPaste'), exact: true })).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(item).toBeFocused()
     expect(await menu.evaluate(node => {
       const css = getComputedStyle(node), button = getComputedStyle(node.querySelector('button')!)
       const probe = document.createElement('span'); node.append(probe)

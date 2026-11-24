@@ -506,6 +506,14 @@ export interface MessageParams {
   'loadouts.chooseSlot': { kind: string | number; slot: string | number }
   'loadouts.clear': Record<string, never>
   'loadouts.clearSlot': Record<string, never>
+  'loadouts.clipboardCopied': Record<string, never>
+  'loadouts.clipboardCopy': Record<string, never>
+  'loadouts.clipboardInvalid': Record<string, never>
+  'loadouts.clipboardPaste': Record<string, never>
+  'loadouts.clipboardReadFailed': Record<string, never>
+  'loadouts.clipboardUnavailable': Record<string, never>
+  'loadouts.clipboardUnsaved': Record<string, never>
+  'loadouts.clipboardWriteFailed': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.copyUnavailable': Record<string, never>
   'loadouts.copyUnsaved': Record<string, never>

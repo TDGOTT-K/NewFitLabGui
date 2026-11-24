@@ -8,6 +8,8 @@
     type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { copyPlan } from '../../loadouts/copy'
+  import { admitPlanClipboard, encodePlanClipboard, pastedPlan } from '../../loadouts/clipboard'
+  import { planClipboardScope } from '../../loadouts/clipboard-scope'
   import { beginPlanName, finishPlanName, type PlanNameEdit } from '../../loadouts/name-edit'
   import { planBrowserNavigation, type BrowserKind } from '../../loadouts/browser.svelte'
   import PlanItemBrowser from './PlanItemBrowser.svelte'
@@ -66,6 +68,8 @@
   let rowX = $state(8), rowY = $state(8)
   const rowPosition = $derived({ left: `${rowX}px`, top: `${rowY}px` })
   let mounted = false
+  let clipboardBusy = $state(false)
+  let pendingClipboard: object | null = null
   function liftConfirmation(node: HTMLDialogElement) {
     // Drafts outlive the editor's tab/modal. A confirmation must not inherit a
     // hidden ancestor or a closed dialog when navigation asks about that draft.
@@ -241,7 +245,7 @@
       void guard().then(approved => { if (approved) { clearDraft(); location.hash = link.hash } })
     }
     document.addEventListener('click', navigate, true)
-    return () => { mounted = false; answer?.(false); document.removeEventListener('click', navigate, true) }
+    return () => { mounted = false; pendingClipboard = null; answer?.(false); document.removeEventListener('click', navigate, true) }
   })
   $effect(() => {
     if (!active || editor.busy || !editor.plan) closeActions(false)
@@ -255,6 +259,11 @@
     const target = rowContext
     if (!active || editor.busy || blocked || (target && !library.plans.some(plan =>
       plan.id === target.id && JSON.stringify(plan) === target.source))) closeRowMenu(false)
+  })
+  $effect(() => {
+    void active; void editor.busy; void workbench.catalogClient
+    pendingClipboard = null
+    clipboardBusy = false
   })
   $effect(() => {
     // Native-close Save can update the shared draft even if fitting consent
@@ -337,7 +346,7 @@
   }
   function openRowMenu(event: MouseEvent | KeyboardEvent, plan: LoadoutPlan) {
     event.preventDefault(); event.stopPropagation()
-    if (!active || editor.busy || blocked || confirmDialog?.open) return
+    if (!clipboardScope(event.target) || blocked) return
     closeActions(false)
     const origin = event.currentTarget as HTMLButtonElement, bounds = origin.getBoundingClientRect()
     rowContext = { id: plan.id, source: JSON.stringify(plan),
@@ -355,7 +364,12 @@
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRowMenu() }
     else if (event.key === 'Tab') closeRowMenu()
     else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault(); rowMenu.querySelector('button')?.focus()
+      event.preventDefault()
+      const buttons = [...rowMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const index = buttons.indexOf(event.target as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next]?.focus()
     }
   }
   async function createCopy() {
@@ -384,14 +398,125 @@
     const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
     const copy = copyPlan(source, [...read.data.plans, ...drafts], t('library.copySuffix'))
     if (!copy) { status = { key: 'loadouts.copyUnavailable', params: {} } satisfies Message; focusRow(target); return }
-    library = read.data
+    await adoptUnsavedCopy(read.data, copy, target.route, { key: 'loadouts.copyUnsaved', params: {} } satisfies Message)
+  }
+  async function adoptUnsavedCopy(data: LoadoutLibrary, copy: LoadoutPlan, route: string, message: Message) {
+    const owner = editor
+    library = data
     select(copy, false); editor.revokeQuitApproval()
-    status = { key: 'loadouts.copyUnsaved', params: {} } satisfies Message
+    status = message
     const selected = editor.plan
     await tick()
     if (mounted && active && !editor.busy && editor === owner && editor.plan === selected &&
-      location.hash === target.route && renameButton?.isConnected &&
+      location.hash === route && renameButton?.isConnected &&
       !renameButton.closest('[hidden], dialog:not([open])')) renameButton.focus()
+  }
+  function clipboardScope(target: EventTarget | null) {
+    return planClipboardScope(folderLibrary, target, active, editor.busy)
+  }
+  function copyEvent(event: ClipboardEvent) {
+    if (!clipboardScope(event.target) || clipboardBusy || blocked || !event.clipboardData || !editor.plan) return
+    const raw = encodePlanClipboard($state.snapshot(editor.plan))
+    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; return }
+    try {
+      event.clipboardData.setData('text/plain', raw)
+      event.preventDefault()
+      status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message
+    } catch { status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message }
+  }
+  function pasteEvent(event: ClipboardEvent) {
+    const origin = event.target
+    if (!(origin instanceof HTMLElement) || !clipboardScope(origin) || clipboardBusy || blocked || !event.clipboardData) return
+    event.preventDefault()
+    try {
+      const raw = event.clipboardData.getData('text/plain')
+      void pasteClipboard(async () => raw, origin)
+    } catch { status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message }
+  }
+  function clipboardRequest(origin: HTMLElement) {
+    const owner = editor, plan = editor.plan, content = JSON.stringify(plan)
+    const baseline = editor.baseline, revision = editor.baseRevision, version = JSON.stringify(editor.sourceVersion)
+    const client = workbench.catalogClient, route = location.hash, request = {}
+    const sameOwner = () => mounted && editor === owner && editor.plan === plan && JSON.stringify(editor.plan) === content &&
+      editor.baseline === baseline && editor.baseRevision === revision && JSON.stringify(editor.sourceVersion) === version &&
+      workbench.catalogClient === client && location.hash === route && clipboardScope(origin)
+    pendingClipboard = request
+    clipboardBusy = true
+    return {
+      client, route,
+      current: () => pendingClipboard === request && !blocked && sameOwner(),
+      finish(restoreFocus: boolean) {
+        if (pendingClipboard !== request) return
+        pendingClipboard = null
+        clipboardBusy = false
+        if (restoreFocus) void tick().then(() => {
+          if (!pendingClipboard && sameOwner()) origin.focus({ preventScroll: true })
+        })
+      },
+    }
+  }
+  async function copySaved() {
+    const target = rowContext
+    closeRowMenu(false)
+    if (!target || !clipboardScope(target.origin) || clipboardBusy || blocked || location.hash !== target.route) return
+    const read = readPlans(storage)
+    if (read.status !== 'ok') {
+      blocked = { key: read.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }
+      focusRow(target); return
+    }
+    const source = read.data.plans.find(plan => plan.id === target.id)
+    if (!source || JSON.stringify(source) !== target.source || JSON.stringify(planVersion(read.data, source.id)) !== target.version) {
+      status = { key: 'loadouts.conflict', params: {} }; focusRow(target); return
+    }
+    const raw = encodePlanClipboard(source)
+    if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; focusRow(target); return }
+    const request = clipboardRequest(target.origin)
+    try {
+      await navigator.clipboard.writeText(raw)
+      if (request.current()) status = { key: 'loadouts.clipboardCopied', params: {} } satisfies Message
+    } catch {
+      if (request.current()) status = { key: 'loadouts.clipboardWriteFailed', params: {} } satisfies Message
+    } finally { request.finish(request.current()) }
+  }
+  function pasteSaved() {
+    const target = rowContext
+    closeRowMenu(false)
+    if (target?.route === location.hash) void pasteClipboard(() => navigator.clipboard.readText(), target.origin)
+  }
+  async function pasteClipboard(readText: () => Promise<string>, origin: HTMLElement) {
+    if (!clipboardScope(origin) || clipboardBusy || blocked) return
+    const request = clipboardRequest(origin)
+    let restoreFocus = false
+    try {
+      let raw: string
+      try { raw = await readText() }
+      catch {
+        if (request.current()) {
+          status = { key: 'loadouts.clipboardReadFailed', params: {} } satisfies Message
+          restoreFocus = true
+        }
+        return
+      }
+      if (!request.current()) return
+      const result = await admitPlanClipboard(raw, request.client)
+      if (!request.current()) return
+      if (result.status !== 'available') {
+        status = result.status === 'invalid' ? { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message
+          : { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message
+        restoreFocus = true; return
+      }
+      if (!await guard()) { restoreFocus = request.current(); return }
+      if (!request.current()) return
+      const read = readPlans(storage)
+      if (read.status !== 'ok') {
+        blocked = { key: read.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }
+        restoreFocus = true; return
+      }
+      const drafts = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
+      const copy = pastedPlan(result.value, [...read.data.plans, ...drafts])
+      if (!copy) { status = { key: 'loadouts.clipboardInvalid', params: {} } satisfies Message; restoreFocus = true; return }
+      await adoptUnsavedCopy(read.data, copy, request.route, { key: 'loadouts.clipboardUnsaved', params: {} } satisfies Message)
+    } finally { request.finish(restoreFocus) }
   }
   async function rollback() {
     closeActions(false)
@@ -585,7 +710,7 @@
 {/snippet}
 
 <div class="loadout-plans" aria-busy={editor.busy}>
-  <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')}
+  <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')} oncopy={copyEvent} onpaste={pasteEvent}
     oncontextmenu={event => {
       if (event.target instanceof Element && !event.target.closest('button,input,summary,.plan-tree-group')) {
         openFolderMenu(event, '', folderRootButton)
@@ -611,6 +736,8 @@
         {#if filteringPlans && !planTree.ungrouped.length && !planTree.folders.length}<p>{t('loadouts.noMatchingPlans')}</p>{/if}
       </div>
     {/key}
+    <button class="plan-paste" disabled={editor.busy || clipboardBusy || !!blocked}
+      onclick={event => { void pasteClipboard(() => navigator.clipboard.readText(), event.currentTarget) }}>{t('loadouts.clipboardPaste')}</button>
     {#if layoutProblem}<p role="alert">{renderMessage(layoutProblem)}</p>{/if}
     {#if folderNotice}<p class="plan-folder-notice" role="alert">{renderMessage(folderNotice)}</p>{/if}
     {#if blocked}<p role="alert">{renderMessage(blocked)}</p>{/if}
@@ -707,6 +834,8 @@
   aria-label={t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
   ontoggle={() => { rowOpen = rowMenu.matches(':popover-open'); if (!rowOpen) rowContext = null }} onkeydown={rowKeys}>
   <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={createCopy}>{t('loadouts.createCopy')}</button>
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
 </div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
