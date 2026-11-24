@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { LOADOUT_KEY, type LoadoutLibrary, type LoadoutPlan } from '../../src/lib/loadouts/model'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { renamePlan } from '../helpers/plan-name'
 import { DRAFT_KEY, metadata } from '../../src/lib/workbench/drafts'
 import fixture from '../../reference/fixture.json' with { type: 'json' }
 
@@ -107,12 +108,12 @@ for (const theme of ['dark', 'light']) {
     await page.locator('header a[href="#characters"]').click(); await page.locator('#plans-tab').click()
     const characters = page.locator('#plans-panel .connected-plans')
     await expect(characters.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Alpha')
-    await expect(characters.locator('.plan-editor input')).toHaveValue('Alpha')
+    await expect(characters.locator('.plan-name-row h2')).toHaveText('Alpha')
     await expect(characters.locator('[data-installed-type="19540"]')).toHaveCount(1)
     await page.locator('header a[href="#library"]').click()
     const dialog = await fitting(page)
     await expect(dialog.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Alpha')
-    await expect(dialog.locator('.plan-editor input')).toHaveValue('Alpha')
+    await expect(dialog.locator('.plan-name-row h2')).toHaveText('Alpha')
     expect((await drafts(page)).fitting).toMatchObject({
       plan: library.plans[0], baseline: JSON.stringify(library.plans[0]),
       revision: 7, sourceVersion: library.versions!.alpha, dirty: false,
@@ -128,8 +129,8 @@ for (const theme of ['dark', 'light']) {
     await dialog.locator('.plan-library input').fill('Beta')
     await dialog.locator('.plan-list button').click()
     await expect(dialog.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Beta')
-    await expect(dialog.locator('.plan-editor input')).toHaveValue('Beta')
-    await dialog.locator('.plan-editor input').fill('Independent draft edit')
+    await expect(dialog.locator('.plan-name-row h2')).toHaveText('Beta')
+    await renamePlan(dialog, 'en', 'Independent draft edit')
     expect((await drafts(page)).characters.plan).toEqual(library.plans[0])
     expect(await state(page)).toEqual(before)
     expect(JSON.parse((await state(page)).storage[LOADOUT_KEY])).toEqual(library)
@@ -140,7 +141,7 @@ for (const theme of ['dark', 'light']) {
       await setup(page, theme, mode)
       const before = await state(page), dialog = await fitting(page)
       await expect(dialog.locator('.plan-list button')).toHaveCount(0)
-      await expect(dialog.locator('.plan-editor input')).toHaveCount(0)
+      await expect(dialog.locator('.plan-name-row')).toHaveCount(0)
       await expect(dialog.locator('.plan-editor').getByRole('button', { name: t('en', 'loadouts.createPlan'), exact: true })).toBeVisible()
       if (mode === 'corrupt' || mode === 'unavailable') await expect(dialog.locator('.plan-library [role="alert"]')).toHaveText(t('en', mode === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable'))
       else await expect(dialog.locator('.plan-library [role="alert"]')).toHaveCount(0)
@@ -166,10 +167,10 @@ for (const theme of ['dark', 'light']) {
     expect(draft).toMatchObject({ plan: entry.expected, revision: entry.revision, dirty: entry.dirty, busy: entry.seed.busy ?? false })
     if (entry.expected) {
       await expect(dialog.locator('.plan-list button[aria-pressed="true"] .plan-entry-name')).toHaveText('Beta')
-      await expect(dialog.locator('.plan-editor input')).toHaveValue(entry.expected.name)
+      await expect(dialog.locator('.plan-name-row h2')).toHaveText(entry.expected.name)
     } else {
       await expect(dialog.locator('.plan-list button[aria-pressed="true"]')).toHaveCount(0)
-      await expect(dialog.locator('.plan-editor input')).toHaveCount(0)
+      await expect(dialog.locator('.plan-name-row')).toHaveCount(0)
     }
     expect(await state(page)).toEqual(before)
   })
