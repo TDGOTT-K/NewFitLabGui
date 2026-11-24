@@ -750,6 +750,7 @@
   "catalog.itemCount": "{count, plural, one {# предмет} few {# предмета} many {# предметов} other {# предмета}}",
   "loadouts.new": "Новый план",
   "loadouts.name": "Название плана",
+  "loadouts.editName": "Изменить название плана",
   "loadouts.searchItems": "Поиск имплантатов и бустеров",
   "loadouts.useCurrent": "Прочитать текущую конфигурацию",
   "loadouts.clear": "Очистить план",

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { NO_SKILLS_NAME } from '../../src/lib/characters/model'
+import { renamePlan } from '../helpers/plan-name'
 
 type Owner = 'fitting' | 'characters'
 const savedPilot = { name: 'Saved calculation snapshot', profile: { defaultLevel: 0, levels: { 3300: 2 } } }
@@ -75,7 +76,7 @@ for (const owner of ['fitting', 'characters'] as const) for (const theme of ['da
       roster.characters[0].name = 'Renamed Alpha'; roster.characters[0].profile.levels[3300] = 4
       roster.characters = [...roster.characters]; localStorage.setItem(key, JSON.stringify(roster))
     })
-    await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Independent edit')
+    await renamePlan(editor, 'en', 'Independent edit')
     await select.focus()
     await expect(select.locator('option:checked')).toHaveText(t('en', 'loadouts.retainedPilot', { name: alpha.name }))
     expect((await state(page, owner)).plan.pilot).toEqual(chosen.plan.pilot)

@@ -750,6 +750,7 @@
   "catalog.itemCount": "{count, plural, one {# objet} many {# objets} other {# objets}}",
   "loadouts.new": "Nouveau plan",
   "loadouts.name": "Nom du plan",
+  "loadouts.editName": "Modifier le nom du plan",
   "loadouts.searchItems": "Rechercher implants et boosters",
   "loadouts.useCurrent": "Lire la configuration actuelle",
   "loadouts.clear": "Vider le plan",

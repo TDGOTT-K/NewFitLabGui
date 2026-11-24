@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { _electron, expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { renamePlan } from '../helpers/plan-name'
 import { PLAN_LAYOUT_KEY, type PlanLayout } from '../../src/lib/loadouts/layout'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
 
@@ -83,7 +84,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await trigger.click(); await expect(menu(page).locator('input')).toHaveValue('')
     await menu(page).locator('.loadout-manage').click()
     await expect(menu(page)).toBeHidden(); await expect(page.locator('.loadout-dialog')).toBeVisible()
-    await expect(page.locator('.loadout-dialog').getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })).toHaveValue('Retained unsaved editor')
+    await expect(page.locator('.loadout-dialog .plan-name-row h2')).toHaveText('Retained unsaved editor')
     expect(await snapshot(page)).toEqual(before)
     await page.keyboard.press('Escape'); await expect(trigger).toBeFocused()
   })
@@ -137,7 +138,7 @@ test('applied plan follows explicit identity through edits, source changes, and 
   await expect(caption).toHaveText(plans[1]!.name)
   await editor.locator('[data-plan-id="synthetic-b"]').click()
   await page.locator('.plan-confirm[open]').getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
-  await editor.getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true }).fill('Customized fitting only')
+  await renamePlan(editor, 'en', 'Customized fitting only')
   await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
   await expect(caption).toHaveText('Customized fitting only')
 
@@ -328,7 +329,7 @@ test('quick picker read errors preserve bytes and hide private exception details
   await expect(menu(page).locator('.loadout-manage')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('.loadout-dialog')).toBeVisible()
-  await expect(page.locator('.loadout-dialog').getByRole('textbox', { name: t('en', 'loadouts.name'), exact: true })).toHaveValue('Retained unsaved editor')
+  await expect(page.locator('.loadout-dialog .plan-name-row h2')).toHaveText('Retained unsaved editor')
   expect(await snapshot(page)).toEqual(before)
   await page.keyboard.press('Escape')
   await expect(page.locator('.loadout-dialog')).toBeHidden()

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { renamePlan } from '../helpers/plan-name'
 import { PLAN_LAYOUT_KEY } from '../../src/lib/loadouts/layout'
 
 type Surface = 'characters' | 'fitting'
@@ -134,14 +135,13 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(rows).toHaveCount(1)
     await mixed.press('Enter')
     await expect(mixed).toHaveAttribute('aria-pressed', 'true')
-    const name = root.getByRole('textbox', { name: t(alternate, 'loadouts.name'), exact: true })
-    await name.fill('Unsaved count fixture')
+    await renamePlan(root, alternate, 'Unsaved count fixture')
     await expect(mixed.locator('.plan-entry-name')).toHaveText(plans[3]!.name)
     await expect(mixed.locator('.plan-entry-counts')).toHaveText(t(alternate, 'loadouts.itemCounts', expected[3]!))
     await search.fill('')
     await root.locator('[data-plan-id="count-empty"]').click()
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t(alternate, 'workbenchTitle.cancel'), exact: true }).click()
-    await expect(name).toHaveValue('Unsaved count fixture')
+    await expect(root.locator('.plan-name-row h2')).toHaveText('Unsaved count fixture')
     expect(await page.evaluate(async surface => {
       const path = '/src/lib/loadouts/draft.svelte.ts'
       return (await import(/* @vite-ignore */ path)).loadoutDrafts[surface].plan.id

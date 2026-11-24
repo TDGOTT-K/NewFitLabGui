@@ -7,6 +7,7 @@ import { LOADOUT_KEY, type LoadoutLibrary } from '../../src/lib/loadouts/model'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
+import { renamePlan } from '../helpers/plan-name'
 
 test.afterEach(cleanupActiveOwnedElectron)
 
@@ -106,13 +107,13 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await plan(page, 'beta').click()
     await expect(plan(page, 'beta')).toHaveAttribute('aria-pressed', 'true')
     await expect(dialog.locator('[data-installed-type="19540"]')).toHaveCount(1)
-    await expect(dialog.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })).toHaveValue('Beta')
+    await expect(dialog.locator('.plan-name-row h2')).toHaveText('Beta')
     // Selection still clones, and the existing dirty Cancel leaves that clone
     // intact even when filtering hides it. No Save/Apply action is exercised.
-    await dialog.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true }).fill('Unsaved Beta')
+    await renamePlan(dialog, locale, 'Unsaved Beta')
     await search.fill('Gamma'); await plan(page, 'gamma').click()
     await page.locator('.plan-confirm[open]').getByRole('button', { name: t(locale, 'workbenchTitle.cancel'), exact: true }).click()
-    await expect(dialog.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })).toHaveValue('Unsaved Beta')
+    await expect(dialog.locator('.plan-name-row h2')).toHaveText('Unsaved Beta')
     await search.fill('')
     await expect(plan(page, 'beta')).toHaveAttribute('aria-pressed', 'true')
     expect(await unchanged(page)).toEqual(before)
@@ -206,10 +207,10 @@ test('plan folder commands acknowledge create and rename without changing either
   const newFolder = t(locale, 'characters.newFolder')
   const input = dialog.getByRole('textbox', { name: t(locale, 'characters.folderName'), exact: true })
   const search = dialog.getByRole('textbox', { name: t(locale, 'characters.searchPlans'), exact: true })
-  const name = dialog.getByRole('textbox', { name: t(locale, 'loadouts.name'), exact: true })
+  const name = dialog.locator('.plan-name-row h2')
   const fleet = folder(page, 'Fleet').locator(':scope > summary')
   await plan(page, 'alpha').click()
-  await name.fill('Independent fitting draft')
+  await renamePlan(dialog, locale, 'Independent fitting draft')
   const drafts = (initialize = false) => page.evaluate(async seedOtherDraft => {
     const path = '/src/lib/loadouts/draft.svelte.ts'
     const { loadoutDrafts }: typeof import('../../src/lib/loadouts/draft.svelte') = await import(/* @vite-ignore */ path)
@@ -258,7 +259,7 @@ test('plan folder commands acknowledge create and rename without changing either
   await expect(folder(page, 'Fleet')).toHaveCount(0)
   await search.fill('Operations/Sub')
   await expect(plan(page, 'gamma')).toBeVisible()
-  await expect(name).toHaveValue('Independent fitting draft')
+  await expect(name).toHaveText('Independent fitting draft')
   expect(await drafts()).toEqual(draftsBefore)
   expect(await unchanged(page)).toEqual({ ...before, layout: JSON.stringify(organized),
     writes: [PLAN_LAYOUT_KEY, PLAN_LAYOUT_KEY, PLAN_LAYOUT_KEY],

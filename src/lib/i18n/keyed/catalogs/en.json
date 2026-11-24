@@ -750,6 +750,7 @@
   "catalog.itemCount": "{count, plural, one {# item} other {# items}}",
   "loadouts.new": "New plan",
   "loadouts.name": "Plan name",
+  "loadouts.editName": "Edit plan name",
   "loadouts.searchItems": "Search implants and boosters",
   "loadouts.useCurrent": "Read current fitting",
   "loadouts.clear": "Clear plan",
