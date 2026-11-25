@@ -1225,7 +1225,6 @@
     {/if}
   </section>
 </div>
-<PlanBenefitFloat visible={active && !!editor.plan} />
 <div class="plan-folder-menu" bind:this={folderMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.folderActions')} style:left={folderMenuPosition.left} style:top={folderMenuPosition.top} onkeydown={folderMenuKey}>
   {#if folderMenuPath}
@@ -1252,6 +1251,8 @@
 <dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
 </dialog>
+<!-- Keep the floating entry after the menus so reverse tabbing returns to the More button. -->
+<PlanBenefitFloat visible={active && !!editor.plan} />
 
 <style>
   /* The active plan manager places the library above the two working panes (old style.css:542–559, 566–567). */
