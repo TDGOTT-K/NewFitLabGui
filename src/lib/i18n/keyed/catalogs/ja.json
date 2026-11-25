@@ -165,6 +165,8 @@
   "characters.catalogFailed": "スキル一覧は現在利用できません",
   "characters.storageFailed": "保存に失敗しました。ブラウザーストレージを確認してください。変更はこのページに保持されます",
   "characters.draftNotice": "スキル設定後に保存してください。カスタムキャラクターは新 GUI のみに保存されます。",
+  "characters.sessionRestored": "このセッションの未保存のキャラクター変更を復元しました",
+  "characters.sessionFailed": "セッション復元データを読み込み・更新できません。未保存の変更はこのページに保持してください。ライブラリは明示的に保存した場合のみ更新されます。",
   "characters.saved": "キャラクターを保存しました · GUI 専用ストレージ",
   "characters.renamed": "名前を更新しました",
   "characters.deleted": "キャラクターを削除しました",

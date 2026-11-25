@@ -165,6 +165,8 @@
   "characters.catalogFailed": "Fertigkeitenkatalog derzeit nicht verfügbar",
   "characters.storageFailed": "Charakter konnte nicht gespeichert werden. Browserspeicher prüfen; Änderungen bleiben auf dieser Seite",
   "characters.draftNotice": "Fertigkeiten festlegen und speichern. Eigene Charaktere werden nur im neuen GUI gespeichert.",
+  "characters.sessionRestored": "Ungespeicherte Charakteränderungen dieser Sitzung wiederhergestellt",
+  "characters.sessionFailed": "Die Sitzungswiederherstellung konnte nicht gelesen oder aktualisiert werden. Ungespeicherte Änderungen auf dieser Seite behalten; nur ausdrückliches Speichern aktualisiert die Bibliothek.",
   "characters.saved": "Charakter gespeichert · Separater GUI-Speicher",
   "characters.renamed": "Name aktualisiert",
   "characters.deleted": "Charakter gelöscht",

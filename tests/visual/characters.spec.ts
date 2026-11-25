@@ -141,7 +141,13 @@ for (const raw of ['{bad json', '{"characters":[],"folders":null}']) {
 test('quota-blocked readable GUI storage does not produce a false saved state', async ({ page }) => {
   await expect(page.locator('#character-storage-error')).toHaveCount(0)
   expect(await page.evaluate(key => localStorage.getItem(key),CHARACTER_KEY)).toBeNull()
-  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('quota','QuotaExceededError') } })
+  await page.evaluate(key => {
+    const storage = localStorage, set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (this === storage && name === key) throw new DOMException('synthetic library quota', 'QuotaExceededError')
+      return set.call(this, name, value)
+    }
+  }, CHARACTER_KEY)
   await newCharacter(page,'不能保存')
   await page.getByRole('button',{name:'保存修改',exact:true}).click()
   await expect(page.locator('#character-status')).toContainText('角色保存失败')

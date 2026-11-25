@@ -169,7 +169,13 @@ for (const theme of ['dark', 'light']) test.describe(`${theme} acknowledged char
     const expected = await page.evaluate(({ key, failure }) => {
       const storage = localStorage, get = Storage.prototype.getItem
       Object.assign(window, { originalPasteBytes: () => get.call(storage, key) })
-      if (failure === 'quota') Storage.prototype.setItem = () => { throw new Error('isolated quota') }
+      if (failure === 'quota') {
+        const set = Storage.prototype.setItem
+        Storage.prototype.setItem = function (name, value) {
+          if (this === storage && name === key) throw new Error('isolated library quota')
+          return set.call(this, name, value)
+        }
+      }
       if (failure === 'corrupt') storage.setItem(key, '{retained corrupt bytes')
       if (failure === 'changed') { const other = JSON.parse(get.call(storage, key)!); other.characters[0].name = 'Other owner'; storage.setItem(key, JSON.stringify(other)) }
       if (failure === 'unavailable') Object.defineProperty(window, 'localStorage', { get: () => { throw new Error('isolated denial') } })
