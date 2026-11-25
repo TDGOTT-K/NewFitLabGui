@@ -375,12 +375,20 @@
       else {
         // This entry reuses the current GUI clipboard format/draft path, not old-format or immediate-Save restoration.
         const selected = selectedId, owner = draft, ownerContent = JSON.stringify(draft)
+        const version = ++editVersion
         let text: string
         busy = true
         try { text = await navigator.clipboard.readText() }
-        catch { if (target.epoch === folderOwnerEpoch && !hidden && view === 'skills') status = { key: 'characters.clipboardReadFailed', params: {} } satisfies Message; return }
-        finally { busy = false }
-        if (selectedId !== selected || draft !== owner || JSON.stringify(draft) !== ownerContent || !ownsFolder(target)) return
+        catch {
+          if (version === editVersion && target.epoch === folderOwnerEpoch && !hidden && view === 'skills') {
+            status = { key: 'characters.clipboardReadFailed', params: {} } satisfies Message
+          }
+          return
+        } finally {
+          if (version === editVersion) busy = false
+        }
+        if (version !== editVersion || selectedId !== selected || draft !== owner ||
+          JSON.stringify(draft) !== ownerContent || !ownsFolder(target)) return
         await pasteText(text, target)
       }
     } finally {

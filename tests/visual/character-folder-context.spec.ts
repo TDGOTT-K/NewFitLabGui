@@ -147,6 +147,16 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('#characters-page')).toBeHidden()
     await page.evaluate(() => { location.hash = '#characters' })
     await expect(page.locator('#characters-page')).toBeVisible()
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      readText: () => new Promise<string>(resolve => {
+        Object.assign(window, { completeNewerFolderRead: () => resolve(JSON.stringify({
+          format: 'newfitlab-gui-character', version: 1, name: 'Current', profile: { defaultLevel: 0, levels: {} },
+        })) })
+      }),
+    } }))
+    await openFolderMenu(page, 'other-folder')
+    await folderMenu(page).getByRole('menuitem').first().click()
+    await page.waitForFunction(() => 'completeNewerFolderRead' in window)
     await page.locator('#character-search').focus()
     const status = await page.locator('#character-status').textContent()
     await page.evaluate(() => (window as unknown as { completeFolderRead(): void }).completeFolderRead())
@@ -154,6 +164,11 @@ for (const theme of ['dark', 'light']) {
     await expect(folderMenu(page)).toHaveCount(0); await expect(page.locator('.character-edit-footer')).toHaveCount(0)
     await expect(page.locator('#character-search')).toBeFocused()
     await expect(page.locator('#character-status')).toHaveText(status ?? '')
+    await folderSummary(page).dispatchEvent('contextmenu', { clientX: 100, clientY: 200 })
+    await expect(folderMenu(page)).toHaveCount(0)
+    await page.evaluate(() => (window as unknown as { completeNewerFolderRead(): void }).completeNewerFolderRead())
+    await expect(page.locator('.character-edit-footer')).toContainText('Current')
+    expect(await folderRaw(page)).toBe(before)
   })
   test(`${theme}: folder Import keeps the existing unavailable provider boundary and dirty Cancel`, async ({ page }) => {
     await setup(page, theme); const before = await folderRaw(page)
