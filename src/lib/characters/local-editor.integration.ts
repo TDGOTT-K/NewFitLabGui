@@ -127,24 +127,30 @@ it('real native local skill editing preserves exact comparison snapshots through
       await page.locator('#skill-search').fill('Gunnery')
       const skillRow = page.locator('[data-skill-type-id="3300"].character-skill')
       const beforeInspection = await skillRow.locator('.skill-level-box').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-pressed')))
+      const gunneryDescription = async () => (await observation(app)).descriptions.find(({ params }) => params.typeId === 3300)
       await skillRow.locator('.character-skill-info').hover()
-      await browserExpect.poll(async () => (await observation(app)).descriptions.length).toBe(1)
-      const descriptionExchange = (await observation(app)).descriptions[0]!
+      const tooltip = page.getByRole('tooltip')
+      await browserExpect(tooltip).toHaveAttribute('data-level', 'name')
+      // Earlier editor gestures can hover other skills. Gunnery's description
+      // must come from its own Host exchange, which hover may reuse from cache.
+      await browserExpect.poll(async () => Boolean(await gunneryDescription())).toBe(true)
+      const descriptionExchange = (await gunneryDescription())!
       expect(descriptionExchange.params).toEqual({ schemaVersion: 'type-description-v1', typeId: 3300 })
       const officialDescription = decodeTypeDescription(descriptionExchange.response)
       expect(officialDescription).toMatchObject({ typeId: 3300, engineVersion: lock.engineVersion,
         dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256 })
       replies.push({ request: descriptionExchange.params, reply: descriptionExchange.response })
-      const tooltip = page.getByRole('tooltip')
       const text = officialDescription.description?.en
       if (text !== undefined) await browserExpect(tooltip.locator('[data-description-state]')).toHaveText(text)
       else await browserExpect(tooltip).toContainText(t('en', 'characters.skillInspectorUnavailable'))
       await browserExpect(tooltip).toContainText(t('en', 'characters.skillInspectorNote'))
+      await page.screenshot({ path: join(evidence, 'skill-inspector-native-name.png') })
       await skillRow.locator('.skill-level-box').nth(2).focus()
       await browserExpect(tooltip).toHaveAttribute('data-level', '3')
       await browserExpect(skillRow.locator('.skill-level-box').nth(2)).toHaveAttribute('aria-describedby', 'character-skill-inspector')
       expect(await skillRow.locator('.skill-level-box').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-pressed')))).toEqual(beforeInspection)
       expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBeNull()
+      await page.screenshot({ path: join(evidence, 'skill-inspector-native-level.png') })
       await page.keyboard.press('Escape'); await browserExpect(tooltip).toHaveCount(0)
       await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
       await browserExpect(page.locator('#character-status')).toHaveText(t('en', 'characters.manualNotice'))

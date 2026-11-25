@@ -45,7 +45,7 @@ async function release(page: Page, id = 3300) {
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { skillInspectorControls: Controls }).skillInspectorControls.calls)
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`name and level pointer/focus entries, measured scoped styles and readonly safety (${theme})`, async ({ page }) => {
+  test(`name and level pointer/focus entries, measured scoped styles and readonly safety (${theme})`, async ({ page }, info) => {
     await setup(page)
     await page.evaluate(theme => document.documentElement.classList.toggle('light', theme === 'light'), theme)
     const name = row(page).locator('.character-skill-info'), square = row(page).locator('.skill-level-box').nth(2)
@@ -87,7 +87,7 @@ for (const theme of ['dark', 'light'] as const) {
       expect(parseFloat(styles.lineHeight)).toBeCloseTo(parseFloat(styles.font) * 1.6)
       expect(styles.rect.left).toBeGreaterThanOrEqual(10); expect(styles.rect.right).toBeLessThanOrEqual(1430)
       expect(styles.rect.top).toBeGreaterThanOrEqual(10)
-      await test.info().attach(`skill-inspector-${theme}-${entry}.png`, { body: await page.screenshot(), contentType: 'image/png' })
+      await page.screenshot({ path: info.outputPath(`skill-inspector-${theme}-${entry}.png`) })
       if (entry.endsWith('pointer')) await page.mouse.move(0, 0)
       else await page.locator('#skill-search').focus()
       await expect(tip).toHaveCount(0)
