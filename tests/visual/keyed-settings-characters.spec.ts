@@ -527,9 +527,13 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await button(page, value, 'characters.clear')
     await mode(page, 'select', 'bare')
     await page.locator('.skill-level-box').nth(2).click(); await status('characters.unsaved'); await shot('unsaved')
-    await page.evaluate(() => {
-      Storage.prototype.setItem = function() { throw new DOMException('synthetic quota', 'QuotaExceededError') }
-    })
+    await page.evaluate(characterKey => {
+      const storage = localStorage, set = Storage.prototype.setItem
+      Storage.prototype.setItem = function(key, value) {
+        if (this === storage && key === characterKey) throw new DOMException('synthetic library quota', 'QuotaExceededError')
+        return set.call(this, key, value)
+      }
+    }, CHARACTER_KEY)
     await page.locator('#character-save').click(); await status('characters.storageFailed'); await shot('storage-failed')
     await expect(page.locator('.character-edit-footer')).toContainText(opaque)
     await page.locator('#plans-tab').click(); await button(page, value, 'characters.discard'); await page.locator('#skills-tab').click()
