@@ -3,7 +3,7 @@
   import { t } from '../../settings/language.svelte'
   import { workbench } from '../../workbench/store.svelte'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
-  import { appliedPlanStatus, planVersion, readPlans, type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
+  import { appliedPlanStatus, hasSelectedSideEffects, planVersion, readPlans, type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { readPlanLayout, type PlanLayoutRead } from '../../loadouts/layout'
   import { matchesPickerPlan, pickerButtonIndex, PlanPickerRead } from '../../loadouts/picker'
 
@@ -127,10 +127,12 @@
     <div class="loadout-list-label">{t('planPicker.saved')}</div>
     {#each loaded.plans as plan (plan.id)}
       {@const status = appliedPlanStatus(workbench.fitting.appliedPlan, plan, planVersion(loaded, plan.id))}
+      {@const selectedEffects = hasSelectedSideEffects(plan)}
       <button class="loadout-plan-option" data-plan-id={plan.id} hidden={!matchesPickerPlan(plan.name, folderPaths.get(plan.id) ?? '', search)} role="menuitemradio" aria-checked={status !== undefined}
-        disabled={busy || blocked || !!workbench.fitting.share} onclick={() => choose(plan)}>
+        disabled={busy || blocked || !!workbench.fitting.share || selectedEffects} onclick={() => choose(plan)}>
         <span translate="no">{plan.name}</span>
-        {#if status === 'customized'}<span class="plan-status"> · {t('planPicker.customized')}</span>
+        {#if selectedEffects}<span class="plan-status"> · {t('loadouts.effectsFittingUnsupported')}</span>
+        {:else if status === 'customized'}<span class="plan-status"> · {t('planPicker.customized')}</span>
         {:else if status === 'updated'}<span class="plan-status"> · {t('planPicker.updated')}</span>{/if}
       </button>
     {/each}

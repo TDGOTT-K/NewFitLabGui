@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CatalogClient } from '../catalog/types'
 import { emptyFitting, engineInput } from '../workbench/fitting'
 import { appliedPlanStatus, applyPlan, installPlanItem, LOADOUT_KEY, planFromInput, planVersion, readPlans, validPlan, writePlans, type LoadoutPlan } from './model'
+import { encodePlanClipboard } from './clipboard'
+import { copyPlan } from './copy'
 
 const plan: LoadoutPlan = { id: 'synthetic-plan', name: 'Opaque <b>{count} $&</b>', items: [
   { typeId: 19540, kind: 'implant', slot: 1 }, { typeId: 9950, kind: 'booster', slot: 1 },
@@ -33,6 +35,11 @@ describe('basic ID-array loadout plans', () => {
     { ...plan, name: ' ' }, { ...plan, name: 'x'.repeat(81) }, { ...plan, effects: [] },
     { ...plan, items: [{ ...plan.items[0], slot: 0 }] }, { ...plan, items: [{ ...plan.items[0], slot: 1.5 }] },
     { ...plan, items: [{ ...plan.items[0], typeId: -1 }] }, { ...plan, items: [{ ...plan.items[0], enabledSideEffects: [] }] },
+    { ...plan, items: [{ ...plan.items[0], enabledSideEffects: [2737] }] },
+    { ...plan, items: [{ ...plan.items[1], enabledSideEffects: [2737, 2737] }] },
+    { ...plan, items: [{ ...plan.items[1], enabledSideEffects: [2749, 2737] }] },
+    { ...plan, items: [{ ...plan.items[1], enabledSideEffects: [0] }] },
+    { ...plan, items: [{ ...plan.items[1], enabledSideEffects: Array(1) }] },
     { ...plan, items: [plan.items[0], plan.items[0]] }, { ...plan, items: [{ ...plan.items[0], kind: 'other' }] },
     { ...plan, items: [plan.items[0], { ...plan.items[0], slot: 2 }] },
   ])('rejects malformed/duplicate/unsupported fields without projection: %j', async bad => {
@@ -65,6 +72,28 @@ describe('independent GUI loadout library', () => {
   function storage(raw: string | null = null) {
     return { getItem: vi.fn((_key: string) => raw), setItem: vi.fn((_key: string, value: string) => { raw = value }) }
   }
+  it('round-trips and copies selected effects, preserving the basic fitting and clipboard boundaries', async () => {
+    const selected: LoadoutPlan = { ...plan, items: [plan.items[0]!, { ...plan.items[1]!, enabledSideEffects: [2737, 2749] }] }
+    const initial = { version: 1 as const, revision: 1, plans: [plan] }
+    const s = storage(JSON.stringify(initial))
+    const current = emptyFitting(587)
+    const before = structuredClone(current)
+    await expect(applyPlan(current, selected, client)).rejects.toMatchObject({
+      diagnostic: { key: 'loadouts.effectsFittingUnsupported' },
+    })
+    expect(current).toEqual(before)
+    expect(encodePlanClipboard(selected)).toBeNull()
+    expect(await installPlanItem(selected, client, 9950)).toEqual(selected)
+    const written = writePlans(s, initial, [selected])
+    expect(written).toMatchObject({ ok: true, data: { revision: 2, plans: [selected],
+      versions: { [plan.id]: { created: 0, changed: 2 } } } })
+    const reread = readPlans(s)
+    expect(reread).toMatchObject({ status: 'ok', data: { plans: [selected] } })
+    const copy = copyPlan(selected, [selected], ' · Copy', 'copy')!
+    expect(copy.items).toEqual(selected.items)
+    copy.items[1]!.enabledSideEffects!.pop()
+    expect(selected.items[1]!.enabledSideEffects).toEqual([2737, 2749])
+  })
   it('versions saved sources independently and distinguishes updates from replacements and customizations', () => {
     const twin = { ...plan, id: 'same-contents' }
     const legacy = { version: 1 as const, revision: 5, plans: [plan, twin] }

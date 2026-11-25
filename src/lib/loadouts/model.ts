@@ -6,10 +6,10 @@ import type { Message } from '../i18n/keyed/messages'
 import { copyProfile, validProfile } from '../characters/model'
 import { sameDraftValue } from '../workbench/draft-values'
 
-export interface LoadoutItem extends LoadoutSlot { typeId: number }
+export interface LoadoutItem extends LoadoutSlot { typeId: number; enabledSideEffects?: number[] }
 /** GUI-owned calculation input, not a roster reference or an engine admission. */
 export interface PlanPilotSnapshot { name: string; profile: SkillProfile; untrained?: true }
-/** Basic ID-array items plus optional local calculation input. No effects or receipts. */
+/** Items and independent calculation inputs owned by the plan. */
 export interface LoadoutPlan extends PlanItems { pilot?: PlanPilotSnapshot }
 interface PlanItems { id: string; name: string; items: LoadoutItem[] }
 export interface PlanVersion { created: number; changed: number }
@@ -38,8 +38,11 @@ export function validPlanPilot(v: unknown): v is PlanPilotSnapshot {
 export function validPlan(v: unknown): v is LoadoutPlan {
   if (!object(v) || !keys(v, ['id', 'name', 'items', 'pilot']) || !text(v.id) || !text(v.name) || !Array.isArray(v.items) || v.items.length > 1000 ||
     ('pilot' in v && !validPlanPilot(v.pilot))) return false
-  return v.items.every(i => object(i) && keys(i, ['typeId', 'kind', 'slot']) && id(i.typeId) &&
-    (i.kind === 'implant' || i.kind === 'booster') && id(i.slot) && i.slot <= 1000) &&
+  return v.items.every(i => object(i) && keys(i, ['typeId', 'kind', 'slot', 'enabledSideEffects']) && id(i.typeId) &&
+    (i.kind === 'implant' || i.kind === 'booster') && id(i.slot) && i.slot <= 1000 &&
+    (!('enabledSideEffects' in i) || i.kind === 'booster' && Array.isArray(i.enabledSideEffects) &&
+      i.enabledSideEffects.length > 0 && i.enabledSideEffects.length <= 32 &&
+      Array.from(i.enabledSideEffects).every((effect, index, ids) => id(effect) && (index === 0 || ids[index - 1] < effect)))) &&
     new Set(v.items.map(i => `${i.kind}:${i.slot}`)).size === v.items.length &&
     new Set(v.items.map(i => i.typeId)).size === v.items.length
 }
@@ -74,8 +77,13 @@ function samePlanItems(a: PlanItems, b: PlanItems): boolean {
   return a.id === b.id && a.name === b.name && a.items.length === b.items.length &&
     a.items.every((item, index) => {
       const other = b.items[index]!
-      return item.kind === other.kind && item.slot === other.slot && item.typeId === other.typeId
+      return item.kind === other.kind && item.slot === other.slot && item.typeId === other.typeId &&
+        sameDraftValue(item.enabledSideEffects, other.enabledSideEffects)
     })
+}
+
+export function hasSelectedSideEffects(plan: Pick<LoadoutPlan, 'items'>): boolean {
+  return plan.items.some(item => !!item.enabledSideEffects?.length)
 }
 
 export function appliedPlanStatus(applied: AppliedPlan | undefined, row: LoadoutPlan, version: PlanVersion) {
@@ -131,9 +139,10 @@ export async function installPlanItem(plan: LoadoutPlan, client: CatalogClient, 
   if (!validPlan(plan)) return invalid()
   const item = await resolve(client, typeId)
   if (expected && (expected.kind !== item.kind || expected.slot !== item.slot)) return invalid()
-  if (expected && plan.items.some(entry => entry.typeId === item.typeId && entry.kind === item.kind && entry.slot === item.slot)) return plan
+  const existing = plan.items.find(entry => entry.typeId === item.typeId && entry.kind === item.kind && entry.slot === item.slot)
+  if (expected && existing) return plan
   const next = structuredClone(plan)
-  next.items = [...next.items.filter(i => i.kind !== item.kind || i.slot !== item.slot), item]
+  next.items = [...next.items.filter(i => i.kind !== item.kind || i.slot !== item.slot), existing ? structuredClone(existing) : item]
   return validPlan(next) ? next : invalid()
 }
 export async function planFromInput(input: FitInput, client: CatalogClient, name: string): Promise<LoadoutPlan> {
@@ -151,6 +160,9 @@ export async function planFromInput(input: FitInput, client: CatalogClient, name
 }
 export async function applyPlan(current: FittingState, plan: LoadoutPlan, client: CatalogClient): Promise<FittingState> {
   if (current.share || !validPlan(plan)) return invalid()
+  if (hasSelectedSideEffects(plan)) {
+    throw new FittingUnavailable({ key: 'loadouts.effectsFittingUnsupported', params: {} } satisfies Message)
+  }
   for (const declared of plan.items) {
     const actual = await resolve(client, declared.typeId)
     if (actual.kind !== declared.kind || actual.slot !== declared.slot) return invalid()

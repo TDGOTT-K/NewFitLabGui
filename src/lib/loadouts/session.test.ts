@@ -104,7 +104,9 @@ for (const failure of ['corrupt', 'unavailable'] as const) it(`does not hydrate/
   assert.equal(storage.getItem(planSessionKey('fitting')), raw); assert.equal(storage.calls.length, 0)
 })
 for (const saved of [false, true]) it(`explicit Save retires only the ${saved ? 'saved' : 'new'} owner and acknowledges the new clean revision`, () => {
-  const session = value('fitting', saved), { storage, raw } = cacheWith(session), disk = library(7, saved ? [original] : [])
+  const session = value('fitting', saved)
+  session.plan.items.push({ kind: 'booster', slot: 1, typeId: 9950, enabledSideEffects: [2737, 2749] })
+  const { storage, raw } = cacheWith(session), disk = library(7, saved ? [original] : [])
   storage.data.set(planSessionKey('characters'), JSON.stringify(value('characters')))
   const draft = new LoadoutDraft(); draft.connectSession('fitting', storage, disk)
   const result = draft.save({ getItem: disk.getItem, setItem: (key, bytes) => {
@@ -116,7 +118,8 @@ for (const saved of [false, true]) it(`explicit Save retires only the ${saved ? 
   assert.equal(draft.sessionNotice, null)
   assert.equal(storage.getItem(planSessionKey('fitting')), null); assert.notEqual(storage.getItem(planSessionKey('characters')), null)
   assert.deepEqual(storage.calls, [`remove:${planSessionKey('fitting')}`])
-  assert.equal(draft.baseline, JSON.stringify(session.plan)); assert.equal(JSON.parse(disk.getItem(LOADOUT_KEY)!).plans[0].name, 'Unsaved Alpha')
+  assert.equal(draft.baseline, JSON.stringify(session.plan))
+  assert.deepEqual(JSON.parse(disk.getItem(LOADOUT_KEY)!).plans[0], session.plan)
 })
 for (const reason of ['conflict', 'corrupt', 'unavailable', 'write-failed'] as const) it(`failed explicit Save ${reason} preserves exact cached and in-document drafts`, () => {
   const { storage, raw } = cacheWith(), disk = library(), draft = new LoadoutDraft()

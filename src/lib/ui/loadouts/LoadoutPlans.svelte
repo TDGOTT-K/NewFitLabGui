@@ -4,8 +4,8 @@
   import type { Message } from '../../i18n/keyed/messages'
   import type { CatalogItem, LoadoutSlot } from '../../catalog/types'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
-  import { installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
-    type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
+  import { hasSelectedSideEffects, installPlanItem, planFromInput, planVersion, readPlans, writePlans, validPlan,
+    type LoadoutItem, type LoadoutLibrary, type LoadoutPlan } from '../../loadouts/model'
   import { loadoutDrafts } from '../../loadouts/draft.svelte'
   import { route } from '../../router.svelte'
   import { copyPlan } from '../../loadouts/copy'
@@ -27,6 +27,10 @@
   import { planRelocator, relocateSavedPlan, type PlanDragOrigin, type PlanDropIntent } from '../../loadouts/relocate'
   import { planLibraryDrag } from './plan-library-drag'
   import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
+  import PlanBoosterEffects from './PlanBoosterEffects.svelte'
+  import { makePlanAnalysisRequest } from '../../engine/plan-analysis'
+  import type { PlanBoosterEffects as BoosterEffects } from '../../engine/plan-analysis-types'
+  import { observePlanAnalysis, type PlanAnalysisObservation } from '../../loadouts/analysis-observation'
   import type { SessionCommitResult } from '../../loadouts/session'
   import { clampWorkspaceSize, DEFAULT_PLAN_WORKSPACE_SIZE, readWorkspaceSize, workspaceSizeBounds, writeWorkspaceSize,
     type WorkspaceAxis, type WorkspaceSize } from '../../loadouts/workspace-size'
@@ -34,6 +38,54 @@
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const workspaceId = $props.id()
   const editor = $derived(loadoutDrafts[workspace])
+  const analysisTarget = $derived.by(() => {
+    const owner = editor.plan
+    if (!active || !owner) return null
+    const engine = workbench.engineClient
+    const items = $state.snapshot(owner.items), pilot = $state.snapshot(owner.pilot)
+    const hasBooster = items.some(item => item.kind === 'booster')
+    const mode = !pilot || pilot.untrained ? 'untrained' : 'profile'
+    const profile = pilot?.profile ?? NO_SKILLS
+    // Without a captured pilot, query only for effect identities and keep analysis gated.
+    const input = pilot || hasBooster
+      ? makePlanAnalysisRequest(items, mode, profile, hasBooster ? 'pilot-plan-v2' : 'pilot-plan-v1')
+      : null
+    const key = JSON.stringify([items.map(({ kind, slot, typeId }) => [kind, slot, typeId]), pilot])
+    return { owner, engine, input, key }
+  })
+  type AnalysisTarget = NonNullable<typeof analysisTarget>
+  let observed = $state.raw<{ target: AnalysisTarget; state: PlanAnalysisObservation } | null>(null)
+  let offered = $state.raw<{ target: AnalysisTarget; effects: BoosterEffects[] } | null>(null)
+  const analysisState = $derived(observed && observed.target === analysisTarget ? observed.state : null)
+  function hasSameOfferScope(before: AnalysisTarget, after: AnalysisTarget | null) {
+    return !!after?.input && before.owner === after.owner && before.engine === after.engine && before.key === after.key
+  }
+  // Keep admitted chips and their focus through selection-only edits. Any
+  // owner, slots, pilot, client or availability change retires that offer.
+  const offeredEffects = $derived(offered && hasSameOfferScope(offered.target, analysisTarget) ? offered.effects : [])
+  $effect(() => {
+    const target = analysisTarget
+    if (!target?.input) { observed = null; offered = null; return }
+    if (untrack(() => offered && !hasSameOfferScope(offered.target, target))) offered = null
+    return observePlanAnalysis(target.engine, target.input, () => target === analysisTarget, state => {
+      observed = { target, state }
+      if (state.phase === 'ready') offered = { target, effects: state.result.boosterEffects ?? [] }
+      else if (state.phase !== 'querying') offered = null
+    })
+  })
+  function toggleSideEffect(owner: LoadoutPlan, item: LoadoutItem, id: number) {
+    if (!active || editor.busy || editor.plan !== owner || !owner.items.includes(item)) return
+    const entry = offeredEffects.find(effect => effect.item.slot === item.slot && effect.item.typeId === item.typeId)
+    if (entry?.status !== 'available' || !entry.effects.some(effect => effect.effectId === id)) return
+    const ids = new Set(item.enabledSideEffects)
+    if (!ids.delete(id)) {
+      if (ids.size >= 32) return
+      ids.add(id)
+    }
+    if (ids.size) item.enabledSideEffects = [...ids].sort((a, b) => a - b)
+    else delete item.enabledSideEffects
+    editor.revokeQuitApproval()
+  }
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
   let status = $state<Message | null>(null)
@@ -1121,6 +1173,15 @@
             <small>{language.number(item.typeId, { useGrouping: false })}</small></span>
           <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => { if (editor.plan) editor.plan.items = editor.plan.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
         </div>
+        {#if item.kind === 'booster' && active}
+          {#key item.typeId}
+            <PlanBoosterEffects
+              offer={offeredEffects.find(entry => entry.item.slot === item.slot && entry.item.typeId === item.typeId)}
+              querying={!!analysisTarget?.input && (!analysisState || analysisState.phase === 'querying')}
+              selected={item.enabledSideEffects ?? []} disabled={editor.busy}
+              ontoggleeffect={id => toggleSideEffect(owner, item, id)} />
+          {/key}
+        {/if}
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
       {#each browserKinds as kind}
         <div class="plan-section-head" data-plan-item-content>{kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')}</div>
@@ -1143,14 +1204,18 @@
         <button disabled={editor.busy || !!blocked || !validPlan(editor.plan)} onclick={save}>{t('characters.save')}</button>
         <button disabled={editor.busy || !!blocked || !library.plans.some(p => p.id === editor.plan?.id)} onclick={removePlan}>{t('loadouts.delete')}</button>
         <button disabled={editor.busy || !editor.plan.items.length} onclick={() => { if (editor.plan) editor.plan.items = [] }}>{t('loadouts.clear')}</button>
-        <button disabled={editor.busy || !validPlan(editor.plan) || !!workbench.fitting.share} onclick={apply}>{t('loadouts.apply')}</button>
+        <button disabled={editor.busy || !validPlan(editor.plan) || !!workbench.fitting.share || hasSelectedSideEffects(editor.plan)}
+          onclick={apply}>{t('loadouts.apply')}</button>
         <button bind:this={moreButton} disabled={editor.busy} aria-haspopup="menu" aria-expanded={actionsOpen}
           aria-label={t('loadouts.moreActions')} onclick={openActions}>{t('loadouts.more')}</button>
       </div>
     {:else}<button type="button" class="plan-create-slot" data-plan-item-content disabled={editor.busy} onclick={create}>
       <span class="plan-create-plus" aria-hidden="true">＋</span><span class="plan-create-label">{t('loadouts.createPlan')}</span>
     </button>{/if}
-    <PlanAnalysisStatus draft={editor.plan} engine={workbench.engineClient} {active} />
+    {#if active && editor.plan}
+      <PlanAnalysisStatus pilot={editor.plan.pilot} supported={!!analysisTarget?.input} observation={analysisState} />
+      {#if hasSelectedSideEffects(editor.plan)}<p class="boundary">{t('loadouts.effectsFittingUnsupported')}</p>{/if}
+    {/if}
     <p class="boundary" data-plan-item-content>{t('loadouts.basicBoundary')}</p>
     {#if workbench.fitting.share}<p>{t('fitting.importImmutable')}</p>{/if}
     {#if status}<p class="plan-action-status" role="status">{renderMessage(status)}</p>{/if}

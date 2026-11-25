@@ -527,6 +527,16 @@ export interface MessageParams {
   'loadouts.discarded': Record<string, never>
   'loadouts.draft': Record<string, never>
   'loadouts.editName': Record<string, never>
+  'loadouts.effectActions': Record<string, never>
+  'loadouts.effectDisable': Record<string, never>
+  'loadouts.effectEnable': Record<string, never>
+  'loadouts.effectsCount': { selected: string | number; total: string | number }
+  'loadouts.effectsEmpty': Record<string, never>
+  'loadouts.effectsFittingUnsupported': Record<string, never>
+  'loadouts.effectsQuerying': Record<string, never>
+  'loadouts.effectsSelected': { count: string | number }
+  'loadouts.effectsSlotUnavailable': Record<string, never>
+  'loadouts.effectsUnavailable': Record<string, never>
   'loadouts.empty': Record<string, never>
   'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
