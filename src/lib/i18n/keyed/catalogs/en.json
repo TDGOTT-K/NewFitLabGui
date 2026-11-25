@@ -130,6 +130,8 @@
   "characters.catalogFailed": "Skill catalog is temporarily unavailable",
   "characters.storageFailed": "Character save failed. Check browser storage; changes remain on this page",
   "characters.draftNotice": "Set skills, then save. Custom characters are stored only in the new GUI.",
+  "characters.sessionRestored": "Unsaved character changes restored for this session",
+  "characters.sessionFailed": "Character session recovery could not be read or updated. Keep unsaved changes on this page; only explicit Save updates the library.",
   "characters.saved": "Character saved · Independent GUI storage",
   "characters.renamed": "Name updated",
   "characters.deleted": "Character deleted",

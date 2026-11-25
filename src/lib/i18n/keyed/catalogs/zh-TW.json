@@ -130,6 +130,8 @@
   "characters.catalogFailed": "技能目錄暫不可用",
   "characters.storageFailed": "角色保存失敗，請檢查瀏覽器存儲；修改仍保留在當前頁面",
   "characters.draftNotice": "設置技能後保存。自定義角色僅保存在新 GUI 中。",
+  "characters.sessionRestored": "已恢復本次會話中未保存的角色修改",
+  "characters.sessionFailed": "無法讀取或更新角色會話恢復數據。請將未保存的修改保留在當前頁面；只有明確保存才會更新角色庫。",
   "characters.saved": "角色已保存 · 新 GUI 獨立存儲",
   "characters.renamed": "名稱已更新",
   "characters.deleted": "角色已刪除",

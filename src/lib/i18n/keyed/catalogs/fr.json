@@ -130,6 +130,8 @@
   "characters.catalogFailed": "Le catalogue de compétences est indisponible",
   "characters.storageFailed": "Échec de l’enregistrement. Vérifiez le stockage du navigateur ; les modifications restent sur cette page",
   "characters.draftNotice": "Définissez les compétences puis enregistrez. Les personnages sont stockés uniquement dans le nouveau GUI.",
+  "characters.sessionRestored": "Modifications de personnage non enregistrées restaurées pour cette session",
+  "characters.sessionFailed": "Impossible de lire ou de mettre à jour la récupération de session. Gardez les modifications non enregistrées sur cette page ; seul un enregistrement explicite modifie la bibliothèque.",
   "characters.saved": "Personnage enregistré · Stockage GUI indépendant",
   "characters.renamed": "Nom mis à jour",
   "characters.deleted": "Personnage supprimé",
