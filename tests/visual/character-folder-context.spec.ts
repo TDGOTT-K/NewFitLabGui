@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { resolve, sep } from 'node:path'
 import { CHARACTER_KEY, type CharacterStorage } from '../../src/lib/characters/model'
+import { t } from '../../src/lib/i18n/keyed/messages'
 import { assertMenuCancellation, folderContextFixture, folderMenu, folderRaw, folderSummary, openFolderMenu } from '../helpers/character-folder-context'
 
 async function setup(page: Page, theme: string) {
@@ -119,14 +120,19 @@ for (const theme of ['dark', 'light']) {
   }
   test(`${theme}: menu Paste reuses GUI draft semantics; synthetic clipboard denial/invalid input never writes`, async ({ page }) => {
     await setup(page, theme); const before = await folderRaw(page)
-    // Isolated readText stub only, NOT an OS clipboard/old-format interoperability certificate.
-    for (const text of [null, 'invalid JSON', JSON.stringify({ format: 'fitlab-character', version: 1, name: 'Unsupported', skills: [] }),
-      JSON.stringify({ format: 'newfitlab-gui-character', version: 1, name: 'Independent', profile: { defaultLevel: 5, levels: { 3300: 0 } } })]) {
+    const attempts = [
+      [null, 'characters.clipboardReadFailed'],
+      ['invalid JSON', 'characters.clipboardEmpty'],
+      [JSON.stringify({ format: 'fitlab-character', version: 1, name: 'Requires catalog', skills: [{ skillTypeId: 3300, level: 3 }] }), 'characters.skillsUnavailable'],
+      [JSON.stringify({ format: 'newfitlab-gui-character', version: 1, name: 'Independent', profile: { defaultLevel: 5, levels: { 3300: 0 } } }), 'characters.pasteReady'],
+    ] as const
+    for (const [text, message] of attempts) {
       await page.evaluate(text => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => {
         if (text === null) throw new Error('isolated read denial'); return text
       } } }), text)
       await openFolderMenu(page); await folderMenu(page).getByRole('menuitem', { name: '粘贴', exact: true }).click()
-      await expect(page.locator('#character-status')).not.toBeEmpty()
+      await expect(page.locator('#character-status')).toHaveText(t('zh-CN', message))
+      if (message !== 'characters.pasteReady') await expect(page.locator('.character-edit-footer')).toHaveCount(0)
       expect(await folderRaw(page)).toBe(before)
     }
     await expect(page.locator('.character-edit-footer')).toContainText('Independent')
