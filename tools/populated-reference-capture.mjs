@@ -156,10 +156,11 @@ export async function executeState(page, state, theme) {
   return unique(page, state.selector)
 }
 
-export function startServer({ repo, oldRoot, fixture, runDirectory, port = 5328, python = 'python' }) {
-  const child = spawn(python, ['-I', '-B', join(repo, 'tools', 'populated-reference-server.py'),
-    '--old-root', oldRoot, '--fixture', fixture, '--run-directory', runDirectory, '--port', String(port)],
-  { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+export function startServer({ repo, oldRoot, fixture, runDirectory, loadoutCatalog, port = 5328, python = 'python' }) {
+  const args = ['-I', '-B', join(repo, 'tools', 'populated-reference-server.py'),
+    '--old-root', oldRoot, '--fixture', fixture, '--run-directory', runDirectory, '--port', String(port)]
+  if (loadoutCatalog !== undefined) args.push('--loadout-catalog', loadoutCatalog)
+  const child = spawn(python, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   let stderr = ''
   child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-8000) })
   const ready = new Promise((accept, reject) => {
@@ -183,7 +184,7 @@ export function startServer({ repo, oldRoot, fixture, runDirectory, port = 5328,
   return { ready, stop: async () => { if (!child.stdin.destroyed) child.stdin.end(); await exited } }
 }
 
-export async function capture({ repo, oldRoot, outputRoot, name, theme, chromium, port = 5328, serverFactory = startServer }) {
+export async function capture({ repo, oldRoot, outputRoot, loadoutCatalog, name, theme, chromium, port = 5328, serverFactory = startServer }) {
   const fixture = join(repo, 'reference', 'fixture.json')
   const bytes = readFileSync(fixture)
   const state = selectScenario(JSON.parse(bytes), name, theme)
@@ -196,12 +197,14 @@ export async function capture({ repo, oldRoot, outputRoot, name, theme, chromium
   if (!allowedRoots.some(root => parent === root || within(root, parent))) throw new Error('Capture output must stay in internal GUI scratch or repository output')
   const directory = mkdtempSync(join(parent, 'populated-reference-'))
   const destination = outputPath(directory, name, theme)
-  const server = serverFactory({ repo, oldRoot, fixture, runDirectory: join(directory, 'state'), port })
+  const server = serverFactory({ repo, oldRoot, fixture, runDirectory: join(directory, 'state'), loadoutCatalog, port })
   let browser
   try {
     const identity = await server.ready
     if (identity.fixtureSha256 !== sha(bytes)) throw new Error('Server input provenance mismatch')
     if (state.requiresCalculation && !identity.calculation?.available) throw new Error(identity.calculation?.reason ?? 'Verified calculation unavailable')
+    const catalog = identity.metadata?.loadoutCatalog
+    if (!catalog?.available) throw new Error(catalog?.reason ?? 'Verified loadout catalog unavailable')
     browser = await chromium.launch()
     // Every capture owns its own process/context, including storage, routing and server state.
     const context = await browser.newContext({ baseURL: identity.url, viewport: { width: 1440, height: 900 },
@@ -239,15 +242,16 @@ export async function capture({ repo, oldRoot, outputRoot, name, theme, chromium
 }
 
 async function main() {
+  const keys = ['--scenario', '--theme', '--old-root', '--output-root', '--loadout-catalog']
   const pairs = process.argv.slice(2)
-  if (pairs.length !== 8 || pairs.some((value, index) => index % 2 === 0 &&
-    !['--scenario', '--theme', '--old-root', '--output-root'].includes(value))) throw new Error('Require exact --scenario --theme --old-root --output-root arguments')
-  const args = Object.fromEntries(Array.from({ length: 4 }, (_, index) => [pairs[index * 2], pairs[index * 2 + 1]]))
-  if (Object.keys(args).length !== 4) throw new Error('No duplicate capture arguments')
+  if (pairs.length !== keys.length * 2) throw new Error('Require exact ' + keys.join(' ') + ' arguments')
+  const args = Object.fromEntries(keys.map((_, index) => [pairs[index * 2], pairs[index * 2 + 1]]))
+  if (!keys.every(key => Object.hasOwn(args, key) && args[key])) throw new Error('Require exact ' + keys.join(' ') + ' arguments')
   if (process.platform !== 'win32') throw new Error('Frozen references require Windows Chromium')
   const { chromium } = await import('@playwright/test')
   const result = await capture({ repo: resolve(dirname(fileURLToPath(import.meta.url)), '..'),
     oldRoot: resolve(args['--old-root']), outputRoot: resolve(args['--output-root']),
+    loadoutCatalog: resolve(args['--loadout-catalog']),
     name: args['--scenario'], theme: args['--theme'], chromium })
   console.log(JSON.stringify(result))
 }

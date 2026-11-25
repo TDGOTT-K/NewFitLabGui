@@ -21,10 +21,18 @@ STAMP = '2026-10-01T00:00:00Z'
 STORAGE_LABEL = 'D:/AO-Scratch-NewFitLabGui/populated-reference-fixture'
 CALCULATION_LIMIT = 'No verified isolated old-workbench/legacy calculator transport is provisioned (#319).'
 METADATA_LIMITS = {
-    'loadoutCatalog': 'No verified immutable old loadout-catalog response/index is provisioned (#321); '
-                      'require producer baseline, buildNumber/indexSha256 and source-bound implant/booster slot/effect metadata.',
+    'loadoutCatalog': 'Pass the verified old loadout-catalog response with --loadout-catalog (#321).',
     'typeCapabilities': 'No verified immutable old catalog_item result bundle is provisioned (#321); '
                         'require per-type capabilities and producer/schema/input/output provenance matching the old consumer.',
+}
+LOADOUT_CATALOG_SIZE = 5_085_671
+LOADOUT_CATALOG_PROVENANCE = {
+    'responseSha256': '6c8f9eb1405060a23b070181f22d9fd65e5ef36fdb28f033daad7e5c8532cd4a',
+    'consumerSha256': '099f3828154cd0d1afd2a7a644eccdf18235af857edbd0acdb859efc2a4d2276',
+    'baselineSha256': 'd10cc6a3fb2dbc3736e27d37ed2f8caf4e04c4c5baac8c32e07e0fb371597543',
+    'indexManifestSha256': '053663989f5c02917327b96825fbeb0b7610fd8a63b982b5716b0b027afb1519',
+    'indexSha256': 'a73672fa5526f05d04095674b75d0d06b8763c1b0c542713b834daefee3d71da',
+    'buildNumber': 3503375,
 }
 
 
@@ -35,14 +43,30 @@ class MetadataUnavailable(LookupError):
         super().__init__(METADATA_LIMITS[prerequisite])
 
 
-def plain_file(root, relative):
+def plain_file(root, relative, limit=-1):
     """Read only a named public file; reject links and paths outside the public root."""
     target = root / relative
     if root not in target.resolve().parents or any(p.is_symlink() or
             getattr(p.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
             for p in [target, *target.parents] if p != root):
         raise ValueError('Public file must be an ordinary confined file')
-    return target.read_bytes()
+    with target.open('rb') as stream:
+        return stream.read(limit)
+
+
+def admitted_loadout_catalog(path, allowed_roots, source_files):
+    target = path.absolute()
+    root = next((root for root in allowed_roots if root in target.parents), None)
+    if root is None:
+        raise ValueError('Loadout catalog must be under internal GUI scratch or repository output')
+    raw = plain_file(root, target.relative_to(root), LOADOUT_CATALOG_SIZE + 1)
+    if (len(raw) != LOADOUT_CATALOG_SIZE or
+            hashlib.sha256(raw).hexdigest() != LOADOUT_CATALOG_PROVENANCE['responseSha256']):
+        raise ValueError('Loadout catalog does not match the verified old response')
+    consumer = source_files.get('/loadout-catalog.js', b'')
+    if hashlib.sha256(consumer).hexdigest() != LOADOUT_CATALOG_PROVENANCE['consumerSha256']:
+        raise ValueError('Old loadout-catalog.js does not match the verified response consumer')
+    return raw
 
 
 def public_files(root):
@@ -64,7 +88,7 @@ def public_files(root):
 
 
 class FixtureApp:
-    def __init__(self, root, fixture, run_directory):
+    def __init__(self, root, fixture, run_directory, loadout_catalog=None):
         self.root = root.resolve(strict=True)
         allowed = [Path(__file__).resolve().parents[1] / 'output', Path('D:/AO-Scratch-NewFitLabGui').resolve()]
         self.run_directory = run_directory.resolve()
@@ -74,11 +98,12 @@ class FixtureApp:
         for parent in run_directory.absolute().parents:
             if parent.exists() and (parent.is_symlink() or getattr(parent.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                 raise ValueError('Run directory ancestors must not be links')
-        self.run_directory.mkdir()  # Existing state is an error, not a process/storage reuse signal.
         self.catalog = json.loads(plain_file(self.root, 'data/full-catalog.json'))
         self.metadata = json.loads(plain_file(self.root, 'data/item-metadata.json'))
         self.types = {t['id']: t for t in self.catalog}
         self.files = public_files(self.root)
+        self.loadout_catalog = (admitted_loadout_catalog(loadout_catalog, allowed, self.files)
+                                if loadout_catalog is not None else None)
         fixture_bytes = fixture.read_bytes()
         self.fixture_hash = hashlib.sha256(fixture_bytes).hexdigest()
         data = json.loads(fixture_bytes)
@@ -100,7 +125,10 @@ class FixtureApp:
             'calculation': {'available': False, 'reason': CALCULATION_LIMIT},
             'metadata': {key: {'available': False, 'reason': reason} for key, reason in METADATA_LIMITS.items()},
         }
+        if self.loadout_catalog is not None:
+            self.provenance['metadata']['loadoutCatalog'] = {'available': True, **LOADOUT_CATALOG_PROVENANCE}
         # Retain the exact synthetic input, exclusively. No cleanup or user-state writes.
+        self.run_directory.mkdir()  # Existing state is an error, not a process/storage reuse signal.
         with (self.run_directory / 'synthetic-input.json').open('xb') as stream:
             stream.write(fixture_bytes)
 
@@ -114,9 +142,9 @@ class FixtureApp:
         if path == '/api/catalog-source':
             return {'buildNumber': 3248221, 'scope': 'legacy_catalog'}
         if path == '/api/loadout-catalog':
-            # loadout-catalog.js awaits this during initialization. Legacy catalog
-            # navigation and synthetic state are not a compatible index response.
-            raise MetadataUnavailable('loadoutCatalog')
+            if self.loadout_catalog is None:
+                raise MetadataUnavailable('loadoutCatalog')
+            return self.loadout_catalog
         match = re.fullmatch(r'/api/capabilities/([1-9][0-9]*)', path)
         if match:
             if int(match[1]) not in self.types:
@@ -271,16 +299,18 @@ def main():
     parser.add_argument('--old-root', required=True, type=Path)
     parser.add_argument('--fixture', required=True, type=Path)
     parser.add_argument('--run-directory', required=True, type=Path)
+    parser.add_argument('--loadout-catalog', type=Path)
     parser.add_argument('--port', type=int, default=5328)
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error('Dedicated unprivileged loopback port required')
-    app = FixtureApp(args.old_root, args.fixture, args.run_directory)
+    app = FixtureApp(args.old_root, args.fixture, args.run_directory, args.loadout_catalog)
     # Bind failure is final: no connecting to/reusing another listener.
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(app))
     threading.Thread(target=lambda: (sys.stdin.buffer.read(), server.shutdown()), daemon=True).start()
     print(json.dumps({'url': 'http://127.0.0.1:' + str(args.port), 'pid': __import__('os').getpid(),
-                      'fixtureSha256': app.fixture_hash, 'calculation': app.provenance['calculation']}), flush=True)
+                      'fixtureSha256': app.fixture_hash, 'calculation': app.provenance['calculation'],
+                      'metadata': app.provenance['metadata']}), flush=True)
     try:
         server.serve_forever()
     finally:

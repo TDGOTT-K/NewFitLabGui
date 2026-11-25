@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('populated_reference', Path(__file__).with_name('populated-reference-server.py'))
@@ -83,6 +84,38 @@ class FixtureHarness(unittest.TestCase):
         # Unknown type IDs are not an invitation to discover or synthesize metadata.
         with self.assertRaises(KeyError):
             self.app.get('/api/capabilities/999999')
+
+    def test_loadout_catalog_requires_pinned_bytes_and_matching_consumer(self):
+        # Only the verifier pins are substituted in this synthetic control.
+        response = b'{"implants":[{"id":1}],"boosters":[{"id":2}],"source":{"control":true}}'
+        artifact = self.directory / 'loadout-catalog.json'
+        artifact.write_bytes(response)
+        consumer = b'export const control = "synthetic consumer";'
+        (self.root / 'loadout-catalog.js').write_bytes(consumer)
+        with (self.root / 'app.js').open('ab') as stream:
+            stream.write(b"\nimport './loadout-catalog.js';")
+        pins = {
+            'responseSha256': hashlib.sha256(response).hexdigest(),
+            'consumerSha256': hashlib.sha256(consumer).hexdigest(),
+        }
+        state = self.directory / 'catalog-state'
+        with patch.dict(module.LOADOUT_CATALOG_PROVENANCE, pins), patch.object(module, 'LOADOUT_CATALOG_SIZE', len(response)):
+            app = module.FixtureApp(self.root, self.fixture, state, artifact)
+            self.assertEqual(app.get('/api/loadout-catalog'), response)
+            metadata = app.get('/api/reference-context')['metadata']
+            self.assertEqual(metadata['loadoutCatalog'], {'available': True, **module.LOADOUT_CATALOG_PROVENANCE})
+            self.assertFalse(metadata['typeCapabilities']['available'])
+            self.assertFalse(app.provenance['calculation']['available'])
+
+            altered = self.directory / 'different-catalog.json'
+            altered.write_bytes(response.replace(b'true', b'null'))
+            with self.assertRaisesRegex(ValueError, 'does not match the verified old response'):
+                module.FixtureApp(self.root, self.fixture, self.directory / 'invalid-catalog', altered)
+            with patch.dict(module.LOADOUT_CATALOG_PROVENANCE, {'consumerSha256': 'mismatched'}):
+                with self.assertRaisesRegex(ValueError, 'does not match the verified response consumer'):
+                    module.FixtureApp(self.root, self.fixture, self.directory / 'unmatched-consumer', artifact)
+            self.assertFalse((self.directory / 'invalid-catalog').exists())
+            self.assertFalse((self.directory / 'unmatched-consumer').exists())
 
     def test_presentation_ack_revision_order_and_input_ownership(self):
         self.app.state['fits'].append(dict(self.fit, id='second'))
