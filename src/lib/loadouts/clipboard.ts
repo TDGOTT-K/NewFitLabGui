@@ -59,7 +59,7 @@ export async function admitPlanClipboard(raw: string, client: CatalogClient): Pr
 
 /** Exact basic content only; never serialize advanced fields through projection. */
 export function encodePlanClipboard(source: unknown): string | null {
-  if (!validPlan(source) || 'pilot' in source || hasSelectedSideEffects(source)) return null
+  if (!validPlan(source) || 'pilot' in source || 'boosterReceipt' in source || hasSelectedSideEffects(source)) return null
   const plan = { name: source.name, folder: '',
     implants: source.items.filter(item => item.kind === 'implant').map(({ typeId, slot }) => ({ typeId, slot })),
     boosters: source.items.filter(item => item.kind === 'booster').map(({ typeId, slot }) => ({ typeId, slot })),

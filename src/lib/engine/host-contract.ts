@@ -4,7 +4,10 @@ import type { CapacitorRequest, MissileApplicationRequest, TurretApplicationRequ
 import type { SkillPointRequest } from './catalog-contract'
 import type { SkillAdjustmentRequest } from './skill-adjustment'
 import type { PlanAnalysisRequest } from './plan-analysis'
+import type { BoosterRollRequest, BoosterVerifyRequest } from './booster-plan-roll'
 import { assertContract } from './schema'
+import { HostClientError } from './host-error'
+export { HostClientError } from './host-error'
 export type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 
 // Source: TDGOTT-K/NewFitlab 3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f / src/NEngine.Host/Fitting/.
@@ -56,11 +59,8 @@ export interface HostBridge {
   projectSkillPoints?(params: SkillPointRequest): Promise<HostReply>
   adjustSkillPrerequisites?(params: SkillAdjustmentRequest): Promise<HostReply>
   analyzePlan?(params: PlanAnalysisRequest): Promise<HostReply>
-}
-export class HostClientError extends Error {
-  constructor(public code: string | number, message: string, public data?: unknown) {
-    super(message); this.name = 'HostClientError'
-  }
+  rollBoosters?(params: BoosterRollRequest): Promise<HostReply>
+  verifyBoosterReceipt?(params: BoosterVerifyRequest): Promise<HostReply>
 }
 /** Safe renderer diagnostics: codes are surfaced without local paths or child stderr. */
 export function hostFailureMessage(error: unknown): string | undefined {

@@ -97,7 +97,7 @@ describe('narrow main IPC boundary', () => {
       capacitorDiscrete: 'fit.capacitorDiscrete', turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
       catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
       projectSkillPoints: 'skills.projectPoints', adjustSkillPrerequisites: 'skills.adjustPrerequisites',
-      analyzePlan: 'plan.analyze' }
+      analyzePlan: 'plan.analyze', rollBoosters: 'plan.rollBoosters', verifyBoosterReceipt: 'plan.verifyBoosterReceipt' }
     const ipc = { handle: vi.fn() }, h = harness()
     registerHostIpc(ipc, h.transport, () => true)
     const handler = ipc.handle.mock.calls[0]![1]

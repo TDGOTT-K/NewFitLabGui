@@ -66,6 +66,7 @@ const DECLARED_EVIDENCE = Object.freeze({
     { pattern: new RegExp(`^host-catalog-localization/loadout-${localePattern}-${themePattern}-(?:saved|failure)\\.png$`), required: matrix((locale, theme, state) => `^host-catalog-localization/loadout-${locale}-${theme}-${state}\\.png$`, ['saved', 'failure']) },
     { paths: ['plan', 'applied', 'reopened'].map(state => `host-catalog-localization/loadout-real-${state}.png`) },
     { paths: ['untrained', 'partial'].map(state => `host-catalog-localization/plan-analysis-${state}.png`) },
+    { paths: ['host-catalog-localization/plan-booster-receipt.png'] },
   ]),
 })
 

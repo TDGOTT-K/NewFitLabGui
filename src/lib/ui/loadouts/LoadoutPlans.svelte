@@ -28,6 +28,10 @@
   import { planLibraryDrag } from './plan-library-drag'
   import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
   import PlanBoosterEffects from './PlanBoosterEffects.svelte'
+  import PlanBoosterRoll from './PlanBoosterRoll.svelte'
+  import { boosterPlanInput, retainBoosterRoll } from '../../loadouts/booster-roll'
+  import type { BoosterTarget, BoosterVerification } from '../../engine/booster-plan-roll'
+  import { HostClientError } from '../../engine/host-contract'
   import { makePlanAnalysisRequest } from '../../engine/plan-analysis'
   import type { PlanBoosterEffects as BoosterEffects } from '../../engine/plan-analysis-types'
   import { observePlanAnalysis, type PlanAnalysisObservation } from '../../loadouts/analysis-observation'
@@ -38,6 +42,27 @@
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const workspaceId = $props.id()
   const editor = $derived(loadoutDrafts[workspace])
+  const rollInput = $derived(editor.plan && active ? boosterPlanInput($state.snapshot(editor.plan)) : undefined)
+  const hasBoosters = $derived(editor.plan?.items.some(item => item.kind === 'booster') ?? false)
+  const rollEngine = $derived(workbench.engineClient)
+  let boosterOperation = $state.raw<{ owner: typeof editor; phase: 'roll' | 'verify' } | null>(null)
+  let boosterNotice = $state.raw<{
+    plan: LoadoutPlan; content: string; client: typeof rollEngine; message?: Message; verification?: BoosterVerification
+  } | null>(null)
+  const currentBoosterNotice = $derived(boosterNotice?.plan === editor.plan && boosterNotice?.client === rollEngine &&
+    boosterNotice?.content === JSON.stringify(editor.plan) ? boosterNotice : null)
+  $effect(() => {
+    // Retire work on tab, route, engine replacement and dialog close, including
+    // a reply that arrives after the same plan has been reopened.
+    void [active, route.current, rollEngine]
+    return () => {
+      if (boosterOperation) {
+        boosterOperation.owner.busy = false
+        boosterOperation = null
+      }
+      boosterNotice = null
+    }
+  })
   const analysisTarget = $derived.by(() => {
     const owner = editor.plan
     if (!active || !owner) return null
@@ -85,6 +110,59 @@
     if (ids.size) item.enabledSideEffects = [...ids].sort((a, b) => a - b)
     else delete item.enabledSideEffects
     editor.revokeQuitApproval()
+  }
+  async function runBoosterAction(phase: 'roll' | 'verify', target?: BoosterTarget) {
+    const owner = editor, plan = owner.plan, client = rollEngine
+    if (!plan || !canInstallHere() || owner.busy) return
+    const input = rollInput, captured = $state.snapshot(plan)
+    const receipt = captured.boosterReceipt
+    if (phase === 'roll' ? !client.rollBoosters || !hasBoosters || !input
+      : !client.verifyBoosterReceipt || !receipt) return
+    if (target && !plan.items.some(item => item.kind === target.kind && item.slot === target.slot && item.typeId === target.typeId)) return
+    const content = JSON.stringify(plan), hash = location.hash
+    const baseline = owner.baseline, revision = owner.baseRevision, version = JSON.stringify(owner.sourceVersion)
+    const operation = { owner, phase }
+    const current = () => boosterOperation === operation && canInstallHere() && owner === editor &&
+      plan === owner.plan && content === JSON.stringify(plan) && location.hash === hash && client === rollEngine &&
+      owner.baseline === baseline && owner.baseRevision === revision && JSON.stringify(owner.sourceVersion) === version
+    const publish = (notice: { message: Message } | { verification: BoosterVerification }) => {
+      if (owner.plan) boosterNotice = { plan: owner.plan, content: JSON.stringify(owner.plan), client, ...notice }
+    }
+    boosterOperation = operation
+    boosterNotice = null
+    owner.busy = true
+    try {
+      if (phase === 'verify') {
+        const verification = await client.verifyBoosterReceipt!(receipt!, input)
+        if (current()) publish({ verification })
+        return
+      }
+      const result = await client.rollBoosters!(input!, target)
+      if (!current()) return
+      if (result.status !== 'rolled') {
+        const message = result.reason === 'dataMismatch' ? { key: 'loadouts.rollDataChanged', params: {} } satisfies Message
+          : result.reason === 'noBooster' ? { key: 'loadouts.rollEmpty', params: {} } satisfies Message
+          : result.reason === 'planNotAdmitted' ? { key: 'loadouts.rollNotAdmitted', params: {} } satisfies Message
+          : { key: 'loadouts.rollProjectionUnavailable', params: {} } satisfies Message
+        publish({ message })
+        return
+      }
+      const next = retainBoosterRoll(captured, result)
+      if (!next) throw new Error('Invalid rolled draft')
+      owner.plan = next
+      owner.revokeQuitApproval()
+      publish({ message: { key: 'loadouts.rollComplete', params: {} } satisfies Message })
+    } catch (error) {
+      if (current()) publish({ message: error instanceof HostClientError &&
+        (error.code === -32601 || error.code === 'ENGINE_UNAVAILABLE')
+        ? { key: 'loadouts.rollUnavailable', params: {} } satisfies Message
+        : { key: 'loadouts.rollFailed', params: {} } satisfies Message })
+    } finally {
+      if (boosterOperation === operation) {
+        boosterOperation = null
+        owner.busy = false
+      }
+    }
   }
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
@@ -1181,6 +1259,12 @@
               selected={item.enabledSideEffects ?? []} disabled={editor.busy}
               ontoggleeffect={id => toggleSideEffect(owner, item, id)} />
           {/key}
+          {#if rollInput && rollEngine.rollBoosters}
+            <button type="button" class="plan-roll-slot" disabled={editor.busy || !!naming}
+              onclick={() => runBoosterAction('roll', { kind: 'booster', slot: item.slot, typeId: item.typeId })}>
+              {t('loadouts.rollSlot', { slot: item.slot })}
+            </button>
+          {/if}
         {/if}
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
       {#each browserKinds as kind}
@@ -1214,6 +1298,13 @@
     </button>{/if}
     {#if active && editor.plan}
       <PlanAnalysisStatus pilot={editor.plan.pilot} supported={!!analysisTarget?.input} observation={analysisState} />
+      {#if hasBoosters || editor.plan.boosterReceipt}
+        <PlanBoosterRoll receipt={editor.plan.boosterReceipt} {hasBoosters}
+          supported={!!rollEngine.rollBoosters} canRoll={!!rollInput} hasPilot={!!editor.plan.pilot}
+          canVerify={!!rollEngine.verifyBoosterReceipt} disabled={editor.busy || !!naming}
+          phase={boosterOperation?.phase} notice={currentBoosterNotice}
+          onroll={() => runBoosterAction('roll')} onverify={() => runBoosterAction('verify')} />
+      {/if}
       {#if hasSelectedSideEffects(editor.plan)}<p class="boundary">{t('loadouts.effectsFittingUnsupported')}</p>{/if}
     {/if}
     <p class="boundary" data-plan-item-content>{t('loadouts.basicBoundary')}</p>
@@ -1327,6 +1418,7 @@
   .installed.drop-compatible { outline: 1px solid var(--accent); outline-offset: -1px; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  .plan-roll-slot { margin: 0 8px 6px; }
   /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
   .plan-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; min-width: 0; }
   .plan-name-row h2 { box-sizing: border-box; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
