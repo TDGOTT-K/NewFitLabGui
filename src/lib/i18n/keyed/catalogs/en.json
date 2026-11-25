@@ -1,4 +1,6 @@
 {
+  "loadouts.resizeLibrary": "Resize plan library height",
+  "loadouts.resizeBrowser": "Resize item browser width",
   "loadouts.setTitle": "{name} · Six-piece set",
   "loadouts.setsLoading": "Loading implant sets…",
   "loadouts.setsUnavailable": "Sets unavailable: a complete, verifiable implant catalog is required.",

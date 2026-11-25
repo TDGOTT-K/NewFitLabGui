@@ -8,8 +8,8 @@
   import type { LoadoutPlan } from '../../loadouts/model'
   import { implantSetChanges, installedSetCount, isImplantSetCandidate, readImplantSets, type ImplantSet } from '../../loadouts/implant-sets'
   import { BrowserCatalogUnavailable, loadBrowserPage, type PlanBrowserDragSource, type PlanBrowserItem } from '../../loadouts/browser-page'
-  let { navigation, active, busy = false, plan = null, names = {}, oninstall, onnames, onitemdrag, oninstallset }: {
-    navigation: PlanBrowserNavigation; active: boolean; busy?: boolean; plan?: LoadoutPlan | null
+  let { id, navigation, active, busy = false, plan = null, names = {}, oninstall, onnames, onitemdrag, oninstallset }: {
+    id?: string; navigation: PlanBrowserNavigation; active: boolean; busy?: boolean; plan?: LoadoutPlan | null
     names?: Record<number, CatalogItem>
     oninstall?: (id: number) => void; onnames?: (items: CatalogItem[]) => void
     onitemdrag?: (event: DragEvent, source: PlanBrowserDragSource) => void
@@ -236,7 +236,7 @@
       <span>{itemName(item)}</span><small>{language.number(item.typeId, { useGrouping: false })}</small>
     </button>
   {/snippet}
-  <section class="plan-browser" aria-label={t('workbenchTitle.implants')}>
+  <section {id} class="plan-browser" aria-label={t('workbenchTitle.implants')}>
     <b>{t('workbenchTitle.implants')}</b>
     <div class="plan-browser-tabs">
       <button aria-pressed={navigation.kind === 'implant'} onclick={() => navigation.select('implant')}>{t('loadouts.implant')}</button>

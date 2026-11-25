@@ -28,8 +28,11 @@
   import { planLibraryDrag } from './plan-library-drag'
   import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
   import type { SessionCommitResult } from '../../loadouts/session'
+  import { clampWorkspaceSize, DEFAULT_PLAN_WORKSPACE_SIZE, readWorkspaceSize, workspaceSizeBounds, writeWorkspaceSize,
+    type WorkspaceAxis, type WorkspaceSize } from '../../loadouts/workspace-size'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
+  const workspaceId = $props.id()
   const editor = $derived(loadoutDrafts[workspace])
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
@@ -111,6 +114,74 @@
   let dropLine = $state<{ left: number; top: number; width: number } | null>(null)
   const pixels = (value: number) => value + 'px'
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
+  let workspaceFrame: HTMLElement
+  let libraryHead: HTMLElement
+  let libraryBody: HTMLElement
+  let bodyHidden = $state(false)
+  let preferred = $state.raw<WorkspaceSize>({ ...DEFAULT_PLAN_WORKSPACE_SIZE })
+  let bounds = $state(workspaceSizeBounds(0, 0, 0))
+  const displayed = $derived(bounds ? {
+    width: clampWorkspaceSize(preferred.width, bounds.width),
+    height: clampWorkspaceSize(preferred.height, bounds.height),
+  } : preferred)
+  let resizeDrag = $state.raw<{ axis: WorkspaceAxis; handle: HTMLElement; pointer: number; start: number; value: number } | null>(null)
+  const resizeKeys = { width: ['ArrowLeft', 'ArrowRight'], height: ['ArrowUp', 'ArrowDown'] }
+  const splitters = [
+    { axis: 'height', orientation: 'horizontal', label: () => t('loadouts.resizeLibrary') },
+    { axis: 'width', orientation: 'vertical', label: () => t('loadouts.resizeBrowser') },
+  ] as const
+  const pointerPosition = (axis: WorkspaceAxis, event: PointerEvent) => axis === 'width' ? event.clientX : event.clientY
+
+  function measureWorkspace() {
+    bounds = workspaceSizeBounds(workspaceFrame.clientWidth, workspaceFrame.clientHeight, libraryHead.offsetHeight)
+    bodyHidden = libraryBody.hidden
+  }
+  function resizeWorkspace(axis: WorkspaceAxis, value: number) {
+    if (!bounds) return
+    preferred = { ...preferred, [axis]: clampWorkspaceSize(value, bounds[axis]) }
+  }
+  function startResize(axis: WorkspaceAxis, event: PointerEvent & { currentTarget: HTMLElement }) {
+    if (!active || !bounds || resizeDrag || event.button !== 0 || !event.isPrimary) return
+    const handle = event.currentTarget
+    event.preventDefault()
+    handle.focus()
+    handle.setPointerCapture(event.pointerId)
+    resizeDrag = { axis, handle, pointer: event.pointerId, start: pointerPosition(axis, event), value: displayed[axis] }
+  }
+  function moveResize(event: PointerEvent) {
+    const drag = resizeDrag
+    if (drag?.pointer !== event.pointerId || !drag.handle.hasPointerCapture(event.pointerId)) return
+    resizeWorkspace(drag.axis, drag.value + pointerPosition(drag.axis, event) - drag.start)
+  }
+  function releaseResize(event: PointerEvent) {
+    const drag = resizeDrag
+    if (drag?.pointer === event.pointerId && drag.handle.hasPointerCapture(event.pointerId)) drag.handle.releasePointerCapture(event.pointerId)
+  }
+  function finishResize() {
+    const drag = resizeDrag
+    if (!drag) return
+    resizeDrag = null
+    if (drag.handle.hasPointerCapture(drag.pointer)) drag.handle.releasePointerCapture(drag.pointer)
+    writeWorkspaceSize(storage, preferred)
+  }
+  function resizeWithKey(axis: WorkspaceAxis, event: KeyboardEvent) {
+    const [decrease, increase] = resizeKeys[axis]
+    if (!active || !bounds || resizeDrag || event.isComposing || (event.key !== decrease && event.key !== increase)) return
+    event.preventDefault()
+    resizeWorkspace(axis, displayed[axis] + (event.key === increase ? 1 : -1) * (event.shiftKey ? 30 : 10))
+    writeWorkspaceSize(storage, preferred)
+  }
+  function resetResize(axis: WorkspaceAxis) {
+    if (!active || !bounds || resizeDrag) return
+    preferred = { ...preferred, [axis]: DEFAULT_PLAN_WORKSPACE_SIZE[axis] }
+    writeWorkspaceSize(storage, preferred)
+  }
+  $effect(() => {
+    if (active) {
+      preferred = readWorkspaceSize(storage)
+      return finishResize
+    }
+  })
 
   function refreshPilots() {
     const read = readCharacters(storage)
@@ -297,6 +368,12 @@
 
   onMount(() => {
     mounted = true
+    const sizeObserver = new ResizeObserver(measureWorkspace)
+    sizeObserver.observe(workspaceFrame)
+    sizeObserver.observe(libraryHead)
+    const bodyObserver = new MutationObserver(measureWorkspace)
+    bodyObserver.observe(libraryBody, { attributes: true, attributeFilter: ['hidden'] })
+    measureWorkspace()
     const read = readPlans(storage)
     if (read.status === 'ok') {
       // Only initial entry into an idle, empty editor defaults to the first plan.
@@ -336,6 +413,8 @@
       cancelItemDrop()
       answer?.(false)
       events.abort()
+      sizeObserver.disconnect()
+      bodyObserver.disconnect()
       document.removeEventListener('click', navigate, true)
     }
   })
@@ -929,7 +1008,8 @@
     </details>
 {/snippet}
 
-<div class="loadout-plans" aria-busy={editor.busy}>
+<div class="loadout-plans" bind:this={workspaceFrame} aria-busy={editor.busy}
+  style:--plan-browser-width={pixels(displayed.width)} style:--plan-library-height={pixels(displayed.height)}>
   <aside bind:this={folderLibrary} class="plan-library" aria-label={t('characters.planLibrary')} oncopy={copyEvent} onpaste={pasteEvent}
     use:planLibraryDrag={libraryDrag}
     oncontextmenu={event => {
@@ -937,7 +1017,7 @@
         openFolderMenu(event, '', folderRootButton)
       }
     }}>
-    <div class="plan-library-head">
+    <div class="plan-library-head" bind:this={libraryHead}>
       <b>{t('characters.planLibrary')}</b>
       <div class="plan-library-actions">
         <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
@@ -948,7 +1028,7 @@
           onclick={event => { void pasteClipboard(() => navigator.clipboard.readText(), event.currentTarget) }}>{t('loadouts.clipboardPaste')}</button>
       </div>
     </div>
-    <div class="plan-library-body">
+    <div class="plan-library-body" id={workspaceId + '-library-body'} bind:this={libraryBody}>
       <input class="plan-search" aria-label={t('characters.searchPlans')} placeholder={t('characters.searchPlansPlaceholder')}
         bind:value={planSearch} oninput={() => closeRowMenu(false)} />
       {#if folderEdit?.anchor === ''}{@render inlineFolderInput()}{/if}
@@ -980,7 +1060,21 @@
         style:width={pixels(dropLine.width)}></div>
     {/if}
   </aside>
-  <PlanItemBrowser bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install} onitemdrag={beginItemDrag}
+  {#each splitters as { axis, orientation, label }}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A window splitter is a focusable ARIA separator.) -->
+    <div class="plan-splitter" data-axis={axis} data-dragging={resizeDrag?.axis === axis ? axis : undefined}
+      hidden={!active || !bounds || (axis === 'height' && bodyHidden)}
+      role="separator" tabindex="0" aria-orientation={orientation} aria-label={label()}
+      aria-controls={workspaceId + (axis === 'height' ? '-library-body' : '-browser')}
+      aria-valuemin={bounds?.[axis].min} aria-valuemax={bounds?.[axis].max} aria-valuenow={displayed[axis]}
+      onpointerdown={event => startResize(axis, event)} onpointermove={moveResize}
+      onpointerup={releaseResize} onpointercancel={releaseResize}
+      onlostpointercapture={event => {
+        if (resizeDrag?.pointer === event.pointerId && resizeDrag.handle === event.currentTarget) finishResize()
+      }}
+      onkeydown={event => resizeWithKey(axis, event)} ondblclick={() => resetResize(axis)}></div>
+  {/each}
+  <PlanItemBrowser id={workspaceId + '-browser'} bind:this={browser} {navigation} {active} busy={editor.busy} oninstall={install} onitemdrag={beginItemDrag}
     plan={editor.plan} {names} oninstallset={installSet}
     onnames={items => { for (const item of items) names[item.typeId] = item }} />
   <section class="plan-editor" bind:this={planEditor} aria-label={t('loadouts.name')} ondragover={overPlanItem} ondrop={dropPlanItem}>
@@ -1094,14 +1188,21 @@
 
 <style>
   /* The active plan manager places the library above the two working panes (old style.css:542–559, 566–567). */
-  .loadout-plans { display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  .loadout-plans { position: relative; display: grid; grid-template-columns: var(--plan-browser-width) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
     box-sizing: border-box; height: 100%; min-width: 0; min-height: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
   .plan-library { grid-column: 1 / -1; display: flex; flex-direction: column; min-width: 0; border-bottom: 1px solid var(--line); }
   .plan-library-head { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 50px; padding: 8px 12px; }
   .plan-library-head b { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
   .plan-library-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
   .plan-library-actions button { padding: 4px 10px; font-size: 11px; }
-  .plan-library-body { box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; height: 205px; max-height: 35vh; padding: 0 12px 10px; overflow: auto; }
+  .plan-library-body { box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; height: var(--plan-library-height); padding: 0 12px 10px; overflow: auto; }
+  .plan-library-body:global([hidden]), .plan-splitter[hidden] { display: none; }
+  .plan-splitter { position: absolute; z-index: 2; touch-action: none; }
+  .plan-splitter[data-axis=height] { grid-area: 2 / 1 / 3 / -1; inset: -4px 0 auto; height: 8px; cursor: row-resize; }
+  .plan-splitter[data-axis=width] { grid-area: 2 / 2 / 3 / 3; inset: 0 auto 0 -4px; width: 8px; cursor: col-resize; }
+  .plan-splitter:is(:hover, :focus-visible, [data-dragging]) { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  :global(body:has(.plan-splitter[data-dragging=height]) *) { cursor: row-resize !important; user-select: none !important; }
+  :global(body:has(.plan-splitter[data-dragging=width]) *) { cursor: col-resize !important; user-select: none !important; }
   .plan-library-body > .plan-search { width: 240px; max-width: 100%; flex-shrink: 0; margin: 0; font-size: 11px; }
   .plan-library-body > :is(.plan-folder-input, p) { flex-shrink: 0; margin: 0; }
   .loadout-plans > :global(.plan-browser) { grid-column: 1; grid-row: 2; }
@@ -1182,11 +1283,9 @@
   :is(.plan-actions-menu, .plan-folder-menu, .plan-row-menu) > button:is(:hover, :focus-visible) { background: var(--row); outline: 1px solid var(--accent); outline-offset: -1px; }
   dialog { max-width: min(480px, 90vw); border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
   dialog::backdrop { background: var(--shadow); }
-  @media (max-height: 720px) { .plan-library-body { height: 160px; } }
-  @media (max-width: 1000px) { .loadout-plans { grid-template-columns: 260px minmax(0, 1fr); } }
-  @media (max-width: 650px) { .loadout-plans { grid-template-columns: 200px minmax(0, 1fr); } }
   @media (max-width: 500px) {
     .loadout-plans { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.4fr) minmax(0, 1fr); }
+    .plan-splitter[data-axis=width] { display: none; }
     .loadout-plans > :global(.plan-browser) { gap: 6px; }
     .plan-editor { grid-column: 1; grid-row: 3; }
   }
