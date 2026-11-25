@@ -17,16 +17,18 @@ export async function dispatchPasteSave(page: Page, text = JSON.stringify(pasteS
     }
   }, { text, repeats })
 }
-export async function expectSavedPaste(page: Page, index = 1, folder = 'fixture-folder') {
+export async function expectSavedPaste(page: Page, index = 1, folder = 'fixture-folder', expected = pasteSaveFixture) {
   const name = 'Alpha' + COPY_SUFFIX + (index > 1 ? ` ${index}` : '')
   await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.pasted', { name }))
   await expect(page.locator('.character-edit-footer')).toHaveCount(0)
   const data = await pasteSaveLibrary(page), character = data.characters.find(character => character.name === name)!
   expect(character).toMatchObject({ name, folder, profile: pasteSavePayload.profile })
   expect(character.id).not.toBe('source')
-  await expect(page.locator('.character-person[aria-pressed=true]')).toHaveAttribute('data-id', character.id)
+  const selected = page.locator('.character-person[aria-pressed=true]')
+  await expect(selected).toHaveAttribute('data-id', character.id)
+  await expect(selected).toBeVisible()
   await expect(page.locator('#character-list')).toBeFocused()
-  expect(data.characters[0]).toEqual(pasteSaveFixture.characters[0]); expect(data.folders).toEqual(pasteSaveFixture.folders)
+  expect(data.characters[0]).toEqual(expected.characters[0]); expect(data.folders).toEqual(expected.folders)
   return character
 }
 export async function makePasteSaveDraft(page: Page) {

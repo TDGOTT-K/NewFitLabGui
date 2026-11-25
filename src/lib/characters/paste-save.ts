@@ -30,7 +30,10 @@ export function prepareCharacterPaste(storage: DraftStorage, data: CharacterStor
     index++
   } while (names.has(name))
   const character: GuiCharacter = { id, name, folder, profile: copyProfile(input.profile) }
-  return { ok: true, candidate: { original, character, data: { ...disk.data, characters: [...disk.data.characters, character] } } }
+  // Reveal the selected copy in the same write that adds it to the roster.
+  const folders = disk.data.folders.map(destination =>
+    destination.id === folder && destination.open === false ? { ...destination, open: true } : destination)
+  return { ok: true, candidate: { original, character, data: { folders, characters: [...disk.data.characters, character] } } }
 }
 
 /** A synchronous localStorage acknowledgement, not a speculative Host save response. */

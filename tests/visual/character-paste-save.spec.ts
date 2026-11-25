@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { CHARACTER_KEY } from '../../src/lib/characters/model'
-import { folderSummary } from '../helpers/character-folder-context'
+import { t } from '../../src/lib/i18n/keyed/messages'
+import { folderMenu, folderSummary, openFolderMenu } from '../helpers/character-folder-context'
 import { dispatchPasteSave, expectSavedPaste, makePasteSaveDraft, pasteSaveFixture,
   pasteSaveLibrary, pasteSavePayload, pasteSaveRaw } from '../helpers/character-paste-save'
 
@@ -56,14 +57,74 @@ for (const theme of ['dark', 'light']) test.describe(`${theme} acknowledged char
     await page.locator('[data-id=none]').click()
     const summary = folderSummary(page)
     await summary.click(); await expect(summary.locator('..')).not.toHaveAttribute('open')
-    await summary.click(); await expect(summary.locator('..')).toHaveAttribute('open', '')
-    await expect.poll(async () => (await pasteSaveLibrary(page)).folders[0]?.open).toBe(true)
+    await expect.poll(async () => (await pasteSaveLibrary(page)).folders[0]?.open).toBe(false)
     await dispatchPasteSave(page)
     await expectSavedPaste(page)
+    await expect(summary.locator('..')).toHaveAttribute('open', '')
     await page.locator('#character-list').dispatchEvent('contextmenu', { clientX: 100, clientY: 700 })
     await page.keyboard.press('Escape')
     await dispatchPasteSave(page)
     await expectSavedPaste(page, 2, '')
+  })
+  test('folder menu Paste reveals a collapsed folder only on the single successful write', async ({ page }) => {
+    await page.locator('[data-id=none]').click()
+    const summary = folderSummary(page)
+    await summary.click()
+    await expect.poll(async () => (await pasteSaveLibrary(page)).folders[0]?.open).toBe(false)
+    const before = await pasteSaveRaw(page)
+    await page.evaluate(({ key, text }) => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => text } })
+      const set = Storage.prototype.setItem
+      const writeState = { fail: true, attempts: 0 }
+      Object.assign(window, { writeState })
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) {
+          writeState.attempts++
+          if (writeState.fail) throw new Error('isolated quota')
+        }
+        return set.call(this, name, value)
+      }
+    }, { key: CHARACTER_KEY, text: JSON.stringify(pasteSavePayload) })
+    const pasteHere = async () => {
+      await openFolderMenu(page)
+      await folderMenu(page).getByRole('menuitem', { name: '粘贴', exact: true }).click()
+    }
+    await pasteHere()
+    await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.storageFailed'))
+    await expect(summary.locator('..')).not.toHaveAttribute('open')
+    await expect(page.locator('.character-person[aria-pressed=true]')).toHaveAttribute('data-id', 'none')
+    expect(await pasteSaveRaw(page)).toBe(before)
+    await page.evaluate(() => { (window as unknown as { writeState: { fail: boolean } }).writeState.fail = false })
+    await pasteHere()
+    await expectSavedPaste(page)
+    await expect(summary.locator('..')).toHaveAttribute('open', '')
+    expect(await page.evaluate(() => (window as unknown as { writeState: { attempts: number } }).writeState.attempts)).toBe(2)
+  })
+  test('keyboard Paste follows the selected character after a saved move to a folder or ungrouped', async ({ page }) => {
+    await page.locator('#character-add').click()
+    await page.getByRole('menuitem', { name: '新建文件夹', exact: true }).click()
+    await page.locator('.character-action-dialog[open] input').fill('Other Folder')
+    await page.locator('.character-action-dialog[open] button[type=submit]').click()
+    const other = (await pasteSaveLibrary(page)).folders.find(folder => folder.name === 'Other Folder')!
+    const source = page.locator('[data-id=source]')
+    await source.click()
+    const moveSource = async (label: string, destination: string) => {
+      await source.click({ button: 'right' })
+      await folderMenu(page).getByRole('menuitem', { name: label, exact: true }).click()
+      await expect.poll(async () => (await pasteSaveLibrary(page)).characters[0]?.folder).toBe(destination)
+      await expect(source).toHaveAttribute('aria-pressed', 'true')
+    }
+    const expected = structuredClone(pasteSaveFixture)
+    expected.folders.push({ id: other.id, name: 'Other Folder' })
+    await moveSource('移到 Other Folder', other.id)
+    expected.characters[0]!.folder = other.id
+    await dispatchPasteSave(page)
+    await expectSavedPaste(page, 1, other.id, expected)
+    await source.click()
+    await moveSource('移到未分组', '')
+    expected.characters[0]!.folder = ''
+    await dispatchPasteSave(page)
+    await expectSavedPaste(page, 2, '', expected)
   })
   test('editable input, inactive tab and another modal do not own a character Paste', async ({ page }) => {
     const before = await pasteSaveRaw(page)

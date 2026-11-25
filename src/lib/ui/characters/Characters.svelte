@@ -286,7 +286,10 @@
   }
   async function move(c: GuiCharacter, folder: string) {
     if (!await guard()) return
-    persist({ ...data, characters: data.characters.map(p => p.id === c.id ? { ...p, folder } : p) }); menu = null
+    if (persist({ ...data, characters: data.characters.map(p => p.id === c.id ? { ...p, folder } : p) }) && selectedId === c.id) {
+      pasteFolder = folder
+    }
+    menu = null
   }
   async function changeSkill(typeId: number, level: number) {
     if (!draft || busy) return
