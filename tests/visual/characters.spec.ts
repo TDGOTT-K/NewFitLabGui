@@ -173,8 +173,8 @@ test('roster copy/paste preserves profiles without using the personal clipboard 
     const data = new DataTransfer(); data.setData('text/plain',text)
     el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}))
   },payload)
-  await expect(page.locator('.character-edit-footer')).toContainText('副本')
-  await page.getByRole('button',{name:'保存修改',exact:true}).click()
+  await expect(page.locator('#character-status')).toContainText('已粘贴')
+  await expect(page.locator('.character-edit-footer')).toHaveCount(0)
   await expect(page.locator('.character-person')).toHaveCount(3)
   await expect(page.locator('#character-skill-count')).toHaveText('505 项已学技能')
 })
@@ -206,10 +206,11 @@ test('canonical copy truncation, opaque pasted names and Escape retain the saved
     const data = new DataTransfer(); data.setData('text/plain', text)
     el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
   }, payload)
-  await expect(page.locator('.character-edit-footer')).toContainText(name.slice(0, 70) + ' · 副本')
-  await page.locator('#character-save').click()
+  const pastedName = name.slice(0, 80 - ' · 副本'.length) + ' · 副本'
+  await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.pasted', { name: pastedName }))
+  await expect(page.locator('.character-edit-footer')).toHaveCount(0)
   const saved = JSON.parse((await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY))!)
-  expect(saved.characters.map((c: { name: string }) => c.name)).toEqual([name, name.slice(0, 70) + ' · 副本'])
+  expect(saved.characters.map((c: { name: string }) => c.name)).toEqual([name, pastedName])
   expect(saved.characters[1].profile).toEqual({ defaultLevel: 5, levels: { 3300: 0 } })
 })
 
@@ -259,7 +260,6 @@ for (const failure of ['corrupt', 'unavailable'] as const) for (const mutation o
           name: 'Synthetic paste', profile: { defaultLevel: 0, levels: {} } }))
         el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
       })
-      await page.getByRole('button', { name: '保存修改', exact: true }).click()
     } else {
       await menu(page, 'Synthetic character')
       const labels = { rename: '修改名称', remove: '删除角色', move: '移到 Target', edit: '编辑角色', copy: '创建副本' }
@@ -278,7 +278,13 @@ for (const failure of ['corrupt', 'unavailable'] as const) for (const mutation o
     await expect(page.locator('.character-folder').filter({ hasText: 'Target' })).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { characterStorageSnapshot(): { raw: string; writes: number } }).characterStorageSnapshot()))
       .toEqual({ raw: original, writes: 0 })
-    if (['edit', 'copy', 'paste'].includes(mutation)) {
+    if (mutation === 'paste') {
+      // Immediate Paste rejects before replacing the saved selection or manufacturing a dirty saved copy.
+      await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+      expect(await page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented
+      })).toBe(false)
+    } else if (['edit', 'copy'].includes(mutation)) {
       await expect(page.locator('.character-edit-footer')).toBeVisible()
       expect(await page.evaluate(() => {
         const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented

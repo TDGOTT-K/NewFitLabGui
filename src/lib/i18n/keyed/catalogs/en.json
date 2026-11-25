@@ -141,7 +141,7 @@
   "characters.copied": "Character copied · Ctrl+V to paste as a new character",
   "characters.clipboardEmpty": "No GUI character to paste from clipboard",
   "characters.clipboardInvalid": "Invalid character clipboard content",
-  "characters.pasteReady": "Copy ready; save to add it to the roster.",
+  "characters.pasted": "Pasted “{name}”",
   "characters.avatarNotice": "Built-in portraits identify characters only; personal portraits are neither read nor uploaded",
   "characters.infoUnavailable": "Official skill details are not connected; missing bonuses are not inferred.",
   "draftGuard.title": "Unsaved fitting changes",

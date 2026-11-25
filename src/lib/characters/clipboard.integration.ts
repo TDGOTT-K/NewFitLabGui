@@ -7,11 +7,11 @@ import type { FitResult } from '../engine/types'
 import { t } from '../i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
 import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
-import { characterRaw, clipboardProfile, pasteLegacyDraft, savePastedCharacter,
+import { characterRaw, clipboardProfile, pasteLegacyCharacter,
   storedCharacters, waitForClipboardCatalog } from '../../../tests/helpers/character-clipboard'
 
 afterEach(cleanupActiveOwnedElectron)
-it('real Host native legacy clipboard explicit Save survives main restart without changing the saved fit snapshot', async () => {
+it('real Host native legacy folder Paste saves immediately and survives main restart independently of the saved fit', async () => {
   const base = process.env.FITLAB_CHARACTER_CLIPBOARD_EVIDENCE ?? 'output'
   mkdirSync(base, { recursive: true })
   const evidence = mkdtempSync(resolve(base, 'character-clipboard-native-'))
@@ -48,8 +48,7 @@ it('real Host native legacy clipboard explicit Save survives main restart withou
       await page.locator('a[href="#characters"]').first().click()
       await browserExpect(page.locator('#character-detail > .source-note')).toHaveText(t('zh-CN', 'characters.manualNotice'))
       await waitForClipboardCatalog(page)
-      await pasteLegacyDraft(page, folder.id)
-      person = await savePastedCharacter(page, folder.id)
+      person = await pasteLegacyCharacter(page, folder.id)
       expect(await storedCharacters(page)).toEqual({ folders: [folder], characters: [person] })
       await page.locator('a[href="#library"]').first().click(); await createPersonalFit(page)
       await page.locator('#pilot').click(); await page.locator(`[data-pilot-id="${person.id}"]`).click()

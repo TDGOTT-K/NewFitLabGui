@@ -14,6 +14,7 @@
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
   import { decodeCharacterClipboard } from '../../characters/clipboard'
+  import { prepareCharacterPaste, commitCharacterPaste } from '../../characters/paste-save'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, copyProfile, createCharacterDraft, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
   import { mergeFolderPreferences } from '../../characters/folder-preferences'
@@ -39,7 +40,7 @@
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
   let folderDraftId: string | null = null
-  let pastePending = false
+  let pasteFolder = ''
   let dirty = $state(false)
   let busy = $state(false)
   let adjustPrerequisites = $state(false)
@@ -164,11 +165,18 @@
     return result
   }
   function finish(value: string | boolean | null) { dialog.close(); answer(value) }
-  async function guard(ownsDraft?: () => boolean) {
+  async function confirmDiscard() {
+    return !dirty || !!await ask({ key: 'characters.discardTitle', params: {} } satisfies Message,
+      { key: 'characters.discardPrompt', params: {} } satisfies Message, null,
+      { key: 'characters.discard', params: {} } satisfies Message)
+  }
+  function clearDraft() {
+    draft = null; folderDraftId = null; dirty = false; adjustPrerequisites = false; adjustment = null
+  }
+  async function guard() {
     if (busy) return false
-    if (dirty && !await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
-    if (ownsDraft && !ownsDraft()) return false
-    draft = null; folderDraftId = null; dirty = false; status = null; adjustPrerequisites = false; adjustment = null; return true
+    if (dirty && !await confirmDiscard()) return false
+    clearDraft(); status = null; return true
   }
   function persist(next: CharacterStorage) {
     // Keep a failed initial read blocked for this page lifetime. Navigation and
@@ -216,6 +224,7 @@
     menu = null
     if (!await guard()) return
     selectedId = c.id; skillSearch = ''; learned = true
+    pasteFolder = builtin(c) ? '' : c.folder
     roster?.focus({ preventScroll: true })
   }
   async function create(copy?: GuiCharacter, target?: OwnedFolderContext) {
@@ -233,6 +242,7 @@
   async function edit(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
     selectedId = c.id; draft = { ...c, profile: copyProfile(c.profile) }; learned = false; skillSearch = ''
+    pasteFolder = c.folder
   }
   function save() {
     if (!draft || busy) return
@@ -243,8 +253,8 @@
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     const exists = data.characters.some(c => c.id === saved.id)
     if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
-    selectedId = saved.id; draft = null; folderDraftId = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
-    adjustPrerequisites = false; adjustment = null
+    selectedId = saved.id; pasteFolder = saved.folder; clearDraft(); learned = true
+    status = { key: 'characters.saved', params: {} } satisfies Message
   }
   async function rename(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
@@ -253,11 +263,14 @@
   }
   async function remove(c: GuiCharacter) {
     if (builtin(c) || !await guard() || !await ask({ key: 'characters.delete', params: {} } satisfies Message, { key: 'characters.deletePrompt', params: { name: c.name } } satisfies Message, null, { key: 'characters.delete', params: {} } satisfies Message)) return
-    if (persist({ ...data, characters: data.characters.filter(p => p.id !== c.id) })) { selectedId = 'none'; status = { key: 'characters.deleted', params: {} } satisfies Message }
+    if (persist({ ...data, characters: data.characters.filter(p => p.id !== c.id) })) { selectedId = 'none'; pasteFolder = ''; status = { key: 'characters.deleted', params: {} } satisfies Message }
   }
   async function folder() {
     const name = await ask({ key: 'characters.newFolder', params: {} } satisfies Message, { key: 'characters.folderName', params: {} } satisfies Message, '', { key: 'characters.create', params: {} } satisfies Message)
-    if (typeof name === 'string') persist({ ...data, folders: [...data.folders, { id: crypto.randomUUID(), name: name.slice(0,40) }] })
+    if (typeof name === 'string') {
+      const id = crypto.randomUUID()
+      if (persist({ ...data, folders: [...data.folders, { id, name: name.slice(0,40) }] })) pasteFolder = id
+    }
   }
   async function editFolder(id: string, deleting = false, target?: OwnedFolderContext) {
     if (target && !ownsFolder(target)) return
@@ -267,8 +280,9 @@
     const result = await ask(deleting ? { key: 'characters.deleteFolder', params: {} } satisfies Message : { key: 'characters.renameFolder', params: {} } satisfies Message, deleting ? { key: 'characters.deleteFolderPrompt', params: {} } satisfies Message : { key: 'characters.folderName', params: {} } satisfies Message, deleting ? null : f.name)
     if (!result) return
     if (target && !ownsFolder(target)) return
-    persist({ folders: deleting ? data.folders.filter(f => f.id !== id) : data.folders.map(f => f.id === id ? { ...f, name: String(result).slice(0,40) } : f),
-      characters: deleting ? data.characters.map(c => c.folder === id ? { ...c, folder: '' } : c) : data.characters })
+    if (persist({ folders: deleting ? data.folders.filter(f => f.id !== id) : data.folders.map(f => f.id === id ? { ...f, name: String(result).slice(0,40) } : f),
+      characters: deleting ? data.characters.map(c => c.folder === id ? { ...c, folder: '' } : c) : data.characters }) &&
+      deleting && pasteFolder === id) pasteFolder = ''
   }
   async function move(c: GuiCharacter, folder: string) {
     if (!await guard()) return
@@ -337,8 +351,9 @@
     if (focus && anchor?.isConnected) anchor.focus({ preventScroll: true })
   }
   function context(event: MouseEvent, character?: GuiCharacter) {
-    event.preventDefault()
-    menu = { character, x: Math.max(8,Math.min(event.clientX, innerWidth-220)), y: Math.max(8,Math.min(event.clientY,innerHeight-350)) }
+    if (busy || dialog?.open) return
+    if (!character && event.currentTarget === roster) pasteFolder = ''
+    event.preventDefault(); menu = { character, x: Math.max(8,Math.min(event.clientX, innerWidth-220)), y: Math.max(8,Math.min(event.clientY,innerHeight-350)) }
   }
   async function openFolderContext(event: MouseEvent | KeyboardEvent, folderId: string) {
     event.preventDefault(); event.stopPropagation()
@@ -377,7 +392,7 @@
       else if (command === 'rename' || command === 'delete') await editFolder(target.folder.id, command === 'delete', target)
       else if (command === 'import') { if (await guard() && ownsFolder(target)) await importFromEve(target) }
       else {
-        // Both clipboard entry points stage a draft for explicit Save.
+        // The folder lease remains tied to the explicit clipboard action.
         const selected = selectedId, owner = draft, ownerContent = JSON.stringify(draft)
         const version = ++editVersion
         let text: string
@@ -423,12 +438,12 @@
     status = { key: 'characters.copied', params: {} } satisfies Message
   }
   async function paste(event: ClipboardEvent) {
-    if ((event.target as Element).closest('input')) return
+    if (hidden || view !== 'skills' || busy || dialog?.open || (event.target as Element).closest('input,textarea,select,[contenteditable="true"]')) return
     event.preventDefault()
     await pasteText(event.clipboardData?.getData('text/plain') ?? '')
   }
   async function pasteText(text: string, target?: OwnedFolderContext) {
-    if (hidden || view !== 'skills' || busy || pastePending || dialog?.open || (target && !ownsFolder(target))) return
+    if (hidden || view !== 'skills' || busy || dialog?.open || (target && !ownsFolder(target))) return
     const value = decodeCharacterClipboard(text, clipboardSkillIds)
     if (value.status !== 'valid') {
       status = value.status === 'catalog-unavailable' ? catalogNotice ?? SKILLS_UNAVAILABLE
@@ -436,22 +451,41 @@
           : { key: 'characters.clipboardInvalid', params: {} } satisfies Message
       return
     }
-    const version = editVersion
-    const ownsDraft = () => version === editVersion && !hidden && view === 'skills' && (!target || ownsFolder(target))
-    pastePending = true
+    if (storageProblem) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return }
+    const prepared = prepareCharacterPaste(storage, data, value, crypto.randomUUID(), target?.folder.id ?? pasteFolder)
+    if (!prepared.ok) {
+      if (prepared.reason === 'corrupt' || prepared.reason === 'unavailable') storageProblem = prepared.reason
+      status = { key: 'characters.storageFailed', params: {} } satisfies Message; return
+    }
+    if (target && prepared.candidate.original !== target.raw) {
+      status = { key: 'characters.storageFailed', params: {} } satisfies Message
+      return
+    }
+    const version = ++editVersion, epoch = folderOwnerEpoch
+    const ownsPaste = () => version === editVersion && epoch === folderOwnerEpoch && !hidden && view === 'skills'
+    const owner = { selected: selectedId, draft, dirty, data, folder: pasteFolder, draftContent: JSON.stringify(draft) }
+    busy = true
+    closeMenu()
     try {
-      if (!await guard(ownsDraft) || !ownsDraft()) return
-      draft = {
-        id: crypto.randomUUID(), name: value.name.slice(0, 70) + COPY_SUFFIX,
-        profile: value.profile, folder: target?.folder.id ?? '',
+      // Consent does not clear the existing edit until the actual storage write acknowledges success.
+      if (!await confirmDiscard() || !ownsPaste() || dialog?.open || storageProblem ||
+        selectedId !== owner.selected || draft !== owner.draft || dirty !== owner.dirty || data !== owner.data ||
+        pasteFolder !== owner.folder || JSON.stringify(draft) !== owner.draftContent) return
+      const result = commitCharacterPaste(storage, prepared.candidate)
+      if (!result.ok) {
+        if (result.reason === 'corrupt' || result.reason === 'unavailable') storageProblem = result.reason
+        status = { key: 'characters.storageFailed', params: {} } satisfies Message; return
       }
-      folderDraftId = target ? draft.id : null
-      dirty = true
-      learned = false
-      search = ''
-      status = { key: 'characters.pasteReady', params: {} } satisfies Message
+      const saved = prepared.candidate.character
+      data = prepared.candidate.data; selectedId = saved.id; pasteFolder = saved.folder; clearDraft()
+      learned = true; search = ''; skillSearch = ''; status = { key: 'characters.pasted', params: { name: saved.name } } satisfies Message
+      await tick()
+      if (ownsPaste() && selectedId === saved.id && !draft) {
+        roster?.focus({ preventScroll: true })
+        roster?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(saved.id)}"]`)?.scrollIntoView({ block: 'nearest' })
+      }
     } finally {
-      pastePending = false
+      if (version === editVersion) busy = false
     }
   }
   async function switchView(next: 'skills' | 'plans') { if (!busy && await guard()) view = next }
@@ -500,6 +534,7 @@
             {#key search}
             <details class="character-folder" data-folder-id={f.id} open={!!search.trim() || f.open !== false} ontoggle={(event) => toggleFolder(f.id, event.currentTarget)}>
               <summary aria-haspopup={f.id !== 'default' ? 'menu' : undefined}
+                onclick={() => { if (!busy) pasteFolder = f.id === 'default' ? '' : f.id }}
                 oncontextmenu={(event) => { if (f.id !== 'default') void openFolderContext(event, f.id) }}
                 onkeydown={(event) => {
                   if (f.id !== 'default' && !event.isComposing &&
@@ -581,7 +616,7 @@
   <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} draggable={!builtin(c) && !busy && !storageProblem}
     class:drop-target={dropTarget?.id === c.id} class:drop-after={dropTarget?.id === c.id && dropTarget.after}
     ondragstart={(event) => startDrag(event,c)} ondragend={cancelDrag} ondragover={(event) => dragOver(event,c)} ondragleave={() => dropTarget = null} ondrop={(event) => drop(event,c)}
-    onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
+    onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (busy || dialog?.open) return; if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
     <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}

@@ -141,7 +141,7 @@
   "characters.copied": "コピーしました · Ctrl+V で新しいキャラクターとして貼り付け",
   "characters.clipboardEmpty": "貼り付け可能な GUI キャラクターがありません",
   "characters.clipboardInvalid": "キャラクターのクリップボード内容が無効です",
-  "characters.pasteReady": "コピーを準備しました。保存すると一覧に追加されます。",
+  "characters.pasted": "「{name}」を貼り付けました",
   "characters.avatarNotice": "内蔵ポートレートは識別用です。個人の画像の読み込みやアップロードは行いません",
   "characters.infoUnavailable": "公式スキル説明は未接続です。未提供のボーナスは推測しません。",
   "draftGuard.title": "未保存の装備変更",

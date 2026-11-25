@@ -3,7 +3,8 @@ import { resolve, sep } from 'node:path'
 import { CHARACTER_KEY, type CharacterStorage } from '../../src/lib/characters/model'
 import { t } from '../../src/lib/i18n/keyed/messages'
 import { characterRaw, clipboardName, clipboardProfile, legacyClipboardPayload, pasteClipboardText,
-  pasteLegacyDraft, savePastedCharacter, storedCharacters, waitForClipboardCatalog } from '../helpers/character-clipboard'
+  pasteLegacyCharacter, storedCharacters, waitForClipboardCatalog } from '../helpers/character-clipboard'
+import { makePasteSaveDraft } from '../helpers/character-paste-save'
 
 const seed: CharacterStorage = { folders: [{ id: 'fixture-folder', name: 'Fixture Folder' }], characters: [
   { id: 'source', name: 'Alpha', folder: 'fixture-folder', profile: { defaultLevel: 0, levels: { 3300: 3 } } },
@@ -41,16 +42,14 @@ for (const theme of ['dark', 'light']) {
       await page.goto('http://character-clipboard.localhost/#characters')
       await waitForClipboardCatalog(page)
     })
-    test('folder Paste stages a legacy draft in the chosen folder and writes only on Save', async ({ page }, info) => {
-      await pasteLegacyDraft(page, 'fixture-folder')
-      await page.locator('.character-edit-footer').screenshot({ path: info.outputPath('legacy-folder-draft.png') })
-      const person = await savePastedCharacter(page, 'fixture-folder')
+    test('folder Paste saves a legacy character in the chosen folder', async ({ page }, info) => {
+      const person = await pasteLegacyCharacter(page, 'fixture-folder')
+      await page.locator('#character-list').screenshot({ path: info.outputPath('legacy-folder-saved.png') })
       expect((await storedCharacters(page)).characters).toEqual([seed.characters[0], person])
       expect(person.id).not.toBe(seed.characters[0]!.id)
     })
-    test('old payload becomes an independent explicit-Save draft; new-format Copy still round-trips', async ({ page }, info) => {
-      await pasteLegacyDraft(page)
-      const person = await savePastedCharacter(page)
+    test('old payload saves an independent copy and new-format Copy still round-trips', async ({ page }, info) => {
+      const person = await pasteLegacyCharacter(page)
       expect((await storedCharacters(page)).characters).toEqual([seed.characters[0], person])
       expect(person.id).not.toBe('source')
       await page.locator('#character-list').screenshot({ path: info.outputPath('legacy-pasted-roster.png') })
@@ -60,6 +59,12 @@ for (const theme of ['dark', 'light']) {
       })
       expect(JSON.parse(copied)).toEqual({ format: 'newfitlab-gui-character', version: 1, name: clipboardName, profile: clipboardProfile })
       await pasteClipboardText(page, copied)
+      await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+      await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.pasted', { name: clipboardName + ' · 副本' }))
+      const next = (await storedCharacters(page)).characters[2]!
+      expect(next.profile).toEqual(clipboardProfile)
+      await page.locator(`[data-id="${next.id}"]`).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: t('zh-CN', 'characters.edit'), exact: true }).click()
       await expect(page.locator('.character-edit-footer')).toContainText(clipboardName)
       await page.locator('#skill-search').fill('3300')
       await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(3).click()
@@ -73,22 +78,24 @@ for (const theme of ['dark', 'light']) {
       await page.reload(); expect(await storedCharacters(page)).toEqual(saved)
     })
     test('invalid old input never discards a dirty draft; valid paste honors discard cancellation', async ({ page }) => {
-      await pasteLegacyDraft(page)
+      await makePasteSaveDraft(page)
       const before = await characterRaw(page)
       await pasteClipboardText(page, JSON.stringify({ ...legacyClipboardPayload, skills: [{ skillTypeId: 99999999, level: 3 }] }))
       await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.clipboardInvalid'))
-      await expect(page.locator('.character-edit-footer')).toContainText(clipboardName)
+      await expect(page.locator('.character-edit-footer')).toContainText('Retained draft')
       await expect(page.locator('.character-action-dialog[open]')).toHaveCount(0)
       await pasteClipboardText(page, JSON.stringify({ ...legacyClipboardPayload, name: 'Cancelled replacement' }))
       await expect(page.locator('.character-action-dialog[open]')).toBeVisible()
       await page.getByRole('button', { name: t('zh-CN', 'workbenchTitle.cancel'), exact: true }).click()
-      await expect(page.locator('.character-edit-footer')).toContainText(clipboardName)
+      await expect(page.locator('.character-edit-footer')).toContainText('Retained draft')
       expect(await characterRaw(page)).toBe(before)
-      await savePastedCharacter(page)
     })
     for (const failure of ['corrupt', 'unavailable', 'quota'] as const) {
-      test(`${failure} Save preserves originals and the imported dirty draft`, async ({ page }) => {
-        await pasteLegacyDraft(page)
+      test(`${failure} Paste preserves originals and the prior dirty draft`, async ({ page }) => {
+        await makePasteSaveDraft(page)
+        await pasteClipboardText(page, JSON.stringify(legacyClipboardPayload))
+        const consent = page.locator('.character-action-dialog[open]')
+        await expect(consent).toBeVisible()
         const before = await characterRaw(page)
         await page.evaluate(({ key, failure }) => {
           const storage = localStorage, get = Storage.prototype.getItem
@@ -97,9 +104,9 @@ for (const theme of ['dark', 'light']) {
           else if (failure === 'unavailable') Object.defineProperty(window, 'localStorage', { get: () => { throw new Error('synthetic denial') } })
           else Storage.prototype.setItem = () => { throw new Error('synthetic quota') }
         }, { key: CHARACTER_KEY, failure })
-        await page.locator('#character-save').click()
+        await consent.locator('button[type=submit]').click()
         await expect(page.locator('#character-status')).toContainText('角色保存失败')
-        await expect(page.locator('.character-edit-footer')).toContainText(clipboardName)
+        await expect(page.locator('.character-edit-footer')).toContainText('Retained draft')
         expect(await page.evaluate(() => (window as unknown as { readClipboardOriginal(): string }).readClipboardOriginal()))
           .toBe(failure === 'corrupt' ? '{preserved corrupt original' : before)
         await expect(page.locator('.character-person')).toHaveCount(3)
