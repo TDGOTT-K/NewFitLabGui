@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HostCharacterSkillClient, LOCAL_SKILLS_NOTICE } from './adapter'
 import type { CatalogSearchRequest, HostBridge, HostTypeSummary } from '../engine/host-contract'
+import type { SkillAdjustment, SkillAdjustmentRequest } from '../engine/skill-adjustment'
 
 // Explicitly synthetic transport fixtures; real fixed-Host evidence is retained separately.
 const skill = (typeId = 3300, groupId = 255): HostTypeSummary => ({ typeId, groupId, categoryId: 16,
@@ -9,7 +10,7 @@ const skill = (typeId = 3300, groupId = 255): HostTypeSummary => ({ typeId, grou
 function setup(pages = [{ total: 2, offset: 0, types: [skill()] }, { total: 2, offset: 1, types: [skill(3311, 256)] }]) {
   const bridge: HostBridge = {
     engineInfo: vi.fn(async () => ({ ok: true as const, result: { schemaVersion: 'fit-eval-v1', engineVersion: '0.1.0',
-      dataBuild: 3503375, dataSourceSha256: 'synthetic', unsupported: [], categories: [{ categoryId: 16,
+      dataBuild: 3503375, dataSourceSha256: 'a'.repeat(64), unsupported: [], categories: [{ categoryId: 16,
         groups: [{ groupId: 255, name: 'Same label', published: true }, { groupId: 256, name: 'Same label', published: true }] }] } })),
     searchCatalog: vi.fn(async (params: CatalogSearchRequest) => ({ ok: true as const, result: pages.find(page => page.offset === params.offset) })),
     catalogType: vi.fn(), catalogCharges: vi.fn(), evaluateFit: vi.fn(),
@@ -84,5 +85,73 @@ describe('fixed Host local comparison-level input', () => {
     vi.mocked(bridge.searchCatalog).mockRejectedValueOnce(new Error('synthetic failure'))
     expect((await client.catalog()).status).toBe('unavailable')
     expect((await client.catalog()).status).toBe('available')
+  })
+})
+
+function adjustment(request: SkillAdjustmentRequest): SkillAdjustment {
+  const from = request.profile.levels[3300] ?? request.profile.defaultLevel
+  return { schemaVersion: request.schemaVersion, engineVersion: '0.1.0', dataBuild: request.dataBuild,
+    dataSourceSha256: request.dataSourceSha256, semantics: 'raiseSelectedPrerequisites',
+    profile: { defaultLevel: request.profile.defaultLevel, levels: { ...request.profile.levels, 3300: 3 } },
+    raisedSkills: [{ typeId: 3300, fromLevel: from, toLevel: 3, wasExplicit: Object.hasOwn(request.profile.levels, 3300) }],
+    evaluatedTypeIds: [3300, 3311], complete: false, unavailable: [{ typeId: 3311, slot: 2, reason: 'incompletePair' }] }
+}
+
+describe('explicit Host prerequisite adjustment', () => {
+  it('scopes one edit and a separate preset to admitted roots and preserves raw mode and explicit zero', async () => {
+    const { client, bridge } = setup()
+    const rpc = vi.fn(async (request: SkillAdjustmentRequest) => ({ ok: true as const, result: adjustment(request) }))
+    bridge.adjustSkillPrerequisites = rpc
+    const profile = { defaultLevel: 2, levels: { 3300: 0, 3350: 0 } }
+    expect(await client.select(profile, 3311, 1)).toMatchObject({ value: { profile: { defaultLevel: 2, levels: { 3300: 0, 3311: 1, 3350: 0 } } } })
+    expect(rpc).not.toHaveBeenCalled()
+    expect(await client.adjustSelection!(profile, 3311, 1)).toMatchObject({ status: 'available', value: {
+      profile: { defaultLevel: 2, levels: { 3300: 3, 3311: 1, 3350: 0 } },
+      adjustment: { complete: false, unavailable: [{ typeId: 3311, slot: 2, reason: 'incompletePair' }] },
+    } })
+    expect(rpc).toHaveBeenNthCalledWith(1, { schemaVersion: 'skill-prerequisites-v1', dataBuild: 3503375,
+      dataSourceSha256: 'a'.repeat(64), typeIds: [3311], profile: { defaultLevel: 2, levels: { 3300: 0, 3311: 1, 3350: 0 } } })
+    expect(profile).toEqual({ defaultLevel: 2, levels: { 3300: 0, 3350: 0 } })
+    expect(await client.adjustPreset!(1)).toMatchObject({ status: 'available', value: { profile: { defaultLevel: 1, levels: { 3300: 3 } } } })
+    expect(rpc).toHaveBeenNthCalledWith(2, expect.objectContaining({ typeIds: [3300, 3311], profile: { defaultLevel: 1, levels: {} } }))
+    expect(await client.adjustSelection!(profile, 3311, 0)).toMatchObject({ value: { profile: { levels: { 3300: 0, 3311: 0, 3350: 0 } } } })
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(bridge.evaluateFit).not.toHaveBeenCalled()
+  })
+
+  it.each(['identity', 'zero', 'default', 'unreported', 'downgrade', 'duplicate', 'metadata', 'missingRoot', 'partialMissingRoot'] as const)(
+    'rejects a %s inconsistency before applying any returned profile', async defect => {
+      const { client, bridge } = setup()
+      bridge.adjustSkillPrerequisites = async request => {
+        const result = adjustment(request)
+        if (defect === 'identity') result.dataBuild++
+        if (defect === 'zero') delete result.profile.levels[3350]
+        if (defect === 'default') result.profile.defaultLevel++
+        if (defect === 'unreported') result.profile.levels[3350] = 5
+        if (defect === 'downgrade') result.profile.levels[3311] = 0
+        if (defect === 'duplicate') result.raisedSkills.push(result.raisedSkills[0]!)
+        if (defect === 'metadata') result.complete = true
+        if (defect === 'missingRoot') {
+          result.complete = true
+          result.unavailable = []
+          result.evaluatedTypeIds = [3300]
+        }
+        if (defect === 'partialMissingRoot') {
+          result.evaluatedTypeIds = [3300]
+          result.unavailable = [{ typeId: 3300, slot: null, reason: 'unavailableSlotDefinitions' }]
+        }
+        return { ok: true, result }
+      }
+      await expect(client.adjustSelection!({ defaultLevel: 0, levels: { 3350: 0 } }, 3311, 1)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    })
+
+  it('leaves unavailable capability and Host faults explicit', async () => {
+    const { client, bridge } = setup()
+    const profile = { defaultLevel: 0, levels: { 3300: 0 } }
+    expect(client.adjustSelection).toBeUndefined()
+    expect(client.adjustPreset).toBeUndefined()
+    bridge.adjustSkillPrerequisites = async () => ({ ok: false, error: { code: -32602, message: 'Synthetic stale data' } })
+    await expect(client.adjustSelection!(profile, 3311, 1)).rejects.toMatchObject({ code: -32602 })
+    expect(profile).toEqual({ defaultLevel: 0, levels: { 3300: 0 } })
   })
 })

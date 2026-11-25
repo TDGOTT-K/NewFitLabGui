@@ -5,7 +5,10 @@ import type { HostNames } from '../catalog/metadata'
 import type { Message } from '../i18n/keyed/messages'
 import type { SkillProfile } from '../engine/types'
 import { copyProfile, validProfile } from './model'
-import { decodeCatalogPage, decodeEngineInfo, desktopHost, unwrapHost, type HostBridge } from '../engine/host-contract'
+import { decodeCatalogPage, decodeEngineInfo, desktopHost, unwrapHost, type HostBridge, type HostEngineInfo } from '../engine/host-contract'
+import { decodeSkillPoints } from '../engine/catalog-decode'
+import { assertContract } from '../engine/schema'
+import { decodeSkillAdjustment, type SkillAdjustment, type SkillAdjustmentRequest } from '../engine/skill-adjustment'
 
 export interface SkillEntry { typeId: number; name: string; englishName: string; group: string; names?: HostNames }
 export interface SkillCatalog {
@@ -15,12 +18,15 @@ export interface SkillCatalog {
 }
 /** GUI-only normalized seam, not shared catalog Availability or a Host DTO. */
 export type CharacterAvailability<T> = { status: 'available'; value: T } | { status: 'unavailable'; reason: Message }
-export interface ProfileSelection { profile: SkillProfile; notice?: Message }
+export interface ProfileSelection { profile: SkillProfile; notice?: Message; adjustment?: SkillAdjustment }
 /** Local comparison inputs; catalogs, prerequisite adjustments and SP are separate capabilities. */
 export interface CharacterSkillClient {
+  readonly pointSemantics?: 'minimumAtRequestedLevels'
   catalog(): Promise<CharacterAvailability<SkillCatalog>>
   select(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>>
   preset(level: number): Promise<CharacterAvailability<ProfileSelection>>
+  adjustSelection?(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>>
+  adjustPreset?(level: number): Promise<CharacterAvailability<ProfileSelection>>
   points(profile: SkillProfile, typeIds?: number[]): Promise<CharacterAvailability<number>>
 }
 export const SKILLS_UNAVAILABLE = { key: 'characters.skillsUnavailable', params: {} } satisfies Message
@@ -58,8 +64,12 @@ export class UnavailableCharacterSkillClient implements CharacterSkillClient {
 }
 /** Existing fit-eval-v1 raw comparison input, not prerequisite adjustment or account training. */
 export class HostCharacterSkillClient implements CharacterSkillClient {
+  get pointSemantics() { return this.bridge.projectSkillPoints ? 'minimumAtRequestedLevels' as const : undefined }
+  get adjustSelection() { return this.bridge.adjustSkillPrerequisites ? this.selectWithPrerequisites : undefined }
+  get adjustPreset() { return this.bridge.adjustSkillPrerequisites ? this.presetWithPrerequisites : undefined }
   private pending?: Promise<CharacterAvailability<SkillCatalog>>
   private identities = new Set<number>()
+  private engineIdentity?: Pick<HostEngineInfo, 'engineVersion' | 'dataBuild' | 'dataSourceSha256'>
   constructor(private bridge: HostBridge) {}
   catalog(): Promise<CharacterAvailability<SkillCatalog>> {
     if (!this.pending) {
@@ -102,6 +112,7 @@ export class HostCharacterSkillClient implements CharacterSkillClient {
       }
     }
     this.identities = identities
+    this.engineIdentity = info
     return { status: 'available', value: { source: 'engine', items, groupNames } }
   }
   async select(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>> {
@@ -117,7 +128,43 @@ export class HostCharacterSkillClient implements CharacterSkillClient {
     if (!this.level(level) || (await this.catalog()).status !== 'available') return unavailable()
     return { status: 'available', value: { profile: { defaultLevel: level, levels: {} }, notice: LOCAL_SKILLS_NOTICE } }
   }
-  async points(_profile?: SkillProfile, _typeIds?: number[]): Promise<CharacterAvailability<number>> { return unavailable() }
+  private async selectWithPrerequisites(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>> {
+    const selected = await this.select(profile, typeId, level)
+    if (selected.status !== 'available' || level === 0) return selected
+    return this.adjust(selected.value.profile, [typeId])
+  }
+  private async presetWithPrerequisites(level: number): Promise<CharacterAvailability<ProfileSelection>> {
+    const selected = await this.preset(level)
+    if (selected.status !== 'available' || level === 0) return selected
+    return this.adjust(selected.value.profile, [...this.identities])
+  }
+  private async adjust(profile: SkillProfile, typeIds: number[]): Promise<CharacterAvailability<ProfileSelection>> {
+    const info = this.engineIdentity
+    if (!info || !this.bridge.adjustSkillPrerequisites || !typeIds.length || typeIds.length > 2000) return unavailable()
+    const request: SkillAdjustmentRequest = {
+      schemaVersion: 'skill-prerequisites-v1', dataBuild: info.dataBuild,
+      dataSourceSha256: info.dataSourceSha256, profile, typeIds,
+    }
+    assertContract(request.schemaVersion, 'request', request)
+    const adjustment = decodeSkillAdjustment(unwrapHost(await this.bridge.adjustSkillPrerequisites(request)), request, info.engineVersion)
+    return validProfile(adjustment.profile)
+      ? { status: 'available', value: { profile: adjustment.profile, adjustment } } : unavailable()
+  }
+  async points(profile?: SkillProfile, typeIds?: number[]): Promise<CharacterAvailability<number>> {
+    if (!profile || !validProfile(profile) || !this.bridge.projectSkillPoints) return unavailable()
+    if ((await this.catalog()).status !== 'available') return unavailable()
+    // Expand only the authoritative current skill catalog, never prerequisites or unknown IDs.
+    const ids = typeIds ? [...typeIds] : [...this.identities]
+    if (ids.length > 2000 || new Set(ids).size !== ids.length || ids.some(id => !this.identities.has(id))) return unavailable()
+    const params = { schemaVersion: 'skill-points-v1' as const, skills: ids.map(typeId => ({ typeId,
+      level: profile.levels[typeId] ?? profile.defaultLevel })) }
+    assertContract(params.schemaVersion, 'request', params)
+    const result = decodeSkillPoints(unwrapHost(await this.bridge.projectSkillPoints(params)))
+    if (result.skills.length !== params.skills.length || result.skills.some((row, index) =>
+      row.typeId !== params.skills[index]!.typeId || row.level !== params.skills[index]!.level)) return unavailable()
+    // Never substitute knownMinimumSubtotal for an unavailable complete total.
+    return result.complete && result.minimumTotal !== null ? { status: 'available', value: result.minimumTotal } : unavailable()
+  }
   private level(level: number) { return Number.isInteger(level) && level >= 0 && level <= 5 }
 }
 const host = desktopHost()

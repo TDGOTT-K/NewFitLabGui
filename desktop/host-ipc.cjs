@@ -1,6 +1,12 @@
 const OPERATIONS = Object.freeze({
   evaluateFit: 'fit.evaluate', searchCatalog: 'catalog.search',
   catalogType: 'catalog.type', catalogCharges: 'catalog.charges', engineInfo: 'engine.info',
+  capacitorUsage: 'fit.capacitorUsage', capacitorAverage: 'fit.capacitorAverage', capacitorDiscrete: 'fit.capacitorDiscrete',
+  turretApplication: 'fit.turretApplication', missileApplication: 'fit.missileApplication',
+  catalogDescription: 'catalog.description', catalogTraits: 'catalog.traits', catalogEffects: 'catalog.effects',
+  projectSkillPoints: 'skills.projectPoints',
+  adjustSkillPrerequisites: 'skills.adjustPrerequisites',
+  analyzePlan: 'plan.analyze',
 })
 
 const FAILURE_MESSAGES = Object.freeze({

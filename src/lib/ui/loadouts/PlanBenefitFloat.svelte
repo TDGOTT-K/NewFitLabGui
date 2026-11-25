@@ -17,7 +17,7 @@
   function position() {
     // Only the absent-preference baseline in active plan-affix-float.js:6-17.
     // Drag, resize, reset, shared preferences and persistence belong to issue 258.
-    const x = Math.max(8, Math.min(innerWidth - 76, innerWidth - 60))
+    const x = Math.max(8, innerWidth - 76)
     const y = Math.max(8, Math.min(Math.round(innerHeight * .55), innerHeight - 60))
     const width = Math.min(330, innerWidth - 16), maxHeight = Math.min(360, innerHeight - 16)
     const left = x - width - 12 >= 8 ? x - width - 12 : Math.min(innerWidth - width - 8, x + 64)
@@ -28,12 +28,12 @@
 
   function ownsInteraction() {
     const node = root
-    return visible && !!node?.isConnected && !node.closest('[hidden]') && node.getClientRects().length > 0 &&
+    return visible && !!node?.isConnected && !node.closest('dialog:not([open]), [hidden], [inert]') && node.getClientRects().length > 0 &&
       !Array.from(document.querySelectorAll('dialog:modal')).some(dialog => !dialog.contains(node))
   }
   function toggle() { if (ownsInteraction()) expanded = !expanded }
   function keys(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented || !ownsInteraction()) return
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !ownsInteraction()) return
     // No drag/resize gesture is implemented in this slice. Do not let this
     // Escape close the fitting dialog or cancel a different owner's consent.
     event.preventDefault(); event.stopPropagation(); expanded = false; orb?.focus()
@@ -65,6 +65,7 @@
   .plan-affix-orb { width: 52px; height: 52px; box-sizing: border-box; border-radius: 50%; padding: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--line)); background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 22%, var(--panel)), var(--bg)); color: var(--accent); box-shadow: 0 4px 18px var(--plan-float-shadow), inset 0 0 12px color-mix(in srgb, var(--accent) 8%, transparent); cursor: pointer; user-select: none; transition: box-shadow .15s, border-color .15s; }
   .plan-affix-orb svg { width: 22px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.4; }
   .plan-affix-orb span { font-size: 10px; line-height: 12px; }
+  .plan-affix-orb:hover { background: var(--row); }
   .plan-affix-orb:hover, .plan-affix-orb[aria-expanded=true] { border-color: var(--accent); box-shadow: 0 4px 22px var(--plan-float-open-shadow), 0 0 14px color-mix(in srgb, var(--accent) 20%, transparent); }
   .plan-affix-orb:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .plan-affix-float .plan-affixes { position: fixed; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); box-shadow: 0 10px 30px var(--plan-float-open-shadow); border-radius: 6px; }

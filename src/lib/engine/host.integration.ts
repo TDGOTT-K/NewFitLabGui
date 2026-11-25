@@ -12,6 +12,7 @@ import { exportV2, decodeFitCodes } from '../share/codec'
 import { emptyFitting } from '../workbench/fitting'
 import { HostEngineClient } from './client'
 import { HostCatalogAdapter } from '../catalog/host'
+import { readImplantSets, verifyImplantSet } from '../loadouts/implant-sets'
 import { ALL_FIVE, type FitInput } from './types'
 import type { HostBridge, HostReply } from './host-contract'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../../../tests/helpers/owned-electron'
@@ -45,6 +46,19 @@ afterEach(async () => {
 })
 
 describe('real NewFitlab fit-eval-v1 stdio', () => {
+  it('verifies complete High-grade Snake membership and declared implant slots against the pinned Host', async () => {
+    const { bridge } = connect()
+    const catalog = new HostCatalogAdapter(bridge)
+    const result = await readImplantSets(catalog, new AbortController().signal)
+    expect(result.status).toBe('ready')
+    if (result.status !== 'ready') return
+    const set = result.sets.find(set => set.key === 'High-grade Snake')
+    expect(set?.members.map(({ item, slot }) => [item.englishName, slot])).toEqual(
+      ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Omega'].map((suffix, i) => [`High-grade Snake ${suffix}`, i + 1]))
+    expect(set?.members[0]?.item.typeId).toBe(19540)
+    expect(await verifyImplantSet(catalog, set!)).toBe(true)
+  })
+
   it('authenticates the public localization fixture and English-only missing-locale fallback against the actual Host', async () => {
     const { bridge } = connect()
     const info = unwrapHost(await bridge.engineInfo())
@@ -111,7 +125,7 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     expect(result.issues).toEqual([])
     expect(result.unsupported).toEqual(['cap.stability', 'damage.applied', 'fighters'])
     for (const name of result.unsupported) expect(Object.hasOwn(result.stats, name)).toBe(false)
-    const raw = await transport.request('fit.evaluate', { ...input, schemaVersion: 'fit-eval-v1' })
+    const raw = await transport.request('fit.evaluate', { ...input, schemaVersion: 'fit-eval-v1', includeStatInfo: true })
     expect(result).toEqual(raw)
     expect(await client.evaluateFit({ ...input, cargo: [{ typeId: 587, quantity: 2 }, { typeId: 587, quantity: 1 }] }))
       .toEqual(result)

@@ -53,6 +53,7 @@ export interface MessageParams {
   'catalog.abyssEntry': Record<string, never>
   'catalog.abyssHint': Record<string, never>
   'catalog.abyssUnavailable': Record<string, never>
+  'catalog.attributeIdentity': { id: string | number }
   'catalog.attributeLabel': Record<string, never>
   'catalog.attributeMetadata': Record<string, never>
   'catalog.browserTitle': Record<string, never>
@@ -63,8 +64,11 @@ export interface MessageParams {
   'catalog.clearFilter': Record<string, never>
   'catalog.closeNotice': Record<string, never>
   'catalog.demoCapability': Record<string, never>
+  'catalog.dischargeAttribute': Record<string, never>
   'catalog.disconnectedHint': Record<string, never>
   'catalog.droneFilter': Record<string, never>
+  'catalog.durationAttribute': Record<string, never>
+  'catalog.effectIdentity': Record<string, never>
   'catalog.engineConnectionFailed': { code: string | number }
   'catalog.engineCountHint': Record<string, never>
   'catalog.engineDisconnected': { code: string | number }
@@ -88,21 +92,33 @@ export interface MessageParams {
   'catalog.loadedItemCount': { count: number }
   'catalog.loading': Record<string, never>
   'catalog.loadingMore': Record<string, never>
+  'catalog.locateItem': Record<string, never>
+  'catalog.located': { name: string | number }
   'catalog.menuLabel': Record<string, never>
   'catalog.metadataReady': Record<string, never>
   'catalog.metadataUnavailable': Record<string, never>
+  'catalog.minimumPointsNote': Record<string, never>
+  'catalog.minimumSkillPoints': Record<string, never>
+  'catalog.miscBonuses': Record<string, never>
+  'catalog.modifiedAttribute': Record<string, never>
+  'catalog.modifyingAttribute': Record<string, never>
   'catalog.moreFailed': Record<string, never>
+  'catalog.noDeclarations': Record<string, never>
   'catalog.noLoadedMatches': Record<string, never>
   'catalog.noMatches': Record<string, never>
   'catalog.noticeTitle': Record<string, never>
+  'catalog.operation': Record<string, never>
   'catalog.rackCapability': Record<string, never>
   'catalog.rackFilter': { index: string | number; rack: string | number }
+  'catalog.rangeAttribute': Record<string, never>
   'catalog.requirementsCapability': Record<string, never>
+  'catalog.roleBonuses': Record<string, never>
   'catalog.searchFailed': Record<string, never>
   'catalog.searchLabel': Record<string, never>
   'catalog.searchPlaceholder': Record<string, never>
   'catalog.shipAction': { name: string | number }
   'catalog.sourceMetadata': Record<string, never>
+  'catalog.staticDeclarations': Record<string, never>
   'catalog.unavailable': Record<string, never>
   'catalog.unavailableLabel': Record<string, never>
   'catalog.unitLabel': Record<string, never>
@@ -176,6 +192,10 @@ export interface MessageParams {
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.prerequisiteMode': Record<string, never>
+  'characters.prerequisiteRaise': { from: string | number; name: string | number; to: string | number }
+  'characters.prerequisiteReceipt': { raised: string | number; unavailable: string | number }
+  'characters.prerequisiteUnavailable': { name: string | number; reason: string | number }
   'characters.preset': { level: string | number }
   'characters.presetFailed': Record<string, never>
   'characters.rename': Record<string, never>
@@ -202,6 +222,31 @@ export interface MessageParams {
   'characters.ungrouped': Record<string, never>
   'characters.unsaved': Record<string, never>
   'characters.views': Record<string, never>
+  'derived.angular': Record<string, never>
+  'derived.application': Record<string, never>
+  'derived.applicationBoundary': Record<string, never>
+  'derived.applyTarget': Record<string, never>
+  'derived.average': Record<string, never>
+  'derived.averageStable': { value: string | number }
+  'derived.averageUnstable': Record<string, never>
+  'derived.capBoundary': Record<string, never>
+  'derived.capacitor': Record<string, never>
+  'derived.clearTarget': Record<string, never>
+  'derived.curvePending': Record<string, never>
+  'derived.discrete': Record<string, never>
+  'derived.discreteFailure': { seconds: string | number }
+  'derived.discreteStable': { value: string | number }
+  'derived.missile': Record<string, never>
+  'derived.peak': Record<string, never>
+  'derived.previewUnavailable': Record<string, never>
+  'derived.range': Record<string, never>
+  'derived.selectModule': Record<string, never>
+  'derived.signature': Record<string, never>
+  'derived.speed': Record<string, never>
+  'derived.subtotal': Record<string, never>
+  'derived.targetInvalid': Record<string, never>
+  'derived.turret': Record<string, never>
+  'derived.usage': Record<string, never>
   'draftGuard.cancel': Record<string, never>
   'draftGuard.changedDuringSave': Record<string, never>
   'draftGuard.discard': Record<string, never>
@@ -435,6 +480,23 @@ export interface MessageParams {
   'libraryHull.select': Record<string, never>
   'libraryHull.tags': Record<string, never>
   'libraryHull.title': { hull: string | number }
+  'loadouts.analysis': Record<string, never>
+  'loadouts.analysisComplete': { evaluated: string | number; requested: string | number }
+  'loadouts.analysisError': Record<string, never>
+  'loadouts.analysisEvaluatedRequirementsMet': Record<string, never>
+  'loadouts.analysisIssues': Record<string, never>
+  'loadouts.analysisNeedsPilot': Record<string, never>
+  'loadouts.analysisNoRequirements': Record<string, never>
+  'loadouts.analysisPartial': { evaluated: string | number; requested: string | number }
+  'loadouts.analysisPilotScope': { name: string | number; version: string | number }
+  'loadouts.analysisPrerequisitesMet': Record<string, never>
+  'loadouts.analysisPrerequisitesUnknown': Record<string, never>
+  'loadouts.analysisPrerequisitesUnmet': Record<string, never>
+  'loadouts.analysisQuerying': Record<string, never>
+  'loadouts.analysisSimulation': Record<string, never>
+  'loadouts.analysisUnavailable': Record<string, never>
+  'loadouts.analysisUnsupported': Record<string, never>
+  'loadouts.analysisUntrainedScope': { version: string | number }
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
@@ -443,9 +505,25 @@ export interface MessageParams {
   'loadouts.benefitsTitle': Record<string, never>
   'loadouts.benefitsUnavailable': Record<string, never>
   'loadouts.booster': Record<string, never>
+  'loadouts.calculationPilot': Record<string, never>
+  'loadouts.chooseKind': { kind: string | number }
+  'loadouts.chooseSlot': { kind: string | number; slot: string | number }
   'loadouts.clear': Record<string, never>
+  'loadouts.clearSlot': Record<string, never>
+  'loadouts.clipboardCopied': Record<string, never>
+  'loadouts.clipboardCopy': Record<string, never>
+  'loadouts.clipboardInvalid': Record<string, never>
+  'loadouts.clipboardPaste': Record<string, never>
+  'loadouts.clipboardReadFailed': Record<string, never>
+  'loadouts.clipboardUnavailable': Record<string, never>
+  'loadouts.clipboardUnsaved': Record<string, never>
+  'loadouts.clipboardWriteFailed': Record<string, never>
   'loadouts.collapseBenefits': Record<string, never>
   'loadouts.conflict': Record<string, never>
+  'loadouts.copyUnavailable': Record<string, never>
+  'loadouts.copyUnsaved': Record<string, never>
+  'loadouts.createCopy': Record<string, never>
+  'loadouts.createPlan': Record<string, never>
   'loadouts.delete': Record<string, never>
   'loadouts.deletePrompt': { name: string | number }
   'loadouts.deleted': Record<string, never>
@@ -453,26 +531,71 @@ export interface MessageParams {
   'loadouts.discardUnsaved': Record<string, never>
   'loadouts.discarded': Record<string, never>
   'loadouts.draft': Record<string, never>
+  'loadouts.editName': Record<string, never>
+  'loadouts.effectActions': Record<string, never>
+  'loadouts.effectDisable': Record<string, never>
+  'loadouts.effectEnable': Record<string, never>
+  'loadouts.effectsCount': { selected: string | number; total: string | number }
+  'loadouts.effectsEmpty': Record<string, never>
+  'loadouts.effectsFittingUnsupported': Record<string, never>
+  'loadouts.effectsQuerying': Record<string, never>
+  'loadouts.effectsSelected': { count: string | number }
+  'loadouts.effectsSlotUnavailable': Record<string, never>
+  'loadouts.effectsUnavailable': Record<string, never>
   'loadouts.empty': Record<string, never>
+  'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
   'loadouts.expandBenefits': Record<string, never>
+  'loadouts.folderActions': Record<string, never>
+  'loadouts.folderInvalid': Record<string, never>
+  'loadouts.folderWriteFailed': Record<string, never>
   'loadouts.implant': Record<string, never>
+  'loadouts.installItem': Record<string, never>
   'loadouts.installed': { count: string | number }
   'loadouts.invalid': Record<string, never>
+  'loadouts.itemCounts': { boosters: string | number; implants: string | number }
+  'loadouts.layoutCorrupt': Record<string, never>
+  'loadouts.layoutUnavailable': Record<string, never>
   'loadouts.libraryCorrupt': Record<string, never>
   'loadouts.libraryUnavailable': Record<string, never>
   'loadouts.more': Record<string, never>
   'loadouts.moreActions': Record<string, never>
   'loadouts.name': Record<string, never>
   'loadouts.new': Record<string, never>
+  'loadouts.newChildFolder': Record<string, never>
+  'loadouts.noCalculationPilot': Record<string, never>
+  'loadouts.noMatchingPlans': Record<string, never>
+  'loadouts.pilotChanged': Record<string, never>
   'loadouts.remove': { typeId: string | number }
+  'loadouts.resizeBrowser': Record<string, never>
+  'loadouts.resizeLibrary': Record<string, never>
   'loadouts.restorePrompt': { name: string | number }
   'loadouts.restoreSaved': Record<string, never>
   'loadouts.restored': Record<string, never>
+  'loadouts.retainedPilot': { name: string | number }
+  'loadouts.saveAsNew': Record<string, never>
+  'loadouts.saveAsNewInvalid': Record<string, never>
   'loadouts.saved': Record<string, never>
+  'loadouts.savedActions': Record<string, never>
+  'loadouts.savedAsNew': { name: string | number }
   'loadouts.searchItems': Record<string, never>
+  'loadouts.sessionFailed': Record<string, never>
+  'loadouts.sessionRestored': Record<string, never>
+  'loadouts.setAlready': Record<string, never>
+  'loadouts.setCounts': { install: string | number; replace: string | number }
+  'loadouts.setFill': Record<string, never>
+  'loadouts.setFull': Record<string, never>
+  'loadouts.setInstalled': { count: string | number }
+  'loadouts.setNoEmpty': Record<string, never>
+  'loadouts.setPreviewInstall': { name: string | number; slot: string | number }
+  'loadouts.setPreviewReplace': { name: string | number; previous: string | number; slot: string | number }
+  'loadouts.setTitle': { name: string | number }
+  'loadouts.setsLoading': Record<string, never>
+  'loadouts.setsUnavailable': Record<string, never>
   'loadouts.slot': { slot: string | number }
+  'loadouts.slotMetadataUnavailable': Record<string, never>
   'loadouts.storageFailed': Record<string, never>
+  'loadouts.ungrouped': Record<string, never>
   'loadouts.useCurrent': Record<string, never>
   'personal.cancel': Record<string, never>
   'personal.cancelled': Record<string, never>
@@ -497,10 +620,19 @@ export interface MessageParams {
   'personal.workbench': Record<string, never>
   'pilotSelection.changed': Record<string, never>
   'pilotSelection.empty': Record<string, never>
+  'pilotSelection.folderEmpty': Record<string, never>
   'pilotSelection.invalid': Record<string, never>
   'pilotSelection.local': Record<string, never>
   'pilotSelection.snapshot': Record<string, never>
   'pilotSelection.title': Record<string, never>
+  'planPicker.clear': Record<string, never>
+  'planPicker.customized': Record<string, never>
+  'planPicker.loading': Record<string, never>
+  'planPicker.manage': Record<string, never>
+  'planPicker.saved': Record<string, never>
+  'planPicker.search': Record<string, never>
+  'planPicker.searchLabel': Record<string, never>
+  'planPicker.updated': Record<string, never>
   'sandbox.all': Record<string, never>
   'sandbox.api': Record<string, never>
   'sandbox.apiDescription': Record<string, never>
