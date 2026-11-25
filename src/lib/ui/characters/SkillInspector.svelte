@@ -27,7 +27,7 @@
 
 <div id="character-skill-inspector" class="skill-hover" role="tooltip" bind:this={tooltip}
   aria-busy={inspection.status === 'loading'} data-state={displayState}
-  data-skill-type-id={inspection.typeId} data-level={inspection.level ?? 'name'}
+  data-inspected-skill-type-id={inspection.typeId} data-level={inspection.level ?? 'name'}
   style:left={pixels(left)} style:top={pixels(top)}>
   <strong>{inspection.level === null ? t('characters.skillInspectorName', { name })
     : t('characters.skillInspectorLevel', { name, level: inspection.level })}</strong>
