@@ -40,11 +40,14 @@ describe('explicit saved independent plan', () => {
   })
   it('saves an independent unsaved draft without adding or overwriting its source ID', () => {
     const m = memory(), library = initial(), draft = { ...structuredClone(original), id: 'unsaved', name: 'Unsaved Alpha' }
+    draft.items[1]!.enabledSideEffects = [2737, 2749]
     const before = structuredClone(draft), result = savePlanAsNew(m.storage, library, draft, [], 'saved-copy')
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error('save')
     expect(result.data.plans.map(plan => plan.id)).toEqual(['alpha', 'beta', 'saved-copy'])
     expect(result.plan.name).toBe('Unsaved Alpha · 副本')
+    expect(result.plan.items).toEqual(before.items)
+    result.plan.items[1]!.enabledSideEffects!.pop()
     expect(draft).toEqual(before)
   })
   it('reserves exact library and other-owner names through repeated collisions', () => {
@@ -77,7 +80,7 @@ describe('explicit saved independent plan', () => {
     null, { ...original, name: ' ' }, { ...original, name: 'x'.repeat(81) }, { ...original, effects: [] },
     { ...original, pilot: {} }, { ...original, rollReceipt: {} },
     { ...original, items: [{ ...original.items[1], enabledSideEffects: [] }] },
-    { ...original, items: [{ ...original.items[1], enabledSideEffects: [9] }] },
+    { ...original, items: [{ ...original.items[1], enabledSideEffects: [9, 9] }] },
     { ...original, items: [original.items[0], original.items[0]] },
   ])('rejects invalid and unsupported full content, never projecting fields: %j', bad => {
     const m = memory(), before = m.raw(), snapshot = structuredClone(bad)

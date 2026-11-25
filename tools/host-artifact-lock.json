@@ -1,17 +1,17 @@
 {
-  "commit": "9e1cfc89d046801b3109b7b758e47273fdc2d7a9",
-  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9",
+  "commit": "585e45cf5d11824d7719e2ae23327080e2c91fea",
+  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea",
   "schemaVersion": "fit-eval-v1",
   "engineVersion": "0.1.0",
   "sdk": "10.0.401",
   "dotnetVersion": "10.0.12",
   "dotnetArchiveSha512": "844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297",
-  "cliSha256": "e5f48e9c06951c67401012324ff181f51efb70be492d7f7ad1d2907eea52fde3",
+  "cliSha256": "0cca0cf23bd3cb749507322f179806bf752b20ba5eae19055b8fb64e1dd3b151",
   "dataBuild": 3503375,
   "dataSourceBytes": 99102935,
   "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
-  "dataBytes": 162270983,
-  "dataSha256": "f3bbc878686067e59cddb36280434af58aa4996bb0c8c23667a614aa3fefd8d5",
+  "dataBytes": 162271477,
+  "dataSha256": "4563ff274fdff4ebc5c3c67a76652f3eb34cd143ea9729efced641b750d5564d",
   "schemaFiles": [
     {
       "path": "attribute-info-v1.schema.json",
@@ -84,6 +84,11 @@
       "sha256": "fff09ac165ab05015a525e846d9e5d552219f7cb85cd445510c110280154f710"
     },
     {
+      "path": "pilot-plan-v2.schema.json",
+      "bytes": 5170,
+      "sha256": "8ce47a3255f7405af88415d57a3ae55d6f15c860b9b35c974791279b15335332"
+    },
+    {
       "path": "skill-points-v1.schema.json",
       "bytes": 4730,
       "sha256": "b85aea2d2dd8209436cadf3057d72d8d61187ae343f3d2d019dde87016eb0762"
@@ -119,5 +124,5 @@
       "sha256": "f854976f53e3d6e09a2e71b7987d4886d3f5b2e57d4687ef12e3926dd908d5d8"
     }
   ],
-  "manifestSha256": "1996cfa2018d67eaeb313917724724e51d84ace357dbf6640acf609e4ab12748"
+  "manifestSha256": "ac0df2c3e804111fe460594d4c4806b2a469a2f12eda845a9b91a5557e004c59"
 }

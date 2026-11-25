@@ -44,11 +44,11 @@ jobs:
       - run: npm.cmd run test:visual -- --workers=1 --reporter=list
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
-          DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9/dotnet
-          FITLAB_ENGINE_EXECUTABLE: D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9/dotnet/dotnet.exe
-          FITLAB_ENGINE_DLL: D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9/cli/NEngine.Cli.dll
-          FITLAB_ENGINE_CWD: D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9
-          NENGINE_STATIC: D:/AI/ar-gui/host-runtimes/newfitlab-9e1cfc89d046801b3109b7b758e47273fdc2d7a9/data/3503375.bin
+          DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet
+          FITLAB_ENGINE_EXECUTABLE: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet/dotnet.exe
+          FITLAB_ENGINE_DLL: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/cli/NEngine.Cli.dll
+          FITLAB_ENGINE_CWD: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea
+          NENGINE_STATIC: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/data/3503375.bin
         run: |
           $ErrorActionPreference = 'Stop'
           & "$env:SystemRoot/System32/whoami.exe"

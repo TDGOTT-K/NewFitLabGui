@@ -59,7 +59,15 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       const status = analysis.getByRole('status')
       const selector = dialog.getByRole('combobox', { name: t('en', 'loadouts.calculationPilot') })
       await ui(status).toHaveText(t('en', 'loadouts.analysisNeedsPilot'))
-      expect(await exchanges()).toEqual([])
+      const effects = dialog.locator('.plan-side-effects')
+      const shield = effects.getByRole('button', { name: 'Shield Capacity Penalty', exact: true })
+      const explosion = effects.getByRole('button', { name: 'Explosion Velocity Penalty', exact: true })
+      await ui(shield).toHaveAttribute('aria-pressed', 'false')
+      expect((await exchanges()).at(-1)).toMatchObject({
+        request: { schemaVersion: 'pilot-plan-v2', items, pilotMode: 'untrained' },
+        response: { boosterEffects: [{ item: items[1], status: 'available' }] },
+      })
+      await ui(status).toHaveText(t('en', 'loadouts.analysisNeedsPilot'))
       const fittingBefore = await fitCount()
 
       await selector.selectOption('roster:public-pilot')
@@ -67,7 +75,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       await ui(status.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisPrerequisitesMet'))
       await ui(analysis).toContainText(t('en', 'loadouts.analysisPilotScope', { version: lock.engineVersion, name: pilot.name }))
       expect((await exchanges()).at(-1)).toMatchObject({
-        request: { schemaVersion: 'pilot-plan-v1', items, pilotMode: 'profile', profile },
+        request: { schemaVersion: 'pilot-plan-v2', items, pilotMode: 'profile', profile },
         response: { prerequisiteStatus: 'satisfied', coverage: { status: 'complete', evaluatedSlots: 2 }, selected: null },
       })
       await selector.selectOption('untrained')
@@ -113,6 +121,23 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       }
       await analysis.scrollIntoViewIfNeeded()
       await capture('plan-analysis-untrained.png')
+      await shield.click()
+      await explosion.click({ button: 'right' })
+      await effects.getByRole('menuitem', { name: t('en', 'loadouts.effectEnable') }).click()
+      await ui(explosion).toBeFocused()
+      await ui(shield).toHaveAttribute('aria-pressed', 'true')
+      await ui(explosion).toHaveAttribute('aria-pressed', 'true')
+      await ui(effects).toContainText(t('en', 'loadouts.effectsCount', { selected: 2, total: 4 }))
+      await ui(dialog.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true })).toBeDisabled()
+      await ui(status.locator('strong')).toHaveText(t('en', 'loadouts.analysisComplete', { requested: 2, evaluated: 2 }))
+      expect((await exchanges()).at(-1)).toMatchObject({
+        request: { items: [items[0], { ...items[1], enabledSideEffects: [2737, 2749] }] },
+        response: { boosterEffects: [{ effects: expect.arrayContaining([
+          expect.objectContaining({ effectId: 2737, enabled: true }),
+          expect.objectContaining({ effectId: 2749, enabled: true }),
+        ]) }] },
+      })
+      expect(await fitCount()).toBe(fittingBefore)
       await dialog.getByRole('button', { name: t('en', 'workbenchTitle.close'), exact: true }).click()
       await ui(dialog).not.toBeVisible()
 
@@ -125,6 +150,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       await ui(partial.locator('.analysis-prerequisites')).toHaveText(t('en', 'loadouts.analysisPrerequisitesUnknown'))
       await ui(partial).toContainText('PLAN_SLOT_MISMATCH')
       await ui(partial).toContainText(t('en', 'loadouts.analysisSimulation'))
+      await ui(panel.getByRole('button', { name: 'Shield Capacity Penalty', exact: true })).toHaveAttribute('aria-pressed', 'false')
       expect((await exchanges()).at(-1)).toMatchObject({
         request: { items: library.plans[1]!.items, pilotMode: 'profile', profile },
         response: { coverage: { status: 'partial', requestedSlots: 2, evaluatedSlots: 1 }, selected: null },

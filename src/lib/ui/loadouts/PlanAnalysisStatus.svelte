@@ -1,19 +1,12 @@
 <script lang="ts">
   import { t } from '../../settings/language.svelte'
-  import type { EngineClient } from '../../engine/client'
-  import { makePlanAnalysisRequest } from '../../engine/plan-analysis'
-  import { observePlanAnalysis, type PlanAnalysisObservation } from '../../loadouts/analysis-observation'
-  import type { LoadoutPlan } from '../../loadouts/model'
+  import type { PlanAnalysisObservation } from '../../loadouts/analysis-observation'
+  import type { PlanPilotSnapshot } from '../../loadouts/model'
 
-  let { draft, engine, active }: { draft: LoadoutPlan | null; engine: EngineClient; active: boolean } = $props()
-  type Context = { draft: LoadoutPlan; engine: EngineClient }
-  let observation = $state.raw<{ owner: Context; state: PlanAnalysisObservation } | null>(null)
-  const context: Context | null = $derived(active && draft ? { draft: $state.snapshot(draft), engine } : null)
-  const request = $derived(context?.draft.pilot
-    ? makePlanAnalysisRequest(context.draft.items, context.draft.pilot.untrained ? 'untrained' : 'profile', context.draft.pilot.profile)
-    : null)
-  const analysisState = $derived(observation && observation.owner === context ? observation.state : null)
-  const result = $derived(analysisState?.phase === 'ready' ? analysisState.result : null)
+  let { pilot, supported, observation }: {
+    pilot: PlanPilotSnapshot | undefined; supported: boolean; observation: PlanAnalysisObservation | null
+  } = $props()
+  const result = $derived(pilot && observation?.phase === 'ready' ? observation.result : null)
   const prerequisiteLabel = $derived.by(() => {
     if (!result) return null
     if (result.prerequisiteStatus === 'satisfied' && result.coverage.status === 'complete' &&
@@ -26,27 +19,17 @@
       : t('loadouts.analysisPrerequisitesMet')
   })
 
-  $effect(() => {
-    const owner = context
-    const input = request
-    if (!owner || !input) {
-      observation = null
-      return
-    }
-    return observePlanAnalysis(owner.engine, input, () => context === owner, state => { observation = { owner, state } })
-  })
 </script>
 
-{#if context}
   <section class="plan-analysis" aria-label={t('loadouts.analysis')}>
     <div class="analysis-status" role="status" aria-atomic="true">
-      {#if !context.draft.pilot}
+      {#if !pilot}
         <strong>{t('loadouts.analysisNeedsPilot')}</strong>
-      {:else if !request}
+      {:else if !supported}
         <strong>{t('loadouts.analysisUnsupported')}</strong>
-      {:else if analysisState?.phase === 'unavailable' || result?.coverage.status === 'unavailable'}
+      {:else if observation?.phase === 'unavailable' || result?.coverage.status === 'unavailable'}
         <strong>{t('loadouts.analysisUnavailable')}</strong>
-      {:else if analysisState?.phase === 'error'}
+      {:else if observation?.phase === 'error'}
         <strong>{t('loadouts.analysisError')}</strong>
       {:else if !result}
         <strong>{t('loadouts.analysisQuerying')}</strong>
@@ -59,11 +42,11 @@
         <span class="analysis-prerequisites">{prerequisiteLabel}</span>
       {/if}
     </div>
-    {#if result && context.draft.pilot}
+    {#if result && pilot}
       <p class="analysis-scope">
         {result.pilot.mode === 'untrained'
           ? t('loadouts.analysisUntrainedScope', { version: result.engineVersion })
-          : t('loadouts.analysisPilotScope', { version: result.engineVersion, name: context.draft.pilot.name })}
+          : t('loadouts.analysisPilotScope', { version: result.engineVersion, name: pilot.name })}
       </p>
     {/if}
     <p class="analysis-scope">{t('loadouts.analysisSimulation')}</p>
@@ -75,7 +58,6 @@
       </ul>
     {/if}
   </section>
-{/if}
 
 <style>
   .plan-analysis {

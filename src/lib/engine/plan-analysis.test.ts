@@ -96,4 +96,40 @@ describe('plan.analyze whole-draft contract', () => {
     const client = new HostEngineClient({} as HostBridge)
     await expect(client.analyzePlan(request())).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' })
   })
+
+  it('binds v2 effects and their enabled flags to the exact captured booster and plan hash', async () => {
+    const input = makePlanAnalysisRequest([{ ...booster, enabledSideEffects: [2749, 2737] }, implant],
+      'profile', request().profile, 'pilot-plan-v2')!
+    const entry = { item: booster, status: 'available', unavailableReason: null, effects: [
+      { effectId: 2737, displayName: 'Shield Capacity Penalty', chanceAttributeId: 1089, enabled: true },
+      { effectId: 2739, displayName: 'Turret Optimal Range Penalty', chanceAttributeId: 1092, enabled: false },
+      { effectId: 2749, displayName: 'Explosion Velocity Penalty', chanceAttributeId: 1093, enabled: true },
+    ] }
+    const reply = { ...partial(), schemaVersion: input.schemaVersion, boosterEffects: [entry],
+      planHash: hash('["pilot-plan-v2",[["implant",2,2082,[]],["booster",1,9950,[2737,2749]]]]') }
+    await expect(decodePlanAnalysis(reply, input, identity)).resolves.toEqual(reply)
+    for (const boosterEffects of [
+      [], [entry, entry], [{ ...entry, item: { ...booster, slot: 2 } }],
+      [{ ...entry, status: 'unavailable', unavailableReason: 'slotNotAdmitted', effects: [] }],
+      [{ ...entry, effects: entry.effects.slice(0, 2) }],
+      [{ ...entry, effects: entry.effects.map(effect => ({ ...effect, enabled: true })) }],
+      [{ ...entry, effects: [...entry.effects].reverse() }],
+    ]) await expect(decodePlanAnalysis({ ...reply, boosterEffects }, input, identity))
+      .rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    const stale = { ...input, items: [booster, implant] }
+    await expect(decodePlanAnalysis(reply, stale, identity)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    expect(makePlanAnalysisRequest([{ ...implant, enabledSideEffects: [2737] }], 'profile', input.profile, 'pilot-plan-v2')).toBeNull()
+    expect(makePlanAnalysisRequest([{ ...booster, enabledSideEffects: [2737, 2737] }], 'profile', input.profile, 'pilot-plan-v2')).toBeNull()
+  })
+
+  it('decodes known-empty and unavailable v2 metadata as distinct states', async () => {
+    const input = makePlanAnalysisRequest([booster, implant], 'profile', request().profile, 'pilot-plan-v2')!
+    const reply = { ...partial(), schemaVersion: input.schemaVersion,
+      planHash: hash('["pilot-plan-v2",[["implant",2,2082,[]],["booster",1,9950,[]]]]') }
+    for (const entry of [
+      { item: booster, status: 'available', unavailableReason: null, effects: [] },
+      { item: booster, status: 'unavailable', unavailableReason: 'sideEffectMetadataUnavailable', effects: [] },
+    ]) await expect(decodePlanAnalysis({ ...reply, boosterEffects: [entry] }, input, identity))
+      .resolves.toMatchObject({ boosterEffects: [entry] })
+  })
 })

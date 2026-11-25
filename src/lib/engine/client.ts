@@ -49,7 +49,7 @@ export class HostEngineClient implements EngineClient {
   async analyzePlan(input: PlanAnalysisRequest) {
     if (!this.bridge.analyzePlan) throw new HostClientError('ENGINE_UNAVAILABLE', 'Plan analysis unavailable.')
     const params = structuredClone(input)
-    assertContract('pilot-plan-v1', 'request', params)
+    assertContract(params.schemaVersion, 'request', params)
     if (Object.hasOwn(params, 'selected')) throw new HostClientError('ENGINE_SCHEMA', 'Expected a whole-draft analysis request.')
     if (!this.analysisIdentity) {
       const { engineVersion, dataBuild, dataSourceSha256 } = await this.info()

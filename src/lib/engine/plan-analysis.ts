@@ -1,16 +1,16 @@
 import { HostClientError } from './host-contract'
 import { assertContract } from './schema'
 import type { SkillProfile } from './types'
-import type { PlanAnalysis, PlanAnalysisIdentity, PlanAnalysisRequest, PlanAnalysisRow, PlanPilotMode } from './plan-analysis-types'
+import type { PlanAnalysis, PlanAnalysisIdentity, PlanAnalysisItem, PlanAnalysisRequest, PlanAnalysisRow, PlanAnalysisVersion, PlanPilotMode } from './plan-analysis-types'
 
-const VERSION = 'pilot-plan-v1'
 export type { PlanAnalysis, PlanAnalysisRequest } from './plan-analysis-types'
 
 /** Returns null for inputs the Host cannot represent, preserving the saved draft as-is. */
-export function makePlanAnalysisRequest(items: readonly PlanAnalysisRow[], pilotMode: PlanPilotMode, profile: SkillProfile): PlanAnalysisRequest | null {
-  const request = { schemaVersion: VERSION, items: structuredClone([...items]), pilotMode, profile: structuredClone(profile) } as const
+export function makePlanAnalysisRequest(items: readonly PlanAnalysisItem[], pilotMode: PlanPilotMode, profile: SkillProfile,
+  schemaVersion: PlanAnalysisVersion = 'pilot-plan-v1'): PlanAnalysisRequest | null {
+  const request = { schemaVersion, items: structuredClone([...items]), pilotMode, profile: structuredClone(profile) }
   try {
-    assertContract(VERSION, 'request', request)
+    assertContract(schemaVersion, 'request', request)
   } catch (error) {
     if (error instanceof HostClientError) return null
     throw error
@@ -29,7 +29,7 @@ async function digest(value: unknown): Promise<string> {
 }
 
 export async function decodePlanAnalysis(value: unknown, request: PlanAnalysisRequest, identity: PlanAnalysisIdentity): Promise<PlanAnalysis> {
-  assertContract(VERSION, 'response', value)
+  assertContract(request.schemaVersion, 'response', value)
   const result = value as PlanAnalysis
   const invalid = (): never => { throw new HostClientError('ENGINE_SCHEMA', 'Invalid whole-draft analysis response.') }
   const { status, requestedSlots, admittedSlots, evaluatedSlots } = result.coverage
@@ -45,10 +45,23 @@ export async function decodePlanAnalysis(value: unknown, request: PlanAnalysisRe
 
   // Bind the response to the captured inputs using the public contract's canonical order.
   const order = { implant: 0, booster: 1 }
-  const items = [...request.items].sort((a, b) => order[a.kind] - order[b.kind] || a.slot - b.slot).map(tuple)
+  const sorted = [...request.items].sort((a, b) => order[a.kind] - order[b.kind] || a.slot - b.slot)
+  const v2 = request.schemaVersion === 'pilot-plan-v2'
+  const boosters = sorted.filter(item => item.kind === 'booster')
+  if (v2 && (result.boosterEffects?.length !== boosters.length || result.boosterEffects.some((entry, index) => {
+    const booster = boosters[index]!
+    const selected = new Set(booster.enabledSideEffects)
+    return JSON.stringify(tuple(booster)) !== JSON.stringify(tuple(entry.item)) ||
+      entry.effects.some((effect, i) => !effect.displayName.trim() ||
+        (i > 0 && entry.effects[i - 1]!.effectId >= effect.effectId) ||
+        effect.enabled !== selected.delete(effect.effectId)) || selected.size !== 0
+  }))) invalid()
+  const plan = v2 ? [request.schemaVersion, sorted.map(item => [
+    ...tuple(item), [...(item.enabledSideEffects ?? [])].sort((a, b) => a - b),
+  ])] : sorted.map(tuple)
   const levels = Object.entries(request.profile.levels).map(([id, level]) => [Number(id), level] as const).sort((a, b) => a[0] - b[0])
   const [planHash, profileHash] = await Promise.all([
-    digest(items), digest([request.pilotMode, request.profile.defaultLevel, levels]),
+    digest(plan), digest([request.pilotMode, request.profile.defaultLevel, levels]),
   ])
   if (result.planHash !== planHash || result.pilot.profileHash !== profileHash) invalid()
   return result

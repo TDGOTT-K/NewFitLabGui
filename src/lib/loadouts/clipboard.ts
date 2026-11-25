@@ -1,5 +1,5 @@
 import type { CatalogClient } from '../catalog/types'
-import { validPlan, type LoadoutItem, type LoadoutPlan } from './model'
+import { hasSelectedSideEffects, validPlan, type LoadoutItem, type LoadoutPlan } from './model'
 import { t } from '../i18n/keyed/messages'
 import { copyPlan } from './copy'
 
@@ -29,8 +29,7 @@ export function parsePlanClipboard(raw: string): PlanPaste {
   for (const kind of ['implant', 'booster'] as const) {
     for (const item of plan[kind === 'implant' ? 'implants' : 'boosters'] as unknown[]) {
       if (!object(item) || !integer(item.typeId) || !integer(item.slot, kind === 'implant' ? 10 : 1000)) return { status: 'invalid' }
-      // Even explicit enabledSideEffects:[] has no established equivalence to
-      // omission. Historical booster records carrying it remain unavailable.
+      // Clipboard admission is limited to the basic envelope.
       if (!keys(item, ['typeId', 'slot'])) return { status: 'unavailable' }
       items.push({ typeId: item.typeId, kind, slot: item.slot })
     }
@@ -60,7 +59,7 @@ export async function admitPlanClipboard(raw: string, client: CatalogClient): Pr
 
 /** Exact basic content only; never serialize advanced fields through projection. */
 export function encodePlanClipboard(source: unknown): string | null {
-  if (!validPlan(source) || 'pilot' in source) return null
+  if (!validPlan(source) || 'pilot' in source || hasSelectedSideEffects(source)) return null
   const plan = { name: source.name, folder: '',
     implants: source.items.filter(item => item.kind === 'implant').map(({ typeId, slot }) => ({ typeId, slot })),
     boosters: source.items.filter(item => item.kind === 'booster').map(({ typeId, slot }) => ({ typeId, slot })),
