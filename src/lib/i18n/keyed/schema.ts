@@ -189,7 +189,7 @@ export interface MessageParams {
   'characters.newHere': Record<string, never>
   'characters.newTitle': Record<string, never>
   'characters.none': Record<string, never>
-  'characters.pasteReady': Record<string, never>
+  'characters.pasted': { name: string | number }
   'characters.planLibrary': Record<string, never>
   'characters.planUngrouped': Record<string, never>
   'characters.plansBoundary': Record<string, never>

@@ -470,8 +470,11 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     const payload = await clipboard(page, 'copy')
     expect(JSON.parse(payload)).toEqual({ format: 'newfitlab-gui-character', version: 1, name: ALL_FIVE_NAME, profile: { defaultLevel: 5, levels: {} } })
     await shot('copied')
-    await clipboard(page, 'paste', payload); await expect(page.locator('.character-edit-footer')).toContainText(ALL_FIVE_NAME + COPY_SUFFIX); await shot('paste-ready')
-    await page.locator('#character-save').click()
+    await clipboard(page, 'paste', payload)
+    await expect(page.locator('#character-status')).toHaveText(t(value, 'characters.pasted', { name: ALL_FIVE_NAME + COPY_SUFFIX }))
+    await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+    // Keep the required evidence slot name; it now captures the acknowledged saved-paste lifecycle.
+    await shot('paste-ready')
     await page.reload()
     const saved = JSON.parse((await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY))!)
     expect(saved.characters.find((c: { id: string }) => c.id === id)).toMatchObject({ name: opaque + ' renamed', folder: '', profile: { defaultLevel: 0, levels: { 3300: 3 } } })

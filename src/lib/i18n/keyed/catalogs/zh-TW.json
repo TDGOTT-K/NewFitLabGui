@@ -141,7 +141,7 @@
   "characters.copied": "角色已複製 · Ctrl+V 粘貼為新角色",
   "characters.clipboardEmpty": "剪貼板中沒有可粘貼的 GUI 角色",
   "characters.clipboardInvalid": "角色剪貼板內容無效",
-  "characters.pasteReady": "副本已準備，保存後加入角色列表。",
+  "characters.pasted": "已粘貼「{name}」",
   "characters.avatarNotice": "內置頭像僅作角色標識，不讀取或上傳個人頭像",
   "characters.infoUnavailable": "官方技能說明尚未接入，不推算未提供的加成。",
   "draftGuard.title": "未保存的裝配更改",

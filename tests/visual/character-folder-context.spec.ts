@@ -118,13 +118,12 @@ for (const theme of ['dark', 'light']) {
       if (failure === 'quota' || failure === 'denied') expect(expected).toBe(before)
     })
   }
-  test(`${theme}: menu Paste reuses GUI draft semantics; synthetic clipboard denial/invalid input never writes`, async ({ page }) => {
+  test(`${theme}: menu Paste saves to its folder while denial and invalid input never write`, async ({ page }) => {
     await setup(page, theme); const before = await folderRaw(page)
     const attempts = [
       [null, 'characters.clipboardReadFailed'],
       ['invalid JSON', 'characters.clipboardEmpty'],
       [JSON.stringify({ format: 'fitlab-character', version: 1, name: 'Requires catalog', skills: [{ skillTypeId: 3300, level: 3 }] }), 'characters.skillsUnavailable'],
-      [JSON.stringify({ format: 'newfitlab-gui-character', version: 1, name: 'Independent', profile: { defaultLevel: 5, levels: { 3300: 0 } } }), 'characters.pasteReady'],
     ] as const
     for (const [text, message] of attempts) {
       await page.evaluate(text => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => {
@@ -132,11 +131,18 @@ for (const theme of ['dark', 'light']) {
       } } }), text)
       await openFolderMenu(page); await folderMenu(page).getByRole('menuitem', { name: '粘贴', exact: true }).click()
       await expect(page.locator('#character-status')).toHaveText(t('zh-CN', message))
-      if (message !== 'characters.pasteReady') await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+      await expect(page.locator('.character-edit-footer')).toHaveCount(0)
       expect(await folderRaw(page)).toBe(before)
     }
-    await expect(page.locator('.character-edit-footer')).toContainText('Independent')
-    await page.locator('#character-save').click()
+    await page.locator('[data-id=beta]').click()
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      readText: async () => JSON.stringify({ format: 'newfitlab-gui-character', version: 1, name: 'Independent',
+        profile: { defaultLevel: 5, levels: { 3300: 0 } } }),
+    } }))
+    await openFolderMenu(page)
+    await folderMenu(page).getByRole('menuitem', { name: '粘贴', exact: true }).click()
+    await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.pasted', { name: 'Independent · 副本' }))
+    await expect(page.locator('.character-edit-footer')).toHaveCount(0)
     const result = JSON.parse((await folderRaw(page))!) as CharacterStorage
     expect(result.characters[2]).toMatchObject({ folder: 'fixture-folder', profile: { defaultLevel: 5, levels: { 3300: 0 } } })
     expect(result.characters.slice(0, 2)).toEqual(folderContextFixture.characters)
@@ -173,8 +179,12 @@ for (const theme of ['dark', 'light']) {
     await folderSummary(page).dispatchEvent('contextmenu', { clientX: 100, clientY: 200 })
     await expect(folderMenu(page)).toHaveCount(0)
     await page.evaluate(() => (window as unknown as { completeNewerFolderRead(): void }).completeNewerFolderRead())
-    await expect(page.locator('.character-edit-footer')).toContainText('Current')
-    expect(await folderRaw(page)).toBe(before)
+    await expect(page.locator('#character-status')).toHaveText(t('zh-CN', 'characters.pasted', { name: 'Current · 副本' }))
+    await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+    const saved = JSON.parse((await folderRaw(page))!) as CharacterStorage
+    expect(saved.characters.slice(0, 2)).toEqual(folderContextFixture.characters)
+    expect(saved.characters).toHaveLength(3)
+    expect(saved.characters[2]).toMatchObject({ name: 'Current · 副本', folder: 'other-folder' })
   })
   test(`${theme}: folder Import keeps the existing unavailable provider boundary and dirty Cancel`, async ({ page }) => {
     await setup(page, theme); const before = await folderRaw(page)

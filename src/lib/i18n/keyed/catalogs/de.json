@@ -141,7 +141,7 @@
   "characters.copied": "Charakter kopiert · Mit Strg+V als neuen Charakter einfügen",
   "characters.clipboardEmpty": "Kein GUI-Charakter zum Einfügen in der Zwischenablage",
   "characters.clipboardInvalid": "Ungültiger Charakterinhalt in der Zwischenablage",
-  "characters.pasteReady": "Kopie bereit; zum Hinzufügen zur Liste speichern.",
+  "characters.pasted": "„{name}“ eingefügt",
   "characters.avatarNotice": "Integrierte Porträts dienen nur der Kennzeichnung; persönliche Bilder werden weder gelesen noch hochgeladen",
   "characters.infoUnavailable": "Offizielle Fertigkeitsdetails sind nicht angebunden; fehlende Boni werden nicht abgeleitet.",
   "draftGuard.title": "Ungespeicherte Ausrüstungsänderungen",

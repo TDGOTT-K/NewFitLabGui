@@ -141,7 +141,7 @@
   "characters.copied": "Personnage copié · Ctrl+V pour coller un nouveau personnage",
   "characters.clipboardEmpty": "Aucun personnage GUI à coller",
   "characters.clipboardInvalid": "Contenu du presse-papiers de personnage invalide",
-  "characters.pasteReady": "Copie prête ; enregistrez pour l’ajouter à la liste.",
+  "characters.pasted": "« {name} » collé",
   "characters.avatarNotice": "Les portraits intégrés servent à identifier les personnages ; aucune image personnelle n’est lue ou envoyée",
   "characters.infoUnavailable": "Les détails officiels ne sont pas connectés ; les bonus absents ne sont pas déduits.",
   "draftGuard.title": "Modifications non enregistrées",
