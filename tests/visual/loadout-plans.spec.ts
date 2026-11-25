@@ -710,7 +710,7 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
     const afterBenefits = await planSideEffects(page)
     const { [PLAN_BENEFIT_FLOAT_KEY]: benefitPreferences, ...storage } = afterBenefits.storage
     expect(JSON.parse(benefitPreferences)).toMatchObject({ expanded: false, width: 330, height: null })
-    expect(afterBenefits).toEqual({ ...beforeBenefits, storage })
+    expect({ ...afterBenefits, storage }).toEqual(beforeBenefits)
     await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
     await expect(editor).not.toBeVisible()
     await expect(orb).not.toBeVisible()
