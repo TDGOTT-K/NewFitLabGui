@@ -33,6 +33,11 @@ LOADOUT_CATALOG_PROVENANCE = {
     'indexManifestSha256': '053663989f5c02917327b96825fbeb0b7610fd8a63b982b5716b0b027afb1519',
     'indexSha256': 'a73672fa5526f05d04095674b75d0d06b8763c1b0c542713b834daefee3d71da',
     'buildNumber': 3503375,
+    'projectionSourceSha256': {
+        'nengine_catalog.py': 'fd4a1689f3556e1ca3ff375432a80132fc63ff22b8b1a7047e94e4485c5f2692',
+        'nengine_loadout_catalog.py': 'b1c48d02c0f0998c42a1c91ebad976fd0ca94ca5222239499339ad1a8894d165',
+        'loadout_taxonomy.py': 'c79c5fd832b5aeeefe98314983656663ac5b7ec765c8607623a5981f01565800',
+    },
 }
 
 
@@ -48,7 +53,7 @@ def plain_file(root, relative, limit=-1):
     target = root / relative
     if root not in target.resolve().parents or any(p.is_symlink() or
             getattr(p.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-            for p in [target, *target.parents] if p != root):
+            for p in [target, *target.parents]) or not target.is_file():
         raise ValueError('Public file must be an ordinary confined file')
     with target.open('rb') as stream:
         return stream.read(limit)
@@ -90,7 +95,7 @@ def public_files(root):
 class FixtureApp:
     def __init__(self, root, fixture, run_directory, loadout_catalog=None):
         self.root = root.resolve(strict=True)
-        allowed = [Path(__file__).resolve().parents[1] / 'output', Path('D:/AO-Scratch-NewFitLabGui').resolve()]
+        allowed = [Path(__file__).resolve().parents[1] / 'output', Path('D:/AO-Scratch-NewFitLabGui').absolute()]
         self.run_directory = run_directory.resolve()
         if not any(parent in self.run_directory.parents for parent in allowed) or self.root in self.run_directory.parents:
             raise ValueError('Fresh run directory must be under internal GUI scratch or repository output, outside old source')
