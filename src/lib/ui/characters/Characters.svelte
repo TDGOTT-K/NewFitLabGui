@@ -13,6 +13,7 @@
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
+  import { decodeCharacterClipboard } from '../../characters/clipboard'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, copyProfile, createCharacterDraft, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
   import { mergeFolderPreferences } from '../../characters/folder-preferences'
@@ -32,11 +33,13 @@
     : storageProblem === 'unavailable'
       ? ({ key: 'characters.libraryUnavailable', params: {} } satisfies Message) : null)
   let catalog = $state<SkillCatalog | null>(null)
+  const clipboardSkillIds = $derived(catalog?.source === 'engine' ? new Set(catalog.items.map(skill => skill.typeId)) : null)
   let catalogNotice = $state<Message | null>(null)
   let catalogPending = $state(true)
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
   let folderDraftId: string | null = null
+  let pastePending = false
   let dirty = $state(false)
   let busy = $state(false)
   let adjustPrerequisites = $state(false)
@@ -161,9 +164,10 @@
     return result
   }
   function finish(value: string | boolean | null) { dialog.close(); answer(value) }
-  async function guard() {
+  async function guard(ownsDraft?: () => boolean) {
     if (busy) return false
     if (dirty && !await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
+    if (ownsDraft && !ownsDraft()) return false
     draft = null; folderDraftId = null; dirty = false; status = null; adjustPrerequisites = false; adjustment = null; return true
   }
   function persist(next: CharacterStorage) {
@@ -373,7 +377,7 @@
       else if (command === 'rename' || command === 'delete') await editFolder(target.folder.id, command === 'delete', target)
       else if (command === 'import') { if (await guard() && ownsFolder(target)) await importFromEve(target) }
       else {
-        // This entry reuses the current GUI clipboard format/draft path, not old-format or immediate-Save restoration.
+        // Both clipboard entry points stage a draft for explicit Save.
         const selected = selectedId, owner = draft, ownerContent = JSON.stringify(draft)
         const version = ++editVersion
         let text: string
@@ -424,15 +428,31 @@
     await pasteText(event.clipboardData?.getData('text/plain') ?? '')
   }
   async function pasteText(text: string, target?: OwnedFolderContext) {
-    if (target && !ownsFolder(target)) return
-    let value: { format?: string; version?: number; name?: unknown; profile?: unknown }
-    try { value = JSON.parse(text) }
-    catch { status = { key: 'characters.clipboardEmpty', params: {} } satisfies Message; return }
-    if (!value || value.format !== 'newfitlab-gui-character' || value.version !== 1 || typeof value.name !== 'string' || !value.name.trim() || !validProfile(value.profile)) { status = { key: 'characters.clipboardInvalid', params: {} } satisfies Message; return }
-    if (!await guard()) return
-    if (target && !ownsFolder(target)) return
-    draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+COPY_SUFFIX), profile: copyProfile(value.profile), folder: target?.folder.id ?? '' }; dirty = true; learned = false; search = ''; status = { key: 'characters.pasteReady', params: {} } satisfies Message
-    folderDraftId = target ? draft.id : null
+    if (hidden || view !== 'skills' || busy || pastePending || dialog?.open || (target && !ownsFolder(target))) return
+    const value = decodeCharacterClipboard(text, clipboardSkillIds)
+    if (value.status !== 'valid') {
+      status = value.status === 'catalog-unavailable' ? catalogNotice ?? SKILLS_UNAVAILABLE
+        : value.status === 'empty' ? { key: 'characters.clipboardEmpty', params: {} } satisfies Message
+          : { key: 'characters.clipboardInvalid', params: {} } satisfies Message
+      return
+    }
+    const version = editVersion
+    const ownsDraft = () => version === editVersion && !hidden && view === 'skills' && (!target || ownsFolder(target))
+    pastePending = true
+    try {
+      if (!await guard(ownsDraft) || !ownsDraft()) return
+      draft = {
+        id: crypto.randomUUID(), name: value.name.slice(0, 70) + COPY_SUFFIX,
+        profile: value.profile, folder: target?.folder.id ?? '',
+      }
+      folderDraftId = target ? draft.id : null
+      dirty = true
+      learned = false
+      search = ''
+      status = { key: 'characters.pasteReady', params: {} } satisfies Message
+    } finally {
+      pastePending = false
+    }
   }
   async function switchView(next: 'skills' | 'plans') { if (!busy && await guard()) view = next }
   async function importFromEve(target?: OwnedFolderContext) {
@@ -541,7 +561,7 @@
           {:else}<p class="pilot-empty">{t('characters.empty')}</p>{/each}
           {/if}
         </div>
-        {#if draft}<div class="character-edit-footer"><span>{t('characters.editing', { name: draft.name })}</span><button disabled={busy} onclick={guard}>{t('characters.endEdit')}</button><button id="character-save" disabled={busy} onclick={save}>{t('characters.saveChanges')}</button></div>{/if}
+        {#if draft}<div class="character-edit-footer"><span>{t('characters.editing', { name: draft.name })}</span><button disabled={busy} onclick={() => guard()}>{t('characters.endEdit')}</button><button id="character-save" disabled={busy} onclick={save}>{t('characters.saveChanges')}</button></div>{/if}
         {#if catalog?.source === 'display-fixture' && (draft || current.id !== 'none' || visibleSkills.length > 0)}<small class="source-note">{t('characters.sourceNote')}</small>{/if}
         {#if catalog?.source === 'engine' && !adjustPrerequisites}<small class="source-note">{t('characters.manualNotice')}</small>{/if}
       </div>
