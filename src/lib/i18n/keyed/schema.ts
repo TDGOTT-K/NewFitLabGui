@@ -134,6 +134,7 @@ export interface MessageParams {
   'characters.clear': Record<string, never>
   'characters.clipboardEmpty': Record<string, never>
   'characters.clipboardInvalid': Record<string, never>
+  'characters.clipboardReadFailed': Record<string, never>
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
@@ -147,6 +148,7 @@ export interface MessageParams {
   'characters.defaultFolder': Record<string, never>
   'characters.delete': Record<string, never>
   'characters.deleteFolder': Record<string, never>
+  'characters.deleteFolderAndUngroup': Record<string, never>
   'characters.deleteFolderPrompt': Record<string, never>
   'characters.deletePrompt': { name: string | number }
   'characters.deleted': Record<string, never>
@@ -160,6 +162,7 @@ export interface MessageParams {
   'characters.empty': Record<string, never>
   'characters.endEdit': Record<string, never>
   'characters.folderName': Record<string, never>
+  'characters.folderPaste': Record<string, never>
   'characters.groupCount': { count: number }
   'characters.groupPoints': { points: string | number }
   'characters.import': Record<string, never>
@@ -183,6 +186,7 @@ export interface MessageParams {
   'characters.name': Record<string, never>
   'characters.newCustom': Record<string, never>
   'characters.newFolder': Record<string, never>
+  'characters.newHere': Record<string, never>
   'characters.newTitle': Record<string, never>
   'characters.none': Record<string, never>
   'characters.pasteReady': Record<string, never>

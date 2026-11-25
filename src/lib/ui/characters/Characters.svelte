@@ -14,8 +14,11 @@
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
-  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, createCharacterDraft, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, copyProfile, createCharacterDraft, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
   import { mergeFolderPreferences } from '../../characters/folder-preferences'
+  import { captureFolderContext, folderContextMatches, characterMenuPosition, type FolderContext } from '../../characters/folder-context'
+
+  type OwnedFolderContext = FolderContext & { epoch: number }
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -33,6 +36,7 @@
   let catalogPending = $state(true)
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
+  let folderDraftId: string | null = null
   let dirty = $state(false)
   let busy = $state(false)
   let adjustPrerequisites = $state(false)
@@ -47,7 +51,10 @@
   let groupPoints = $state<Record<string, number | null>>({})
   let preview = $state<{ typeId: number; level: number } | null>(null)
   let openGroups = $state<string[]>([])
-  let menu = $state<{ character?: GuiCharacter; x: number; y: number } | null>(null)
+  let menu = $state<{ character?: GuiCharacter; folderId?: string; target?: OwnedFolderContext | null; anchor?: HTMLElement; x: number; y: number } | null>(null)
+  let menuElement = $state<HTMLDivElement | null>(null)
+  let menuEpoch = 0
+  let folderOwnerEpoch = 0
   let dialog: HTMLDialogElement
   let dialogTitle = $state<Message>({ key: 'characters.confirm', params: {} })
   let dialogMessage = $state<Message>({ key: 'characters.confirm', params: {} })
@@ -157,7 +164,7 @@
   async function guard() {
     if (busy) return false
     if (dirty && !await ask({ key: 'characters.discardTitle', params: {} } satisfies Message, { key: 'characters.discardPrompt', params: {} } satisfies Message, null, { key: 'characters.discard', params: {} } satisfies Message)) return false
-    draft = null; dirty = false; status = null; adjustPrerequisites = false; adjustment = null; return true
+    draft = null; folderDraftId = null; dirty = false; status = null; adjustPrerequisites = false; adjustment = null; return true
   }
   function persist(next: CharacterStorage) {
     // Keep a failed initial read blocked for this page lifetime. Navigation and
@@ -207,12 +214,16 @@
     selectedId = c.id; skillSearch = ''; learned = true
     roster?.focus({ preventScroll: true })
   }
-  async function create(copy?: GuiCharacter) {
+  async function create(copy?: GuiCharacter, target?: OwnedFolderContext) {
+    if (target && !ownsFolder(target)) return
     if (!await guard()) return
+    if (target && !ownsFolder(target)) return
     const selected = current
     const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, copy ? { key: 'characters.copyName', params: {} } satisfies Message : { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name !== 'string') return
-    draft = createCharacterDraft(crypto.randomUUID(), name, selected, copy)
+    if (target && !ownsFolder(target)) return
+    draft = createCharacterDraft(crypto.randomUUID(), name, selected, copy, target?.folder.id)
+    folderDraftId = target ? draft.id : null
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
   }
   async function edit(c: GuiCharacter) {
@@ -221,10 +232,14 @@
   }
   function save() {
     if (!draft || busy) return
+    if (draft.id === folderDraftId && !captureFolder(draft.folder)) {
+      status = { key: 'characters.storageFailed', params: {} } satisfies Message
+      return
+    }
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     const exists = data.characters.some(c => c.id === saved.id)
     if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
-    selectedId = saved.id; draft = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
+    selectedId = saved.id; draft = null; folderDraftId = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
     adjustPrerequisites = false; adjustment = null
   }
   async function rename(c: GuiCharacter) {
@@ -240,11 +255,14 @@
     const name = await ask({ key: 'characters.newFolder', params: {} } satisfies Message, { key: 'characters.folderName', params: {} } satisfies Message, '', { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name === 'string') persist({ ...data, folders: [...data.folders, { id: crypto.randomUUID(), name: name.slice(0,40) }] })
   }
-  async function editFolder(id: string, deleting = false) {
+  async function editFolder(id: string, deleting = false, target?: OwnedFolderContext) {
+    if (target && !ownsFolder(target)) return
     const f = data.folders.find(f => f.id === id)
     if (!f || !await guard()) return
+    if (target && !ownsFolder(target)) return
     const result = await ask(deleting ? { key: 'characters.deleteFolder', params: {} } satisfies Message : { key: 'characters.renameFolder', params: {} } satisfies Message, deleting ? { key: 'characters.deleteFolderPrompt', params: {} } satisfies Message : { key: 'characters.folderName', params: {} } satisfies Message, deleting ? null : f.name)
     if (!result) return
+    if (target && !ownsFolder(target)) return
     persist({ folders: deleting ? data.folders.filter(f => f.id !== id) : data.folders.map(f => f.id === id ? { ...f, name: String(result).slice(0,40) } : f),
       characters: deleting ? data.characters.map(c => c.folder === id ? { ...c, folder: '' } : c) : data.characters })
   }
@@ -292,9 +310,99 @@
       if (version === editVersion) busy = false
     }
   }
-  function context(event: MouseEvent, character?: GuiCharacter) {
-    event.preventDefault(); menu = { character, x: Math.max(8,Math.min(event.clientX, innerWidth-220)), y: Math.max(8,Math.min(event.clientY,innerHeight-350)) }
+  function ownsFolder(target: OwnedFolderContext) {
+    if (target.epoch !== folderOwnerEpoch || hidden || view !== 'skills' || busy || dialog?.open) return false
+    try {
+      if (!storageProblem && folderContextMatches(target, data, storage.getItem(CHARACTER_KEY))) return true
+    } catch { /* A denied getter cannot grant permission to overwrite the roster. */ }
+    status = { key: 'characters.storageFailed', params: {} } satisfies Message
+    return false
   }
+  function captureFolder(id: string): OwnedFolderContext | null {
+    if (storageProblem) return null
+    try {
+      const target = captureFolderContext(data, id, storage.getItem(CHARACTER_KEY))
+      return target && { ...target, epoch: folderOwnerEpoch }
+    } catch { return null }
+  }
+  function closeMenu(focus = false) {
+    if (!menu) return
+    const anchor = menu?.anchor
+    menuEpoch++
+    menu = null
+    if (focus && anchor?.isConnected) anchor.focus({ preventScroll: true })
+  }
+  function context(event: MouseEvent, character?: GuiCharacter) {
+    event.preventDefault()
+    menu = { character, x: Math.max(8,Math.min(event.clientX, innerWidth-220)), y: Math.max(8,Math.min(event.clientY,innerHeight-350)) }
+  }
+  async function openFolderContext(event: MouseEvent | KeyboardEvent, folderId: string) {
+    event.preventDefault(); event.stopPropagation()
+    if (hidden || view !== 'skills' || busy || dialog?.open) return
+    if (!data.folders.some(folder => folder.id === folderId)) { closeMenu(); return }
+    const anchor = event.currentTarget as HTMLElement, rect = anchor.getBoundingClientRect()
+    const epoch = ++menuEpoch
+    const pointer = event instanceof MouseEvent
+    const opened = { folderId, target: captureFolder(folderId), anchor, x: pointer ? event.clientX : rect.left, y: pointer ? event.clientY : rect.bottom }
+    menu = opened
+    await tick()
+    if (epoch !== menuEpoch || menu?.anchor !== anchor || !menuElement || !anchor.isConnected) return
+    Object.assign(menu, characterMenuPosition(opened.x, opened.y, menuElement.offsetWidth, menuElement.offsetHeight, innerWidth, innerHeight))
+    const first = menuElement.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? menuElement
+    first.focus({ preventScroll: true })
+  }
+  function menuKeys(event: KeyboardEvent) {
+    if (!menu?.folderId || !menuElement || event.isComposing) return
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); return }
+    if (event.key === 'Tab') { closeMenu(true); return }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault(); event.stopPropagation()
+    const buttons = [...menuElement.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    if (!buttons.length) return
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next]?.focus()
+  }
+  async function folderCommand(command: 'paste' | 'new' | 'import' | 'rename' | 'delete') {
+    const target = menu?.target, anchor = menu?.anchor
+    closeMenu(true)
+    const epoch = menuEpoch
+    if (!target || !ownsFolder(target)) return
+    try {
+      if (command === 'new') await create(undefined, target)
+      else if (command === 'rename' || command === 'delete') await editFolder(target.folder.id, command === 'delete', target)
+      else if (command === 'import') { if (await guard() && ownsFolder(target)) await importFromEve(target) }
+      else {
+        // This entry reuses the current GUI clipboard format/draft path, not old-format or immediate-Save restoration.
+        const selected = selectedId, owner = draft, ownerContent = JSON.stringify(draft)
+        const version = ++editVersion
+        let text: string
+        busy = true
+        try { text = await navigator.clipboard.readText() }
+        catch {
+          if (version === editVersion && target.epoch === folderOwnerEpoch && !hidden && view === 'skills') {
+            status = { key: 'characters.clipboardReadFailed', params: {} } satisfies Message
+          }
+          return
+        } finally {
+          if (version === editVersion) busy = false
+        }
+        if (version !== editVersion || selectedId !== selected || draft !== owner ||
+          JSON.stringify(draft) !== ownerContent || !ownsFolder(target)) return
+        await pasteText(text, target)
+      }
+    } finally {
+      const active = document.activeElement
+      if (target.epoch === folderOwnerEpoch && epoch === menuEpoch && !hidden && view === 'skills' && !dialog?.open && anchor?.isConnected &&
+        (active === document.body || active === anchor || !!active && dialog?.contains(active))) anchor.focus({ preventScroll: true })
+    }
+  }
+  $effect(() => {
+    if (hidden || view !== 'skills') {
+      folderOwnerEpoch++
+      if (menu?.folderId) closeMenu()
+    }
+  })
   function keys(event: KeyboardEvent) {
     const rows = [...roster.querySelectorAll<HTMLButtonElement>('.character-person')]
     const index = rows.findIndex(row => row.dataset.id === selectedId)
@@ -313,17 +421,24 @@
   async function paste(event: ClipboardEvent) {
     if ((event.target as Element).closest('input')) return
     event.preventDefault()
+    await pasteText(event.clipboardData?.getData('text/plain') ?? '')
+  }
+  async function pasteText(text: string, target?: OwnedFolderContext) {
+    if (target && !ownsFolder(target)) return
     let value: { format?: string; version?: number; name?: unknown; profile?: unknown }
-    try { value = JSON.parse(event.clipboardData?.getData('text/plain') ?? '') }
+    try { value = JSON.parse(text) }
     catch { status = { key: 'characters.clipboardEmpty', params: {} } satisfies Message; return }
     if (!value || value.format !== 'newfitlab-gui-character' || value.version !== 1 || typeof value.name !== 'string' || !value.name.trim() || !validProfile(value.profile)) { status = { key: 'characters.clipboardInvalid', params: {} } satisfies Message; return }
     if (!await guard()) return
-    draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+COPY_SUFFIX), profile: copyProfile(value.profile), folder: '' }; dirty = true; learned = false; search = ''; status = { key: 'characters.pasteReady', params: {} } satisfies Message
+    if (target && !ownsFolder(target)) return
+    draft = { id: crypto.randomUUID(), name: (value.name.slice(0,70)+COPY_SUFFIX), profile: copyProfile(value.profile), folder: target?.folder.id ?? '' }; dirty = true; learned = false; search = ''; status = { key: 'characters.pasteReady', params: {} } satisfies Message
+    folderDraftId = target ? draft.id : null
   }
   async function switchView(next: 'skills' | 'plans') { if (!busy && await guard()) view = next }
-  async function importFromEve() {
+  async function importFromEve(target?: OwnedFolderContext) {
     menu = null
     const result = await providerClient.sso()
+    if (target && !ownsFolder(target)) return
     status = accountDiagnostic(result.reason === 'PROVIDER_UNAVAILABLE' ? 'PROVIDER_UNAVAILABLE' : 'HOST_UNAVAILABLE')!
   }
   function showAvatarNotice() { status = { key: 'characters.avatarNotice', params: {} } satisfies Message }
@@ -336,7 +451,17 @@
   }
 </script>
 
-<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') { menu = null; cancelDrag() } }} ondragend={cancelDrag} onblur={cancelDrag} onhashchange={cancelDrag} />
+<svelte:window
+  onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) closeMenu() }}
+  onkeydown={(event) => { if (event.key === 'Escape') { if (!dialog?.open) closeMenu(!!menu?.folderId); cancelDrag() } }}
+  onkeyupcapture={(event) => {
+    // Chromium can emit its own contextmenu on key release after focus moves.
+    if (!event.isComposing && event.key === 'ContextMenu' && menu?.folderId) event.preventDefault()
+  }}
+  ondragend={cancelDrag}
+  onblur={() => { cancelDrag(); if (menu?.folderId) closeMenu() }}
+  onhashchange={() => { folderOwnerEpoch++; cancelDrag(); if (menu?.folderId) closeMenu() }}
+/>
 <main id="characters-page" {hidden}>
   <div class="character-heading"><div><small>{t('characters.kicker')}</small>{#if !hidden}<h1>{t('shell.characters')}</h1>{/if}</div></div>
   {#if storageError}<p id="character-storage-error" role="alert">{renderMessage(storageError)}</p>{/if}
@@ -353,8 +478,13 @@
           {#if people.some(c => c.folder === f.id && matches(c, f.name)) || f.name.includes(search)}
             <!-- Old search redraws the result tree, restoring preferences after temporary search toggles. -->
             {#key search}
-            <details class="character-folder" open={!!search.trim() || f.open !== false} ontoggle={(event) => toggleFolder(f.id, event.currentTarget)}>
-              <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? t('characters.defaultFolder') : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
+            <details class="character-folder" data-folder-id={f.id} open={!!search.trim() || f.open !== false} ontoggle={(event) => toggleFolder(f.id, event.currentTarget)}>
+              <summary aria-haspopup={f.id !== 'default' ? 'menu' : undefined}
+                oncontextmenu={(event) => { if (f.id !== 'default') void openFolderContext(event, f.id) }}
+                onkeydown={(event) => {
+                  if (f.id !== 'default' && !event.isComposing &&
+                    (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) void openFolderContext(event, f.id)
+                }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? t('characters.defaultFolder') : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
               {#each people.filter(c => c.folder === f.id && matches(c,f.name)) as c (c.id)}{@render row(c)}{/each}
               {#if f.id !== 'default'}<div class="folder-actions"><button onclick={() => editFolder(f.id)}>{t('characters.renameFolder')}</button><button onclick={() => editFolder(f.id,true)}>{t('characters.deleteFolder')}</button></div>{/if}
             </details>
@@ -436,14 +566,20 @@
   </button>
 {/snippet}
 {#if menu}
-  <div class="character-context-menu" role="menu" aria-label={t('characters.menu')} style:left={pixels(menu.x)} style:top={pixels(menu.y)}>
-    {#if menu.character}{@const c = menu.character}
+  <div class="character-context-menu" bind:this={menuElement} role="menu" tabindex="-1" onkeydown={menuKeys} aria-label={t('characters.menu')} data-folder-target={menu.folderId} style:left={pixels(menu.x)} style:top={pixels(menu.y)}>
+    {#if menu.folderId}
+      <button role="menuitem" disabled={busy || !!storageProblem || !menu.target} onclick={() => folderCommand('paste')}>{t('characters.folderPaste')}</button>
+      <button role="menuitem" disabled={busy || !!storageProblem || !menu.target} onclick={() => folderCommand('new')}>{t('characters.newHere')}</button>
+      <button role="menuitem" disabled={busy || !!storageProblem || !menu.target} onclick={() => folderCommand('import')}>{t('characters.import')}</button>
+      <button role="menuitem" disabled={busy || !!storageProblem || !menu.target} onclick={() => folderCommand('rename')}>{t('characters.renameFolder')}</button>
+      <button role="menuitem" disabled={busy || !!storageProblem || !menu.target} onclick={() => folderCommand('delete')}>{t('characters.deleteFolderAndUngroup')}</button>
+    {:else if menu.character}{@const c = menu.character}
       <button role="menuitem" disabled={builtin(c)} onclick={() => rename(c)}>{t('characters.rename')}</button><button role="menuitem" onclick={() => create(c)}>{t('characters.copyAction')}</button><button role="menuitem" disabled={builtin(c)} onclick={() => edit(c)}>{t('characters.edit')}</button><button role="menuitem" disabled={builtin(c)} onclick={() => remove(c)}>{t('characters.delete')}</button>
       {#if !builtin(c)}<button role="menuitem" onclick={() => move(c,'')}>{t('characters.moveRoot')}</button>{#each data.folders as f}<button role="menuitem" onclick={() => move(c,f.id)}>{t('characters.moveFolder', { name: f.name })}</button>{/each}{/if}
-    {:else}<button role="menuitem" onclick={() => create()}>{t('characters.newCustom')}</button><button role="menuitem" onclick={folder}>{t('characters.newFolder')}</button><button role="menuitem" onclick={importFromEve}>{t('characters.import')}</button>{/if}
+    {:else}<button role="menuitem" onclick={() => create()}>{t('characters.newCustom')}</button><button role="menuitem" onclick={folder}>{t('characters.newFolder')}</button><button role="menuitem" onclick={() => importFromEve()}>{t('characters.import')}</button>{/if}
   </div>
 {/if}
-<dialog class="character-action-dialog" bind:this={dialog} oncancel={() => answer(null)}>
+<dialog class="character-action-dialog" bind:this={dialog} oncancel={(event) => { event.preventDefault(); finish(null) }}>
   <form onsubmit={(event) => { event.preventDefault(); if (dialogValue !== null && !dialogValue.trim()) return; finish(dialogValue === null ? true : dialogValue.trim()) }}>
     <div class="flow-head"><b>{renderMessage(dialogTitle)}</b><button type="button" aria-label={t('workbenchTitle.close')} onclick={() => finish(null)}>×</button></div><div class="flow-body"><p>{renderMessage(dialogMessage)}</p>
       {#if dialogValue !== null}<input aria-label={t('characters.name')} maxlength="80" required bind:value={dialogValue} />{/if}
