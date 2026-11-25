@@ -500,6 +500,10 @@ export interface MessageParams {
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
+  'loadouts.benefitsShort': Record<string, never>
+  'loadouts.benefitsSummary': Record<string, never>
+  'loadouts.benefitsTitle': Record<string, never>
+  'loadouts.benefitsUnavailable': Record<string, never>
   'loadouts.booster': Record<string, never>
   'loadouts.calculationPilot': Record<string, never>
   'loadouts.chooseKind': { kind: string | number }
@@ -514,6 +518,7 @@ export interface MessageParams {
   'loadouts.clipboardUnavailable': Record<string, never>
   'loadouts.clipboardUnsaved': Record<string, never>
   'loadouts.clipboardWriteFailed': Record<string, never>
+  'loadouts.collapseBenefits': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.copyUnavailable': Record<string, never>
   'loadouts.copyUnsaved': Record<string, never>
@@ -540,6 +545,7 @@ export interface MessageParams {
   'loadouts.empty': Record<string, never>
   'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.expandBenefits': Record<string, never>
   'loadouts.folderActions': Record<string, never>
   'loadouts.folderInvalid': Record<string, never>
   'loadouts.folderWriteFailed': Record<string, never>

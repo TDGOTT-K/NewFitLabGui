@@ -34,6 +34,7 @@
   import type { SessionCommitResult } from '../../loadouts/session'
   import { clampWorkspaceSize, DEFAULT_PLAN_WORKSPACE_SIZE, readWorkspaceSize, workspaceSizeBounds, writeWorkspaceSize,
     type WorkspaceAxis, type WorkspaceSize } from '../../loadouts/workspace-size'
+  import PlanBenefitFloat from './PlanBenefitFloat.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const workspaceId = $props.id()
@@ -1250,6 +1251,8 @@
 <dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
 </dialog>
+<!-- Keep the floating entry after the menus so reverse tabbing returns to the More button. -->
+<PlanBenefitFloat visible={active && !!editor.plan} />
 
 <style>
   /* The active plan manager places the library above the two working panes (old style.css:542–559, 566–567). */

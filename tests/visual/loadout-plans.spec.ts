@@ -697,8 +697,19 @@ test('real Electron loadout close consent cancels, explicitly saves the independ
     const calculationPilot = editor.getByRole('combobox', { name: t('en', 'loadouts.calculationPilot'), exact: true })
     await calculationPilot.focus(); await calculationPilot.selectOption('roster:native-plan-pilot')
     const pilot = { name: 'Native calculation snapshot', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } }
+    const orb = editor.locator('.plan-affix-orb'), benefitPanel = editor.locator('.plan-affixes')
+    const beforeBenefits = await planSideEffects(page)
+    await orb.click()
+    await expect(benefitPanel).toBeVisible()
+    await benefitPanel.focus()
+    await benefitPanel.press('Escape')
+    await expect(benefitPanel).not.toBeVisible()
+    await expect(orb).toBeFocused()
+    await expect(editor).toBeVisible()
+    expect(await planSideEffects(page)).toEqual(beforeBenefits)
     await editor.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true }).click()
     await expect(editor).not.toBeVisible()
+    await expect(orb).not.toBeVisible()
     // Native picker entry keeps the independent draft before the original
     // native-close consent assertions below. This is not real-Host proof.
     const appliedBeforePicker = await planSideEffects(page)
