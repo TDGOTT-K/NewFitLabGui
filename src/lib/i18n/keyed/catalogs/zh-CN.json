@@ -866,6 +866,8 @@
   "loadouts.benefitsTitle": "方案加成",
   "loadouts.benefitsSummary": "方案效果汇总",
   "loadouts.benefitsUnavailable": "方案加成暂不可用。",
+  "loadouts.resetBenefitPanelSize": "恢复默认面板大小",
+  "loadouts.resizeBenefitPanel": "调整面板大小，使用方向键",
   "derived.capacitor": "本舰模块负载电容",
   "derived.usage": "模块耗电",
   "derived.subtotal": "已知耗电小计（不完整）",

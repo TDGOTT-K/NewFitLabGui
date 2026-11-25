@@ -866,6 +866,8 @@
   "loadouts.benefitsTitle": "Plan benefits",
   "loadouts.benefitsSummary": "Plan effects summary",
   "loadouts.benefitsUnavailable": "Plan benefits are unavailable.",
+  "loadouts.resetBenefitPanelSize": "Reset benefit panel size",
+  "loadouts.resizeBenefitPanel": "Resize benefit panel with arrow keys",
   "derived.capacitor": "Own-load capacitor",
   "derived.usage": "Module usage",
   "derived.subtotal": "Known usage subtotal (incomplete)",
