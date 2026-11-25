@@ -1,4 +1,6 @@
 {
+  "loadouts.resizeLibrary": "Ajuster la hauteur de la bibliothèque de plans",
+  "loadouts.resizeBrowser": "Ajuster la largeur du navigateur d’objets",
   "loadouts.setTitle": "{name} · Ensemble de six",
   "loadouts.setsLoading": "Chargement des ensembles d’implants…",
   "loadouts.setsUnavailable": "Ensembles indisponibles : catalogue d’implants complet et vérifiable requis.",

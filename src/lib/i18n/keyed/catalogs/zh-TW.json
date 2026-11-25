@@ -1,4 +1,6 @@
 {
+  "loadouts.resizeLibrary": "調整方案庫高度",
+  "loadouts.resizeBrowser": "調整物品瀏覽器寬度",
   "loadouts.setTitle": "{name} · 六件套",
   "loadouts.setsLoading": "套裝目錄加載中…",
   "loadouts.setsUnavailable": "套裝不可用：需要完整且可驗證的植入體目錄。",

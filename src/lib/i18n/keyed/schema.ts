@@ -551,6 +551,8 @@ export interface MessageParams {
   'loadouts.noMatchingPlans': Record<string, never>
   'loadouts.pilotChanged': Record<string, never>
   'loadouts.remove': { typeId: string | number }
+  'loadouts.resizeBrowser': Record<string, never>
+  'loadouts.resizeLibrary': Record<string, never>
   'loadouts.restorePrompt': { name: string | number }
   'loadouts.restoreSaved': Record<string, never>
   'loadouts.restored': Record<string, never>

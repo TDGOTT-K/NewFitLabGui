@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { CatalogQuery } from '../../src/lib/catalog/types'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { PLAN_WORKSPACE_SIZE_KEY } from '../../src/lib/loadouts/workspace-size'
 
 type Surface = 'characters' | 'fitting'
 type Theme = 'dark' | 'light'
@@ -11,7 +12,7 @@ const plans = Array.from({ length: 48 }, (_, index) => ({
   items: [],
 }))
 const library = JSON.stringify({ version: 1, revision: 7, plans })
-const viewports = [[1440, 900, 280], [1000, 720, 260], [640, 620, 200], [420, 600, 0]] as const
+const viewports = [[1440, 900], [1000, 720], [640, 620], [420, 600]] as const
 
 async function prepare(page: Page, surface: Surface, theme: Theme, corrupt = false) {
   await page.addInitScript(({ key, library, theme }) => {
@@ -68,6 +69,7 @@ async function geometry(root: Locator) {
     }
     return {
       frame: box(node), band: box(library), browser: box(browser), editor: box(editor), body: box(body), search: box(search),
+      clientWidth: node.clientWidth, clientHeight: node.clientHeight, headHeight: head.offsetHeight,
       density: {
         display: layout.display, span: band.gridColumn, libraryPadding: band.padding,
         headerPadding: getComputedStyle(head).padding, headerGap: getComputedStyle(head).gap,
@@ -103,26 +105,39 @@ for (const surface of ['characters', 'fitting'] as const) for (const theme of ['
     await expect(catalog).toHaveCount(35)
 
     // Match the measured public layout dimensions within each current surface's own frame.
-    for (const [width, height, browserWidth] of viewports) {
+    for (const [width, height] of viewports) {
       await page.setViewportSize({ width, height })
-      const { frame, band, body, browser, editor, search, density, visibleRows, listScrolls, horizontalOverflow } = await geometry(root)
+      const heightHandle = root.getByRole('separator', { name: t('zh-CN', 'loadouts.resizeLibrary') })
+      const widthHandle = root.getByRole('separator', { name: t('zh-CN', 'loadouts.resizeBrowser') })
+      await expect.poll(async () => {
+        const { clientHeight, headHeight, body, browser, band, clientWidth } = await geometry(root)
+        return { height: body.height - Math.min(205, Math.max(100, clientHeight - headHeight - 220)),
+          width: browser.width - (width <= 500 ? band.width : Math.min(260, Math.max(160, clientWidth - 300))) }
+      }).toEqual({ height: 0, width: 0 })
+      const { frame, band, browser, editor, search, density, visibleRows, listScrolls, horizontalOverflow } = await geometry(root)
       expect(density).toEqual({
         display: 'grid', span: '1 / -1', libraryPadding: '0px', headerPadding: '8px 12px', headerGap: '12px',
         bodyPadding: '0px 12px 10px', bodyGap: '7px', direction: 'column', searchPadding: '7px', searchFont: '11px',
         rowPadding: '5px 9px', rowFont: '11px', nameOverflow: 'ellipsis', nameWhiteSpace: 'nowrap',
       })
-      expect(body.height).toBe(height <= 720 ? 160 : 205)
+      const heightBox = (await heightHandle.boundingBox())!
+      expect(heightBox.height).toBe(8)
+      expect(heightBox.y + 4).toBeCloseTo(band.bottom, 1)
       if (width === 1440) expect(band.height).toBe(256)
       expect(search.width).toBe(240)
       expect(band.x).toBeCloseTo(frame.x + 1, 1)
       expect(band.width).toBeCloseTo(frame.width - 2, 1)
       expect(browser.top).toBeCloseTo(band.bottom, 1)
       expect(editor.bottom).toBeCloseTo(frame.bottom - 1, 1)
-      if (browserWidth) {
-        expect(browser.width).toBe(browserWidth)
+      if (width > 500) {
+        const widthBox = (await widthHandle.boundingBox())!
+        expect(widthBox.y).toBeCloseTo(band.bottom, 1)
+        expect(widthBox.width).toBe(8)
+        expect(widthBox.x + 4).toBeCloseTo(browser.right, 1)
         expect(browser.right).toBeCloseTo(editor.left, 1)
         expect(browser.top).toBeCloseTo(editor.top, 1)
       } else {
+        await expect(widthHandle).toBeHidden()
         expect(browser.width).toBeCloseTo(band.width, 1)
         expect(browser.bottom).toBeCloseTo(editor.top, 1)
       }
@@ -165,6 +180,140 @@ for (const surface of ['characters', 'fitting'] as const) for (const theme of ['
     expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(library)
   })
 }
+
+const sizeBytes = (page: Page) => page.evaluate(key => localStorage.getItem(key), PLAN_WORKSPACE_SIZE_KEY)
+const heightSplitter = (root: Locator) => root.getByRole('separator', { name: t('zh-CN', 'loadouts.resizeLibrary') })
+const widthSplitter = (root: Locator) => root.getByRole('separator', { name: t('zh-CN', 'loadouts.resizeBrowser') })
+const expectSize = async (root: Locator, width: number, height: number) => {
+  await expect(widthSplitter(root)).toHaveAttribute('aria-valuenow', String(width))
+  await expect(heightSplitter(root)).toHaveAttribute('aria-valuenow', String(height))
+}
+
+test('splitter pointer, cancellation, keyboard and independent resets preserve the fitting draft', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  const root = await prepare(page, 'fitting', 'dark')
+  const width = widthSplitter(root), height = heightSplitter(root)
+  await expect(width).toHaveAttribute('aria-orientation', 'vertical')
+  await expect(height).toHaveAttribute('aria-orientation', 'horizontal')
+  await expectSize(root, 260, 205)
+  await root.getByRole('button', { name: t('zh-CN', 'loadouts.editName'), exact: true }).click()
+  await root.locator('.plan-name-input').fill('Unsaved splitter fixture')
+  await root.locator('.plan-name-input').press('Enter')
+  const before = await retainedInput(page)
+
+  const bounds = (await width.boundingBox())!
+  const x = bounds.x + 4, y = bounds.y + 20
+  await page.mouse.move(x, y)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(x + 20, y)
+  await page.mouse.up({ button: 'right' })
+  expect(await sizeBytes(page)).toBeNull()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y + 30, { steps: 3 })
+  await expectSize(root, 300, 205)
+  await expect(width).toHaveAttribute('data-dragging', 'width')
+  await expect(width).toBeFocused()
+  expect(await sizeBytes(page)).toBeNull()
+  await page.mouse.up()
+  await expect(width).not.toHaveAttribute('data-dragging')
+  expect(JSON.parse((await sizeBytes(page))!)).toEqual({ width: 300, height: 205 })
+
+  await height.evaluate(element => element.addEventListener('pointerdown', event => {
+    element.dataset.testPointer = String((event as PointerEvent).pointerId)
+  }, { once: true }))
+  const band = (await height.boundingBox())!
+  await page.mouse.move(band.x + 70, band.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(band.x + 91, band.y - 16, { steps: 3 })
+  await expectSize(root, 300, 185)
+  await height.evaluate(element => {
+    const pointerId = Number(element.dataset.testPointer)
+    if (!element.hasPointerCapture(pointerId)) throw new Error('pointer capture was not held')
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }))
+    if (element.hasPointerCapture(pointerId)) throw new Error('pointercancel did not release capture')
+  })
+  await page.mouse.move(band.x + 100, band.y - 16)
+  await expect(height).not.toHaveAttribute('data-dragging')
+  expect(JSON.parse((await sizeBytes(page))!)).toEqual({ width: 300, height: 185 })
+  await page.mouse.up()
+
+  await height.press('ArrowRight')
+  await expectSize(root, 300, 185)
+  await height.press('Shift+ArrowDown')
+  await width.press('ArrowLeft')
+  await expectSize(root, 290, 215)
+  await width.dblclick()
+  await expectSize(root, 260, 215)
+  await height.press('ArrowUp')
+  await width.press('Shift+ArrowRight')
+  await height.press('ArrowUp')
+  await expectSize(root, 290, 195)
+  await height.dblclick()
+  await expectSize(root, 290, 205)
+  expect(JSON.parse((await sizeBytes(page))!)).toEqual({ width: 290, height: 205 })
+  expect(await retainedInput(page)).toBe(before)
+})
+
+test('splitter preferences survive clamping, hidden measurement and cross-editor reentry', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  const root = await prepare(page, 'characters', 'light'), body = root.locator('.plan-library-body')
+  await widthSplitter(root).press('Shift+ArrowRight')
+  await heightSplitter(root).press('Shift+ArrowDown')
+  await expectSize(root, 290, 235)
+  const raw = await sizeBytes(page), before = await retainedInput(page)
+  await page.setViewportSize({ width: 520, height: 460 })
+  for (const handle of [heightSplitter(root), widthSplitter(root)]) {
+    await expect.poll(() => handle.evaluate(node => node.getAttribute('aria-valuenow') === node.getAttribute('aria-valuemax'))).toBe(true)
+  }
+  await body.evaluate(node => { (node as HTMLElement).hidden = true })
+  await expect(heightSplitter(root)).toBeHidden()
+  await expect(widthSplitter(root)).toBeVisible()
+  await root.evaluate(node => { node.style.display = 'none' })
+  await expect(widthSplitter(root)).toBeHidden()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await root.evaluate(node => { node.style.removeProperty('display') })
+  await body.evaluate(node => { (node as HTMLElement).hidden = false })
+  await expectSize(root, 290, 235)
+  expect(await sizeBytes(page)).toBe(raw)
+  expect(await retainedInput(page)).toBe(before)
+
+  await page.locator('header a[href="#fitting"]').click()
+  await page.locator('#implant-config').click()
+  await page.locator('#plan-picker .loadout-manage').click()
+  const fitting = page.locator('.loadout-dialog .loadout-plans')
+  await expectSize(fitting, 290, 235)
+  await widthSplitter(fitting).press('ArrowRight')
+  await page.locator('.loadout-dialog').getByRole('button', { name: t('zh-CN', 'workbenchTitle.close'), exact: true }).click()
+  await page.locator('header a[href="#characters"]').click()
+  await page.locator('#plans-tab').click()
+  await expectSize(root, 300, 235)
+  expect(await retainedInput(page)).toBe(before)
+})
+
+test('splitter storage failures leave the library usable and preserve original bytes', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new')
+  await page.addInitScript(sizeKey => {
+    localStorage.setItem(sizeKey, '{corrupt synthetic workspace size')
+    const set = Storage.prototype.setItem, get = Storage.prototype.getItem
+    Storage.prototype.getItem = function(key) {
+      if (key === sizeKey) throw new Error('synthetic read failure')
+      return get.call(this, key)
+    }
+    Storage.prototype.setItem = function(key, value) {
+      if (key === sizeKey) throw new Error('synthetic write failure')
+      return set.call(this, key, value)
+    }
+  }, PLAN_WORKSPACE_SIZE_KEY)
+  const root = await prepare(page, 'characters', 'dark')
+  await expectSize(root, 260, 205)
+  await widthSplitter(root).press('ArrowRight')
+  await expectSize(root, 270, 205)
+  expect(await page.evaluate(key => localStorage[key], PLAN_WORKSPACE_SIZE_KEY)).toBe('{corrupt synthetic workspace size')
+  await root.locator('[data-plan-id="placement-1"]').click()
+  await expect(root.locator('.plan-name-heading')).toHaveText('Placement 01')
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(library)
+})
 
 for (const surface of ['characters', 'fitting'] as const) {
   test(`plan library and catalog errors remain visible in the separate ${surface} panes`, async ({ page }, info) => {

@@ -1,4 +1,6 @@
 {
+  "loadouts.resizeLibrary": "Höhe der Planbibliothek ändern",
+  "loadouts.resizeBrowser": "Breite des Objektbrowsers ändern",
   "loadouts.setTitle": "{name} · Sechsteiliges Set",
   "loadouts.setsLoading": "Implantatsets werden geladen…",
   "loadouts.setsUnavailable": "Sets nicht verfügbar: vollständiger, überprüfbarer Implantatkatalog erforderlich.",
