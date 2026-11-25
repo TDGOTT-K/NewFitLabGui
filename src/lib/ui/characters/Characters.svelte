@@ -14,7 +14,7 @@
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
-  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, createCharacterDraft, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
   import { mergeFolderPreferences } from '../../characters/folder-preferences'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
@@ -209,9 +209,10 @@
   }
   async function create(copy?: GuiCharacter) {
     if (!await guard()) return
+    const selected = current
     const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, copy ? { key: 'characters.copyName', params: {} } satisfies Message : { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name !== 'string') return
-    draft = { id: crypto.randomUUID(), name, folder: copy && !builtin(copy) ? copy.folder : '', profile: copyProfile(copy?.profile ?? NO_SKILLS) }
+    draft = createCharacterDraft(crypto.randomUUID(), name, selected, copy)
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
   }
   async function edit(c: GuiCharacter) {
