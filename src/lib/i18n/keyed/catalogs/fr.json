@@ -866,6 +866,8 @@
   "loadouts.benefitsTitle": "Bonus du plan",
   "loadouts.benefitsSummary": "Résumé des effets du plan",
   "loadouts.benefitsUnavailable": "Les bonus du plan sont indisponibles.",
+  "loadouts.resetBenefitPanelSize": "Réinitialiser la taille du panneau des bonus",
+  "loadouts.resizeBenefitPanel": "Redimensionner le panneau des bonus avec les touches fléchées",
   "derived.capacitor": "Capaciteur sous charge propre",
   "derived.usage": "Consommation des modules",
   "derived.subtotal": "Sous-total connu (incomplet)",

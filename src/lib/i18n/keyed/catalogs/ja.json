@@ -866,6 +866,8 @@
   "loadouts.benefitsTitle": "プランの効果",
   "loadouts.benefitsSummary": "プランの効果概要",
   "loadouts.benefitsUnavailable": "プランの効果は利用できません。",
+  "loadouts.resetBenefitPanelSize": "効果パネルのサイズをリセット",
+  "loadouts.resizeBenefitPanel": "矢印キーで効果パネルのサイズを変更",
   "derived.capacitor": "自艦モジュール負荷のキャパシタ",
   "derived.usage": "モジュール消費",
   "derived.subtotal": "既知の消費小計（不完全）",

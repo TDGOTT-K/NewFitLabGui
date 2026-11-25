@@ -866,6 +866,8 @@
   "loadouts.benefitsTitle": "Planboni",
   "loadouts.benefitsSummary": "Planeffekte im Überblick",
   "loadouts.benefitsUnavailable": "Planboni sind nicht verfügbar.",
+  "loadouts.resetBenefitPanelSize": "Größe der Planboni-Anzeige zurücksetzen",
+  "loadouts.resizeBenefitPanel": "Größe der Planboni-Anzeige mit den Pfeiltasten ändern",
   "derived.capacitor": "Kondensator bei eigener Modullast",
   "derived.usage": "Modulverbrauch",
   "derived.subtotal": "Bekannter Verbrauch (unvollständig)",

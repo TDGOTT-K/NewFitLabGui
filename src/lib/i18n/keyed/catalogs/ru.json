@@ -866,6 +866,8 @@
   "loadouts.benefitsTitle": "Бонусы плана",
   "loadouts.benefitsSummary": "Сводка эффектов плана",
   "loadouts.benefitsUnavailable": "Бонусы плана недоступны.",
+  "loadouts.resetBenefitPanelSize": "Сбросить размер панели бонусов",
+  "loadouts.resizeBenefitPanel": "Изменить размер панели бонусов клавишами со стрелками",
   "derived.capacitor": "Конденсатор при собственной нагрузке",
   "derived.usage": "Расход модулей",
   "derived.subtotal": "Известный расход (неполный)",
