@@ -107,8 +107,27 @@ describe('strict independent GUI character session draft', () => {
     data.characters[0] = structuredClone(edited.draft)
     assert.deepEqual(readCharacterDraft(memory(JSON.stringify(edited)).storage, data), { status: 'stale' })
     edited.original = structuredClone(edited.draft)
-    assert.deepEqual(readCharacterDraft(memory(JSON.stringify(edited)).storage, data), { status: 'empty' })
+    const reverted = memory(JSON.stringify(edited))
+    assert.deepEqual(connectCharacterDraft(reverted.storage, data).restored, { status: 'empty' })
+    assert.deepEqual(reverted.writes, ['null'])
     assert.equal(source.writes.length, 0)
+  })
+  it('keeps an owned reverted draft active when quarantine of its recovery bytes fails', () => {
+    const data = library(), original = structuredClone(data.characters[0]!)
+    const value: CharacterSessionDraft = { version: 1, selectedId: original.id, original, draft: structuredClone(original) }
+    const source = memory(JSON.stringify(value))
+    let deny = true
+    const result = connectCharacterDraft({ ...source.storage, setItem(key, raw) {
+      if (deny) throw new Error('Synthetic retirement denial')
+      source.storage.setItem(key, raw)
+    } }, data)
+    assert.deepEqual(result.restored, { status: 'ok', value })
+    assert.equal(result.retirementFailed, true)
+    assert.equal(source.raw, JSON.stringify(value))
+    if (!result.owner) throw new Error('Expected the existing owner')
+    deny = false
+    assert.deepEqual(clearCharacterDraft(result.owner), { ok: true })
+    assert.equal(source.raw, 'null')
   })
   it('cannot bypass saved-library corrupt/unavailable guards through a valid session draft', () => {
     const draft = copy(), session = memory(JSON.stringify(draft))

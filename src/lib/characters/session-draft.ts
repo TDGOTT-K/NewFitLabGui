@@ -62,8 +62,6 @@ export function readCharacterDraft(storage: DraftStorage, library: CharacterStor
   const result = read(storage)
   if (result.status !== 'ok') return result
   if (!owned(result.value, library)) return { status: 'stale' }
-  // Returning to the original values is not a recoverable unsaved change.
-  if (result.value.original && same(result.value.original, result.value.draft)) return { status: 'empty' }
   return result
 }
 /** Only the document that read the current bytes may replace or retire them. */
@@ -86,7 +84,14 @@ export function connectCharacterDraft(storage: DraftStorage, library: CharacterS
       expected = raw
     },
   } : null
-  return { restored, owner }
+  if (owner && restored.status === 'ok' && restored.value.original && same(restored.value.original, restored.value.draft)) {
+    // A reverted record still owns bytes. Retire it before leaving the editor
+    // clean, since later roster changes could otherwise make it stale.
+    if (clearCharacterDraft(owner).ok) return { restored: { status: 'empty' } as const, owner, retirementFailed: false }
+    // Keep the editor and its guard active so the user can retry retirement.
+    return { restored, owner, retirementFailed: true }
+  }
+  return { restored, owner, retirementFailed: false }
 }
 export function writeCharacterDraft(storage: DraftStorage, library: CharacterStorage, value: CharacterSessionDraft): WriteResult {
   try {

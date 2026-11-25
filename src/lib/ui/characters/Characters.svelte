@@ -135,7 +135,7 @@
     const loaded = readCharacters(storage)
     if (loaded.status === 'empty' || loaded.status === 'ok') {
       data = loaded.data
-      const { restored, owner } = connectCharacterDraft(session, data)
+      const { restored, owner, retirementFailed } = connectCharacterDraft(session, data)
       sessionOwner = owner
       if (restored.status === 'ok') {
         const value = restored.value
@@ -145,6 +145,7 @@
         draftOriginal = value.original
         folderDraftId = !value.original && value.draft.folder ? value.draft.id : null
         dirty = true; learned = false; status = { key: 'characters.sessionRestored', params: {} } satisfies Message
+        if (retirementFailed) sessionNotice = sessionFailed
       } else if (!owner) sessionNotice = sessionFailed
     }
     else storageProblem = loaded.status
