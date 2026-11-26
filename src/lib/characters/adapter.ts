@@ -9,6 +9,8 @@ import { decodeCatalogPage, decodeEngineInfo, desktopHost, unwrapHost, type Host
 import { decodeSkillPoints } from '../engine/catalog-decode'
 import { assertContract } from '../engine/schema'
 import { decodeSkillAdjustment, type SkillAdjustment, type SkillAdjustmentRequest } from '../engine/skill-adjustment'
+import { HostCatalogAdapter } from '../catalog/host'
+import type { TypeDescription } from '../engine/catalog-contract'
 
 export interface SkillEntry { typeId: number; name: string; englishName: string; group: string; names?: HostNames }
 export interface SkillCatalog {
@@ -28,6 +30,8 @@ export interface CharacterSkillClient {
   adjustSelection?(profile: SkillProfile, typeId: number, level: number): Promise<CharacterAvailability<ProfileSelection>>
   adjustPreset?(level: number): Promise<CharacterAvailability<ProfileSelection>>
   points(profile: SkillProfile, typeIds?: number[]): Promise<CharacterAvailability<number>>
+  /** Official source text only; neither level modifiers nor fitted/account totals. */
+  description?(typeId: number): Promise<CharacterAvailability<TypeDescription>>
 }
 export const SKILLS_UNAVAILABLE = { key: 'characters.skillsUnavailable', params: {} } satisfies Message
 export const MOCK_SKILLS_NOTICE = { key: 'characters.mockNotice', params: {} } satisfies Message
@@ -70,7 +74,15 @@ export class HostCharacterSkillClient implements CharacterSkillClient {
   private pending?: Promise<CharacterAvailability<SkillCatalog>>
   private identities = new Set<number>()
   private engineIdentity?: Pick<HostEngineInfo, 'engineVersion' | 'dataBuild' | 'dataSourceSha256'>
-  constructor(private bridge: HostBridge) {}
+  private declarations: HostCatalogAdapter
+  constructor(private bridge: HostBridge) { this.declarations = new HostCatalogAdapter(bridge) }
+  async description(typeId: number): Promise<CharacterAvailability<TypeDescription>> {
+    if (!Number.isSafeInteger(typeId) || typeId <= 0 || typeId > 2147483647 || !this.bridge.catalogDescription ||
+      (await this.catalog()).status !== 'available' || !this.identities.has(typeId)) return unavailable()
+    // Reuse the reviewed schema decoder and exact type-identity check. No DEV fallback.
+    const result = await this.declarations.description(typeId)
+    return result.status === 'available' ? result : unavailable()
+  }
   catalog(): Promise<CharacterAvailability<SkillCatalog>> {
     if (!this.pending) {
       const pending = this.load().catch((): CharacterAvailability<SkillCatalog> => {
