@@ -22,7 +22,8 @@ jobs:
     runs-on: [self-hosted, Windows, newfitlabgui]
     timeout-minutes: 75
     env:
-      NPM_CONFIG_CACHE: ${{ github.workspace }}/.cache/npm
+      NPM_CONFIG_CACHE: D:/FitLabData/local-active/gui-dependencies/npm
+      NPM_CONFIG_PREFER_OFFLINE: "true"
     defaults:
       run:
         shell: pwsh
@@ -43,14 +44,15 @@ jobs:
       - name: Select review uploads from exact changed paths
         id: review_uploads
         run: node tools/ci-review-policy.cjs select
-      - name: Route dependency caches into admitted job storage
+      - name: Reuse dependency caches within the shared active budget
         run: |
           if (-not $env:FITLAB_JOB_ROOT -or -not (Test-Path -LiteralPath $env:FITLAB_JOB_ROOT -PathType Container)) {
             throw 'Missing admitted FITLAB_JOB_ROOT'
           }
+          $cacheRoot = Split-Path $env:NPM_CONFIG_CACHE
           $cachePaths = @(
-            "PLAYWRIGHT_BROWSERS_PATH=$(Join-Path $env:FITLAB_JOB_ROOT 'playwright')"
-            "electron_config_cache=$(Join-Path $env:FITLAB_JOB_ROOT 'electron-cache')"
+            "PLAYWRIGHT_BROWSERS_PATH=$(Join-Path $cacheRoot 'playwright')"
+            "electron_config_cache=$(Join-Path $cacheRoot 'electron-cache')"
           )
           Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value $cachePaths
           $cachePaths | Write-Output
