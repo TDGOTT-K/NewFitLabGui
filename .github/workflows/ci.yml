@@ -43,7 +43,22 @@ jobs:
       - name: Select review uploads from exact changed paths
         id: review_uploads
         run: node tools/ci-review-policy.cjs select
+      - name: Route dependency caches into admitted job storage
+        run: |
+          if (-not $env:FITLAB_JOB_ROOT -or -not (Test-Path -LiteralPath $env:FITLAB_JOB_ROOT -PathType Container)) {
+            throw 'Missing admitted FITLAB_JOB_ROOT'
+          }
+          $cachePaths = @(
+            "PLAYWRIGHT_BROWSERS_PATH=$(Join-Path $env:FITLAB_JOB_ROOT 'playwright')"
+            "electron_config_cache=$(Join-Path $env:FITLAB_JOB_ROOT 'electron-cache')"
+          )
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value $cachePaths
+          $cachePaths | Write-Output
+      - name: Check active storage before npm install
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm ci
+      - name: Check active storage before Chromium install
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npx playwright install chromium
       - name: Check active storage before GUI build
         run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
