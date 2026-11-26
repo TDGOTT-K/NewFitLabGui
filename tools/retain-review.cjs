@@ -43,7 +43,8 @@ function retain(work, store, env) {
         if (env['UPLOAD_' + group.toUpperCase()] !== 'success')
           sources.push('output/review-evidence/' + group)
   }
-  if (env.PACK_OUTCOME !== 'success' || env.UPLOAD_FAILURES === 'failure') sources.push('test-results')
+  if ((env.PACK_OUTCOME !== 'success' && env.UPLOAD_FAILURES !== 'success') ||
+      ['failure','cancelled'].includes(env.UPLOAD_FAILURES)) sources.push('test-results')
   if (!sources.length) return
   fs.mkdirSync(store, { recursive: true })
   ordinary(store)

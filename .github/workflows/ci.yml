@@ -45,8 +45,14 @@ jobs:
         run: node tools/ci-review-policy.cjs select
       - run: npm ci
       - run: npx playwright install chromium
+      - name: Check active storage before GUI build
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm run ci
+      - name: Check active storage before visual tests
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm.cmd run test:visual -- --workers=1 --reporter=list
+      - name: Check active storage before Host tests
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
           DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet
