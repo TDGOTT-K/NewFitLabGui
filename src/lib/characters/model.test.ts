@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, readCharacters, writeCharacters, validProfile, copyProfile, reorderCharacters, type CharacterStorage } from './model'
+import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, readCharacters, writeCharacters, validProfile, copyProfile, createCharacterDraft, reorderCharacters, type CharacterStorage } from './model'
 import { ALL_FIVE, NO_SKILLS } from '../engine/types'
 
 const example = (): CharacterStorage => ({ folders: [{ id: 'folder', name: '测试' }], characters: [
@@ -14,6 +14,28 @@ function memory(raw: string | null) {
   } }
 }
 describe('independent GUI character storage', () => {
+  it('New retains the selected custom folder, resets builtins/root and never copies selected skills', () => {
+    const source = example().characters[0]!, original = structuredClone(source)
+    const draft = createCharacterDraft('child', 'Folder Child', source)
+    expect(draft).toEqual({ id: 'child', name: 'Folder Child', folder: 'folder', profile: NO_SKILLS })
+    expect(source).toEqual(original)
+    const storage = memory(JSON.stringify(example()))
+    expect(storage.writes).toEqual([])
+    expect(writeCharacters(storage.storage, { ...example(), characters: [source, draft] })).toEqual({ ok: true })
+    expect(readCharacters(storage.storage)).toEqual({ status: 'ok', data: { ...example(), characters: [source, draft] } })
+    for (const [id, folder] of [['root', ''], ['all5', 'default'], ['none', 'default']]) {
+      expect(createCharacterDraft('child', 'Root Child', { ...source, id: id!, folder: folder! }).folder).toBe('')
+    }
+  })
+  it('Copy follows its own source folder and profile rather than the selected character', () => {
+    const selected = example().characters[0]!, source = { ...selected, id: 'other', folder: '', profile: ALL_FIVE }
+    const draft = createCharacterDraft('copy', 'Copy', selected, source)
+    expect(draft).toEqual({ id: 'copy', name: 'Copy', folder: '', profile: ALL_FIVE })
+    expect(draft.profile).not.toBe(source.profile); expect(draft.profile.levels).not.toBe(source.profile.levels)
+    draft.profile.levels[3300] = 2
+    expect(source.profile).toEqual(ALL_FIVE); expect(selected.profile.levels[3300]).toBe(3)
+    for (const id of ['all5', 'none']) expect(createCharacterDraft('copy', 'Builtin Copy', selected, { ...source, id, folder: 'default' }).folder).toBe('')
+  })
   it('persists before/after row order without changing folders, profiles or the input', () => {
     const data = example(), alpha = data.characters[0]!
     data.characters.push({ ...alpha, id: 'beta', name: 'Beta', profile: { defaultLevel: 5, levels: { 3300: 0 } } },

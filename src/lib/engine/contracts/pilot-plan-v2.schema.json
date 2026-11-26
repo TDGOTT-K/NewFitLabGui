@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:pilot-plan-v2",
+  "title": "Independent pilot plan analysis with booster side-effect selection",
+  "$defs": {
+    "version": { "const": "pilot-plan-v2" },
+    "positiveInt": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/positiveInt" },
+    "row": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/row" },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "slot", "typeId"],
+      "properties": {
+        "kind": { "enum": ["implant", "booster"] },
+        "slot": { "$ref": "#/$defs/positiveInt" },
+        "typeId": { "$ref": "#/$defs/positiveInt" },
+        "enabledSideEffects": {
+          "description": "Explicit effect IDs for this booster. Omitted and empty both select no effects.",
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/positiveInt" }
+        }
+      },
+      "if": { "properties": { "kind": { "const": "implant" } } },
+      "then": { "not": { "required": ["enabledSideEffects"] } }
+    },
+    "request": {
+      "description": "plan.analyze with independent booster choices. The focused tuple must match a draft row.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "items", "pilotMode", "profile"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "items": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/item" } },
+        "pilotMode": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/mode" },
+        "profile": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/profile" },
+        "selected": { "oneOf": [{ "$ref": "#/$defs/row" }, { "type": "null" }] }
+      },
+      "if": { "properties": { "pilotMode": { "const": "untrained" } } },
+      "then": { "properties": { "profile": { "properties": {
+        "defaultLevel": { "const": 0 }, "levels": { "maxProperties": 0 }
+      } } } }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effectId", "displayName", "chanceAttributeId", "enabled"],
+      "properties": {
+        "effectId": { "$ref": "#/$defs/positiveInt" },
+        "displayName": { "type": "string", "minLength": 1, "description": "Official English SDE label." },
+        "chanceAttributeId": { "type": "integer", "minimum": 1089, "maximum": 1093 },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "boosterEffects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "status", "unavailableReason", "effects"],
+      "properties": {
+        "item": { "$ref": "#/$defs/row", "properties": { "kind": { "const": "booster" } } },
+        "status": { "enum": ["available", "unavailable"] },
+        "unavailableReason": { "enum": [null, "slotNotAdmitted", "sideEffectMetadataUnavailable"] },
+        "effects": { "type": "array", "items": { "$ref": "#/$defs/effect" } }
+      },
+      "if": { "properties": { "status": { "const": "available" } } },
+      "then": { "properties": { "unavailableReason": { "const": null } } },
+      "else": { "properties": {
+        "unavailableReason": { "type": "string" },
+        "effects": { "maxItems": 0 }
+      } }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "scope", "planHash", "pilot",
+        "coverage", "prerequisiteStatus", "prerequisites", "issues", "selected", "boosterEffects"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "engineVersion": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/engineVersion" },
+        "dataBuild": { "$ref": "#/$defs/positiveInt" },
+        "dataSourceSha256": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/sha256" },
+        "scope": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/scope" },
+        "planHash": {
+          "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/sha256",
+          "description": "SHA-256 of compact UTF-8 JSON [version,[[kind,slot,typeId,[effectId,...]],...]]. Sort rows implant then booster by slot, and sort effect IDs numerically."
+        },
+        "pilot": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/pilot" },
+        "coverage": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/coverage" },
+        "prerequisiteStatus": {
+          "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/prerequisiteStatus"
+        },
+        "prerequisites": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/prerequisites" },
+        "issues": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/issues" },
+        "selected": { "$ref": "urn:newfitlab:pilot-plan-v1#/$defs/response/properties/selected" },
+        "boosterEffects": {
+          "description": "One entry per booster row, sorted by slot. Effects are sorted by effect ID.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/boosterEffects" }
+        }
+      }
+    }
+  }
+}

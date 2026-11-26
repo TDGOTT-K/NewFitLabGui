@@ -36,7 +36,7 @@
   let officialHulls = $state<Record<number, CatalogItem>>({})
   let hullStatus = $state<Record<number, 'loading' | 'unavailable'>>({})
   const official = defaultCatalogClient.source === 'engine'
-  let notesFirstId = $state<string | null>(null)
+  let acknowledgedFirstId = $state<string | null>(null)
   // Old navigateFitPage/drawFitLibrary merge the working draft without saving it.
   // Keep built-in examples immutable; a personal draft remains an independent row.
   const allFits = $derived.by(() => {
@@ -44,9 +44,9 @@
     const draft = workbench.fit
     const fits = personalLibrary.bridge && draft.id.startsWith('personal-') && workbench.dirty
       ? [{ ...draft }, ...saved.filter(fit => fit.id !== draft.id), ...exampleFits] : [...saved, ...exampleFits]
-    // Within this Library visit, the explicit notes receipt comes before even
-    // the retained dirty-row projection, as old app.js:864's unshift does.
-    const first = fits.find(fit => fit.id === notesFirstId)
+    // The last owned Notes/Rename success comes before even the dirty-row
+    // projection (old app.js:864–865), without changing persisted row order.
+    const first = fits.find(fit => fit.id === acknowledgedFirstId)
     return first ? [first, ...fits.filter(fit => fit.id !== first.id)] : fits
   })
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
@@ -132,6 +132,7 @@
   let renameName = $state('')
   let renameBusy = $state(false)
   let renameError = $state(false)
+  let renameVersion = 0
   let notesDialog: HTMLDialogElement | undefined
   let notesInput: HTMLTextAreaElement | undefined
   let notesTarget = $state<Pick<LibraryFit, 'id' | 'name'> | null>(null)
@@ -150,10 +151,10 @@
   const pixels = (value: number) => `${value}px`
   $effect(() => {
     if (hidden) {
-      notesFirstId = null
+      acknowledgedFirstId = null
       viewVersion++
       tagPickerOpen = false; closeMenu(false)
-      renameDialog?.close()
+      closeRename()
       notesVersion++; notesTarget = null; notesDialog?.close()
       deleteDialog?.close()
     }
@@ -212,6 +213,9 @@
       if (hidden || version !== viewVersion) return
       notice = null
       if (!saved) { copyNotice = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }; return }
+      // Paste owns the next saved-row presentation; keep the existing dirty
+      // draft priority instead of letting an earlier Notes/Rename override it.
+      acknowledgedFirstId = null
       query = ''; tags = []; filter = { hullId: record.request.hullTypeId }
       copyNotice = { key: 'library.pasted', params: { name: record.name } } satisfies Message
       await tick()
@@ -220,10 +224,21 @@
   }
   async function openRename() {
     if (!menuFit || renameBusy) return
+    const version = ++renameVersion
     renameTarget = menuFit.id; renameName = menuFit.name; renameError = false
     closeMenu(false); await tick()
-    if (hidden || !renameTarget) return
+    if (hidden || !renameTarget || version !== renameVersion) return
     renameDialog?.showModal(); renameInput?.focus(); renameInput?.select()
+  }
+  function closeRename() {
+    // Native close is queued: retire feedback before a pending ACK can resume.
+    renameVersion++; renameTarget = null; renameDialog?.close()
+    if (!document.querySelector('dialog[open]')) focusRow()
+  }
+  function finishRenameClose() {
+    // A user close already restored focus. Its delayed event must not steal a
+    // newer focus choice or retire a dialog that has since reopened.
+    if (!renameDialog?.open && renameTarget) closeRename()
   }
   async function openNotes() {
     if (!menuFit || notesBusy) return
@@ -238,14 +253,14 @@
   }
   async function saveNotes(event: SubmitEvent) {
     event.preventDefault()
-    const target = notesTarget, version = notesVersion
+    const target = notesTarget, version = notesVersion, view = viewVersion
     if (!target || notesBusy) return
     notesBusy = true; notesError = null
     try {
       const saved = await workbench.saveLibraryNotes(target.id, notesText)
-      if (saved && !hidden) notesFirstId = target.id
+      if (saved && !hidden && view === viewVersion) acknowledgedFirstId = target.id
       // Closing cannot revoke a submitted write, but retires its feedback/focus.
-      if (hidden || version !== notesVersion) return
+      if (hidden || version !== notesVersion || view !== viewVersion) return
       if (saved) {
         notice = null; copyNotice = { key: 'library.notesSaved', params: {} } satisfies Message; closeNotes()
       } else notesError = personalLibrary.error ?? { key: 'draftGuard.saveFailed', params: {} }
@@ -253,12 +268,15 @@
   }
   async function saveRename(event: SubmitEvent) {
     event.preventDefault()
-    const id = renameTarget
+    const id = renameTarget, version = renameVersion, view = viewVersion
     if (!id || renameBusy || !renameName.trim()) return
     renameBusy = true; renameError = false
     try {
       const saved = await workbench.renamePersonal(id, renameName)
-      if (renameTarget !== id) return
+      // Closing does not revoke the write. Its presentation result still owns
+      // this view, but never a newer visit/filter/menu or dialog's feedback.
+      if (saved && !hidden && view === viewVersion) acknowledgedFirstId = id
+      if (hidden || renameTarget !== id || version !== renameVersion || view !== viewVersion) return
       if (saved) { copyNotice = null; notice = 'renamed'; renameDialog?.close() }
       else renameError = true
     } finally { renameBusy = false }
@@ -547,9 +565,9 @@
   <p class="notes-error" role={notesError ? 'alert' : undefined}>{#if notesError}{renderMessage(notesError)}{/if}</p>
 </dialog>
 <dialog class="library-rename-dialog" aria-label={t('library.renameTitle')} bind:this={renameDialog}
-  onclose={() => { renameTarget = null; focusRow() }}>
+  oncancel={closeRename} onclose={finishRenameClose}>
   <div class="flow-head"><b>{t('library.renameTitle')}</b><button type="button" aria-label={t('workbenchTitle.close')}
-    onclick={() => renameDialog?.close()}>×</button></div>
+    onclick={closeRename}>×</button></div>
   <div class="flow-body"><form onsubmit={saveRename}>
     <label>{t('library.renameName')}<input required maxlength="120" bind:value={renameName} bind:this={renameInput} disabled={renameBusy} /></label>
     <button type="submit" disabled={renameBusy || !renameName.trim()}>{t('draftGuard.save')}</button>

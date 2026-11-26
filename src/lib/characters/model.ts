@@ -15,6 +15,13 @@ export const DEFAULT_FOLDER_NAME = '默认'
 export const COPY_SUFFIX = ' · 副本'
 const empty = (): CharacterStorage => ({ characters: [], folders: [] })
 export const copyProfile = (profile: SkillProfile): SkillProfile => ({ defaultLevel: profile.defaultLevel, levels: { ...profile.levels } })
+/** A new independent draft; Copy owns its source, New starts with no skills. */
+export function createCharacterDraft(id: string, name: string, selected: GuiCharacter, copy?: GuiCharacter, destination?: string): GuiCharacter {
+  const source = copy ?? selected
+  // The built-in default folder is presentation-only, not a writable destination.
+  return { id, name, folder: destination ?? (['all5', 'none'].includes(source.id) ? '' : source.folder),
+    profile: copyProfile(copy?.profile ?? { defaultLevel: 0, levels: {} }) }
+}
 /** The stored array is the roster order. Limit this operation to saved same-folder rows. */
 export function reorderCharacters(data: CharacterStorage, id: string, targetId: string, after: boolean): CharacterStorage | null {
   const source = data.characters.find(c => c.id === id), target = data.characters.find(c => c.id === targetId)
