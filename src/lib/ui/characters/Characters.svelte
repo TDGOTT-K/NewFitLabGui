@@ -15,6 +15,7 @@
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
+  import { compareSkillNames } from '../../characters/skill-order'
   import { decodeCharacterClipboard } from '../../characters/clipboard'
   import { prepareCharacterPaste, commitCharacterPaste } from '../../characters/paste-save'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
@@ -106,7 +107,7 @@
       : { key: 'characters.customSummary', params: { count: value } } satisfies Message
   }
   const query = $derived(skillSearch.trim().toLocaleLowerCase())
-  const visibleSkills = $derived((catalog?.items ?? []).slice().sort((a,b) => a.name.localeCompare(b.name, 'zh-CN')).filter(s =>
+  const visibleSkills = $derived((catalog?.items ?? []).slice().sort(compareSkillNames).filter(s =>
     (!query || (s.names ? matchesOfficialName(s.names, s.englishName, query) : matchesName(s.name, s.englishName, query)) || String(s.typeId).includes(query)) &&
     (!learned || !!query || levelOf(current.profile, s.typeId) > 0)))
   const groups = $derived([...new Set(visibleSkills.map(s => s.group))])
