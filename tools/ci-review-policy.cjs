@@ -71,6 +71,8 @@ if (require.main === module) {
       const report = evidenceReport()
       console.log(report)
       if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, report)
+      if (process.argv[3] === '--retain')
+        require('./retain-review.cjs').retain(process.cwd(), 'D:/FitLabData/review', process.env)
     } else throw new Error('Usage: ci-review-policy.cjs select|report')
   } catch (error) {
     console.error(error.message)

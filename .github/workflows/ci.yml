@@ -27,6 +27,11 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Admit shared FitLab storage
+        id: storage
+        shell: pwsh
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py open
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -56,9 +61,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm.cmd run test:host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check working storage before packing
+        id: pack_storage
+        if: always() && steps.storage.outcome == 'success' && steps.review_uploads.outcome == 'success'
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Package and verify lossless screenshot review evidence
         id: evidence
-        if: always()
+        if: always() && steps.pack_storage.outcome == 'success'
         env:
           EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -84,7 +93,7 @@ jobs:
           retention-days: 3
       - uses: actions/upload-artifact@v4
         id: upload_failures
-        if: failure()
+        if: failure() && steps.review_uploads.outcome == 'success'
         continue-on-error: true
         with:
           name: visual-failures
@@ -102,7 +111,7 @@ jobs:
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
           retention-days: 3
       - name: Report local review evidence paths and upload outcomes
-        if: always()
+        if: always() && steps.review_uploads.outcome == 'success'
         env:
           EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           PACK_OUTCOME: ${{ steps.evidence.outcome }}
@@ -111,4 +120,9 @@ jobs:
           UPLOAD_SHARE: ${{ steps.upload_share.outcome }}
           UPLOAD_HOST: ${{ steps.upload_host.outcome }}
           UPLOAD_FAILURES: ${{ steps.upload_failures.outcome }}
-        run: node tools/ci-review-policy.cjs report
+        run: node tools/ci-review-policy.cjs report --retain
+
+      - name: Close shared FitLab storage
+        if: always() && steps.storage.outcome == 'success'
+        shell: pwsh
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py close --status '${{ job.status }}'
