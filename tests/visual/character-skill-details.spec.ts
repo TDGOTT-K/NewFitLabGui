@@ -20,7 +20,7 @@ async function prepare(page: Page, theme: string) {
   await page.goto('/#characters')
   await page.locator('[data-id="fixture-alpha"]').click()
   await page.locator('#skill-search').fill('3300')
-  await expect(page.locator('.character-skill-info')).toHaveText('Gunnery')
+  await expect(page.locator('[data-skill-type-id="3300"] .character-skill-info')).toHaveText('Gunnery')
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
     const original = workbench.catalogClient, pending: (() => void)[] = []
@@ -67,7 +67,7 @@ async function snapshot(page: Page) {
   })
 }
 async function activate(page: Page, entry: 'pointer' | 'Enter' | 'Space') {
-  const name = page.locator('.character-skill-info')
+  const name = page.locator('[data-skill-type-id="3300"] .character-skill-info')
   if (entry === 'pointer') await name.click()
   else { await name.focus(); await name.press(entry) }
   await expect(panel(page)).toBeVisible()
@@ -78,7 +78,7 @@ async function close(page: Page, escape = false) {
   if (escape) await page.keyboard.press('Escape')
   else await panel(page).getByRole('button', { name: t('en', 'characters.closeSkillDetails') }).click()
   await expect(panel(page)).not.toBeVisible()
-  await expect(page.locator('.character-skill-info')).toBeFocused()
+  await expect(page.locator('[data-skill-type-id="3300"] .character-skill-info')).toBeFocused()
 }
 
 for (const theme of ['dark', 'light']) {
@@ -160,7 +160,7 @@ for (const theme of ['dark', 'light']) {
     await page.locator('[data-id="fixture-alpha"]').click({ button: 'right' })
     await page.getByRole('menuitem', { name: t('en', 'characters.edit'), exact: true }).click()
     await page.locator('#skill-search').fill('3300')
-    await page.locator('.skill-level-box').nth(3).click()
+    await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(3).click()
     await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.mockNotice'))
     const dirty = await snapshot(page)
     await mode(page, 'unavailable'); await activate(page, 'Enter'); await close(page)
@@ -176,7 +176,7 @@ for (const theme of ['dark', 'light']) {
     expect(JSON.parse(saved!).characters[0].profile).toEqual({ defaultLevel: 0, levels: { 3300: 4 } })
     await page.locator('[data-id="fixture-alpha"]').click({ button: 'right' })
     await page.getByRole('menuitem', { name: t('en', 'characters.edit'), exact: true }).click()
-    await page.locator('#skill-search').fill('3300'); await page.locator('.skill-level-box').nth(1).click()
+    await page.locator('#skill-search').fill('3300'); await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(1).click()
     await mode(page, 'absent'); await activate(page, 'Enter'); await close(page, true)
     await page.locator('a[href="#library"]').first().click()
     await consent.getByRole('button', { name: t('en', 'characters.discard'), exact: true }).click()

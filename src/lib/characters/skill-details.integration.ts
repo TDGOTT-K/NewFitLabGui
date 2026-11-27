@@ -63,10 +63,10 @@ it('real sandboxed skill-name modal uses reviewed description replies and leaves
       await page.getByRole('textbox', { name: t('en', 'characters.name'), exact: true }).fill('Synthetic Alpha')
       await page.getByRole('button', { name: t('en', 'characters.create'), exact: true }).click()
       await page.locator('#skill-search').fill('3300')
-      await page.locator('.skill-level-box').nth(2).click()
+      await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
       await ui(page.locator('#character-status')).toHaveText(t('en', 'characters.manualNotice'))
       const fitBefore = await page.evaluate(() => window.fitlabPersonalFits!.list())
-      const modal = page.locator('#character-skill-details'), origin = page.locator('.character-skill-info')
+      const modal = page.locator('#character-skill-details'), origin = page.locator('[data-skill-type-id="3300"] .character-skill-info')
       const context = await origin.textContent()
       expect(context).toBeTruthy()
       for (const [index, entry] of (['pointer', 'Enter', 'Space'] as const).entries()) {
