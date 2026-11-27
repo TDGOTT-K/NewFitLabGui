@@ -1,4 +1,9 @@
 {
+  "characters.closeSkillDetails": "スキル説明を閉じる",
+  "characters.skillDetailsLoading": "公式スキル説明を読み込み中…",
+  "characters.skillDetailsFailed": "公式スキル説明を読み込めませんでした。閉じて再度開くと再試行できます。",
+  "characters.skillDetailsAbsent": "公式スキル説明は提供されていません。未提供のボーナスは推測しません。",
+  "characters.skillDetailsNote": "公式説明は表示専用です。装備効果はエンジンが計算します。ここではボーナスを推測しません。",
   "loadouts.resizeLibrary": "プランライブラリの高さを変更",
   "loadouts.resizeBrowser": "アイテムブラウザーの幅を変更",
   "loadouts.setTitle": "{name} · 6点セット",
@@ -149,7 +154,7 @@
   "characters.clipboardInvalid": "キャラクターのクリップボード内容が無効です",
   "characters.pasted": "「{name}」を貼り付けました",
   "characters.avatarNotice": "内蔵ポートレートは識別用です。個人の画像の読み込みやアップロードは行いません",
-  "characters.infoUnavailable": "公式スキル説明は未接続です。未提供のボーナスは推測しません。",
+  "characters.infoUnavailable": "公式スキル説明を利用できません。未提供のボーナスは推測しません。",
   "draftGuard.title": "未保存の装備変更",
   "draftGuard.message": "「{name}」に未保存の変更があります。保存、変更の破棄、または今回の操作のキャンセルを選んでください。",
   "draftGuard.save": "保存",
