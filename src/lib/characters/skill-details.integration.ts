@@ -69,6 +69,9 @@ it('real sandboxed skill-name modal uses reviewed description replies and leaves
       const modal = page.locator('#character-skill-details'), origin = page.locator('[data-skill-type-id="3300"] .character-skill-info')
       const context = await origin.textContent()
       expect(context).toBeTruthy()
+      // Selecting a level already requests the description for the hover inspector.
+      await ui.poll(async () => (await exchanges(app)).length).toBe(1)
+      const inspectorReads = (await exchanges(app)).length
       for (const [index, entry] of (['pointer', 'Enter', 'Space'] as const).entries()) {
         if (index === 1) await page.getByRole('button', { name: t('en', 'header.light'), exact: true }).click()
         if (entry === 'pointer') await origin.click()
@@ -76,10 +79,10 @@ it('real sandboxed skill-name modal uses reviewed description replies and leaves
         await ui(modal).toBeVisible()
         await ui(modal.locator('#character-skill-details-title')).toHaveText(context!)
         await ui(modal.getByRole('button', { name: t('en', 'characters.closeSkillDetails') })).toBeFocused()
-        await ui.poll(async () => (await exchanges(app)).length).toBe(index + 1)
+        await ui.poll(async () => (await exchanges(app)).length).toBe(inspectorReads + index + 1)
         const observed = await exchanges(app)
         actual.exchanges = observed
-        const exchange = observed[index]!
+        const exchange = observed[inspectorReads + index]!
         expect(exchange.params).toEqual({ schemaVersion: 'type-description-v1', typeId: 3300 })
         const description = decodeTypeDescription(exchange.response)
         expect(description).toMatchObject({ typeId: 3300, engineVersion: lock.engineVersion, dataBuild: lock.dataBuild,
@@ -116,7 +119,7 @@ it('real sandboxed skill-name modal uses reviewed description replies and leaves
       const characterRaw = await saved(page)
       expect(JSON.parse(characterRaw!).characters[0].profile).toEqual({ defaultLevel: 0, levels: { 3300: 3 } })
       await origin.click()
-      await ui.poll(async () => (await exchanges(app)).length).toBe(4)
+      await ui.poll(async () => (await exchanges(app)).length).toBe(inspectorReads + 4)
       await ui(modal).not.toHaveAttribute('data-state', 'loading')
       await page.screenshot({ path: join(evidence, 'settings-skill-details-readonly.png') })
       await page.keyboard.press('Escape')
