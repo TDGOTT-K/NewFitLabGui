@@ -150,10 +150,10 @@ describe('actual workflow failure policy', () => {
       poolOptions: { forks: { minForks: 1, maxForks: 2 } },
     })
     // Exact normalized configs: Host includes issue 170's native-only scheduling fix;
-    // visual remains unchanged. Neither gate may silently drift.
+    // visual confines output cleanup to its designated directory. Neither gate may silently drift.
     for (const [file, sha256] of [
       ['vitest.host.config.ts', '72ecb734f047688ca08da49d6347ea0a843efd100e0d10020a6d8cacfcf3461f'],
-      ['playwright.config.ts', '0f5f91b48fd49b5a5167a5b8fce0b50d2fe8142f795f101cce3694f56c9ad10e'],
+      ['playwright.config.ts', '92cdd667dbd11bc78431cfd5ed3e3ea2ab48293f7d74c2a2edd964fabf1e6837'],
     ] as const) {
       expect(createHash('sha256').update(readFileSync(resolve(file), 'utf8').replaceAll('\r\n', '\n')).digest('hex'), file).toBe(sha256)
     }
