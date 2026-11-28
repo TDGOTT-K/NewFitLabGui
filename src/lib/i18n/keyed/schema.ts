@@ -134,8 +134,8 @@ export interface MessageParams {
   'characters.clear': Record<string, never>
   'characters.clipboardEmpty': Record<string, never>
   'characters.clipboardInvalid': Record<string, never>
-  'characters.closeSkillDetails': Record<string, never>
   'characters.clipboardReadFailed': Record<string, never>
+  'characters.closeSkillDetails': Record<string, never>
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
