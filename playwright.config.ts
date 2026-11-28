@@ -7,11 +7,12 @@ import { defineConfig } from '@playwright/test'
 // Reject CLI overrides before Playwright resolves malformed Windows paths.
 const project = dirname(fileURLToPath(import.meta.url))
 const lease = process.env.FITLAB_LOCAL_TEMP
+const leasePath = lease ? resolve(lease) : undefined
 const localRoot = resolve('D:/FitLabData/local-active')
 const leaseName = lease?.match(/worker-[0-9a-f]{32}$/)?.[0]
-const managed = lease && leaseName && resolve(lease) === join(localRoot, leaseName)
-  && realpathSync.native(lease).toLowerCase() === resolve(lease).toLowerCase()
-const outputDir = managed ? join(lease, 'playwright') : join(project, 'test-results')
+const managed = leasePath && leaseName && leasePath === join(localRoot, leaseName)
+  && realpathSync.native(leasePath).toLowerCase() === leasePath.toLowerCase()
+const outputDir = managed ? join(leasePath, 'playwright') : join(project, 'test-results')
 if (existsSync(outputDir) && realpathSync.native(outputDir).toLowerCase() !== resolve(outputDir).toLowerCase()) {
   throw new Error('Linked FitLab visual test output directory')
 }
