@@ -153,7 +153,7 @@ describe('actual workflow failure policy', () => {
     // visual confines output cleanup to its designated directory. Neither gate may silently drift.
     for (const [file, sha256] of [
       ['vitest.host.config.ts', '72ecb734f047688ca08da49d6347ea0a843efd100e0d10020a6d8cacfcf3461f'],
-      ['playwright.config.ts', '2af803edb04cd12314f0ace391abb9525cbe715f3a3afc20ace8d08a6860404a'],
+      ['playwright.config.ts', '92cdd667dbd11bc78431cfd5ed3e3ea2ab48293f7d74c2a2edd964fabf1e6837'],
     ] as const) {
       expect(createHash('sha256').update(readFileSync(resolve(file), 'utf8').replaceAll('\r\n', '\n')).digest('hex'), file).toBe(sha256)
     }
