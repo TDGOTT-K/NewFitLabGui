@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { observePlanLibrarySetup } from '../helpers/plan-library-setup'
 
 type Surface = 'characters' | 'fitting'
 type Problem = 'corrupt' | 'unavailable' | 'write-failed'
@@ -8,10 +9,26 @@ type Effects = { writes: number; catalog: number; evaluations: number }
 const key = 'newfitlab.gui.loadouts.v1'
 const plans = [{ id: 'synthetic-name-alpha', name: 'Fixture Alpha', items: [] },
   { id: 'synthetic-name-beta', name: 'Fixture Beta', items: [] }]
+const librarySetups = new WeakMap<Page, ReturnType<typeof observePlanLibrarySetup>>()
+
+test.afterEach(async ({ page }, info) => {
+  const setup = librarySetups.get(page)
+  if (!setup) return
+  librarySetups.delete(page)
+  try {
+    // The existing failed-run retainer inventories test-results. The case's
+    // original failure still governs the result even if evidence is unavailable.
+    await setup.retain(info.status !== info.expectedStatus, () => info.outputPath('plan-naming-library-setup.json'))
+  } catch {
+    console.warn('Plan naming Library setup diagnostic could not be retained')
+  }
+})
 
 // Synthetic GUI library + negative-only bridge. No successful Host response,
 // canonical metadata, calculations, private saves or native acceptance claim.
 async function prepare(page: Page, surface: Surface, locale: Language, theme: string, problem?: Problem) {
+  const setup = observePlanLibrarySetup(page, test.info().project.use.baseURL)
+  librarySetups.set(page, setup)
   const raw = problem === 'corrupt' ? '{synthetic invalid library' : JSON.stringify({ version: 1, revision: 7, plans })
   await page.addInitScript(({ key, raw, locale, theme, problem }) => {
     localStorage.setItem(key, raw)
@@ -30,8 +47,14 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
       }
       set.call(this, name, value)
     }
+    Object.assign(window, { planNameInitComplete: true })
   }, { key, raw, locale, theme, problem })
-  await page.goto('/#library'); await page.locator('.library-row').first().click()
+  setup.startNavigation()
+  const navigation = await page.goto('/#library')
+  setup.waitForFirstRow(navigation?.status() ?? null)
+  await page.locator('.library-row').first().click()
+  setup.stop()
+  librarySetups.delete(page)
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)
