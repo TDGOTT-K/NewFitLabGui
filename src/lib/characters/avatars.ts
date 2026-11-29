@@ -72,18 +72,23 @@ export function readAvatarPreferences(storage: DraftStorage): AvatarReadResult {
     return valid(parsed) ? { status: 'ok', data: parsed } : { status: 'corrupt' }
   } catch { return { status: 'corrupt' } }
 }
-/** Merge one owner after a fresh guarded read; publish previews only after acknowledgement. */
-export function writeAvatarPreference(storage: DraftStorage, owner: AvatarOwner, avatar: Avatar): AvatarWriteResult {
-  if (!validOwner(owner) || !validAvatar(avatar)) return { ok: false, reason: 'invalid' }
+/** Set or clear one owner after a fresh guarded read. Null is intent, not a stored value. */
+export function writeAvatarPreference(storage: DraftStorage, owner: AvatarOwner, avatar: Avatar | null): AvatarWriteResult {
+  if (!validOwner(owner) || (avatar !== null && !validAvatar(avatar))) return { ok: false, reason: 'invalid' }
   const loaded = readAvatarPreferences(storage)
   if (!('data' in loaded)) return { ok: false, reason: loaded.status }
   const data = loaded.data
-  const choice = typeof avatar === 'string' ? avatar : { ...avatar }
-  const entry = data.entries.find(entry => sameAvatarOwner(entry.owner, owner))
-  if (entry) entry.avatar = choice
-  else {
-    if (data.entries.length === LIMIT) return { ok: false, reason: 'invalid' }
-    data.entries.push({ owner: { ...owner }, avatar: choice })
+  const index = data.entries.findIndex(entry => sameAvatarOwner(entry.owner, owner))
+  if (avatar === null) {
+    if (index < 0) return { ok: true, data }
+    data.entries.splice(index, 1)
+  } else {
+    const entry = { owner: { ...owner }, avatar: typeof avatar === 'string' ? avatar : { ...avatar } }
+    if (index >= 0) data.entries[index] = entry
+    else {
+      if (data.entries.length === LIMIT) return { ok: false, reason: 'invalid' }
+      data.entries.push(entry)
+    }
   }
   try {
     const bytes = JSON.stringify(data)

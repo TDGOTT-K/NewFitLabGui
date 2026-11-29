@@ -9,7 +9,7 @@
   let { selected, problem, onchoose, onclose }: {
     selected?: Avatar
     problem: AvatarReadProblem | null
-    onchoose: (avatar: Avatar) => Message | null
+    onchoose: (avatar: Avatar | null) => Message | null
     onclose: () => void
   } = $props()
   let dialog: HTMLDialogElement
@@ -24,7 +24,7 @@
     if (dialog.open) dialog.close()
     onclose()
   }
-  function choose(avatar: Avatar) {
+  function choose(avatar: Avatar | null) {
     if (closed || !dialog.open || problem) return
     selection++
     processing = false
@@ -73,6 +73,7 @@
   <div class="avatar-actions">
     <button class="avatar-upload" type="button" disabled={!!problem} onclick={() => input.click()}>{t('avatars.chooseImage')}</button>
     <input type="file" accept={AVATAR_TYPES} hidden bind:this={input} onchange={(event) => void chooseFile(event.currentTarget)} />
+    <button type="button" disabled={!!problem} onclick={() => choose(null)}>{t('avatars.restoreDefault')}</button>
   </div>
   <p class="avatar-note">{t('characters.avatarNotice')}</p>
   {#if problem === 'corrupt'}<p role="alert">{t('avatars.corrupt')}</p>
