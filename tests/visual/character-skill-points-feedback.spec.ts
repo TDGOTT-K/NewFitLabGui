@@ -72,8 +72,8 @@ test('skill-point feedback owns total and group requests across replacement and 
   test.skip(info.project.name !== 'new', 'GUI-only negative projection checks')
   await setup(page)
   const total = page.locator('#character-skill-points')
-  const status = page.locator('#character-points-status')
-  const group = (id: number) => page.locator(`[data-skill-group="${id}"] .group-skill-sp`)
+  const summary = (id: number) => page.locator(`[data-skill-group="${id}"] > summary`)
+  const group = (id: number) => summary(id).locator('.group-skill-sp')
   const alpha = [{ typeId: 3300, level: 3 }, { typeId: 3311, level: 1 }]
   const beta = [{ typeId: 3300, level: 0 }, { typeId: 3311, level: 5 }]
   const hint = (key: typeof pending | typeof unavailable | typeof error) => `${t('zh-CN', note)}\n${t('zh-CN', key)}`
@@ -84,16 +84,19 @@ test('skill-point feedback owns total and group requests across replacement and 
   await expect(total.locator('> span')).toHaveText(t('zh-CN', 'catalog.minimumSkillPoints'))
   await expect(total.locator('strong')).toHaveText('—')
   await expect(total).toHaveAttribute('title', hint(pending))
-  await expect(status).toHaveText(t('zh-CN', pending))
+  await expect(total).toHaveRole('status')
+  await expect(total).toHaveAccessibleDescription(t('zh-CN', pending))
   await expect(group(1)).toHaveAttribute('title', hint(pending))
+  await expect(summary(1)).toHaveAccessibleDescription(t('zh-CN', pending))
   await finish(page, alphaA, 'incomplete')
   await expect(group(1)).toHaveText(t('zh-CN', 'characters.groupPoints', { points: '—' }))
   await expect(group(1)).toHaveAttribute('title', hint(unavailable))
+  await expect(summary(1)).toHaveAccessibleDescription(t('zh-CN', unavailable))
   await expect(group(2)).toHaveAttribute('title', hint(pending))
-  await expect(status).toHaveText(t('zh-CN', pending))
+  await expect(total).toHaveAccessibleDescription(t('zh-CN', pending))
   await finish(page, alphaTotal, 'rejected')
   await expect(total).toHaveAttribute('title', hint(error))
-  await expect(status).toHaveText(t('zh-CN', error))
+  await expect(total).toHaveAccessibleDescription(t('zh-CN', error))
   await expect(total.locator('strong')).toHaveText('—')
 
   const count = (await requests(page)).length
@@ -102,7 +105,7 @@ test('skill-point feedback owns total and group requests across replacement and 
     const { language } = await import(/* @vite-ignore */ path)
     language.set('en')
   })
-  await expect(status).toHaveText(t('en', error))
+  await expect(total).toHaveAccessibleDescription(t('en', error))
   await expect(group(1)).toHaveAttribute('title', `${t('en', note)}\n${t('en', unavailable)}`)
   expect(await requests(page)).toHaveLength(count)
 
@@ -113,7 +116,7 @@ test('skill-point feedback owns total and group requests across replacement and 
   await finish(page, betaB, 'incomplete')
   await finish(page, alphaB, 'rejected')
   await expect(group(2)).toHaveAttribute('title', `${t('en', note)}\n${t('en', unavailable)}`)
-  await expect(status).toHaveText(t('en', pending))
+  await expect(total).toHaveAccessibleDescription(t('en', pending))
 
   // Leaving to another tab cancels this read even when the same profile comes back.
   await page.locator('#plans-tab').click()
@@ -121,10 +124,10 @@ test('skill-point feedback owns total and group requests across replacement and 
   await finish(page, betaTotal, 'rejected')
   await page.locator('#skills-tab').click()
   const nextTotal = await requestId(page, beta, betaTotal)
-  await expect(status).toHaveText(t('en', pending))
+  await expect(total).toHaveAccessibleDescription(t('en', pending))
   await expect(group(2)).toHaveAttribute('title', `${t('en', note)}\n${t('en', pending)}`)
   await finish(page, nextTotal, 'incomplete')
-  await expect(status).toHaveText(t('en', unavailable))
+  await expect(total).toHaveAccessibleDescription(t('en', unavailable))
   await expect(total.locator('strong')).toHaveText('—')
   expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(original)
 })

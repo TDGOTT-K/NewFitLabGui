@@ -647,8 +647,7 @@
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
-          <span id="character-skill-points" title={pointTitle(totalPoints)} aria-describedby="character-points-status"><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{pointValue(totalPoints)}</strong><small>{t('characters.sp')}</small></span>
-          <span id="character-points-status" class="sr-only" role="status">{pointStatus(totalPoints)}</span>
+          <output id="character-skill-points" title={pointTitle(totalPoints)} aria-description={pointStatus(totalPoints) || pointsNote}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{pointValue(totalPoints)}</strong><small>{t('characters.sp')}</small></output>
         </div>
         {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
         {#if draft && catalog?.source === 'engine' && client.adjustSelection && client.adjustPreset}
@@ -678,7 +677,7 @@
           {#each groups as group (group)}
             {@const reading = activePoints?.groups.get(group) ?? pointsPending}
             <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!event.currentTarget.open) hideSkill(); if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
-              <summary><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp" title={pointTitle(reading)}>{t('characters.groupPoints', { points: pointValue(reading) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small><span class="sr-only">{pointStatus(reading)}</span></summary>
+              <summary aria-description={pointStatus(reading) || pointsNote}><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp" title={pointTitle(reading)}>{t('characters.groupPoints', { points: pointValue(reading) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
                 <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" aria-describedby={inspection?.typeId === skill.typeId && inspection.level === null ? 'character-skill-inspector' : undefined}
                   onmouseenter={event => showSkill(event.currentTarget, skill.typeId, null)} onmouseleave={event => hideSkill(event.currentTarget)}
@@ -792,7 +791,6 @@
   #character-skill-points { display:inline-flex; align-items:baseline; gap:7px; margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums; }
   #character-skill-points>span,#character-skill-points>small { font-size:10px; color:var(--muted); }
   #character-skill-points>strong { font-size:18px; font-weight:500; color:var(--accent); }
-  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .character-skill-filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
   .character-skill-filters>input { flex:1; width:140px; }
   .character-skill-filters label { display:flex; align-items:center; gap:4px; font-size:11px; color:var(--muted); }
