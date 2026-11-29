@@ -1,4 +1,9 @@
 {
+  "characters.closeSkillDetails": "Skilldetails schließen",
+  "characters.skillDetailsLoading": "Offizielle Skillbeschreibung wird geladen…",
+  "characters.skillDetailsFailed": "Offizielle Skillbeschreibung konnte nicht gelesen werden. Zum Wiederholen schließen und erneut öffnen.",
+  "characters.skillDetailsAbsent": "Keine offizielle Skillbeschreibung geliefert. Fehlende Boni werden nicht abgeleitet.",
+  "characters.skillDetailsNote": "Die offizielle Beschreibung dient nur der Anzeige. Ausrüstungseffekte berechnet die Engine; hier werden keine Boni abgeleitet.",
   "loadouts.resizeLibrary": "Höhe der Planbibliothek ändern",
   "loadouts.resizeBrowser": "Breite des Objektbrowsers ändern",
   "loadouts.setTitle": "{name} · Sechsteiliges Set",
@@ -149,7 +154,7 @@
   "characters.clipboardInvalid": "Ungültiger Charakterinhalt in der Zwischenablage",
   "characters.pasted": "„{name}“ eingefügt",
   "characters.avatarNotice": "Integrierte Porträts dienen nur der Kennzeichnung; persönliche Bilder werden weder gelesen noch hochgeladen",
-  "characters.infoUnavailable": "Offizielle Fertigkeitsdetails sind nicht angebunden; fehlende Boni werden nicht abgeleitet.",
+  "characters.infoUnavailable": "Offizielle Skillbeschreibung nicht verfügbar; fehlende Boni werden nicht abgeleitet.",
   "draftGuard.title": "Ungespeicherte Ausrüstungsänderungen",
   "draftGuard.message": "„{name}“ enthält ungespeicherte Änderungen. Speichern, Änderungen verwerfen oder diesen Vorgang abbrechen?",
   "draftGuard.save": "Speichern",
