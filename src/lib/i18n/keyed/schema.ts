@@ -50,14 +50,19 @@ export interface MessageParams {
   'accounts.sync': Record<string, never>
   'accounts.timeout': Record<string, never>
   'accounts.title': Record<string, never>
+  'avatars.chooseImage': Record<string, never>
   'avatars.combat': Record<string, never>
   'avatars.command': Record<string, never>
   'avatars.corrupt': Record<string, never>
+  'avatars.customImage': Record<string, never>
   'avatars.explore': Record<string, never>
   'avatars.haul': Record<string, never>
+  'avatars.imageTooLarge': Record<string, never>
+  'avatars.imageUnreadable': Record<string, never>
   'avatars.industry': Record<string, never>
   'avatars.level': { level: string | number }
   'avatars.mining': Record<string, never>
+  'avatars.processingImage': Record<string, never>
   'avatars.repair': Record<string, never>
   'avatars.saveFailed': Record<string, never>
   'avatars.science': Record<string, never>

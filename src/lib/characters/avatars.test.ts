@@ -81,6 +81,8 @@ describe('independent GUI-only built-in avatar preferences', () => {
     JSON.stringify({ version: 2, entries: [] }), JSON.stringify({ version: 1, entries: [], extra: 'unexpected' }),
     JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: 'unknown' }] }),
     JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: 'data:image/png;base64,synthetic' }] }),
+    JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: { kind: 'custom', png: 'data:image/png;base64,AAAA' } }] }),
+    JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: { kind: 'custom', png: 'https://example.invalid/picture.png' } }] }),
     JSON.stringify({ version: 1, entries: [{ owner: { kind: 'saved', id: '' }, avatar: 'shield' }] }),
     JSON.stringify({ version: 1, entries: [{ owner: { kind: 'draft', name: 'x'.repeat(81) }, avatar: 'shield' }] }),
     JSON.stringify({ version: 1, entries: [{ owner: { ...draft, id: 'unexpected' }, avatar: 'shield' }] }),

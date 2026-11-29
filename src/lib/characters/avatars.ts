@@ -1,5 +1,6 @@
 import type { Message } from '../i18n/keyed/messages'
 import type { DraftStorage } from '../workbench/drafts'
+import { isAvatarPng, type CustomAvatar } from './avatar-image'
 
 // Built-in public glyphs from pilot-portrait.js; never image URLs or personal data.
 export const BUILTIN_AVATARS = [
@@ -20,17 +21,22 @@ export const BUILTIN_AVATARS = [
 ] as const satisfies readonly { id: string; label: Message; path: string }[]
 
 export type AvatarId = typeof BUILTIN_AVATARS[number]['id']
+export type Avatar = AvatarId | CustomAvatar
 export type AvatarOwner = { kind: 'saved'; id: string } | { kind: 'draft'; name: string }
-export interface AvatarPreferences { version: 1; entries: { owner: AvatarOwner; avatar: AvatarId }[] }
+export interface AvatarPreferences { version: 1; entries: { owner: AvatarOwner; avatar: Avatar }[] }
 export type AvatarReadProblem = 'corrupt' | 'unavailable'
 export type AvatarReadResult = { status: 'ok' | 'empty'; data: AvatarPreferences } | { status: AvatarReadProblem }
 export type AvatarWriteResult = { ok: true; data: AvatarPreferences } |
   { ok: false; reason: AvatarReadProblem | 'invalid' | 'write-failed' }
 export const AVATAR_KEY = 'newfitlab.gui.character-avatars.v1'
 const LIMIT = 1000
+const MAX_PREFERENCES_LENGTH = 4_000_000
 const validId = (value: unknown): value is AvatarId => BUILTIN_AVATARS.some(avatar => avatar.id === value)
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const exact = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+function validAvatar(value: unknown): value is Avatar {
+  return validId(value) || (record(value) && exact(value, ['kind', 'png']) && value.kind === 'custom' && isAvatarPng(value.png))
+}
 function validOwner(value: unknown): value is AvatarOwner {
   if (!record(value)) return false
   const field = value.kind === 'saved' ? 'id' : value.kind === 'draft' ? 'name' : null
@@ -45,17 +51,14 @@ function valid(value: unknown): value is AvatarPreferences {
     !Array.isArray(value.entries) || value.entries.length > LIMIT) return false
   const owners = new Set<string>()
   return value.entries.every(entry => {
-    if (!record(entry) || !exact(entry, ['owner', 'avatar']) || !validOwner(entry.owner) || !validId(entry.avatar)) return false
+    if (!record(entry) || !exact(entry, ['owner', 'avatar']) || !validOwner(entry.owner) || !validAvatar(entry.avatar)) return false
     const key = JSON.stringify(entry.owner.kind === 'saved' ? ['saved', entry.owner.id] : ['draft', entry.owner.name])
     if (owners.has(key)) return false
     owners.add(key)
     return true
   })
 }
-function copy(data: AvatarPreferences): AvatarPreferences {
-  return { version: 1, entries: data.entries.map(entry => ({ owner: { ...entry.owner }, avatar: entry.avatar })) }
-}
-export function avatarFor(data: AvatarPreferences, owner: AvatarOwner): AvatarId | undefined {
+export function avatarFor(data: AvatarPreferences, owner: AvatarOwner): Avatar | undefined {
   return data.entries.find(entry => sameAvatarOwner(entry.owner, owner))?.avatar
 }
 /** Only this new GUI key is ever consulted. Bad existing bytes are never replaced. */
@@ -63,26 +66,29 @@ export function readAvatarPreferences(storage: DraftStorage): AvatarReadResult {
   let raw: string | null
   try { raw = storage.getItem(AVATAR_KEY) } catch { return { status: 'unavailable' } }
   if (raw === null) return { status: 'empty', data: { version: 1, entries: [] } }
-  if (raw.length > 256_000) return { status: 'corrupt' }
+  if (raw.length > MAX_PREFERENCES_LENGTH) return { status: 'corrupt' }
   try {
     const parsed: unknown = JSON.parse(raw)
-    return valid(parsed) ? { status: 'ok', data: copy(parsed) } : { status: 'corrupt' }
+    return valid(parsed) ? { status: 'ok', data: parsed } : { status: 'corrupt' }
   } catch { return { status: 'corrupt' } }
 }
 /** Merge one owner after a fresh guarded read; publish previews only after acknowledgement. */
-export function writeAvatarPreference(storage: DraftStorage, owner: AvatarOwner, avatar: AvatarId): AvatarWriteResult {
-  if (!validOwner(owner) || !validId(avatar)) return { ok: false, reason: 'invalid' }
+export function writeAvatarPreference(storage: DraftStorage, owner: AvatarOwner, avatar: Avatar): AvatarWriteResult {
+  if (!validOwner(owner) || !validAvatar(avatar)) return { ok: false, reason: 'invalid' }
   const loaded = readAvatarPreferences(storage)
   if (!('data' in loaded)) return { ok: false, reason: loaded.status }
   const data = loaded.data
+  const choice = typeof avatar === 'string' ? avatar : { ...avatar }
   const entry = data.entries.find(entry => sameAvatarOwner(entry.owner, owner))
-  if (entry) entry.avatar = avatar
+  if (entry) entry.avatar = choice
   else {
     if (data.entries.length === LIMIT) return { ok: false, reason: 'invalid' }
-    data.entries.push({ owner: { ...owner }, avatar })
+    data.entries.push({ owner: { ...owner }, avatar: choice })
   }
   try {
-    storage.setItem(AVATAR_KEY, JSON.stringify(data))
+    const bytes = JSON.stringify(data)
+    if (bytes.length > MAX_PREFERENCES_LENGTH) return { ok: false, reason: 'write-failed' }
+    storage.setItem(AVATAR_KEY, bytes)
     return { ok: true, data }
   } catch { return { ok: false, reason: 'write-failed' } }
 }
