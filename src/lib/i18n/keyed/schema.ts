@@ -196,7 +196,10 @@ export interface MessageParams {
   'characters.plansBoundary': Record<string, never>
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
+  'characters.pointsFailed': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.pointsLoading': Record<string, never>
+  'characters.pointsUnavailable': Record<string, never>
   'characters.prerequisiteMode': Record<string, never>
   'characters.prerequisiteRaise': { from: string | number; name: string | number; to: string | number }
   'characters.prerequisiteReceipt': { raised: string | number; unavailable: string | number }
