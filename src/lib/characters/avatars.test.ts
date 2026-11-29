@@ -151,6 +151,42 @@ describe('independent GUI-only built-in avatar preferences', () => {
       assert.equal(source.raw, raw); assert.deepEqual(source.writes, [])
     }
   })
+  it('clears only the chosen owner after rereading, for both custom and built-in overrides', () => {
+    const source = memory(JSON.stringify(preferences()))
+    const avatar = { kind: 'custom', png: transparentPng() } as const
+    assert.equal(writeAvatarPreference(source.storage, draft, avatar).ok, true)
+    const before = source.raw
+    assert.deepEqual(writeAvatarPreference(source.storage, draft, null), { ok: true, data: preferences() })
+    assert.equal(source.raw, JSON.stringify(preferences()))
+    source.replace(before!)
+    assert.deepEqual(writeAvatarPreference(source.storage, saved, null),
+      { ok: true, data: { version: 1, entries: [{ owner: draft, avatar }] } })
+    assert(source.writes.every(([key]) => key === AVATAR_KEY))
+  })
+  it('makes an absent override a no-op on both missing and populated storage', () => {
+    for (const raw of [null, JSON.stringify(preferences())]) {
+      const source = memory(raw)
+      const expected = raw === null ? { version: 1, entries: [] } : preferences()
+      assert.deepEqual(writeAvatarPreference(source.storage, draft, null), { ok: true, data: expected })
+      assert.equal(source.raw, raw)
+      assert.deepEqual(source.reads, [AVATAR_KEY])
+      assert.deepEqual(source.writes, [])
+    }
+  })
+  it('fails closed if the reset cannot read or write preferences', () => {
+    const raw = JSON.stringify(preferences())
+    let writes = 0
+    const storage = { getItem: () => raw, setItem() { writes++; throw new Error('Synthetic quota denial') } }
+    assert.deepEqual(writeAvatarPreference(storage, saved, null), { ok: false, reason: 'write-failed' })
+    assert.equal(writes, 1)
+    assert.deepEqual(readAvatarPreferences(storage), { status: 'ok', data: preferences() })
+    assert.deepEqual(writeAvatarPreference({ ...storage, getItem() { throw new Error('Synthetic read denial') } }, saved, null),
+      { ok: false, reason: 'unavailable' })
+    const corrupt = memory('{')
+    assert.deepEqual(writeAvatarPreference(corrupt.storage, saved, null), { ok: false, reason: 'corrupt' })
+    assert.deepEqual(corrupt.writes, [])
+    assert.equal(writes, 1)
+  })
   it('does not overwrite corruption introduced after an initially successful read', () => {
     const source = memory(JSON.stringify(preferences()))
     readAvatarPreferences(source.storage); source.replace('{')

@@ -64,6 +64,7 @@ export interface MessageParams {
   'avatars.mining': Record<string, never>
   'avatars.processingImage': Record<string, never>
   'avatars.repair': Record<string, never>
+  'avatars.restoreDefault': Record<string, never>
   'avatars.saveFailed': Record<string, never>
   'avatars.science': Record<string, never>
   'avatars.shield': Record<string, never>

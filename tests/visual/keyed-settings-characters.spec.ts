@@ -405,6 +405,7 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await stable(page, value, async () => {
       await expect(page.locator('.pilot-avatar-dialog .avatar-note')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.avatarNotice'])
       await expect(page.locator('#avatar-picker-title')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['avatars.title'])
+      await expect(page.locator('.avatar-actions button').last()).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['avatars.restoreDefault'])
     })
     await page.locator('.pilot-avatar-dialog .flow-head button').click()
     await expect(page.locator('#character-avatar')).toBeFocused()
