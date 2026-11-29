@@ -647,7 +647,9 @@
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
-          <output id="character-skill-points" title={pointTitle(totalPoints)} aria-description={pointStatus(totalPoints) || pointsNote}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{pointValue(totalPoints)}</strong><small>{t('characters.sp')}</small></output>
+          <output id="character-skill-points" title={pointTitle(totalPoints)} aria-describedby="character-points-description"><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{pointValue(totalPoints)}</strong><small>{t('characters.sp')}</small></output>
+          <!-- Referenced descriptions are accessible without creating layout boxes. -->
+          <span id="character-points-description" hidden>{pointStatus(totalPoints) || pointsNote}</span>
         </div>
         {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
         {#if draft && catalog?.source === 'engine' && client.adjustSelection && client.adjustPreset}
@@ -674,10 +676,12 @@
           {#if catalogPending}<p class="pilot-empty" role="status">{t('catalog.loading')}</p>
           {:else if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>
           {:else}
-          {#each groups as group (group)}
+          {#each groups as group, index (group)}
             {@const reading = activePoints?.groups.get(group) ?? pointsPending}
+            {@const descriptionId = `character-group-points-description-${index}`}
             <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!event.currentTarget.open) hideSkill(); if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
-              <summary aria-description={pointStatus(reading) || pointsNote}><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp" title={pointTitle(reading)}>{t('characters.groupPoints', { points: pointValue(reading) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
+              <summary aria-describedby={descriptionId}><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp" title={pointTitle(reading)}>{t('characters.groupPoints', { points: pointValue(reading) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
+              <span id={descriptionId} hidden>{pointStatus(reading) || pointsNote}</span>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
                 <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" aria-describedby={inspection?.typeId === skill.typeId && inspection.level === null ? 'character-skill-inspector' : undefined}
                   onmouseenter={event => showSkill(event.currentTarget, skill.typeId, null)} onmouseleave={event => hideSkill(event.currentTarget)}
