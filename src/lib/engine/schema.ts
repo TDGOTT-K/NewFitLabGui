@@ -8,10 +8,12 @@ import description from './contracts/type-description-v1.schema.json'
 import traits from './contracts/type-traits-v1.schema.json'
 import effects from './contracts/type-effects-v1.schema.json'
 import points from './contracts/skill-points-v1.schema.json'
+import prerequisites from './contracts/skill-prerequisites-v1.schema.json'
+import pilotPlan from './contracts/pilot-plan-v1.schema.json'
+import pilotPlanEffects from './contracts/pilot-plan-v2.schema.json'
 import { HostClientError } from './host-contract'
 
-/** Exact public schemas @3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f.
- * All ten consumed documents are byte-bound to the reviewed immutable artifact.
+/** Exact public schemas byte-bound to the reviewed immutable artifact.
  * No remote resolution, coercion, defaults or value mutation. This intentionally supports
  * only the vocabulary used by these checked-in contracts, not arbitrary JSON Schema. */
 interface Schema {
@@ -19,11 +21,11 @@ interface Schema {
   type?: string | string[]; const?: unknown; enum?: unknown[]
   required?: string[]; properties?: Record<string, Schema>; additionalProperties?: boolean | Schema
   propertyNames?: Schema; items?: Schema; prefixItems?: Schema[]; minItems?: number; maxItems?: number; uniqueItems?: boolean
-  minLength?: number; pattern?: string; minimum?: number; maximum?: number
+  minLength?: number; pattern?: string; minimum?: number; maximum?: number; maxProperties?: number
   exclusiveMinimum?: number; exclusiveMaximum?: number
   allOf?: Schema[]; oneOf?: Schema[]; not?: Schema; if?: Schema; then?: Schema; else?: Schema
 }
-const documents = [fit, usage, average, discrete, turret, missile, description, traits, effects, points] as Schema[]
+const documents = [fit, usage, average, discrete, turret, missile, description, traits, effects, points, prerequisites, pilotPlan, pilotPlanEffects] as Schema[]
 const registry = new Map(documents.map(schema => [schema.$id!, schema]))
 const equal = (a: unknown, b: unknown): boolean => a === b // contract enums/consts are scalar
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -38,8 +40,14 @@ function typeMatches(value: unknown, type: string): boolean {
 function resolve(ref: string, root: Schema): [Schema, Schema] {
   const [id, pointer] = ref.split('#')
   const document = id ? registry.get(id) : root
-  if (!document || pointer && !/^\/\$defs\/[^/]+$/.test(pointer)) throw new Error('Unsupported local Host schema reference.')
-  const schema = pointer ? document.$defs?.[pointer.slice('/$defs/'.length)] : document
+  if (!document || pointer && !/^\/\$defs\/[\w-]+(?:\/properties\/[\w-]+)*$/.test(pointer)) {
+    throw new Error('Unsupported local Host schema reference.')
+  }
+  const [, , definition, ...properties] = pointer?.split('/') ?? []
+  const schema = definition
+    ? properties.filter((_, index) => index % 2 === 1)
+      .reduce<Schema | undefined>((current, key) => current?.properties?.[key], document.$defs?.[definition])
+    : document
   if (!schema) throw new Error('Missing local Host schema definition.')
   return [schema, document]
 }
@@ -66,6 +74,7 @@ function matches(value: unknown, schema: Schema, root: Schema): boolean {
     if (schema.items && !value.slice(schema.prefixItems?.length ?? 0).every(item => matches(item, schema.items!, root))) return false
   }
   if (record(value)) {
+    if (schema.maxProperties !== undefined && Object.keys(value).length > schema.maxProperties) return false
     if (schema.required?.some(key => !Object.hasOwn(value, key))) return false
     for (const [key, item] of Object.entries(value)) {
       if (schema.propertyNames && !matches(key, schema.propertyNames, root)) return false

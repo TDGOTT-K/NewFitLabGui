@@ -5,7 +5,7 @@ import { t } from '../i18n/keyed/messages'
 export type FitCopy = Omit<PersonalFit, 'id'>
 export const CLIPBOARD_KEY = 'newfitlab.gui.library-clipboard.v1'
 const MAX_SESSION = 4 * 1024 * 1024
-const fields = ['name', 'notes', 'tags', 'characterName', 'characterId', 'request', 'share']
+const fields = ['name', 'notes', 'tags', 'characterName', 'characterId', 'request', 'share', 'appliedPlan']
 
 /** Identity-free, app-local snapshot. Never reads the system clipboard. The
  * existing main-process save admission remains authoritative, including on Paste. */
@@ -14,6 +14,7 @@ export function copyPayload(source: FitCopy): FitCopy {
     characterName: source.characterName,
     ...(source.characterId === undefined ? {} : { characterId: source.characterId }),
     request: $state.snapshot(source.request),
+    ...(source.appliedPlan === undefined ? {} : { appliedPlan: $state.snapshot(source.appliedPlan) }),
     ...(source.share === undefined ? {} : { share: $state.snapshot(source.share) }) })
 }
 function read(storage: DraftStorage | undefined): FitCopy | null {
