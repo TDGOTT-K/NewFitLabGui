@@ -596,7 +596,7 @@
     avatarTarget = null
     if (!hidden && view === 'skills' && trigger?.isConnected) trigger.focus({ preventScroll: true })
   }
-  function chooseAvatar(avatar: Avatar): Message | null {
+  function chooseAvatar(avatar: Avatar | null): Message | null {
     if (!avatarTarget || hidden || view !== 'skills' || !sameAvatarOwner(avatarTarget.owner, avatarOwner(current)))
       return { key: 'avatars.saveFailed', params: {} } satisfies Message
     const result = avatarProblem ? { ok: false as const, reason: avatarProblem }
