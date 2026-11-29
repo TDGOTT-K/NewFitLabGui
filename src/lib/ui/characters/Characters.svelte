@@ -28,6 +28,8 @@
   import { captureFolderContext, folderContextMatches, characterMenuPosition, type FolderContext } from '../../characters/folder-context'
 
   type OwnedFolderContext = FolderContext & { epoch: number }
+  type PointReading = { status: 'pending' | 'unavailable' | 'error' } | { status: 'available'; value: number }
+  const pointsPending = { status: 'pending' } as const
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -61,8 +63,6 @@
   let skillSearch = $state('')
   let learned = $state(true)
   let view = $state<'skills' | 'plans'>('skills')
-  let points = $state<number | null>(null)
-  let groupPoints = $state<Record<string, number | null>>({})
   let preview = $state<{ typeId: number; level: number } | null>(null)
   let skillDetails = $state.raw<{ request: SkillDetailsRequest; owner: GuiCharacter; profile: SkillProfile;
     skills: CharacterSkillClient; catalog: SkillCatalog } | null>(null)
@@ -98,6 +98,15 @@
   let dropTarget = $state<{ id: string; after: boolean } | null>(null)
   const people = $derived([...builtins, ...data.characters])
   const current = $derived(draft ?? people.find(c => c.id === selectedId) ?? builtins[1]!)
+  const pointRequest = $derived(hidden || view !== 'skills' ? null : {
+    source: client, profile: copyProfile(current.profile), entries: catalog?.items ?? [],
+  })
+  let pointReadings = $state.raw<{ owner: NonNullable<typeof pointRequest>; total: PointReading;
+    groups: ReadonlyMap<string, PointReading> } | null>(null)
+  // Don't render the old owner even before the new effect runs.
+  const activePoints = $derived(pointReadings?.owner === pointRequest ? pointReadings : null)
+  const totalPoints = $derived(activePoints?.total ?? pointsPending)
+  const pointsNote = $derived(client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint'))
   const detailRequest = $derived(skillDetails && !hidden && view === 'skills' && skillDetails.owner === current &&
     skillDetails.profile === current.profile && skillDetails.skills === client && skillDetails.catalog === catalog &&
     skillDetails.request.client === workbench.catalogClient ? skillDetails.request : null)
@@ -127,7 +136,17 @@
   const matches = (c: GuiCharacter, folderName = '') => (c.name + ' ' + (characterName(c)) + ' ' + folderName + ' ' + (c.folder === 'default' ? t('characters.defaultFolder') : '')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   const characterName = (c: GuiCharacter) => c.id === 'all5' ? t('characters.allFive') : c.id === 'none' ? t('characters.none') : c.name
   const builtin = (c: GuiCharacter) => ['none','all5'].includes(c.id)
-  const sp = (value: number | null) => value === null ? '—' : language.number(value)
+  const pointValue = (reading: PointReading) => reading.status === 'available' ? language.number(reading.value) : '—'
+  function pointStatus(reading: PointReading) {
+    if (reading.status === 'pending') return t('characters.pointsLoading')
+    if (reading.status === 'unavailable') return t('characters.pointsUnavailable')
+    if (reading.status === 'error') return t('characters.pointsFailed')
+    return ''
+  }
+  function pointTitle(reading: PointReading) {
+    const explanation = pointStatus(reading)
+    return explanation ? `${pointsNote}\n${explanation}` : pointsNote
+  }
   const pixels = (value: number) => value + 'px'
   // Acquire storage lazily inside the model's guarded read/write, including denied getters.
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key,value) }
@@ -185,17 +204,36 @@
     hideSkill()
   })
   $effect(() => {
-    const profile = copyProfile(current.profile)
-    const entries = catalog?.items ?? []
+    const owner = pointRequest
+    if (!owner) { pointReadings = null; return }
+    const { source, profile, entries } = owner
     let cancelled = false
-    points = null
-    groupPoints = {}
-    void client.points(profile).then(r => { if (!cancelled) points = r.status === 'available' && Number.isFinite(r.value) && r.value >= 0 ? r.value : null }).catch(() => {})
-    for (const group of new Set(entries.map(s => s.group))) {
-      void client.points(profile, entries.filter(s => s.group === group).map(s => s.typeId)).then(r => {
-        if (!cancelled) groupPoints[group] = r.status === 'available' && Number.isFinite(r.value) && r.value >= 0 ? r.value : null
-      }).catch(() => {})
+    let snapshot: NonNullable<typeof pointReadings> = { owner, total: pointsPending, groups: new Map() }
+    pointReadings = snapshot
+    const groupIds = new Map<string, number[]>()
+    for (const { group, typeId } of entries) {
+      const ids = groupIds.get(group)
+      if (ids) ids.push(typeId)
+      else groupIds.set(group, [typeId])
     }
+    async function read(group?: string, ids?: number[]) {
+      let reading: PointReading
+      try {
+        const result = await source.points(profile, ids)
+        reading = result.status === 'unavailable' ? { status: 'unavailable' }
+          : Number.isFinite(result.value) && result.value >= 0 ? { status: 'available', value: result.value }
+          : { status: 'error' }
+      } catch {
+        // Transport errors and unavailability reasons are not trusted UI copy.
+        reading = { status: 'error' }
+      }
+      if (cancelled || pointRequest !== owner) return
+      snapshot = group === undefined ? { ...snapshot, total: reading }
+        : { ...snapshot, groups: new Map(snapshot.groups).set(group, reading) }
+      pointReadings = snapshot
+    }
+    void read()
+    for (const [group, ids] of groupIds) void read(group, ids)
     return () => { cancelled = true }
   })
   async function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
@@ -645,7 +683,9 @@
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={(event) => openAvatar(event.currentTarget)}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} avatar={avatarFor(avatars, avatarOwner(current))} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
-          <span id="character-skill-points" title={client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
+          <output id="character-skill-points" title={pointTitle(totalPoints)} aria-describedby="character-points-description"><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{pointValue(totalPoints)}</strong><small>{t('characters.sp')}</small></output>
+          <!-- Referenced descriptions are accessible without creating layout boxes. -->
+          <span id="character-points-description" hidden>{pointStatus(totalPoints) || pointsNote}</span>
         </div>
         {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
         {#if draft && catalog?.source === 'engine' && client.adjustSelection && client.adjustPreset}
@@ -672,9 +712,12 @@
           {#if catalogPending}<p class="pilot-empty" role="status">{t('catalog.loading')}</p>
           {:else if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>
           {:else}
-          {#each groups as group (group)}
+          {#each groups as group, index (group)}
+            {@const reading = activePoints?.groups.get(group) ?? pointsPending}
+            {@const descriptionId = `character-group-points-description-${index}`}
             <details class="character-skill-group" data-skill-group={group} open={!!query || openGroups.includes(group)} ontoggle={(event) => { if (!event.currentTarget.open) hideSkill(); if (!query) openGroups = event.currentTarget.open ? [...new Set([...openGroups,group])] : openGroups.filter(g => g !== group) }}>
-              <summary><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp">{t('characters.groupPoints', { points: sp(groupPoints[group] ?? null) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
+              <summary aria-describedby={descriptionId}><span>{language.branch({ name: group, names: catalog?.groupNames?.[group] })}</span><span class="group-skill-sp" title={pointTitle(reading)}>{t('characters.groupPoints', { points: pointValue(reading) })}</span><small>{t('characters.groupCount', { count: visibleSkills.filter(s => s.group === group).length })}</small></summary>
+              <span id={descriptionId} hidden>{pointStatus(reading) || pointsNote}</span>
               {#each visibleSkills.filter(s => s.group === group) as skill (skill.typeId)}
                 <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" aria-describedby={inspection?.typeId === skill.typeId && inspection.level === null ? 'character-skill-inspector' : undefined}
                   onmouseenter={event => showSkill(event.currentTarget, skill.typeId, null)} onmouseleave={event => hideSkill(event.currentTarget)}
