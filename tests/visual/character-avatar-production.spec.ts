@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { resolve, sep } from 'node:path'
+import { AVATAR_MAX_FILE_BYTES } from '../../src/lib/characters/avatar-image'
 import { AVATAR_KEY, BUILTIN_AVATARS } from '../../src/lib/characters/avatars'
 import { CHARACTER_KEY, type CharacterStorage } from '../../src/lib/characters/model'
 import { t } from '../../src/lib/i18n/keyed/messages'
@@ -79,8 +80,9 @@ for (const theme of ['dark', 'light'] as const) {
     await expect.poll(() => page.locator('html').evaluate(html => html.classList.contains('light'))).toBe(theme === 'light')
     expect(await picker(page).locator('[data-avatar-choice]').evaluateAll(buttons => buttons.map(b => b.getAttribute('data-avatar-choice'))))
       .toEqual(BUILTIN_AVATARS.map(a => a.id))
-    await expect(picker(page).locator('input, img')).toHaveCount(0)
-    await expect(picker(page).getByRole('button')).toHaveCount(17) // Close + 16 choices; no upload/reset.
+    await expect(picker(page).locator('input[type=file]')).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp,image/gif')
+    await expect(picker(page).locator('img')).toHaveCount(0)
+    await expect(picker(page).getByRole('button')).toHaveCount(18) // Close, 16 choices, and Choose image.
     const measured = await picker(page).evaluate(dialog => {
       const style = getComputedStyle(dialog), grid = dialog.querySelector('.avatar-grid')!, head = dialog.querySelector('.flow-head')!
       const gs = getComputedStyle(grid), hs = getComputedStyle(head), button = grid.querySelector('button')!, bs = getComputedStyle(button)
@@ -174,6 +176,7 @@ for (const failure of ['corrupt', 'read', 'quota'] as const) {
       await expect(picker(page).getByRole('alert')).toHaveText(t('en', 'avatars.saveFailed'))
     } else {
       await expect(picker(page).locator('.avatar-grid button:disabled')).toHaveCount(16)
+      await expect(picker(page).getByRole('button', { name: t('en', 'avatars.chooseImage') })).toBeDisabled()
       await expect(picker(page).getByRole('alert')).toHaveText(t('en', failure === 'corrupt' ? 'avatars.corrupt' : 'avatars.unavailable'))
     }
     await expect(picker(page)).toBeVisible()
@@ -198,5 +201,191 @@ test('leaving the owner closes the modal and a retained old choice cannot write 
   await trigger(page).click(); await expect(picker(page)).toBeVisible()
   await page.keyboard.press('Escape')
   expect((await snapshot(page)).avatar).toBeNull()
+  await unchangedProfiles(page)
+})
+
+const imageInput = (page: Page) => picker(page).locator('input[type=file]')
+const customPortrait = (page: Page) => trigger(page).locator('img[data-avatar=custom]')
+
+async function inputImage(page: Page, width: number, height: number, mimeType = 'image/png') {
+  const base64 = await page.evaluate(({ width, height, mimeType }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#ff0000'
+    context.fillRect(0, 0, width, height)
+    const side = Math.min(width, height)
+    context.fillStyle = '#00ff00'
+    context.fillRect((width - side) / 2, (height - side) / 2, side, side)
+    return canvas.toDataURL(mimeType).split(',')[1]!
+  }, { width, height, mimeType })
+  return { name: 'synthetic.' + mimeType.split('/')[1], mimeType, buffer: Buffer.from(base64, 'base64') }
+}
+
+async function checkCrop(page: Page) {
+  return customPortrait(page).evaluate(async node => {
+    const image = node as HTMLImageElement
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const greenAt = ([x, y]: [number, number]) => context.getImageData(x, y, 1, 1).data[1]
+    return { width: canvas.width, height: canvas.height, green: ([[12, 12], [128, 128], [243, 243]] as [number, number][]).map(greenAt) }
+  })
+}
+
+test('center-crops generated landscape and portrait PNGs for separate saved and draft owners', async ({ page }) => {
+  await setup(page, 'dark', existing)
+  await page.addInitScript(() => {
+    const nativeDraw = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (source: CanvasImageSource, ...rect: number[]) {
+      if (source instanceof ImageBitmap && rect.length === 8) document.documentElement.dataset.avatarCrop = rect.join(',')
+      Reflect.apply(nativeDraw, this, [source, ...rect])
+    }
+  })
+  await page.reload()
+  await row(page).click()
+  await trigger(page).click()
+  await imageInput(page).setInputFiles(await inputImage(page, 400, 200))
+  await expect(picker(page)).toHaveCount(0)
+  await expect(trigger(page)).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-crop', '100,0,200,200,0,0,256,256')
+  expect(await checkCrop(page)).toEqual({ width: 256, height: 256, green: [255, 255, 255] })
+  const savedPng = await customPortrait(page).getAttribute('src')
+  await expect(row(page).locator('img[data-avatar=custom]')).toHaveAttribute('src', savedPng!)
+  await page.reload()
+  await row(page).click()
+  await expect(customPortrait(page)).toHaveAttribute('src', savedPng!)
+  await page.locator('#character-add').click()
+  await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
+  const action = page.locator('.character-action-dialog')
+  await action.getByRole('textbox').fill('Draft Upload')
+  await action.getByRole('button', { name: t('en', 'characters.create'), exact: true }).click()
+  await trigger(page).click()
+  await imageInput(page).setInputFiles(await inputImage(page, 200, 400))
+  await expect(picker(page)).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-crop', '0,100,200,200,0,0,256,256')
+  expect(await checkCrop(page)).toEqual({ width: 256, height: 256, green: [255, 255, 255] })
+  const draftPng = await customPortrait(page).getAttribute('src')
+  expect(JSON.parse((await snapshot(page)).avatar!).entries).toEqual([
+    { owner: { kind: 'saved', id: 'fixture-0' }, avatar: { kind: 'custom', png: savedPng } },
+    { owner: { kind: 'draft', name: 'Draft Upload' }, avatar: { kind: 'custom', png: draftPng } },
+  ])
+  await expect(row(page).locator('img')).toHaveAttribute('src', savedPng!)
+  await unchangedProfiles(page)
+})
+
+for (const mimeType of ['image/jpeg', 'image/webp', 'image/gif']) {
+  test(`decodes an inert ${mimeType} and persists a 256px PNG`, async ({ page }) => {
+    await setup(page)
+    await trigger(page).click()
+    const gif = Buffer.from('47494638396101000100800000000000ffffff2c00000000010001000002024401003b', 'hex')
+    await imageInput(page).setInputFiles(mimeType === 'image/gif' ? { name: 'synthetic.gif', mimeType, buffer: gif }
+      : await inputImage(page, 40, 20, mimeType))
+    await expect(picker(page)).toHaveCount(0)
+    await expect(customPortrait(page)).toHaveAttribute('src', /^data:image\/png;base64,/)
+    expect(await checkCrop(page)).toMatchObject({ width: 256, height: 256 })
+  })
+}
+
+test('empty, unreadable and over-limit selections preserve preferences and the exact limit decodes', async ({ page }) => {
+  await setup(page, 'dark', existing)
+  await trigger(page).click()
+  const before = await snapshot(page)
+  await imageInput(page).dispatchEvent('change')
+  await expect(picker(page).getByRole('alert')).toHaveCount(0)
+  await imageInput(page).setInputFiles({ name: 'synthetic.png', mimeType: 'image/png',
+    buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) })
+  await expect(picker(page).getByRole('alert')).toHaveText(t('en', 'avatars.imageUnreadable'))
+  await imageInput(page).setInputFiles({ name: 'pretend.png', mimeType: 'image/png',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>') })
+  await expect(picker(page).getByRole('alert')).toHaveText(t('en', 'avatars.imageUnreadable'))
+  const png = await inputImage(page, 40, 20)
+  await imageInput(page).setInputFiles({ ...png, buffer: Buffer.alloc(AVATAR_MAX_FILE_BYTES + 1) })
+  await expect(picker(page).getByRole('alert')).toHaveText(t('en', 'avatars.imageTooLarge'))
+  expect(await snapshot(page)).toEqual(before)
+  expect(await page.evaluate(() => window.avatarPickerFixture.writes)).toEqual([])
+  // Chromium decodes the complete PNG at the start of this synthetic file.
+  const exact = Buffer.alloc(AVATAR_MAX_FILE_BYTES)
+  png.buffer.copy(exact)
+  await imageInput(page).setInputFiles({ ...png, buffer: exact })
+  await expect(picker(page)).toHaveCount(0)
+  await expect(customPortrait(page)).toHaveAttribute('src', /^data:image\/png;base64,/)
+  await unchangedProfiles(page)
+})
+
+async function holdFirstDecode(page: Page) {
+  await page.evaluate(() => {
+    const nativeDecode = window.createImageBitmap
+    const nativeClose = ImageBitmap.prototype.close
+    let first = true
+    window.createImageBitmap = async (blob: ImageBitmapSource) => {
+      const hold = first
+      first = false
+      const bitmap = await nativeDecode(blob)
+      if (!hold) return bitmap
+      bitmap.close = () => {
+        nativeClose.call(bitmap)
+        document.documentElement.dataset.avatarBitmapClosed = 'yes'
+      }
+      await new Promise<void>(resolve => {
+        document.addEventListener('finish-avatar-decode', () => resolve(), { once: true })
+        document.documentElement.dataset.avatarBitmapWaiting = String((blob as File).size)
+      })
+      return bitmap
+    }
+  })
+}
+
+test('Escape retires late decoded images, including after a new dialog opens', async ({ page }) => {
+  await setup(page, 'dark', existing)
+  await holdFirstDecode(page)
+  await trigger(page).click()
+  const png = await inputImage(page, 40, 20)
+  await imageInput(page).setInputFiles(png)
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-bitmap-waiting', String(png.buffer.length))
+  await expect(picker(page).getByRole('status')).toHaveText(t('en', 'avatars.processingImage'))
+  await page.keyboard.press('Escape')
+  await expect(trigger(page)).toBeFocused()
+  await trigger(page).click()
+  await page.evaluate(() => document.dispatchEvent(new Event('finish-avatar-decode')))
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-bitmap-closed', 'yes')
+  await expect(picker(page)).toBeVisible()
+  await expect(picker(page).getByRole('alert')).toHaveCount(0)
+  expect((await snapshot(page)).avatar).toBe(existing)
+  expect(await page.evaluate(() => window.avatarPickerFixture.writes)).toEqual([])
+  await unchangedProfiles(page)
+})
+
+test('a newer file selection supersedes a slow decode and publishes exactly one write', async ({ page }) => {
+  await setup(page, 'dark', existing)
+  await holdFirstDecode(page)
+  await trigger(page).click()
+  const first = await inputImage(page, 40, 20)
+  await imageInput(page).setInputFiles(first)
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-bitmap-waiting', String(first.buffer.length))
+  await imageInput(page).setInputFiles(await inputImage(page, 20, 40))
+  await expect(picker(page)).toHaveCount(0)
+  const committed = await snapshot(page)
+  expect(committed.avatar).not.toBe(existing)
+  await page.evaluate(() => document.dispatchEvent(new Event('finish-avatar-decode')))
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-bitmap-closed', 'yes')
+  expect(await snapshot(page)).toEqual(committed)
+  expect(await page.evaluate(() => window.avatarPickerFixture.writes.length)).toBe(1)
+  await unchangedProfiles(page)
+})
+
+test('custom image quota failure keeps the previous portrait and shell open', async ({ page }) => {
+  await setup(page, 'dark', existing, 'quota')
+  await trigger(page).click()
+  await imageInput(page).setInputFiles(await inputImage(page, 40, 20))
+  await expect(picker(page).getByRole('alert')).toHaveText(t('en', 'avatars.saveFailed'))
+  await expect(picker(page)).toBeVisible()
+  await expect(portrait(page)).toHaveAttribute('data-avatar', 'shield')
+  expect((await snapshot(page)).avatar).toBe(existing)
+  expect(await page.evaluate(() => window.avatarPickerFixture.writes.length)).toBe(1)
   await unchangedProfiles(page)
 })

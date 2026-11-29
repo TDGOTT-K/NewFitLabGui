@@ -5,7 +5,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import Portrait from './Portrait.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
-  import { avatarFor, sameAvatarOwner, readAvatarPreferences, writeAvatarPreference, type AvatarId, type AvatarOwner, type AvatarPreferences, type AvatarReadProblem } from '../../characters/avatars'
+  import { avatarFor, sameAvatarOwner, readAvatarPreferences, writeAvatarPreference, type Avatar, type AvatarOwner, type AvatarPreferences, type AvatarReadProblem } from '../../characters/avatars'
   import SkillInspector from './SkillInspector.svelte'
   import { SkillInspectorController, type SkillInspection } from '../../characters/inspector'
   import SkillDetails from './SkillDetails.svelte'
@@ -596,7 +596,7 @@
     avatarTarget = null
     if (!hidden && view === 'skills' && trigger?.isConnected) trigger.focus({ preventScroll: true })
   }
-  function chooseAvatar(avatar: AvatarId): Message | null {
+  function chooseAvatar(avatar: Avatar): Message | null {
     if (!avatarTarget || hidden || view !== 'skills' || !sameAvatarOwner(avatarTarget.owner, avatarOwner(current)))
       return { key: 'avatars.saveFailed', params: {} } satisfies Message
     const result = avatarProblem ? { ok: false as const, reason: avatarProblem }

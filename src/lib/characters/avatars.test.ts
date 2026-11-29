@@ -1,5 +1,6 @@
 import { describe, it } from 'vitest'
 import { strict as assert } from 'node:assert'
+import { crc32, deflateSync } from 'node:zlib'
 import { AVATAR_KEY, BUILTIN_AVATARS, avatarFor, readAvatarPreferences, sameAvatarOwner, writeAvatarPreference,
   type AvatarId, type AvatarOwner, type AvatarPreferences } from './avatars'
 
@@ -14,6 +15,24 @@ function memory(raw: string | null = null) {
 }
 function preferences(owner = saved, avatar: AvatarId = 'shield'): AvatarPreferences {
   return { version: 1, entries: [{ owner: { ...owner }, avatar }] }
+}
+
+function transparentPng(width = 256, corrupt = false) {
+  const chunk = (name: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(name), data])
+    const envelope = Buffer.alloc(body.length + 8)
+    envelope.writeUInt32BE(data.length)
+    body.copy(envelope, 4)
+    envelope.writeUInt32BE(crc32(body), envelope.length - 4)
+    return envelope
+  }
+  const header = Buffer.from('00000100000001000806000000', 'hex')
+  header.writeUInt32BE(width)
+  const pixels = chunk('IDAT', deflateSync(Buffer.alloc(256 * (1 + width * 4))))
+  if (corrupt) pixels[10] = pixels[10]! ^ 1
+  return 'data:image/png;base64,' + Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), pixels, chunk('IEND', Buffer.alloc(0)),
+  ]).toString('base64')
 }
 
 describe('independent GUI-only built-in avatar preferences', () => {
@@ -81,6 +100,8 @@ describe('independent GUI-only built-in avatar preferences', () => {
     JSON.stringify({ version: 2, entries: [] }), JSON.stringify({ version: 1, entries: [], extra: 'unexpected' }),
     JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: 'unknown' }] }),
     JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: 'data:image/png;base64,synthetic' }] }),
+    JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: { kind: 'custom', png: 'data:image/png;base64,AAAA' } }] }),
+    JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: { kind: 'custom', png: 'https://example.invalid/picture.png' } }] }),
     JSON.stringify({ version: 1, entries: [{ owner: { kind: 'saved', id: '' }, avatar: 'shield' }] }),
     JSON.stringify({ version: 1, entries: [{ owner: { kind: 'draft', name: 'x'.repeat(81) }, avatar: 'shield' }] }),
     JSON.stringify({ version: 1, entries: [{ owner: { ...draft, id: 'unexpected' }, avatar: 'shield' }] }),
@@ -111,6 +132,24 @@ describe('independent GUI-only built-in avatar preferences', () => {
     assert.deepEqual(writeAvatarPreference(storage, saved, 'explore'), { ok: false, reason: 'write-failed' })
     assert.equal(attempted.length, 1)
     assert.deepEqual(readAvatarPreferences(storage), { status: 'ok', data: preferences() })
+  })
+  it('round-trips a generated 256px custom PNG without replacing an unrelated built-in choice', () => {
+    const source = memory(JSON.stringify(preferences()))
+    const avatar = { kind: 'custom', png: transparentPng() } as const
+    assert.equal(writeAvatarPreference(source.storage, draft, avatar).ok, true)
+    const loaded = readAvatarPreferences(source.storage)
+    assert('data' in loaded)
+    assert.deepEqual(avatarFor(loaded.data, draft), avatar)
+    assert.equal(avatarFor(loaded.data, saved), 'shield')
+  })
+  it('refuses to replace existing bytes that contain a noncanonical or corrupted custom PNG', () => {
+    for (const png of [transparentPng(512), transparentPng(256, true)]) {
+      const raw: string = JSON.stringify({ version: 1, entries: [{ owner: saved, avatar: { kind: 'custom', png } }] })
+      const source = memory(raw)
+      assert.deepEqual(readAvatarPreferences(source.storage), { status: 'corrupt' })
+      assert.deepEqual(writeAvatarPreference(source.storage, saved, 'shield'), { ok: false, reason: 'corrupt' })
+      assert.equal(source.raw, raw); assert.deepEqual(source.writes, [])
+    }
   })
   it('does not overwrite corruption introduced after an initially successful read', () => {
     const source = memory(JSON.stringify(preferences()))
