@@ -6,6 +6,8 @@
   import Portrait from './Portrait.svelte'
   import SkillInspector from './SkillInspector.svelte'
   import { SkillInspectorController, type SkillInspection } from '../../characters/inspector'
+  import SkillDetails from './SkillDetails.svelte'
+  import type { SkillDetailsRequest } from '../../characters/details'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import PlanItemBrowser from '../loadouts/PlanItemBrowser.svelte'
   import { planBrowserNavigation } from '../../loadouts/browser.svelte'
@@ -14,7 +16,7 @@
   import { matchesName } from '../../i18n/translator'
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
-  import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog } from '../../characters/adapter'
+  import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog, type SkillEntry } from '../../characters/adapter'
   import { compareSkillNames } from '../../characters/skill-order'
   import { decodeCharacterClipboard } from '../../characters/clipboard'
   import { prepareCharacterPaste, commitCharacterPaste } from '../../characters/paste-save'
@@ -57,6 +59,8 @@
   let points = $state<number | null>(null)
   let groupPoints = $state<Record<string, number | null>>({})
   let preview = $state<{ typeId: number; level: number } | null>(null)
+  let skillDetails = $state.raw<{ request: SkillDetailsRequest; owner: GuiCharacter; profile: SkillProfile;
+    skills: CharacterSkillClient; catalog: SkillCatalog } | null>(null)
   let inspection = $state.raw<SkillInspection | null>(null)
   let skillAnchor = $state.raw<HTMLElement | null>(null)
   let skillOwner = $state.raw<{ client: CharacterSkillClient; character: GuiCharacter; catalog: SkillCatalog | null } | null>(null)
@@ -89,6 +93,9 @@
   let dropTarget = $state<{ id: string; after: boolean } | null>(null)
   const people = $derived([...builtins, ...data.characters])
   const current = $derived(draft ?? people.find(c => c.id === selectedId) ?? builtins[1]!)
+  const detailRequest = $derived(skillDetails && !hidden && view === 'skills' && skillDetails.owner === current &&
+    skillDetails.profile === current.profile && skillDetails.skills === client && skillDetails.catalog === catalog &&
+    skillDetails.request.client === workbench.catalogClient ? skillDetails.request : null)
   const levelOf = (profile: SkillProfile, id: number) => profile.levels[id] ?? profile.defaultLevel
   const skillLabel = (id: number) => {
     const skill = catalog?.items.find(item => item.typeId === id)
@@ -530,7 +537,13 @@
     status = accountDiagnostic(result.reason === 'PROVIDER_UNAVAILABLE' ? 'PROVIDER_UNAVAILABLE' : 'HOST_UNAVAILABLE')!
   }
   function showAvatarNotice() { status = { key: 'characters.avatarNotice', params: {} } satisfies Message }
-  function showSkillNotice() { status = { key: 'characters.infoUnavailable', params: {} } satisfies Message }
+  function showSkillDetails(origin: HTMLElement, skill: SkillEntry) {
+    if (hidden || view !== 'skills' || !catalog?.items.includes(skill)) return
+    // Native buttons supply pointer/Enter/Space activation without a second key handler.
+    // This is a read, not guard()/selection/edit/save, even for an unsaved profile.
+    skillDetails = { request: { skill, origin, client: workbench.catalogClient }, owner: current,
+      profile: current.profile, skills: client, catalog }
+  }
   function tabKeys(event: KeyboardEvent) {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
     event.preventDefault()
@@ -551,6 +564,7 @@
   onhashchange={() => { folderOwnerEpoch++; cancelDrag(); if (menu?.folderId) closeMenu(); hideSkill() }}
   onresize={() => hideSkill()}
 />
+<SkillDetails request={detailRequest} onclosed={closed => { if (skillDetails?.request === closed) skillDetails = null }} />
 {#if inspection && skillAnchor && inspectedSkill && !hidden && view === 'skills' && skillOwner?.client === client && skillOwner.character === current && skillOwner.catalog === catalog}
   <SkillInspector {inspection} anchor={skillAnchor} name={language.item(inspectedSkill)} />
 {/if}
@@ -629,7 +643,7 @@
                 <div class="character-skill" data-skill-type-id={skill.typeId}><span><button class="character-skill-info" aria-describedby={inspection?.typeId === skill.typeId && inspection.level === null ? 'character-skill-inspector' : undefined}
                   onmouseenter={event => showSkill(event.currentTarget, skill.typeId, null)} onmouseleave={event => hideSkill(event.currentTarget)}
                   onfocus={event => showSkill(event.currentTarget, skill.typeId, null)} onblur={event => hideSkill(event.currentTarget)}
-                  onclick={showSkillNotice}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
+                  aria-haspopup="dialog" onclick={event => showSkillDetails(event.currentTarget, skill)}>{language.item(skill)}</button></span><div class="skill-level-boxes" role="group" aria-label={t('characters.levels', { name: language.item(skill) })} onmouseleave={() => preview = null}>
                   {#each [1,2,3,4,5] as n}<button class="skill-level-box" class:lit={n <= levelOf(current.profile,skill.typeId)} class:preview-lit={preview?.typeId === skill.typeId && n <= preview.level} aria-label={t('characters.level', { name: language.item(skill), level: n })} aria-pressed={n <= levelOf(current.profile,skill.typeId)} aria-disabled={!draft || busy}
                     aria-describedby={inspection?.typeId === skill.typeId && inspection.level === n ? 'character-skill-inspector' : undefined}
                     onmouseenter={event => { preview = {typeId:skill.typeId,level:n}; showSkill(event.currentTarget, skill.typeId, n) }} onmouseleave={event => hideSkill(event.currentTarget)}
