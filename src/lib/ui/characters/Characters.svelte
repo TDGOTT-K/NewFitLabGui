@@ -5,7 +5,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import Portrait from './Portrait.svelte'
   import AvatarPicker from './AvatarPicker.svelte'
-  import { avatarFor, sameAvatarOwner, readAvatarPreferences, writeAvatarPreference, type Avatar, type AvatarOwner, type AvatarPreferences, type AvatarReadProblem } from '../../characters/avatars'
+  import { avatarFor, sameAvatarOwner, readAvatarPreferences, writeAvatarPreference, moveDraftAvatarPreference, type Avatar, type AvatarOwner, type AvatarPreferences, type AvatarReadProblem } from '../../characters/avatars'
   import SkillInspector from './SkillInspector.svelte'
   import { SkillInspectorController, type SkillInspection } from '../../characters/inspector'
   import SkillDetails from './SkillDetails.svelte'
@@ -54,6 +54,7 @@
   let busy = $state(false)
   let avatars = $state<AvatarPreferences>({ version: 1, entries: [] })
   let avatarProblem = $state<AvatarReadProblem | null>(null)
+  let avatarSaveFailed = $state(false)
   let avatarTarget = $state<{ owner: AvatarOwner; trigger: HTMLButtonElement } | null>(null)
   let adjustPrerequisites = $state(false)
   let adjustment = $state.raw<SkillAdjustment | null>(null)
@@ -337,6 +338,17 @@
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     const exists = data.characters.some(c => c.id === saved.id)
     if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
+    avatarSaveFailed = false
+    // The profile write is final. A separate preference rejection must not undo it or retire the draft choice.
+    if (!exists) {
+      const result = avatarProblem ? { ok: false as const, reason: avatarProblem }
+        : moveDraftAvatarPreference(storage, saved.name, saved.id)
+      if (result.ok) avatars = result.data
+      else {
+        if (result.reason === 'corrupt' || result.reason === 'unavailable') avatarProblem = result.reason
+        avatarSaveFailed = avatarFor(avatars, { kind: 'draft', name: saved.name }) !== undefined
+      }
+    }
     selectedId = saved.id; pasteFolder = saved.folder; clearDraft(); learned = true
     status = { key: 'characters.saved', params: {} } satisfies Message
   }
@@ -677,7 +689,7 @@
       <div class="character-tree-footer">{t('characters.shortcuts')}</div>
     </aside>
     <section class="character-editor" aria-label={t('characters.editor')}>
-      <div id="character-status" role="status">{status ? renderMessage(status) : ''}</div>
+      <div id="character-status" role="status">{status ? renderMessage(status) : ''}{#if status?.key === 'characters.saved' && avatarSaveFailed}{' '}{t('avatars.saveFailed')}{/if}</div>
       <div id="character-detail">
         <div class="character-skill-toolbar">
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
