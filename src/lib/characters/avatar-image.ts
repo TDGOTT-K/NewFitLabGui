@@ -3,6 +3,21 @@ export const AVATAR_MAX_FILE_BYTES = 10 * 1024 * 1024
 const SIZE = 256
 const PNG_URL = 'data:image/png;base64,'
 const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n'
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, byte) => {
+  for (let bit = 0; bit < 8; bit++) byte = (byte >>> 1) ^ ((byte & 1) ? 0xedb88320 : 0)
+  return byte
+})
+
+function uint32(bytes: string, offset: number) {
+  return ((bytes.charCodeAt(offset) << 24) | (bytes.charCodeAt(offset + 1) << 16) |
+    (bytes.charCodeAt(offset + 2) << 8) | bytes.charCodeAt(offset + 3)) >>> 0
+}
+
+function hasChunkChecksum(png: string, start: number, end: number) {
+  let crc = 0xffffffff
+  for (let i = start; i < end; i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ png.charCodeAt(i)) & 0xff]!
+  return ((crc ^ 0xffffffff) >>> 0) === uint32(png, end)
+}
 
 export type CustomAvatar = { kind: 'custom'; png: string }
 
@@ -14,13 +29,12 @@ export function isAvatarPng(value: unknown): value is string {
   const png = atob(encoded)
   if (!png.startsWith(PNG_SIGNATURE + '\x00\x00\x00\x0dIHDR\x00\x00\x01\x00\x00\x00\x01\x00') ||
       png.charCodeAt(24) !== 8 || ![2, 6].includes(png.charCodeAt(25)) ||
-      png.slice(26, 29) !== '\x00\x00\x00') return false
+      png.slice(26, 29) !== '\x00\x00\x00' || !hasChunkChecksum(png, 12, 29)) return false
   let hasPixels = false
   for (let offset = 33; offset + 12 <= png.length;) {
-    const length = png.charCodeAt(offset) * 0x1000000 + png.charCodeAt(offset + 1) * 0x10000 +
-      png.charCodeAt(offset + 2) * 0x100 + png.charCodeAt(offset + 3)
+    const length = uint32(png, offset)
     const end = offset + 12 + length
-    if (end > png.length) return false
+    if (end > png.length || !hasChunkChecksum(png, offset + 4, end - 4)) return false
     const type = png.slice(offset + 4, offset + 8)
     if (type === 'IEND') return hasPixels && end === png.length && png.slice(offset) === '\x00\x00\x00\x00IEND\xaeB\x60\x82'
     if (type === 'IDAT') hasPixels ||= length > 0
