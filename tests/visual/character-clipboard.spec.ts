@@ -102,7 +102,13 @@ for (const theme of ['dark', 'light']) {
           Object.assign(window, { readClipboardOriginal: () => get.call(storage, key) })
           if (failure === 'corrupt') storage.setItem(key, '{preserved corrupt original')
           else if (failure === 'unavailable') Object.defineProperty(window, 'localStorage', { get: () => { throw new Error('synthetic denial') } })
-          else Storage.prototype.setItem = () => { throw new Error('synthetic quota') }
+          else {
+            const set = Storage.prototype.setItem
+            Storage.prototype.setItem = function (name, value) {
+              if (this === storage && name === key) throw new Error('synthetic library quota')
+              return set.call(this, name, value)
+            }
+          }
         }, { key: CHARACTER_KEY, failure })
         await consent.locator('button[type=submit]').click()
         await expect(page.locator('#character-status')).toContainText('角色保存失败')

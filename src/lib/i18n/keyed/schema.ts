@@ -241,6 +241,8 @@ export interface MessageParams {
   'characters.searchRoster': Record<string, never>
   'characters.searchSkills': Record<string, never>
   'characters.selectionFailed': Record<string, never>
+  'characters.sessionFailed': Record<string, never>
+  'characters.sessionRestored': Record<string, never>
   'characters.shortcuts': Record<string, never>
   'characters.skillDetailsAbsent': Record<string, never>
   'characters.skillDetailsFailed': Record<string, never>

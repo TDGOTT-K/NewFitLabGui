@@ -47,7 +47,13 @@ for (const theme of ['dark', 'light']) {
         Object.defineProperty(window, 'readDestinationFixture', { value: () => get.call(storage, key) })
         if (failure === 'corrupt') storage.setItem(key, '{preserved corrupt original')
         else if (failure === 'unavailable') Object.defineProperty(window, 'localStorage', { get: () => { throw new Error('synthetic denial') } })
-        else Storage.prototype.setItem = () => { throw new DOMException('synthetic quota', 'QuotaExceededError') }
+        else {
+          const set = Storage.prototype.setItem
+          Storage.prototype.setItem = function (name, value) {
+            if (this === storage && name === key) throw new DOMException('synthetic library quota', 'QuotaExceededError')
+            return set.call(this, name, value)
+          }
+        }
       }, { key: CHARACTER_KEY, failure })
       await page.locator('#character-save').click()
       await expect(page.locator('#character-status')).toContainText('角色保存失败')

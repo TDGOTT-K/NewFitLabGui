@@ -22,6 +22,8 @@
   import { compareSkillNames } from '../../characters/skill-order'
   import { decodeCharacterClipboard } from '../../characters/clipboard'
   import { prepareCharacterPaste, commitCharacterPaste } from '../../characters/paste-save'
+  import { connectCharacterDraft, writeCharacterDraft, clearCharacterDraft, commitCharacterDraft } from '../../characters/session-draft'
+  import type { DraftStorage } from '../../workbench/drafts'
   import type { SkillAdjustment } from '../../engine/skill-adjustment'
   import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, CHARACTER_KEY, copyProfile, createCharacterDraft, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
   import { mergeFolderPreferences } from '../../characters/folder-preferences'
@@ -48,6 +50,9 @@
   let catalogPending = $state(true)
   let selectedId = $state('none')
   let draft = $state<GuiCharacter | null>(null)
+  let draftOriginal: GuiCharacter | null = null
+  let sessionOwner: DraftStorage | null = null
+  let sessionNotice = $state<Message | null>(null)
   let folderDraftId: string | null = null
   let pasteFolder = ''
   let dirty = $state(false)
@@ -151,10 +156,49 @@
   const pixels = (value: number) => value + 'px'
   // Acquire storage lazily inside the model's guarded read/write, including denied getters.
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key,value) }
+  const session = { getItem: (key: string) => sessionStorage.getItem(key), setItem: (key: string, value: string) => sessionStorage.setItem(key, value) }
+  const sessionFailed = { key: 'characters.sessionFailed', params: {} } satisfies Message
+  const recoveryValue = (character: GuiCharacter) => ({ version: 1 as const, selectedId, draft: character, original: draftOriginal })
+
+  function cacheDraft() {
+    if (!draft || !dirty) return
+    const cached = !storageProblem && sessionOwner && writeCharacterDraft(sessionOwner, data, recoveryValue(draft)).ok
+    sessionNotice = cached ? null : sessionFailed
+  }
+
+  function retireDraft() {
+    const retired = !storageProblem && sessionOwner && clearCharacterDraft(sessionOwner).ok
+    sessionNotice = retired ? null : sessionFailed
+    return retired
+  }
+
+  function commitDraft(write: () => boolean) {
+    if (!draft || !sessionOwner) {
+      sessionNotice = sessionFailed
+      return false
+    }
+    const result = commitCharacterDraft(sessionOwner, data, recoveryValue(draft), write)
+    sessionNotice = result.status === 'session-failed' || result.status === 'save-failed' && !result.recovered ? sessionFailed : null
+    return result.status === 'saved'
+  }
 
   onMount(() => {
     const loaded = readCharacters(storage)
-    if (loaded.status === 'empty' || loaded.status === 'ok') data = loaded.data
+    if (loaded.status === 'empty' || loaded.status === 'ok') {
+      data = loaded.data
+      const { restored, owner, retirementFailed } = connectCharacterDraft(session, data)
+      sessionOwner = owner
+      if (restored.status === 'ok') {
+        const value = restored.value
+        selectedId = value.selectedId
+        pasteFolder = data.characters.find(c => c.id === value.selectedId)?.folder ?? ''
+        draft = value.draft
+        draftOriginal = value.original
+        folderDraftId = !value.original && value.draft.folder ? value.draft.id : null
+        dirty = true; learned = false; status = { key: 'characters.sessionRestored', params: {} } satisfies Message
+        if (retirementFailed) sessionNotice = sessionFailed
+      } else if (!owner) sessionNotice = sessionFailed
+    }
     else storageProblem = loaded.status
     const loadedAvatars = readAvatarPreferences(storage)
     if (loadedAvatars.status === 'ok' || loadedAvatars.status === 'empty') avatars = loadedAvatars.data
@@ -256,19 +300,41 @@
       { key: 'characters.discard', params: {} } satisfies Message)
   }
   function clearDraft() {
-    draft = null; folderDraftId = null; dirty = false; adjustPrerequisites = false; adjustment = null
+    draft = null; draftOriginal = null; folderDraftId = null; dirty = false; adjustPrerequisites = false; adjustment = null
   }
   async function guard() {
-    if (busy) return false
-    if (dirty && !await confirmDiscard()) return false
+    if (busy || dialog?.open) return false
+    if (dirty) {
+      const owner = draft, version = ++editVersion, epoch = folderOwnerEpoch
+      busy = true
+      try {
+        if (!await confirmDiscard() || draft !== owner || editVersion !== version || folderOwnerEpoch !== epoch || hidden) return false
+        if (!retireDraft()) return false
+      } finally {
+        if (editVersion === version) busy = false
+      }
+    }
     clearDraft(); status = null; return true
   }
-  function persist(next: CharacterStorage) {
+  function persist(next: CharacterStorage, expected?: string | null) {
     // Keep a failed initial read blocked for this page lifetime. Navigation and
     // in-memory drafts must not clear the error or implicitly reset the library.
-    const result = storageProblem ? { ok: false as const, reason: storageProblem } : writeCharacters(storage, next)
+    let changed = false
+    const owner = expected === undefined ? storage : {
+      ...storage,
+      getItem(key: string) {
+        const actual = storage.getItem(key)
+        const checked = readCharacters({ ...storage, getItem: () => actual })
+        if ('data' in checked && actual !== expected) {
+          changed = true
+          throw new Error('Saved character library changed')
+        }
+        return actual
+      },
+    }
+    const result = storageProblem ? { ok: false as const, reason: storageProblem } : writeCharacters(owner, next)
     if (!result.ok) {
-      if (result.reason === 'corrupt' || result.reason === 'unavailable') storageProblem = result.reason
+      if (!changed && (result.reason === 'corrupt' || result.reason === 'unavailable')) storageProblem = result.reason
       status = { key: 'characters.storageFailed', params: {} } satisfies Message; return false
     }
     data = next; return true
@@ -323,10 +389,12 @@
     draft = createCharacterDraft(crypto.randomUUID(), name, selected, copy, target?.folder.id)
     folderDraftId = target ? draft.id : null
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
+    cacheDraft()
   }
   async function edit(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
     selectedId = c.id; draft = { ...c, profile: copyProfile(c.profile) }; learned = false; skillSearch = ''
+    draftOriginal = { ...c, profile: copyProfile(c.profile) }
     pasteFolder = c.folder
   }
   function save() {
@@ -337,7 +405,17 @@
     }
     const saved = { ...draft, profile: copyProfile(draft.profile) }
     const exists = data.characters.some(c => c.id === saved.id)
-    if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
+    if (storageProblem) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return }
+    let original: string | null = null
+    const stored = readCharacters({ ...storage, getItem: key => original = storage.getItem(key) })
+    const memory = readCharacters({ ...storage, getItem: () => JSON.stringify(data) })
+    if (!('data' in stored) || !('data' in memory) || JSON.stringify(stored.data) !== JSON.stringify(memory.data)) {
+      if (!('data' in stored)) storageProblem = stored.status
+      status = { key: 'characters.storageFailed', params: {} } satisfies Message
+      return
+    }
+    const next = { ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] }
+    if (!commitDraft(() => persist(next, original))) return
     avatarSaveFailed = false
     // The profile write is final. A separate preference rejection must not undo it or retire the draft choice.
     if (!exists) {
@@ -399,7 +477,7 @@
   async function preset(level: number) {
     if (!draft || busy) return
     // Clearing is an explicit GUI selection, not a calculated engine result.
-    if (level === 0) { adjustment = null; draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; return }
+    if (level === 0) { adjustment = null; draft.profile = copyProfile(NO_SKILLS); dirty = true; status = { key: 'characters.unsaved', params: {} } satisfies Message; cacheDraft(); return }
     await applySkillEdit(() => adjustPrerequisites ? client.adjustPreset?.(level) : client.preset(level),
       { key: 'characters.invalidPreset', params: {} } satisfies Message,
       { key: 'characters.presetFailed', params: {} } satisfies Message)
@@ -420,6 +498,7 @@
         dirty = true
         adjustment = result.value.adjustment ?? null
         status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message)
+        cacheDraft()
       } else status = result.status === 'unavailable' ? result.reason : invalid
     } catch {
       if (currentEdit()) status = failed
@@ -570,11 +649,14 @@
       if (!await confirmDiscard() || !ownsPaste() || dialog?.open || storageProblem ||
         selectedId !== owner.selected || draft !== owner.draft || dirty !== owner.dirty || data !== owner.data ||
         pasteFolder !== owner.folder || JSON.stringify(draft) !== owner.draftContent) return
-      const result = commitCharacterPaste(storage, prepared.candidate)
-      if (!result.ok) {
+      const write = () => {
+        const result = commitCharacterPaste(storage, prepared.candidate)
+        if (result.ok) return true
         if (result.reason === 'corrupt' || result.reason === 'unavailable') storageProblem = result.reason
-        status = { key: 'characters.storageFailed', params: {} } satisfies Message; return
+        status = { key: 'characters.storageFailed', params: {} } satisfies Message
+        return false
       }
+      if (!(dirty ? commitDraft(write) : write())) return
       const saved = prepared.candidate.character
       data = prepared.candidate.data; selectedId = saved.id; pasteFolder = saved.folder; clearDraft()
       learned = true; search = ''; skillSearch = ''; status = { key: 'characters.pasted', params: { name: saved.name } } satisfies Message
@@ -690,6 +772,7 @@
     </aside>
     <section class="character-editor" aria-label={t('characters.editor')}>
       <div id="character-status" role="status">{status ? renderMessage(status) : ''}{#if status?.key === 'characters.saved' && avatarSaveFailed}{' '}{t('avatars.saveFailed')}{/if}</div>
+      {#if sessionNotice}<p id="character-session-error" role="alert">{renderMessage(sessionNotice)}</p>{/if}
       <div id="character-detail">
         <div class="character-skill-toolbar">
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
@@ -837,7 +920,7 @@
   .character-editor { min-width:0; min-height:0; display:flex; flex-direction:column; padding:18px 22px; }
   #character-status { color:var(--hot); font-size:12px; }
   #character-status:not(:empty) { padding-bottom:12px; }
-  #character-storage-error { color:var(--hot); font-size:12px; margin:0 0 12px; overflow-wrap:anywhere; }
+  #character-storage-error,#character-session-error { color:var(--hot); font-size:12px; margin:0 0 12px; overflow-wrap:anywhere; }
   #character-detail { display:flex; flex-direction:column; min-height:0; flex:1; }
   .character-skill-toolbar { display:flex; align-items:center; gap:8px; margin:12px 0; flex-wrap:wrap; }
   .character-skill-toolbar b { font-weight:400; color:var(--muted); font-size:12px; margin-right:auto; }
