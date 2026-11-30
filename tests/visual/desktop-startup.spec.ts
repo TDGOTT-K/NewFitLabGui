@@ -25,7 +25,7 @@ for (const theme of ['dark', 'light'] as const) {
     if (theme === 'light') await page.emulateMedia({ reducedMotion: 'reduce' })
     const gate = await holdStartupModule(page)
     try {
-      await page.goto('/#library', { waitUntil: 'commit' })
+      await page.goto('/desktop.html#library', { waitUntil: 'commit' })
       await expect(splash(page).getByRole('status')).toHaveText(t('en', 'startup.applicationLoading'))
       await expect(page.locator('#library-page')).toHaveCount(0)
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -55,14 +55,22 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
-test('browser preview never shows desktop startup while the application module is held', async ({ page }) => {
+test('browser preview mounts eagerly without the desktop startup presentation', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.dataset.browserAppAtDomContentLoaded = String(!!document.querySelector('#library-page'))
+    }, { once: true })
+  })
   const gate = await holdStartupModule(page)
   try {
     await page.goto('/#library', { waitUntil: 'commit' })
     await gate.requested
     await expect(splash(page)).toHaveCount(0)
     gate.release()
+    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('html')).toHaveAttribute('data-browser-app-at-dom-content-loaded', 'true')
     await expect(page.locator('#library-page')).toBeVisible()
+    await expect(splash(page)).toHaveCount(0)
   } finally { gate.release() }
 })
 
@@ -70,7 +78,7 @@ test('a failed desktop application load stops progress and leaves the native con
   await stubWindow(page)
   const gate = await holdStartupModule(page, 'failed')
   try {
-    await page.goto('/#library', { waitUntil: 'commit' })
+    await page.goto('/desktop.html#library', { waitUntil: 'commit' })
     await expect(splash(page).getByRole('status')).toHaveText(t('en', 'startup.applicationLoading'))
     gate.release()
     await expect(splash(page).getByRole('alert')).toHaveText(t('en', 'startup.applicationFailed'))

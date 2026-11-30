@@ -27,7 +27,7 @@
     background: var(--bg); color: var(--text); -webkit-app-region: drag;
   }
   .startup-controls { position: absolute; top: 0; right: 0; display: flex; min-height: var(--header-min-height); }
-  .startup-message { box-sizing: border-box; max-width: min(100%, 32rem); padding: 16px; text-align: center; }
+  .startup-message { box-sizing: border-box; width: min(100%, 32rem); padding: 16px; text-align: center; }
   img { display: block; margin: 0 auto; object-fit: contain; }
   h1 { margin: 12px 0; font: 400 30px var(--font-brand); letter-spacing: 5px; text-transform: uppercase; }
   p { margin: 10px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
