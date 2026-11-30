@@ -37,7 +37,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.stack ?? error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
         planAnalysisExchanges: { request: PlanAnalysisRequest; response: PlanAnalysis }[]
       }).planAnalysisExchanges)

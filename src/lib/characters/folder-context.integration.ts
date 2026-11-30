@@ -18,7 +18,7 @@ it('native folder menu cancellation and explicit New-here Save retain independen
   let saved: CharacterStorage | undefined, fits: unknown, preferences: unknown, failure: unknown
   try {
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.evaluate(({ key, fixture }) => {
         localStorage.setItem('fitlab-language', 'zh-CN'); localStorage.setItem('fitlab.theme', 'dark')
@@ -45,7 +45,7 @@ it('native folder menu cancellation and explicit New-here Save retain independen
       await page.screenshot({ path: join(evidence, 'explicit-save.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(JSON.parse((await folderRaw(page))!)).toEqual(saved)
       expect(await page.evaluate(() => window.fitlabPersonalFits!.list())).toEqual(fits)
       await page.locator('a[href="#characters"]').first().click()

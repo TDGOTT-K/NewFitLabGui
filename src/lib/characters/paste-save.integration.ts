@@ -36,7 +36,7 @@ it('native acknowledged Paste survives fresh main restart independently from its
   }
   try {
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.evaluate(({ key, fixture }) => {
         localStorage.setItem('fitlab-language', 'zh-CN'); localStorage.setItem('fitlab.theme', 'dark')
@@ -62,7 +62,7 @@ it('native acknowledged Paste survives fresh main restart independently from its
       await page.screenshot({ path: join(evidence, 'acknowledged-before-main-close.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(await pasteSaveRaw(page)).toBe(expectedRaw); expect(await readback(page)).toEqual(saved)
       await page.locator('a[href="#characters"]').first().click()
       await browserExpect(page.locator(`[data-id="${person.id}"]`)).toBeVisible()

@@ -28,7 +28,7 @@ it('sandboxed production character session draft survives reload without changin
       // Claim notifications so Playwright does not auto-dismiss a nonexistent JS dialog.
       page.on('dialog', prompt => dialogs.push(prompt.type()))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => {
         const preferences = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as {
           getLastWebPreferences(): { sandbox: boolean; contextIsolation: boolean; nodeIntegration: boolean }

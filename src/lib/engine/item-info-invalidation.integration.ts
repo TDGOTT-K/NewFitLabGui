@@ -38,7 +38,7 @@ it('real Host successful Item Info retires on edit/undo/redo without extra mutat
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       await app.evaluate((_electron, source) => {
         const { createRequire } = process.getBuiltinModule('module')
         const { HostTransport } = createRequire(source)(source)
