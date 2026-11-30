@@ -89,6 +89,19 @@ test('startup displays and marks only unread startup rows, leaving Settings tota
   await expect(status(page)).toHaveText(t('en', 'settings.announcements.count', { total: 2, unread: 1 }))
 })
 
+test('a pending startup notice neither interrupts nor takes focus from a Library edit', async ({ page }) => {
+  await prepare(page)
+  const search = page.locator('#library-search')
+  await search.fill('synthetic query')
+  await deliver(page, { status: 'available', items: fixture })
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('synthetic query')
+  await openSettings(page)
+  await expect(status(page)).toHaveText(t('en', 'settings.announcements.count', { total: 2, unread: 2 }))
+  await expect(viewer(page)).not.toBeVisible()
+  expect(await savedIds(page)).toBeNull()
+})
+
 test('a completed modal episode retires startup; a Settings reply cannot follow navigation and reopen', async ({ page }) => {
   await prepare(page)
   await openSettings(page)

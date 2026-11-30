@@ -87,10 +87,18 @@
     const startup = new AnnouncementStartupWindow(performance.now())
     const retire = () => startup.retire()
     const boundary = observeBoundary(retire)
-    discardStartup = () => { retire(); boundary.stop(); startupRows = null }
-    if (route.current !== 'library' || document.hidden || document.querySelector('dialog[open]')) retire()
+    const editing = (target: EventTarget | null) => target instanceof HTMLElement &&
+      (target.isContentEditable || target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLInputElement && !target.readOnly && !target.disabled))
+    const retireOnEdit = (event: FocusEvent) => { if (editing(event.target)) retire() }
+    document.addEventListener('focusin', retireOnEdit)
+    discardStartup = () => {
+      retire(); boundary.stop(); startupRows = null
+      document.removeEventListener('focusin', retireOnEdit)
+    }
+    if (route.current !== 'library' || document.hidden || document.querySelector('dialog[open]') || editing(document.activeElement)) retire()
     const ownsStartup = () => alive && window.fitlabAnnouncements === bridge && route.current === 'library' &&
-      location.hash === originalHash && !document.hidden && !document.querySelector('dialog[open]')
+      location.hash === originalHash && !document.hidden && !document.querySelector('dialog[open]') && !editing(document.activeElement)
     consumeStartup = () => { boundary.flush(); return ownsStartup() && startup.take(performance.now()) }
     loading = true
     void query(bridge).then(reply => {
