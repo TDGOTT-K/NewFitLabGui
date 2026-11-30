@@ -218,7 +218,8 @@ function holdClickCompletion(page: Page, order: string[]) {
   type Message = { id?: number }
   type Session = { send(method: string, params: { type?: string }): Promise<unknown>; _onMessage(message: Message): void;
     _connection: { _lastId: number }; _callbacks: Map<number, unknown> }
-  const connection = (_electron as unknown as { _connection: {
+  // The offline fixture launcher only exposes launch. Use the live page's connection.
+  const connection = (page as unknown as { _connection: {
     toImpl(page: Page): { delegate: { rawMouse: { _client: Session } } }
   } })._connection
   const session = connection.toImpl(page).delegate.rawMouse._client
