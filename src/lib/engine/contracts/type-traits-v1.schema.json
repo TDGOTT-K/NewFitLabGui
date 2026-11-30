@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:type-traits-v1",
+  "title": "Official typeBonus display declarations, never trusted HTML or executable game bonuses",
+  "$defs": {
+    "id": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "version": { "const": "type-traits-v1" },
+    "optionalInteger": { "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647 },
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "typeId"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "typeId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "text": {
+      "description": "Missing source bonusText is null; present empty object is {}; missing language omitted, explicitly empty text preserved. Every actual language retained, no fallback or translation. Raw markup/entities/newlines are not trusted HTML; client must render safely.",
+      "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": { "type": "string" } }]
+    },
+    "unit": {
+      "description": "Only existing official catalog unit display metadata (en/zh/ja/de/ru/fr), never scaling or inferred labels. Missing unitID is null; present ID with no display metadata gives displayName:{}.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["displayName"],
+          "properties": { "displayName": { "type": "object", "additionalProperties": false,
+            "properties": { "en": { "type": "string" }, "zh": { "type": "string" },
+              "ja": { "type": "string" }, "de": { "type": "string" },
+              "ru": { "type": "string" }, "fr": { "type": "string" } } } } }
+      ]
+    },
+    "bonus": {
+      "description": "One source array entry. Index is zero-based in that array, not an importance sort. Optional scalar absence is null, not zero/false. Signed native number and isPositive are independent source declarations, never inferred from text.",
+      "type": "object", "additionalProperties": false,
+      "required": ["declarationIndex", "importance", "bonus", "unitId", "unit", "isPositive", "bonusText"],
+      "properties": {
+        "declarationIndex": { "type": "integer", "minimum": 0 },
+        "importance": { "$ref": "#/$defs/optionalInteger" },
+        "bonus": { "type": ["number", "null"] },
+        "unitId": { "$ref": "#/$defs/optionalInteger" }, "unit": { "$ref": "#/$defs/unit" },
+        "isPositive": { "type": ["boolean", "null"] }, "bonusText": { "$ref": "#/$defs/text" }
+      }
+    },
+    "bonuses": {
+      "description": "Missing source collection is null; explicitly empty is []; entries stay in source order.",
+      "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/bonus" } }]
+    },
+    "skill": {
+      "type": "object", "additionalProperties": false,
+      "required": ["declarationIndex", "skillTypeId", "bonuses"],
+      "properties": {
+        "declarationIndex": { "type": "integer", "minimum": 0 }, "skillTypeId": { "$ref": "#/$defs/id" },
+        "bonuses": { "type": "array", "items": { "$ref": "#/$defs/bonus" } }
+      }
+    },
+    "traits": {
+      "description": "Null means no typeBonus row, including known unpublished types. Present empty row remains an object with null fields. Group and bonus arrays retain declaration order; no game effect is executed.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false,
+          "required": ["iconId", "roleBonuses", "types", "miscBonuses"],
+          "properties": {
+            "iconId": { "$ref": "#/$defs/optionalInteger" },
+            "roleBonuses": { "$ref": "#/$defs/bonuses" }, "miscBonuses": { "$ref": "#/$defs/bonuses" },
+            "types": { "oneOf": [{ "type": "null" },
+              { "type": "array", "items": { "$ref": "#/$defs/skill" } }] }
+          }
+        }
+      ]
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "engineVersion", "dataBuild", "dataSourceSha256", "typeId",
+                   "source", "semantics", "textFormat", "traits"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" }, "engineVersion": { "type": "string", "minLength": 1 },
+        "dataBuild": { "type": "integer", "minimum": 1 },
+        "dataSourceSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "typeId": { "$ref": "#/$defs/id" }, "source": { "const": "official-sde:typeBonus" },
+        "semantics": { "const": "display-declarations" }, "textFormat": { "const": "eve-markup" },
+        "traits": { "$ref": "#/$defs/traits" }
+      }
+    }
+  }
+}

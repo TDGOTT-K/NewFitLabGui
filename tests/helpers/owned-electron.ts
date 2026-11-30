@@ -1,6 +1,7 @@
 import type { ElectronApplication } from '@playwright/test'
 import type { OwnedRoot } from './owned-process'
 import { captureOwnedRoot } from './owned-process'
+import { ownedTiming } from './owned-timing'
 
 export interface TeardownRecord {
   pid: number | undefined
@@ -45,6 +46,7 @@ let unsafeSetup: unknown
 export async function runOwnedElectron<T>(launch: () => Promise<ElectronApplication>,
   body: (app: ElectronApplication, root: OwnedRoot) => Promise<T>, options: Options = {}): Promise<T> {
   if (unsafeSetup) throw new Error('Earlier owned-process setup/cleanup failed; no further app launched', { cause: unsafeSetup })
+  const timing = ownedTiming('launch')
   let cancelled = false, appReturned = false, root: OwnedRoot | undefined
   let finished!: (record: { cleanupErrors: string[] }) => void
   const completion = new Promise<{ cleanupErrors: string[] }>(resolve => { finished = resolve })
@@ -61,9 +63,15 @@ export async function runOwnedElectron<T>(launch: () => Promise<ElectronApplicat
   // returns, a late app is captured/closed, never allowed into the test body.
   active.add(pending)
   try {
+    timing('launch-requested')
     const app = await launch()
     appReturned = true
-    const captured = Promise.resolve().then(() => (options.captureRoot ?? captureOwnedRoot)(app)).then(value => { root = value; return value })
+    timing('launch-returned')
+    const captured = Promise.resolve().then(() => (options.captureRoot ?? captureOwnedRoot)(app)).then(value => {
+      root = value
+      timing('capture-ready', { identity: root.identity, wrapperPid: root.wrapperPid, holderPid: root.holderPid })
+      return value
+    })
     const work = withOwnedElectron(app, captured, async (ownedApp, ownedRoot) => {
       if (cancelled) throw new Error('Test cleanup began during launch; body not started')
       return body(ownedApp, ownedRoot)
@@ -72,6 +80,7 @@ export async function runOwnedElectron<T>(launch: () => Promise<ElectronApplicat
     active.delete(pending)
     return await work
   } catch (error) {
+    timing('run-failed', { appReturned, error: message(error) })
     if (!appReturned) {
       unsafeSetup = error
       console.error('[owned-electron launch failure]', { error: message(error), actualMainIdentity: 'unavailable', actualMainExit: 'unknown' })
@@ -80,6 +89,7 @@ export async function runOwnedElectron<T>(launch: () => Promise<ElectronApplicat
   } finally {
     active.delete(pending)
     finished({ cleanupErrors: root?.exited ? [] : ['Launch/setup did not establish actual main exit evidence'] })
+    timing('run-settled', { appReturned, mainExitObserved: root?.exited ?? false, exitCode: root?.exitCode ?? null })
   }
 }
 

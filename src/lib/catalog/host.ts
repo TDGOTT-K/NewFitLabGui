@@ -3,6 +3,8 @@ import { decodeCatalogPage, decodeEngineInfo, decodeTypeInfo, HostClientError, u
 import type { ModuleState, Rack } from '../engine/types'
 import type { Availability, CatalogClient, CatalogItem, CatalogQuery, CatalogResults, FittingLayout, LoadoutSlot } from './types'
 import { matchesOfficialName } from './localization'
+import { decodeTypeDescription, decodeTypeTraits, decodeTypeEffects } from '../engine/catalog-decode'
+import { assertContract } from '../engine/schema'
 
 const missing = <T>(reason: string): Availability<T> => ({ status: 'unavailable', reason })
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
@@ -112,6 +114,33 @@ export class HostCatalogAdapter implements CatalogClient {
     const [type, info] = await Promise.all([this.details(typeId), this.info()])
     return available({ ...this.item(type.type, info, type.groupName),
       ...(type.attributeInfo ? { attributes: type.attributes, attributeInfo: type.attributeInfo } : {}) })
+  }
+  async description(typeId: number) {
+    const params = { schemaVersion: 'type-description-v1' as const, typeId }
+    assertContract(params.schemaVersion, 'request', params)
+    if (!this.bridge.catalogDescription) return missing<ReturnType<typeof decodeTypeDescription>>(undeclared)
+    const result = decodeTypeDescription(unwrapHost(await this.bridge.catalogDescription(params)))
+    this.sameType(typeId, result.typeId)
+    return available(result)
+  }
+  async traits(typeId: number) {
+    const params = { schemaVersion: 'type-traits-v1' as const, typeId }
+    assertContract(params.schemaVersion, 'request', params)
+    if (!this.bridge.catalogTraits) return missing<ReturnType<typeof decodeTypeTraits>>(undeclared)
+    const result = decodeTypeTraits(unwrapHost(await this.bridge.catalogTraits(params)))
+    this.sameType(typeId, result.typeId)
+    return available(result)
+  }
+  async effects(typeId: number) {
+    const params = { schemaVersion: 'type-effects-v1' as const, typeId }
+    assertContract(params.schemaVersion, 'request', params)
+    if (!this.bridge.catalogEffects) return missing<ReturnType<typeof decodeTypeEffects>>(undeclared)
+    const result = decodeTypeEffects(unwrapHost(await this.bridge.catalogEffects(params)))
+    this.sameType(typeId, result.typeId)
+    return available(result)
+  }
+  private sameType(expected: number, actual: number) {
+    if (actual !== expected) throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab returned the wrong catalog type.')
   }
   async charges(typeId: number, signal?: AbortSignal): Promise<Availability<number[]>> {
     const types = await this.pages(offset => this.bridge.catalogCharges({ moduleTypeId: typeId, offset, limit: 500 }).then(unwrapHost), signal)

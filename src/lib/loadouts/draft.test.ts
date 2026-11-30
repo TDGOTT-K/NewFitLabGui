@@ -3,6 +3,54 @@ import { LoadoutDraft } from './draft.svelte'
 import { LOADOUT_KEY, readPlans } from './model'
 
 describe('session-only loadout editor drafts', () => {
+  it('keeps calculation snapshots in their own dirty owner and revokes only its quit approval', () => {
+    const fitting = new LoadoutDraft(), characters = new LoadoutDraft()
+    fitting.plan = { id: 'fitting', name: 'Saved', items: [] }
+    fitting.baseline = JSON.stringify(fitting.plan)
+    characters.plan = { id: 'characters', name: 'Other', items: [] }
+    const other = JSON.stringify(characters.plan)
+    fitting.approveQuit()
+    const pilot = { name: 'Alpha', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } }
+    expect(fitting.setPilot(fitting.plan, pilot)).toBe(true)
+    pilot.name = 'Renamed'; pilot.profile.levels[3300] = 4
+    expect(fitting.plan.pilot).toEqual({ name: 'Alpha', profile: { defaultLevel: 5, levels: { 3300: 3, 3301: 0 } } })
+    expect(fitting.dirty).toBe(true); expect(fitting.blocksUnload).toBe(true)
+    expect(JSON.stringify(characters.plan)).toBe(other)
+    const snapshot = fitting.plan
+    fitting.approveQuit()
+    expect(fitting.setPilot(snapshot, { name: 'Alpha', profile: { defaultLevel: 5, levels: { 3301: 0, 3300: 3 } } })).toBe(true)
+    expect(fitting.plan).toBe(snapshot); expect(fitting.blocksUnload).toBe(false)
+  })
+  it('rejects busy, stale-owner and unsupported pilot changes without replacing the current draft', () => {
+    const draft = new LoadoutDraft(), pilot = { name: 'Beta', profile: { defaultLevel: 0, levels: { 3300: 4 } } }
+    draft.plan = { id: 'one', name: 'One', items: [] }
+    const old = draft.plan
+    draft.busy = true; expect(draft.setPilot(old, pilot)).toBe(false)
+    draft.busy = false; draft.plan = { id: 'two', name: 'Two', items: [] }
+    expect(draft.setPilot(old, pilot)).toBe(false)
+    expect(draft.setPilot(draft.plan, { ...pilot, profile: { defaultLevel: 6, levels: {} } })).toBe(false)
+    expect(draft.plan).toEqual({ id: 'two', name: 'Two', items: [] })
+  })
+  it('retains calculation input across unmounted explicit native Save and failed/conflicting Save', () => {
+    const draft = new LoadoutDraft()
+    draft.plan = { id: 'one', name: 'One', items: [] }
+    draft.baseRevision = 2
+    draft.setPilot(draft.plan, { name: 'Alpha', profile: { defaultLevel: 0, levels: { 3300: 3, 3301: 0 } } })
+    const before = JSON.stringify(draft.plan)
+    let raw = JSON.stringify({ version: 1, revision: 2, plans: [] })
+    const storage = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value } }
+    expect(draft.save({ ...storage, setItem: () => { throw Error('quota') } })).toEqual({ ok: false, reason: 'write-failed' })
+    expect(JSON.stringify(draft.plan)).toBe(before); expect(draft.dirty).toBe(true)
+    expect(draft.save(storage)).toMatchObject({ ok: true })
+    expect(JSON.stringify(draft.plan)).toBe(before); expect(draft.dirty).toBe(false)
+    expect(JSON.parse(raw).plans[0].pilot).toEqual(draft.plan.pilot)
+    draft.setPilot(draft.plan!, { name: 'Beta', profile: { defaultLevel: 5, levels: { 3300: 0 } } })
+    const dirty = JSON.stringify(draft.plan)
+    raw = JSON.stringify({ ...JSON.parse(raw), revision: 4 })
+    const original = raw
+    expect(draft.save(storage)).toEqual({ ok: false, reason: 'conflict' })
+    expect(JSON.stringify(draft.plan)).toBe(dirty); expect(draft.dirty).toBe(true); expect(raw).toBe(original)
+  })
   it('retains unsaved edits, baseline and pending state independently of a route or another editor', () => {
     const fitting = new LoadoutDraft(), characters = new LoadoutDraft()
     fitting.plan = { id: 'synthetic', name: 'Unsaved plan', items: [] }

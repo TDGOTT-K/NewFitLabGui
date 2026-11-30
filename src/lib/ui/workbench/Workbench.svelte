@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../../settings/language.svelte"
   import { personalLibrary } from '../../library/personal.svelte'
-  import { onDestroy, onMount, type Snippet } from 'svelte'
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte'
   import { workbench } from '../../workbench/store.svelte'
   import WorkbenchTitle from './WorkbenchTitle.svelte'
   import WorkbenchStatus from './WorkbenchStatus.svelte'
@@ -10,13 +10,39 @@
   import FittingSlots from './FittingSlots.svelte'
   import ItemInfoWindow from '../ItemInfoWindow.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
+  import { pendingOffset, readOffset, restoreOffset, type WorkbenchScroll } from './pane-scroll'
 
   // Future region components mount here without owning navigation, metadata or status.
-  let { browser, slots, inspector }: { browser?: Snippet; slots?: Snippet; inspector?: Snippet } = $props()
-  onMount(() => { if (!workbench.personalStatus) workbench.retain() })
+  let { browser, slots, inspector, reentryScroll }: {
+    browser?: Snippet; slots?: Snippet; inspector?: Snippet; reentryScroll?: WorkbenchScroll
+  } = $props()
+  const initialScroll = untrack(() => reentryScroll)
+  const owner = untrack(() => workbench.viewOwner)
+  const ownsScroll = () => workbench.viewOwner === owner
+  const fittingScroll = pendingOffset(initialScroll?.fitting, ownsScroll)
+  let fitting: HTMLElement
+  let inspectorPane: HTMLElement
+  let equipmentBrowser = $state<EquipmentBrowser>()
+  const slotsReady = () => fittingScroll.restore(fitting)
+  export function readScroll(): WorkbenchScroll {
+    return { fitting: fittingScroll.read(fitting), inspector: readOffset(inspectorPane), tree: equipmentBrowser?.readScroll() }
+  }
+  onMount(() => {
+    if (!initialScroll && !workbench.personalStatus) workbench.retain()
+    if (ownsScroll()) restoreOffset(inspectorPane, initialScroll?.inspector)
+    if (slots) slotsReady()
+  })
   // Hiding this view does not discard its store-owned draft or queued edits.
   // Only an explicit guarded replacement/quit, undo or catalog switch cancels.
   onDestroy(() => { workbench.equipmentDrag = null; workbench.equipmentPreview.cancel(); itemInfo.close(false) })
+  const infoInputVersion = $derived(workbench.computation.inputVersion)
+  $effect(() => {
+    // Old scheduleAnalysis retires details when the editable calculation is
+    // invalidated, not when a reply arrives. Preview reads and view-only actions
+    // do not advance this store-owned input lifetime.
+    infoInputVersion
+    untrack(() => itemInfo.close())
+  })
 </script>
 
 <svelte:window onblur={() => workbench.equipmentPreview.cancel()} onhashchange={() => workbench.equipmentPreview.cancel()}
@@ -31,13 +57,14 @@
   <WorkbenchTitle />
   <div class="workspace">
     <aside class="browser" aria-label={t('catalog.browserTitle')}>
-      {#if browser}{@render browser()}{:else}<EquipmentBrowser />{/if}
+      {#if browser}{@render browser()}{:else}<EquipmentBrowser bind:this={equipmentBrowser} reentryOffset={initialScroll?.tree} {ownsScroll} />{/if}
     </aside>
-    <section class="fitting" aria-label={t('slots.title')} ondrop={event => workbench.dropEquipment(event)}
+    <section class="fitting" bind:this={fitting} aria-label={t('slots.title')}
+      onscroll={fittingScroll.cancel} onwheel={fittingScroll.cancel} ondrop={event => workbench.dropEquipment(event)}
       ondragover={event => { if (workbench.equipmentDrag !== null) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' } }}>
-      {#if slots}{@render slots()}{:else}<FittingSlots />{/if}
+      {#if slots}{@render slots()}{:else}<FittingSlots onLayoutReady={slotsReady} />{/if}
     </section>
-    <aside class="inspector" class:install-preview-active={!!workbench.equipmentPreview.result} aria-label={t('workbench.inspectorLabel')}>
+    <aside class="inspector" bind:this={inspectorPane} class:install-preview-active={!!workbench.equipmentPreview.result} aria-label={t('workbench.inspectorLabel')}>
       {#if inspector}{@render inspector()}{:else}<FittingInspector />{/if}
     </aside>
   </div>

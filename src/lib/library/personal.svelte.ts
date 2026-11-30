@@ -3,6 +3,7 @@ import type { PortableFit } from '../share/types'
 import type { FitMetadata } from '../workbench/drafts'
 import type { Message } from '../i18n/keyed/messages'
 import type { LibraryFit } from './model'
+import type { AppliedPlan } from '../loadouts/model'
 
 export interface PersonalFit extends FitMetadata {
   id: string
@@ -10,6 +11,7 @@ export interface PersonalFit extends FitMetadata {
   /** GUI-local identity only; request.skills remains the authoritative saved snapshot. */
   characterId?: string
   request: FitEvalRequest
+  appliedPlan?: AppliedPlan
   share?: PortableFit
 }
 export interface PersonalLibrary { version: 1; fits: PersonalFit[]; selectedId: string | null }
@@ -19,6 +21,8 @@ export interface PersonalFitBridge {
   save(fit: PersonalFit): Promise<LibraryReply>
   /** Metadata-only update of another saved row; never changes selection. */
   rename?(id: string, name: string): Promise<LibraryReply>
+  /** Explicit notes save for another row; retains its full fitting and selection. */
+  notes?(id: string, notes: string): Promise<LibraryReply>
   delete(id: string): Promise<LibraryReply>
   select(id: string): Promise<LibraryReply>
 }
@@ -47,6 +51,13 @@ export class PersonalLibraryStore {
     return this.receive(this.bridge.rename(id, name))
   }
   async delete(id: string) { return this.bridge ? this.receive(this.bridge.delete(id)) : false }
+  async notes(id: string, notes: string) {
+    if (!this.bridge?.notes) {
+      this.error = { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } }
+      return false
+    }
+    return this.receive(this.bridge.notes(id, notes))
+  }
   async select(id: string) { return this.bridge ? this.receive(this.bridge.select(id)) : false }
 }
 export const personalLibrary = new PersonalLibraryStore()

@@ -66,13 +66,31 @@ function validateRequest(v) {
     levels(v.skills.levels) &&
     (v.cargo === undefined || v.cargo === null || list(v.cargo, c => keys(c, ['typeId', 'quantity']) && typeId(c.typeId) && integer(c.quantity, 1, 2147483647)))
 }
+function validateAppliedPlan(value, request) {
+  if (!keys(value, ['plan', 'source', 'customized']) || typeof value.customized !== 'boolean') return false
+  const { plan, source } = value
+  if (source === undefined ? !value.customized :
+    !keys(source, ['created', 'changed']) || !integer(source.created) || !integer(source.changed, source.created)) return false
+  if (!keys(plan, ['id', 'name', 'items']) || !text(plan.id, 80) || !plan.id.trim() ||
+    !text(plan.name, 80) || !plan.name.trim() || !list(plan.items, item =>
+      keys(item, ['kind', 'slot', 'typeId']) && ['implant', 'booster'].includes(item.kind) &&
+      integer(item.slot, 1, 1000) && typeId(item.typeId)) || plan.items.length > 1000 ||
+    new Set(plan.items.map(item => item.kind + ':' + item.slot)).size !== plan.items.length ||
+    new Set(plan.items.map(item => item.typeId)).size !== plan.items.length) return false
+  return ['implant', 'booster'].every(kind => {
+    const ids = plan.items.filter(item => item.kind === kind).map(item => item.typeId)
+    const installed = kind === 'implant' ? request.implants : request.boosters
+    return ids.length === installed.length && ids.every((id, index) => id === installed[index])
+  })
+}
 function validateFit(v) {
-  return keys(v, ['id', 'name', 'tags', 'notes', 'characterName', 'characterId', 'request', 'share']) &&
+  return keys(v, ['id', 'name', 'tags', 'notes', 'characterName', 'characterId', 'request', 'share', 'appliedPlan']) &&
     typeof v.id === 'string' && /^personal-[0-9a-f-]{36}$/.test(v.id) &&
     text(v.name, 120) && !!v.name.trim() && text(v.notes, 4000) && text(v.characterName, 200) &&
     (v.characterId === undefined || text(v.characterId, 80) && !!v.characterId.trim()) &&
     list(v.tags, tag => text(tag, 120) && !!tag.trim()) && v.tags.length <= 128 && new Set(v.tags).size === v.tags.length &&
-    validateRequest(v.request) && (v.share === undefined || validateShare(v.share) && v.share.hullTypeId === v.request.hullTypeId)
+    validateRequest(v.request) && (v.share === undefined || validateShare(v.share) && v.share.hullTypeId === v.request.hullTypeId) &&
+    (v.appliedPlan === undefined || v.share === undefined && validateAppliedPlan(v.appliedPlan, v.request))
 }
 
 class PersonalFitLibrary {
@@ -155,6 +173,16 @@ class PersonalFitLibrary {
       fit.name = name.trim()
     })
   }
+  notes(value) {
+    if (!keys(value, ['id', 'notes']) || !text(value.id, 120) || !text(value.notes, 4000)) fail('LIBRARY_INVALID')
+    const { id, notes } = value
+    return this.mutate(library => {
+      const fit = library.fits.find(fit => fit.id === id)
+      if (!fit) fail('LIBRARY_NOT_FOUND')
+      // Save the guarded complete row, never a stale renderer fitting or selection.
+      fit.notes = notes.trim()
+    })
+  }
   select(id) {
     return this.mutate(library => {
       if (!library.fits.some(fit => fit.id === id)) fail('LIBRARY_NOT_FOUND')
@@ -167,10 +195,11 @@ class PersonalFitLibrary {
 
 function registerPersonalFitIpc(ipcMain, library, isTrusted) {
   ipcMain.handle('fitlab:personal-fits', async (event, operation, value) => {
-    if (!isTrusted(event) || !['list', 'save', 'delete', 'select', 'rename'].includes(operation)) return { ok: false, code: 'IPC_DENIED' }
+    if (!isTrusted(event) || !['list', 'save', 'delete', 'select', 'rename', 'notes'].includes(operation)) return { ok: false, code: 'IPC_DENIED' }
     try {
       const result = operation === 'list' ? await library.list() : operation === 'save' ? await library.save(value)
-        : operation === 'select' ? await library.select(value) : operation === 'rename' ? await library.rename(value) : await library.delete(value)
+        : operation === 'select' ? await library.select(value) : operation === 'rename' ? await library.rename(value)
+          : operation === 'notes' ? await library.notes(value) : await library.delete(value)
       return { ok: true, library: result }
     } catch (error) {
       return { ok: false, code: /^LIBRARY_[A-Z_]+$/.test(error.code ?? '') ? error.code : 'LIBRARY_IO' }

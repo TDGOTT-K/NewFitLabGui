@@ -90,6 +90,34 @@ describe('partial initialization ownership (no child processes)', () => {
     vi.resetModules()
     return import('../../../tests/helpers/owned-electron')
   }
+  it('records launch rejection without replacing its error, running the body or clearing the fail-closed latch', async () => {
+    const h = await harness(), failure = new Error('synthetic launch failed before app returned')
+    const body = vi.fn(), captureRoot = vi.fn()
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    await expect(h.runOwnedElectron(async () => { throw failure }, body, { captureRoot })).rejects.toBe(failure)
+    expect(body).not.toHaveBeenCalled()
+    expect(captureRoot).not.toHaveBeenCalled()
+    const nextLaunch = vi.fn()
+    await expect(h.runOwnedElectron(nextLaunch, body)).rejects.toThrow('no further app launched')
+    expect(nextLaunch).not.toHaveBeenCalled()
+    await h.cleanupActiveOwnedElectron()
+    const records = info.mock.calls.filter(call => call[0] === '[owned-electron timing]').map(call => JSON.parse(call[1]))
+    expect(records.map(record => record.stage)).toEqual(['launch-requested', 'run-failed', 'run-settled'])
+    expect(records[1]).toMatchObject({ appReturned: false, error: failure.message })
+    expect(records[2]).toMatchObject({ appReturned: false, mainExitObserved: false, exitCode: null })
+  })
+  it('still closes and observes the supplied root normally if only the diagnostic sink throws', async () => {
+    const h = await harness(), f = synthetic()
+    vi.spyOn(console, 'info').mockImplementation(prefix => {
+      if (prefix === '[owned-electron timing]') throw new Error('synthetic diagnostic sink failure')
+    })
+    await expect(h.runOwnedElectron(async () => f.app, async () => 42,
+      { ...f.options, captureRoot: async () => f.root })).resolves.toBe(42)
+    expect(f.close).toHaveBeenCalledTimes(1)
+    expect(f.root.terminate).not.toHaveBeenCalled()
+    expect(f.records[0]).toMatchObject({ exitObserved: true, exitCode: 0, forced: false, cleanupErrors: [] })
+    await h.cleanupActiveOwnedElectron()
+  })
   it('cleans the first owner when the second launch rejects before its body', async () => {
     const h = await harness(), first = synthetic(), foreign = synthetic(), failure = new Error('second launch failed')
     const secondLaunch = vi.fn(async () => { throw failure })

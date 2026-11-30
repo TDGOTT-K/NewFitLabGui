@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Route, type TestInfo } from '@playwright/test'
+import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response, type Route, type TestInfo } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { catalogs, t, type Message } from '../../src/lib/i18n/keyed/messages'
@@ -20,6 +20,60 @@ interface Controls {
 const opaque = 'Opaque {name} <b>$&'
 const folderName = 'Folder {name} $&'
 const clientModule = '**/src/lib/characters/adapter.ts'
+
+// A boot failure can precede every review screenshot and even an accessibility
+// error context. Retain the actual isolated page on failure; never retry boot,
+// extend its assertion deadline, or turn diagnostic capture into a passing test.
+async function diagnoseSetup(page: Page, setup: (record: (event: string, detail: unknown) => void) => Promise<void>) {
+  const events: { at: string; event: string; detail: unknown }[] = []
+  const pending = new Map<Request, string>()
+  const record = (event: string, detail: unknown) => {
+    if (events.length < 256) events.push({ at: new Date().toISOString(), event, detail })
+  }
+  const requested = (request: Request) => { pending.set(request, request.url()) }
+  const finished = (request: Request) => { pending.delete(request) }
+  const failed = (request: Request) => {
+    record('requestfailed', { url: request.url(), failure: request.failure(), type: request.resourceType() })
+    finished(request)
+  }
+  const responded = (response: Response) => {
+    if (response.status() >= 400) record('http-error', { url: response.url(), status: response.status() })
+  }
+  const pageError = (error: Error) => { record('pageerror', { message: error.message, stack: error.stack }) }
+  const consoleError = (message: ConsoleMessage) => {
+    if (message.type() === 'error') record('console-error', { text: message.text(), location: message.location() })
+  }
+  page.on('request', requested); page.on('requestfinished', finished); page.on('requestfailed', failed)
+  page.on('response', responded); page.on('pageerror', pageError); page.on('console', consoleError)
+  try {
+    await setup(record)
+  } catch (error) {
+    record('setup-failed', String(error))
+    const info = test.info()
+    let document: unknown
+    try {
+      document = await page.evaluate(() => ({ readyState: window.document.readyState,
+        language: window.document.documentElement.lang,
+        body: window.document.body?.innerHTML.slice(0, 128_000),
+        viteError: window.document.querySelector('vite-error-overlay')?.shadowRoot?.textContent,
+      }))
+    } catch (captureError) { record('document-capture-error', String(captureError)) }
+    try {
+      const path = info.outputPath('characters-setup-failed.png')
+      await page.screenshot({ path, timeout: 5_000 })
+      await info.attach('characters-setup-failed.png', { path, contentType: 'image/png' })
+    } catch (captureError) { record('screenshot-capture-error', String(captureError)) }
+    try {
+      await info.attach('characters-setup-failed.json', { contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({ at: new Date().toISOString(), url: page.url(),
+          failure: String(error), events, pending: [...pending.values()], document }, null, 2)) })
+    } catch (captureError) { console.error('Characters setup diagnostic attachment failed:', captureError) }
+    throw error
+  } finally {
+    page.off('request', requested); page.off('requestfinished', finished); page.off('requestfailed', failed)
+    page.off('response', responded); page.off('pageerror', pageError); page.off('console', consoleError)
+  }
+}
 
 async function fetchClientModule(route: Route) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -130,6 +184,10 @@ async function review(page: Page, info: TestInfo, value: Language, theme: string
   }
 }
 async function setup(page: Page, value: Language, theme: string, catalogMode: Mode = 'normal') {
+  await diagnoseSetup(page, record => initialize(page, value, theme, catalogMode, record))
+}
+async function initialize(page: Page, value: Language, theme: string, catalogMode: Mode,
+  record: (event: string, detail: unknown) => void) {
   await page.addInitScript(({ value, theme, catalogMode }) => {
     localStorage.setItem('fitlab-language', value); localStorage.setItem('fitlab.theme', theme)
     const controls: Controls = { calls: {}, modes: { catalog: catalogMode }, releases: [] }
@@ -141,7 +199,9 @@ async function setup(page: Page, value: Language, theme: string, catalogMode: Mo
     }
   }, { value, theme, catalogMode })
   await page.route(clientModule, async route => {
+    record('adapter-fetch-start', { url: route.request().url() })
     const response = await fetchClientModule(route)
+    record('adapter-fetch-response', { url: response.url(), status: response.status() })
     await route.fulfill({ response, body: await response.text() + `
 const controls = window.characterControls;
 for (const method of ['catalog','select','preset','points']) {
@@ -327,10 +387,28 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     await expect(page.locator('.character-skill-info')).toHaveText(officialName(skillNames.namesByTypeId['3300'], value)!)
     await expect(page.locator('.skill-level-box')).toHaveCount(5)
     await shot('search')
-    await page.locator('.character-skill-info').click(); await expect(page.locator('#character-status')).toHaveText(copy['characters.infoUnavailable'])
+    const beforeSkillInfo = await retained(page)
+    await page.locator('.character-skill-info').click()
+    const skillDetails = page.locator('#character-skill-details')
+    await expect(skillDetails).toBeVisible()
+    await expect(skillDetails.locator('#character-skill-details-title')).toHaveText(officialName(skillNames.namesByTypeId['3300'], value)!)
+    await expect(skillDetails).toContainText(copy['characters.infoUnavailable'])
+    await expect(skillDetails).toContainText(copy['characters.skillDetailsNote'])
+    await expect(skillDetails.getByRole('button', { name: copy['characters.closeSkillDetails'] })).toBeFocused()
+    await stable(page, value, async () => { await expect(skillDetails).toContainText(catalogs[value === 'de' ? 'ru' : 'de']['characters.infoUnavailable']) })
     await shot('skill-info')
+    await page.keyboard.press('Escape')
+    await expect(skillDetails).not.toBeVisible()
+    await expect(page.locator('.character-skill-info')).toBeFocused()
+    expect(await retained(page)).toBe(beforeSkillInfo)
     await page.locator('#character-avatar').click(); await shot('avatar')
-    await stable(page, value, async () => { await expect(page.locator('#character-status')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.avatarNotice']) })
+    await stable(page, value, async () => {
+      await expect(page.locator('.pilot-avatar-dialog .avatar-note')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.avatarNotice'])
+      await expect(page.locator('#avatar-picker-title')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['avatars.title'])
+      await expect(page.locator('.avatar-actions button').last()).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['avatars.restoreDefault'])
+    })
+    await page.locator('.pilot-avatar-dialog .flow-head button').click()
+    await expect(page.locator('#character-avatar')).toBeFocused()
     await page.locator('#skill-search').fill('no-such-skill'); await shot('empty')
     await page.locator('[data-id=none]').click()
     await page.locator('#skills-learned').uncheck(); await shot('filter')
@@ -367,12 +445,15 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     const shot = (state: string) => review(page, info, value, theme, state)
     await rootMenu(page); await shot('root-menu')
     await action(page, value, 'characters.newCustom'); await shot('new-dialog')
+    await expect(page.locator('.character-action-dialog .flow-body > p')).toHaveText(catalogs[value]['characters.name'])
     await page.locator('.character-action-dialog input').fill(opaque)
     await stable(page, value, async () => { await expect(page.locator('.character-action-dialog .flow-head b')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.newTitle']) })
     await page.locator('.character-action-dialog input').press('Escape'); await expect(page.locator('.character-action-dialog')).not.toBeVisible()
     await characterMenu(page, 'all5'); await shot('builtin-menu')
     await expect(page.getByRole('menuitem', { name: catalogs[value]['characters.edit'], exact: true })).toBeDisabled()
     await action(page, value, 'characters.copyAction')
+    await expect(page.locator('.character-action-dialog .flow-body > p')).toHaveText(catalogs[value]['characters.copyName'])
+    await stable(page, value, async () => { await expect(page.locator('.character-action-dialog .flow-body > p')).toHaveText(catalogs[value === 'de' ? 'ru' : 'de']['characters.copyName']) })
     await expect(page.locator('.character-action-dialog input')).toHaveValue(ALL_FIVE_NAME + COPY_SUFFIX)
     await shot('copy-dialog'); await page.locator('.character-action-dialog input').press('Escape')
     await newCharacter(page, value); await shot('custom-edit')
@@ -386,11 +467,14 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     expect(id).toBeTruthy()
     await characterMenu(page, id!); await shot('custom-menu')
     await action(page, value, 'characters.rename'); await shot('rename-dialog')
+    await expect(page.locator('.character-action-dialog .flow-body > p')).toHaveText(catalogs[value]['characters.name'])
     await page.locator('.character-action-dialog input').fill(opaque + ' renamed'); await page.locator('.character-action-dialog button[type=submit]').click(); await shot('renamed')
     await rootMenu(page); await action(page, value, 'characters.newFolder'); await shot('folder-new-dialog')
+    await expect(page.locator('.character-action-dialog .flow-body > p')).toHaveText(catalogs[value]['characters.folderName'])
     await page.locator('.character-action-dialog input').fill(folderName); await page.locator('.character-action-dialog button[type=submit]').click()
     await characterMenu(page, id!); await page.getByRole('menuitem', { name: t(value, 'characters.moveFolder', { name: folderName }), exact: true }).click()
     await button(page, value, 'characters.renameFolder'); await shot('folder-rename-dialog')
+    await expect(page.locator('.character-action-dialog .flow-body > p')).toHaveText(catalogs[value]['characters.folderName'])
     await page.locator('.character-action-dialog input').press('Escape')
     await button(page, value, 'characters.deleteFolder'); await shot('folder-delete-dialog')
     await page.locator('.character-action-dialog button[type=submit]').click()
@@ -404,8 +488,11 @@ for (const value of Object.keys(languages) as Language[]) for (const theme of ['
     const payload = await clipboard(page, 'copy')
     expect(JSON.parse(payload)).toEqual({ format: 'newfitlab-gui-character', version: 1, name: ALL_FIVE_NAME, profile: { defaultLevel: 5, levels: {} } })
     await shot('copied')
-    await clipboard(page, 'paste', payload); await expect(page.locator('.character-edit-footer')).toContainText(ALL_FIVE_NAME + COPY_SUFFIX); await shot('paste-ready')
-    await page.locator('#character-save').click()
+    await clipboard(page, 'paste', payload)
+    await expect(page.locator('#character-status')).toHaveText(t(value, 'characters.pasted', { name: ALL_FIVE_NAME + COPY_SUFFIX }))
+    await expect(page.locator('.character-edit-footer')).toHaveCount(0)
+    // Keep the required evidence slot name; it now captures the acknowledged saved-paste lifecycle.
+    await shot('paste-ready')
     await page.reload()
     const saved = JSON.parse((await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY))!)
     expect(saved.characters.find((c: { id: string }) => c.id === id)).toMatchObject({ name: opaque + ' renamed', folder: '', profile: { defaultLevel: 0, levels: { 3300: 3 } } })

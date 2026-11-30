@@ -2,6 +2,7 @@ import type { CatalogClient, CatalogFilter } from '../catalog/types'
 import type { FitDrone, FitInput, FitModule, ModuleState, Rack } from '../engine/types'
 import type { PortableFit } from '../share/types'
 import type { Message } from '../i18n/keyed/messages'
+import type { AppliedPlan } from '../loadouts/model'
 
 export interface CargoEntry { typeId: number; count: number }
 /** GUI inventories project into the complete Host request at evaluation time. */
@@ -9,6 +10,8 @@ export interface FittingState {
   input: Omit<FitInput, 'drones' | 'cargo'>
   drones: FitDrone[]
   cargo: CargoEntry[]
+  /** GUI-local provenance for the committed implant and booster arrays. */
+  appliedPlan?: AppliedPlan
   /** Immutable portable import snapshot, including fields not expressible by fit-eval-v1. */
   share?: PortableFit
   cargoForm?: 'absent' | 'null'
@@ -98,6 +101,25 @@ export async function changeState(state: FittingState, client: CatalogClient, mo
   const next = structuredClone(state)
   const current = next.input.modules.find(m => m.rack === module.rack && m.index === module.index && m.typeId === module.typeId)
   if (current) current.state = value
+  return next
+}
+/** Rack actions use declared presentation capabilities, not the potentially
+ * broader wire admission. Prepare the whole eligible subset before committing. */
+export async function changeRackState(state: FittingState, client: CatalogClient, rack: Rack, value: ModuleState): Promise<FittingState> {
+  let next = structuredClone(state)
+  if (!['high', 'med', 'low'].includes(rack)) return next
+  const capabilities = new Map<number, ModuleState[]>()
+  const affected: FitModule[] = []
+  for (const module of state.input.modules.filter(module => module.rack === rack && module.state !== value)) {
+    if (!capabilities.has(module.typeId)) {
+      const declared = await client.states?.(module.typeId)
+      // An unknown capability is not an explicit declaration of ineligibility.
+      if (declared?.status !== 'available') return fail(missing)
+      capabilities.set(module.typeId, declared.value)
+    }
+    if (capabilities.get(module.typeId)!.includes(value)) affected.push(module)
+  }
+  for (const module of affected) next = await changeState(next, client, module, value)
   return next
 }
 export function filterTarget(filter: CatalogFilter, selected: EditTarget | null): EditTarget | null {

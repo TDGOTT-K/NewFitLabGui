@@ -50,6 +50,56 @@ async function readState(page: Page) {
 }
 const slot = (page: Page, index = 0) => page.locator(`.slot[data-rack="high"][data-index="${index}"]`)
 
+for (const theme of ['dark', 'light']) test(`rack ammo-only removal preserves modules and other racks, cancels quietly and undoes once (${theme})`, async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async theme => {
+    const themePath = '/src/lib/theme.svelte.ts', { theme: settings } = await import(/* @vite-ignore */ themePath)
+    if (settings.light !== (theme === 'light')) settings.toggle()
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.modules = [
+      { rack: 'high', index: 0, typeId: 42, state: 'active', chargeTypeId: 99 },
+      { rack: 'high', index: 1, typeId: 42, state: 'offline', chargeTypeId: 99 },
+      { rack: 'high', index: 2, typeId: 42, state: 'online' },
+      { rack: 'med', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+    ]
+  }, theme)
+  const trigger = page.getByRole('button', { name: '高槽批量操作' }), menu = page.getByRole('menu')
+  const ammo = menu.getByRole('menuitem', { name: '卸载弹药', exact: true })
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.snapshot(), past: workbench.past, future: workbench.future,
+      revision: workbench.revision, inputVersion: workbench.computation.inputVersion,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot()
+  await trigger.click(); await expect(ammo).toBeEnabled()
+  await page.keyboard.press('End'); await expect(ammo).toBeFocused()
+  await page.keyboard.press('Escape'); await expect(trigger).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+  for (const cancel of ['outside', 'wheel', 'resize']) {
+    await trigger.click(); await page.locator('#search').focus()
+    if (cancel === 'outside') await page.locator('#search').click()
+    if (cancel === 'wheel') await page.locator('#search').dispatchEvent('wheel', { deltaY: 120 })
+    if (cancel === 'resize') await page.setViewportSize({ width: 1420, height: 900 })
+    await expect(menu).not.toBeVisible(); await expect(page.locator('#search')).toBeFocused()
+    expect(await snapshot()).toEqual(before)
+  }
+  await trigger.click(); await ammo.click(); await expect(trigger).toBeFocused()
+  const after = await readState(page)
+  expect(after.input.modules).toEqual(before.fit.fitting.input.modules.map((m: FitInput['modules'][number]) => {
+    if (m.rack !== 'high') return m
+    const { chargeTypeId: _ammo, ...module } = m; return module
+  }))
+  expect(after.past).toBe(before.past.length + 1)
+  await trigger.click(); await expect(ammo).toBeDisabled()
+  await ammo.evaluate(button => (button as HTMLButtonElement).click()); await page.keyboard.press('Escape')
+  expect(await readState(page)).toEqual(after)
+  await page.locator('#undo').click(); expect((await readState(page)).fitting).toEqual(before.fit.fitting)
+  await page.locator('#redo').click(); expect((await readState(page)).input).toEqual(after.input)
+  expect((await snapshot()).local).toEqual(before.local); expect((await snapshot()).session).toEqual(before.session)
+  await page.getByRole('button', { name: '低槽批量操作' }).click(); await expect(ammo).toBeDisabled()
+})
+
 test('equipment menu installation remains a single undoable edit', async ({ page }) => {
   await connectTestCatalog(page)
   const item = page.locator('#tree [data-id="42"]'), before = await readState(page)
@@ -192,6 +242,83 @@ test('module state menu retains declared capabilities without inventing unsuppor
   }
 })
 
+test('mixed rack state actions change only eligible modules and keep current choices inert', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogClient = { ...workbench.catalogClient,
+      states: async (id: number) => ({ status: 'available', value: id === 42 ? ['offline', 'online', 'active', 'overload'] : ['offline', 'online'] }),
+      // Wire admission may be broader than presentation capabilities; do not
+      // activate the passive type just because the wire accepts that value.
+      acceptedStates: async () => ({ status: 'available', value: ['offline', 'online', 'active', 'overload'] }),
+    }
+    workbench.fitting.input.modules = [
+      { rack: 'high', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'high', index: 1, typeId: 99, state: 'online' },
+      { rack: 'high', index: 2, typeId: 42, state: 'active' },
+      { rack: 'med', index: 0, typeId: 42, state: 'online' },
+    ]
+  })
+  await expect(slot(page, 1).locator('.module')).toContainText('测试弹药在线')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting, past: workbench.past,
+      future: workbench.future, revision: workbench.revision, inputVersion: workbench.computation.inputVersion,
+      selected: workbench.selectedTarget, filter: workbench.catalogFilter,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot(), trigger = page.getByRole('button', { name: '高槽批量操作' }), menu = page.getByRole('menu')
+  await trigger.click()
+  const activate = menu.getByRole('menuitem', { name: '启用', exact: true })
+  await expect(activate).toBeEnabled()
+  await expect(activate).toBeFocused() // Old order: Active, Online, Offline, Overload.
+  await expect(menu.getByRole('menuitem').first()).toHaveText('启用')
+  await expect(menu.getByRole('menuitem', { name: '超载', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+  await trigger.click()
+  await activate.click()
+  await expect(slot(page)).toHaveClass(/state-active/)
+  const changed = await readState(page)
+  expect(changed.input.modules).toEqual(before.fitting.input.modules.map((module: FitInput['modules'][number]) =>
+    module.rack === 'high' && module.index === 0 ? { ...module, state: 'active' } : module))
+  expect(changed.past).toBe(before.past.length + 1)
+  await expect(trigger).toBeFocused()
+  const after = await snapshot()
+  await trigger.click()
+  await expect(activate).toBeDisabled()
+  await activate.evaluate(button => (button as HTMLButtonElement).click())
+  await expect(menu.getByRole('menuitem', { name: '关闭', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  expect(await snapshot()).toEqual(after)
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+  await page.locator('#redo').click()
+  expect((await readState(page)).input).toEqual(changed.input)
+  expect((await snapshot()).local).toEqual(before.local)
+  expect((await snapshot()).session).toEqual(before.session)
+})
+
+test('empty, passive-only and already-current racks retain four disabled or eligible state choices', async ({ page }) => {
+  await connectTestCatalog(page)
+  const trigger = page.getByRole('button', { name: '高槽批量操作' }), menu = page.getByRole('menu')
+  await trigger.click()
+  for (const state of ['启用', '关闭', '离线', '超载']) await expect(menu.getByRole('menuitem', { name: state, exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogClient = { ...workbench.catalogClient, states: async () => ({ status: 'available', value: ['offline', 'online'] }) }
+    workbench.fitting.input.modules = [{ rack: 'high', index: 0, typeId: 42, state: 'online' }]
+  })
+  await expect(slot(page).locator('.module')).toContainText('测试装备在线')
+  await trigger.click()
+  for (const state of ['启用', '关闭', '超载']) await expect(menu.getByRole('menuitem', { name: state, exact: true })).toBeDisabled()
+  await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  expect((await readState(page)).past).toBe(0)
+})
+
 test('fixed layout, slot/bay selection, default unavailable capabilities and legacy isolation', async ({ page }) => {
   await expect(page.locator('.slot')).toHaveCount(13)
   await expect(page.locator('#fitting-source')).toContainText('固定视觉样例，非实时引擎')
@@ -257,7 +384,7 @@ test('rack actions are atomic, mixed metadata/fitting undo restores full GUI sta
   await page.locator('#tree [data-id="42"]').dblclick(); await expect(slot(page).locator('.module')).toContainText('测试装备')
   await page.locator('#tree [data-id="42"]').dblclick(); await expect(slot(page, 1).locator('.module')).toContainText('测试装备')
   await page.getByRole('button', { name: '高槽批量操作' }).click()
-  await page.getByRole('menuitem', { name: '整组超载' }).click()
+  await page.getByRole('menuitem', { name: '超载' }).click()
   await expect(page.locator('.state-overload')).toHaveCount(2)
   const past = (await readState(page)).past
   await page.getByRole('button', { name: '编辑装配名称' }).click()
@@ -271,7 +398,7 @@ test('rack actions are atomic, mixed metadata/fitting undo restores full GUI sta
   expect((await readState(page)).past).toBe(past - 1)
   await page.locator('#redo').click(); await expect(page.locator('.state-overload')).toHaveCount(2)
   await page.getByRole('button', { name: '高槽批量操作' }).click()
-  await page.getByRole('menuitem', { name: '卸载整组装备及弹药' }).click()
+  await page.getByRole('menuitem', { name: '卸载装备' }).click()
   expect((await readState(page)).input.modules).toEqual([])
   await page.locator('#undo').click(); await expect(page.locator('.state-overload')).toHaveCount(2)
 })

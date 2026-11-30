@@ -20,13 +20,19 @@ jobs:
         github.event.pull_request.user.id == 256029873 &&
         github.event.pull_request.author_association == 'OWNER'))
     runs-on: [self-hosted, Windows, newfitlabgui]
-    timeout-minutes: 40
+    timeout-minutes: 75
     env:
-      NPM_CONFIG_CACHE: ${{ github.workspace }}/.cache/npm
+      NPM_CONFIG_CACHE: D:/FitLabData/local-active/gui-dependencies/npm
+      NPM_CONFIG_PREFER_OFFLINE: "true"
     defaults:
       run:
         shell: pwsh
     steps:
+      - name: Admit shared FitLab storage
+        id: storage
+        shell: pwsh
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py open
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -38,17 +44,39 @@ jobs:
       - name: Select review uploads from exact changed paths
         id: review_uploads
         run: node tools/ci-review-policy.cjs select
+      - name: Reuse dependency caches within the shared active budget
+        run: |
+          if (-not $env:FITLAB_JOB_ROOT -or -not (Test-Path -LiteralPath $env:FITLAB_JOB_ROOT -PathType Container)) {
+            throw 'Missing admitted FITLAB_JOB_ROOT'
+          }
+          $cacheRoot = Split-Path $env:NPM_CONFIG_CACHE
+          $cachePaths = @(
+            "PLAYWRIGHT_BROWSERS_PATH=$(Join-Path $cacheRoot 'playwright')"
+            "electron_config_cache=$(Join-Path $cacheRoot 'electron-cache')"
+          )
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value $cachePaths
+          $cachePaths | Write-Output
+      - name: Check active storage before npm install
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm ci
+      - name: Check active storage before Chromium install
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npx playwright install chromium
+      - name: Check active storage before GUI build
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm run ci
+      - name: Check active storage before visual tests
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm.cmd run test:visual -- --workers=1 --reporter=list
+      - name: Check active storage before Host tests
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
-          DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/dotnet
-          FITLAB_ENGINE_EXECUTABLE: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/dotnet/dotnet.exe
-          FITLAB_ENGINE_DLL: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/cli/NEngine.Cli.dll
-          FITLAB_ENGINE_CWD: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641
-          NENGINE_STATIC: D:/AI/ar-gui/host-runtimes/newfitlab-fe828641/data/3503375.bin
+          DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet
+          FITLAB_ENGINE_EXECUTABLE: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet/dotnet.exe
+          FITLAB_ENGINE_DLL: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/cli/NEngine.Cli.dll
+          FITLAB_ENGINE_CWD: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea
+          NENGINE_STATIC: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/data/3503375.bin
         run: |
           $ErrorActionPreference = 'Stop'
           & "$env:SystemRoot/System32/whoami.exe"
@@ -56,9 +84,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm.cmd run test:host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check working storage before packing
+        id: pack_storage
+        if: always() && steps.storage.outcome == 'success' && steps.review_uploads.outcome == 'success'
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Package and verify lossless screenshot review evidence
         id: evidence
-        if: always()
+        if: always() && steps.pack_storage.outcome == 'success'
         env:
           EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -84,7 +116,7 @@ jobs:
           retention-days: 3
       - uses: actions/upload-artifact@v4
         id: upload_failures
-        if: failure()
+        if: failure() && steps.review_uploads.outcome == 'success'
         continue-on-error: true
         with:
           name: visual-failures
@@ -102,7 +134,7 @@ jobs:
           compression-level: ${{ steps.evidence.outcome != 'success' && 6 || 0 }}
           retention-days: 3
       - name: Report local review evidence paths and upload outcomes
-        if: always()
+        if: always() && steps.review_uploads.outcome == 'success'
         env:
           EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           PACK_OUTCOME: ${{ steps.evidence.outcome }}
@@ -111,4 +143,9 @@ jobs:
           UPLOAD_SHARE: ${{ steps.upload_share.outcome }}
           UPLOAD_HOST: ${{ steps.upload_host.outcome }}
           UPLOAD_FAILURES: ${{ steps.upload_failures.outcome }}
-        run: node tools/ci-review-policy.cjs report
+        run: node tools/ci-review-policy.cjs report --retain
+
+      - name: Close shared FitLab storage
+        if: always() && steps.storage.outcome == 'success'
+        shell: pwsh
+        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py close --status '${{ job.status }}'

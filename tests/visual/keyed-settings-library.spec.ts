@@ -55,9 +55,18 @@ async function noOverflow(root: Locator) {
     for (const element of [root, ...root.querySelectorAll('*')]) {
       if (!(element instanceof HTMLElement) || !element.checkVisibility({ checkVisibilityCSS: true })) continue
       const rect = element.getBoundingClientRect(), style = getComputedStyle(element)
+      // Old style.css:317 deliberately makes notes a three-line preview, not
+      // an independent scroll surface. Validate that contract positively;
+      // other Library copy must still remain unclipped in every locale.
+      const notesPreview = element.matches('.library-fit-notes')
+      if (notesPreview && (style.webkitLineClamp !== '3' || style.webkitBoxOrient !== 'vertical' ||
+        style.overflowX !== 'hidden' || style.overflowY !== 'hidden' ||
+        rect.height > parseFloat(style.lineHeight) * 3 || element.title !== element.textContent)) {
+        failures.push('invalid full-text notes preview: ' + element.className)
+      }
       if (element.clientWidth && element.scrollWidth > element.clientWidth) failures.push('scroll: ' + (element.id || element.className))
       if (rect.left < bounds.left || rect.right > bounds.right) failures.push('bounds: ' + element.className)
-      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none') failures.push('clamp: ' + element.className)
+      if (style.textOverflow === 'ellipsis' || !notesPreview && style.webkitLineClamp !== 'none') failures.push('clamp: ' + element.className)
       if (element instanceof HTMLInputElement) {
         const context = document.createElement('canvas').getContext('2d')!; context.font = style.font
         const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
@@ -65,7 +74,7 @@ async function noOverflow(root: Locator) {
       }
       for (const child of element.childNodes) {
         if (child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim()) continue
-        if (['hidden', 'clip'].includes(style.overflowX) || ['hidden', 'clip'].includes(style.overflowY)) failures.push('mask: ' + element.className)
+        if (!notesPreview && (['hidden', 'clip'].includes(style.overflowX) || ['hidden', 'clip'].includes(style.overflowY))) failures.push('mask: ' + element.className)
         const range = document.createRange(); range.selectNodeContents(child)
         for (const text of range.getClientRects()) {
           if (text.left < rect.left || text.right > rect.right || text.left < bounds.left || text.right > bounds.right) failures.push('text: ' + child.textContent)
@@ -73,8 +82,27 @@ async function noOverflow(root: Locator) {
       }
     }
     return failures
-  }), 'strict zero horizontal overflow; no clipping, ellipsis or masks').toEqual([])
+  }), 'strict zero horizontal overflow; exact old notes preview and no other clipping, ellipsis or masks').toEqual([])
 }
+
+test('Library overflow guard rejects incorrect notes previews and unrelated clipping', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'New GUI preview contract only')
+  await page.goto('/#library')
+  const root = page.locator('#library-page')
+  await expect(root).toBeVisible()
+  await noOverflow(root)
+  for (const mode of ['wrong-clamp', 'nested-scroll', 'truncated-title', 'other-clipping']) {
+    await root.evaluate((root, mode) => {
+      const notes = root.querySelector<HTMLElement>('.library-fit-notes')!, heading = root.querySelector<HTMLElement>('h1')!
+      notes.removeAttribute('style'); notes.title = notes.textContent ?? ''; heading.removeAttribute('style')
+      if (mode === 'wrong-clamp') notes.style.webkitLineClamp = '2'
+      if (mode === 'nested-scroll') notes.style.overflowY = 'auto'
+      if (mode === 'truncated-title') notes.title = 'Truncated synthetic title'
+      if (mode === 'other-clipping') heading.style.overflow = 'hidden'
+    }, mode)
+    await expect(noOverflow(root)).rejects.toThrow(mode === 'other-clipping' ? 'mask:' : 'invalid full-text notes preview:')
+  }
+})
 
 async function review(page: Page, info: TestInfo, state: string) {
   await noOverflow(page.locator('#library-page'))

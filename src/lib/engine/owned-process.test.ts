@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { ElectronApplication } from '@playwright/test'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { captureOwnedRoot } from '../../../tests/helpers/owned-process'
 
 const identity = { pid: 123, startTicks: '123456789', executable: 'synthetic-executable', creationMilliseconds: 12345 }
@@ -102,5 +102,87 @@ describe('capture failure cleanup (fake pipes, no processes)', () => {
     const error = await captureFailure(f)
     expect(f.writes).toEqual([`arm:123:${identity.startTicks}\n`])
     expect(error.cause.cleanup).toMatchObject({ eofSent: true, armed: false, holderExited: true, mainExitObserved: true, mainExitCode: -1 })
+  })
+})
+
+describe('startup diagnostics remain outside the ownership protocol (fake pipes)', () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  it('keeps the default deadline and late unarmed release with split stderr stage records', async () => {
+    vi.useFakeTimers()
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const f = fakeHolder()
+    f.holder.stdin.on('finish', () => {
+      f.send('owned'); f.send('released-unarmed'); f.holder.emit('close', 0)
+    })
+    let settled = false
+    const pending = captureOwnedRoot(f.app, { startHolder: f.startHolder }).catch(error => {
+      settled = true
+      return error as Error & { cause: { cleanup: Record<string, unknown> } }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    const chunks = ['{"source":"owned-process-stage","stage":"holder-', 'entry"}\n']
+    for (const chunk of chunks) f.holder.stderr.write(chunk)
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(settled).toBe(false)
+    expect(f.writes).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    const error = await pending as Error & { cause: { cleanup: Record<string, unknown> } }
+    expect(error.message).toContain('handle capture timed out')
+    expect(error.cause.cleanup).toMatchObject({ eofSent: true, armed: false, holderExited: true, mainExitObserved: false })
+    expect(f.writes).toEqual([])
+    expect(f.holder.kill).not.toHaveBeenCalled()
+    const records = info.mock.calls.filter(call => call[0] === '[owned-electron timing]').map(call => JSON.parse(call[1]))
+    expect(records.filter(record => record.stage === 'holder-stderr').map(record => record.chunk)).toEqual(chunks)
+    expect(records.map(record => record.stage)).toEqual(expect.arrayContaining([
+      'channel-identity-requested', 'channel-identity-returned', 'holder-spawn-requested',
+      'capture-failed', 'holder-eof', 'holder-closed', 'capture-cleanup-settled',
+    ]))
+    expect(records.every(record => record.traceId === records[0].traceId && record.wrapperPid === 456 &&
+      Number.isFinite(record.elapsedMs) && record.elapsedMs >= 0 &&
+      Number.isInteger(record.cpuUserMicros) && Number.isInteger(record.cpuSystemMicros))).toBe(true)
+  })
+
+  it('never treats diagnostic stderr as an arm acknowledgement or actual-main exit evidence', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const f = fakeHolder()
+    f.holder.stdin.on('finish', () => f.holder.emit('close', 1))
+    const pending = captureFailure(f)
+    await vi.advanceTimersByTimeAsync(0)
+    f.send('owned')
+    f.holder.stderr.write(JSON.stringify({ event: 'armed', identity }) + '\n')
+    f.holder.stderr.write(JSON.stringify({ event: 'exit', identity, code: 0 }) + '\n')
+    await vi.advanceTimersByTimeAsync(5)
+    const error = await pending
+    expect(error.cause.cleanup).toMatchObject({ armed: false, mainExitObserved: false, mainExitCode: null, holderExited: true })
+    expect(f.writes).toEqual([`arm:123:${identity.startTicks}\n`])
+  })
+
+  it('preserves the exact channel failure without spawning a holder when diagnostic output fails', async () => {
+    const f = fakeHolder(), failure = new Error('synthetic identity channel failure')
+    const startHolder = vi.fn(f.startHolder)
+    Object.assign(f.app, { evaluate: async () => { throw failure } })
+    vi.spyOn(console, 'info').mockImplementation(() => { throw new Error('synthetic diagnostic sink failure') })
+    await expect(captureOwnedRoot(f.app, { startHolder })).rejects.toBe(failure)
+    expect(startHolder).not.toHaveBeenCalled()
+    expect(f.writes).toEqual([])
+    expect(f.holder.kill).not.toHaveBeenCalled()
+  })
+
+  it('retains original holder stderr in a failed close rather than replacing it with timing output', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const f = fakeHolder()
+    const pending = captureFailure(f)
+    await vi.advanceTimersByTimeAsync(0)
+    f.holder.stderr.write('original holder diagnostic\n')
+    f.holder.emit('close', 1)
+    await vi.advanceTimersByTimeAsync(0)
+    const error = await pending
+    expect(error.message).toContain('Owned-process supervisor exited 1: original holder diagnostic\n')
+    expect(error.cause.cleanup).toMatchObject({ armed: false, eofSent: true, holderExited: true, mainExitObserved: false })
+    expect(f.writes).toEqual([])
+    expect(f.holder.kill).not.toHaveBeenCalled()
   })
 })

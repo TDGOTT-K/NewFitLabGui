@@ -19,6 +19,9 @@
   --on-close-hover: #ffffff;
   --shadow: #0008;
   --preview-shadow: #0006;
+  --plan-float-shadow: #0006;
+  --plan-float-open-shadow: #0007;
+  --skill-inspector-shadow: #0007;
   --dialog-shadow: #000b;
   --floating-border: #52727e;
   --abyss-entry: #df9b82;
@@ -34,6 +37,7 @@
   --state-active: #81cda8;
   --state-overload-border: #d79a56;
   --state-overload-text: #efb468;
+  --rack-menu-overload: #f2a04b;
   --character-tab: #8c9ba9;
   --character-tab-active: #17303966;
   --dialog-backdrop: #0009;

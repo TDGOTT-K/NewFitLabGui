@@ -34,12 +34,19 @@ contextBridge.exposeInMainWorld('fitlabPersonalFits', {
   list: () => ipcRenderer.invoke('fitlab:personal-fits', 'list'),
   save: fit => ipcRenderer.invoke('fitlab:personal-fits', 'save', fit),
   rename: (id, name) => ipcRenderer.invoke('fitlab:personal-fits', 'rename', { id, name }),
+  notes: (id, notes) => ipcRenderer.invoke('fitlab:personal-fits', 'notes', { id, notes }),
   delete: id => ipcRenderer.invoke('fitlab:personal-fits', 'delete', id),
   select: id => ipcRenderer.invoke('fitlab:personal-fits', 'select', id),
 })
 
 contextBridge.exposeInMainWorld('fitlabExternal', {
   open: destination => ipcRenderer.invoke('fitlab:external', destination),
+})
+
+// Only the already configured GUI folder; the renderer cannot choose a path.
+contextBridge.exposeInMainWorld('fitlabGuiStorage', {
+  location: () => ipcRenderer.invoke('fitlab:gui-storage-location'),
+  openFolder: () => ipcRenderer.invoke('fitlab:open-gui-storage-folder'),
 })
 
 // Status and public quotes only; no login URL, token, credentials or storage API.
@@ -55,4 +62,15 @@ contextBridge.exposeInMainWorld('fitlabEngine', {
   catalogType: params => ipcRenderer.invoke('fitlab:engine', 'catalogType', params),
   catalogCharges: params => ipcRenderer.invoke('fitlab:engine', 'catalogCharges', params),
   engineInfo: () => ipcRenderer.invoke('fitlab:engine', 'engineInfo', {}),
+  capacitorUsage: params => ipcRenderer.invoke('fitlab:engine', 'capacitorUsage', params),
+  capacitorAverage: params => ipcRenderer.invoke('fitlab:engine', 'capacitorAverage', params),
+  capacitorDiscrete: params => ipcRenderer.invoke('fitlab:engine', 'capacitorDiscrete', params),
+  turretApplication: params => ipcRenderer.invoke('fitlab:engine', 'turretApplication', params),
+  missileApplication: params => ipcRenderer.invoke('fitlab:engine', 'missileApplication', params),
+  catalogDescription: params => ipcRenderer.invoke('fitlab:engine', 'catalogDescription', params),
+  catalogTraits: params => ipcRenderer.invoke('fitlab:engine', 'catalogTraits', params),
+  catalogEffects: params => ipcRenderer.invoke('fitlab:engine', 'catalogEffects', params),
+  projectSkillPoints: params => ipcRenderer.invoke('fitlab:engine', 'projectSkillPoints', params),
+  adjustSkillPrerequisites: params => ipcRenderer.invoke('fitlab:engine', 'adjustSkillPrerequisites', params),
+  analyzePlan: params => ipcRenderer.invoke('fitlab:engine', 'analyzePlan', params),
 })
