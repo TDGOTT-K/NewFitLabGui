@@ -30,7 +30,10 @@
     // The native close event is queued and can run after a reopen.
     if (!dialog?.isConnected || dialog.open) return
     storageSession++
-    opener?.focus()
+    const target = opener
+    opener = null
+    const active = document.activeElement
+    if (target?.isConnected && (active === document.body || dialog.contains(active))) target.focus()
   }
   function dismissOnNavigation() {
     if (!dialog?.open) return
