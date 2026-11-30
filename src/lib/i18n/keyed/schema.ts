@@ -770,10 +770,16 @@ export interface MessageParams {
   'settings.language': Record<string, never>
   'settings.languageSummary': { count: number; name: string | number }
   'settings.light': Record<string, never>
+  'settings.storage.available': Record<string, never>
   'settings.storage.choose': Record<string, never>
+  'settings.storage.loading': Record<string, never>
   'settings.storage.migrate': Record<string, never>
   'settings.storage.note': Record<string, never>
   'settings.storage.open': Record<string, never>
+  'settings.storage.openAccepted': Record<string, never>
+  'settings.storage.openFailed': Record<string, never>
+  'settings.storage.opening': Record<string, never>
+  'settings.storage.readFailed': Record<string, never>
   'settings.storage.title': Record<string, never>
   'settings.storage.unavailable': Record<string, never>
   'settings.theme': Record<string, never>
