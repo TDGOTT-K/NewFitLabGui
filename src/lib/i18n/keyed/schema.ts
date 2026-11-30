@@ -50,6 +50,27 @@ export interface MessageParams {
   'accounts.sync': Record<string, never>
   'accounts.timeout': Record<string, never>
   'accounts.title': Record<string, never>
+  'avatars.chooseImage': Record<string, never>
+  'avatars.combat': Record<string, never>
+  'avatars.command': Record<string, never>
+  'avatars.corrupt': Record<string, never>
+  'avatars.customImage': Record<string, never>
+  'avatars.explore': Record<string, never>
+  'avatars.haul': Record<string, never>
+  'avatars.imageTooLarge': Record<string, never>
+  'avatars.imageUnreadable': Record<string, never>
+  'avatars.industry': Record<string, never>
+  'avatars.level': { level: string | number }
+  'avatars.mining': Record<string, never>
+  'avatars.processingImage': Record<string, never>
+  'avatars.repair': Record<string, never>
+  'avatars.restoreDefault': Record<string, never>
+  'avatars.saveFailed': Record<string, never>
+  'avatars.science': Record<string, never>
+  'avatars.shield': Record<string, never>
+  'avatars.title': Record<string, never>
+  'avatars.trade': Record<string, never>
+  'avatars.unavailable': Record<string, never>
   'catalog.abyssEntry': Record<string, never>
   'catalog.abyssHint': Record<string, never>
   'catalog.abyssUnavailable': Record<string, never>
@@ -135,6 +156,7 @@ export interface MessageParams {
   'characters.clipboardEmpty': Record<string, never>
   'characters.clipboardInvalid': Record<string, never>
   'characters.clipboardReadFailed': Record<string, never>
+  'characters.closeSkillDetails': Record<string, never>
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
@@ -195,7 +217,10 @@ export interface MessageParams {
   'characters.plansBoundary': Record<string, never>
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
+  'characters.pointsFailed': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.pointsLoading': Record<string, never>
+  'characters.pointsUnavailable': Record<string, never>
   'characters.prerequisiteMode': Record<string, never>
   'characters.prerequisiteRaise': { from: string | number; name: string | number; to: string | number }
   'characters.prerequisiteReceipt': { raised: string | number; unavailable: string | number }
@@ -219,6 +244,16 @@ export interface MessageParams {
   'characters.sessionFailed': Record<string, never>
   'characters.sessionRestored': Record<string, never>
   'characters.shortcuts': Record<string, never>
+  'characters.skillDetailsAbsent': Record<string, never>
+  'characters.skillDetailsFailed': Record<string, never>
+  'characters.skillDetailsLoading': Record<string, never>
+  'characters.skillDetailsNote': Record<string, never>
+  'characters.skillInspectorFailed': Record<string, never>
+  'characters.skillInspectorLevel': { level: string | number; name: string | number }
+  'characters.skillInspectorLoading': Record<string, never>
+  'characters.skillInspectorName': { name: string | number }
+  'characters.skillInspectorNote': Record<string, never>
+  'characters.skillInspectorUnavailable': Record<string, never>
   'characters.skillsTab': Record<string, never>
   'characters.skillsUnavailable': Record<string, never>
   'characters.sourceNote': Record<string, never>

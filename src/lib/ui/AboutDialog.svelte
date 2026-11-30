@@ -8,6 +8,7 @@
   let body: HTMLDivElement
   let addressInput: HTMLInputElement
   let opener: HTMLElement | null = null
+  let linkRequestVersion = 0
   let copyStatus = $state<Message | null>(null)
   let error = $state<Message | null>(null)
   const address = identity.address
@@ -15,6 +16,7 @@
 
   export function open(trigger: HTMLElement) {
     if (dialog.open) return
+    linkRequestVersion++
     opener = trigger
     copyStatus = null
     error = null
@@ -23,7 +25,12 @@
     body.scrollTop = 0
     dialog.scrollTop = 0
   }
-  function restoreFocus() { opener?.focus() }
+  function restoreFocus() {
+    // A queued close event can arrive after this dialog has reopened.
+    if (!dialog?.isConnected || dialog.open) return
+    linkRequestVersion++
+    opener?.focus()
+  }
   function keepFocusInside(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const controls = [...dialog.querySelectorAll<HTMLElement>('button, a[href], input')]
@@ -38,10 +45,16 @@
   }
   async function openExternal(event: MouseEvent, destination: 'website' | 'email') {
     event.preventDefault()
+    const owner = dialog
+    if (!owner?.open || !owner.isConnected) return
+    const bridge = window.fitlabExternal
+    const requestVersion = ++linkRequestVersion
     error = null
     try {
-      if (await window.fitlabExternal?.open(destination)) return
+      if (await bridge?.open(destination)) return
     } catch { /* Never fall back to renderer navigation. */ }
+    if (requestVersion !== linkRequestVersion || owner !== dialog || !owner.open ||
+      !owner.isConnected || bridge !== window.fitlabExternal) return
     error = { key: 'about.externalUnavailable', params: {} } satisfies Message
   }
   async function copyAddress() {
