@@ -9,7 +9,8 @@ const fixture = [
   { id: 'startup', kind: 'info', title: 'Synthetic startup notice', body: 'Nonpersonal announcement test copy.',
     publishedAt: Date.UTC(2026, 10, 1), startup: true },
 ] as const
-type Reply = { status: 'available'; items: typeof fixture | readonly (typeof fixture)[number][] } |
+type FixtureItem = Omit<(typeof fixture)[number], 'id' | 'title'> & { id: string; title: string }
+type Reply = { status: 'available'; items: readonly FixtureItem[] } |
   { status: 'unavailable' | 'invalid' }
 type Control = { calls: number; pending: ((result: Reply) => void)[] }
 
@@ -59,6 +60,8 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect.poll(() => requests(page)).toBe(2)
     await deliver(page, { status: 'available', items: fixture })
     await expect(viewer(page)).toBeVisible()
+    if (theme === 'light') await expect(page.locator('html')).toHaveClass(/\blight\b/)
+    else await expect(page.locator('html')).not.toHaveClass(/\blight\b/)
     await expect(viewer(page)).toHaveCSS('width', '580px')
     await expect(viewer(page).locator('article h3')).toHaveText(fixture.map(item => item.title))
     await expect(viewer(page).locator('article p').first()).toContainText('<b>Not HTML</b>')
@@ -78,7 +81,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
   })
 }
 
-test('startup displays and marks only unread startup rows, leaving Settings total intact', async ({ page }) => {
+test('startup marks only displayed rows and does not repeat a read notice after reload', async ({ page }) => {
   await prepare(page)
   await deliver(page, { status: 'available', items: fixture })
   await expect(viewer(page)).toBeVisible()
@@ -87,6 +90,19 @@ test('startup displays and marks only unread startup rows, leaving Settings tota
   expect(await savedIds(page)).toBe('["startup"]')
   await openSettings(page)
   await expect(status(page)).toHaveText(t('en', 'settings.announcements.count', { total: 2, unread: 1 }))
+
+  await page.reload()
+  await expect.poll(() => requests(page)).toBe(1)
+  const fresh = { ...fixture[1], id: 'fresh', title: 'New synthetic startup notice' }
+  await deliver(page, { status: 'available', items: [fresh, ...fixture] })
+  await expect(viewer(page)).toBeVisible()
+  await expect(viewer(page).locator('article h3')).toHaveText([fresh.title])
+  expect(await savedIds(page)).toBe('["startup"]')
+  await page.keyboard.press('Escape')
+  await expect(viewer(page)).not.toBeVisible()
+  await openSettings(page)
+  await expect(status(page)).toHaveText(t('en', 'settings.announcements.count', { total: 3, unread: 1 }))
+  expect(await savedIds(page)).toBe('["startup","fresh"]')
 })
 
 test('a pending startup notice neither interrupts nor takes focus from a Library edit', async ({ page }) => {
