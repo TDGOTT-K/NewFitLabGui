@@ -4,7 +4,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HostBridge } from '../../src/lib/engine/host-contract'
 import { holdStartupModule } from '../helpers/desktop-startup'
 
 const require = createRequire(import.meta.url)
@@ -56,7 +55,11 @@ test('real Electron locks each data directory, restores the primary, and allows 
     await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
     const nativeWindow = await primary.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.id)
     expect(await page.evaluate(() => {
-      const { fitlabEngine } = window as Window & { fitlabEngine: Pick<HostBridge, 'engineInfo'> }
+      const fitlabEngine: unknown = Reflect.get(window, 'fitlabEngine')
+      if (!fitlabEngine || typeof fitlabEngine !== 'object' ||
+          !('engineInfo' in fitlabEngine) || typeof fitlabEngine.engineInfo !== 'function') {
+        throw new Error('Desktop Host preload probe is missing')
+      }
       return fitlabEngine.engineInfo()
     })).toMatchObject({ ok: false, error: { code: 'ENGINE_START' } })
     await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
