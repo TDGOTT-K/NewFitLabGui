@@ -43,6 +43,7 @@ function validOwner(value: unknown): value is AvatarOwner {
   return field !== null && exact(value, ['kind', field]) && typeof value[field] === 'string' &&
     !!value[field].trim() && value[field].length <= 80
 }
+
 export function sameAvatarOwner(a: AvatarOwner, b: AvatarOwner): boolean {
   return a.kind === 'saved' ? b.kind === 'saved' && a.id === b.id : b.kind === 'draft' && a.name === b.name
 }
@@ -90,10 +91,29 @@ export function writeAvatarPreference(storage: DraftStorage, owner: AvatarOwner,
       data.entries.push(entry)
     }
   }
+  return storePreferences(storage, data)
+}
+function storePreferences(storage: DraftStorage, data: AvatarPreferences): AvatarWriteResult {
   try {
     const bytes = JSON.stringify(data)
     if (bytes.length > MAX_PREFERENCES_LENGTH) return { ok: false, reason: 'write-failed' }
     storage.setItem(AVATAR_KEY, bytes)
     return { ok: true, data }
   } catch { return { ok: false, reason: 'write-failed' } }
+}
+
+/** After an acknowledged character Save, move one draft choice to its stable saved ID. */
+export function moveDraftAvatarPreference(storage: DraftStorage, name: string, id: string): AvatarWriteResult {
+  const from: AvatarOwner = { kind: 'draft', name }
+  const to: AvatarOwner = { kind: 'saved', id }
+  if (!validOwner(from) || !validOwner(to)) return { ok: false, reason: 'invalid' }
+  const loaded = readAvatarPreferences(storage)
+  if (!('data' in loaded)) return { ok: false, reason: loaded.status }
+  const data = loaded.data
+  const draft = data.entries.find(entry => sameAvatarOwner(entry.owner, from))
+  if (!draft) return { ok: true, data }
+  if (data.entries.some(entry => sameAvatarOwner(entry.owner, to))) return { ok: false, reason: 'invalid' }
+  draft.owner = to
+  // One preference write, without duplicating the PNG or losing the draft if the write is denied.
+  return storePreferences(storage, data)
 }

@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest'
 import { strict as assert } from 'node:assert'
 import { crc32, deflateSync } from 'node:zlib'
-import { AVATAR_KEY, BUILTIN_AVATARS, avatarFor, readAvatarPreferences, sameAvatarOwner, writeAvatarPreference,
+import { AVATAR_KEY, BUILTIN_AVATARS, avatarFor, moveDraftAvatarPreference, readAvatarPreferences, sameAvatarOwner, writeAvatarPreference,
   type AvatarId, type AvatarOwner, type AvatarPreferences } from './avatars'
 
 const saved: AvatarOwner = { kind: 'saved', id: 'fixture-0' }
@@ -203,5 +203,46 @@ describe('independent GUI-only built-in avatar preferences', () => {
     assert.deepEqual(writeAvatarPreference(bounded.storage, saved, 'explore'), { ok: false, reason: 'invalid' })
     assert.equal(bounded.raw, raw); assert.deepEqual(bounded.writes, [])
     assert.equal(writeAvatarPreference(bounded.storage, { kind: 'saved', id: '0' }, 'explore').ok, true)
+  })
+})
+
+describe('moving a draft avatar after Save', () => {
+  const destination = { kind: 'saved', id: 'fixture-created' } as const
+  const otherDraft = { owner: { kind: 'draft', name: 'Other Pilot' }, avatar: 'mining' } as const
+  for (const avatar of ['explore', { kind: 'custom', png: transparentPng() }] as const) {
+    it(`moves a ${typeof avatar === 'string' ? 'built-in' : 'custom'} choice without touching other owners`, () => {
+      const original = preferences().entries[0]!
+      const source = memory(JSON.stringify({ version: 1, entries: [original, { owner: draft, avatar }, otherDraft] }))
+      const data = { version: 1, entries: [original, { owner: destination, avatar }, otherDraft] }
+      assert.deepEqual(moveDraftAvatarPreference(source.storage, draft.name, destination.id), { ok: true, data })
+      assert.deepEqual(source.reads, [AVATAR_KEY])
+      assert.deepEqual(source.writes, [[AVATAR_KEY, JSON.stringify(data)]])
+      assert.deepEqual(readAvatarPreferences(source.storage), { status: 'ok', data })
+    })
+  }
+  it('does not write for a missing draft or overwrite an existing destination owner', () => {
+    const source = memory(JSON.stringify(preferences()))
+    assert.deepEqual(moveDraftAvatarPreference(source.storage, draft.name, destination.id), { ok: true, data: preferences() })
+    const raw = JSON.stringify({ version: 1, entries: [...preferences().entries, { owner: draft, avatar: 'trade' }] })
+    source.replace(raw)
+    assert.deepEqual(moveDraftAvatarPreference(source.storage, draft.name, saved.id), { ok: false, reason: 'invalid' })
+    assert.equal(source.raw, raw)
+    assert.deepEqual(source.writes, [])
+  })
+  it('never changes the draft or another owner on denial or malformed bytes', () => {
+    const raw = JSON.stringify({ version: 1, entries: [...preferences().entries, { owner: draft, avatar: 'trade' }] })
+    const source = memory(raw)
+    const deny = () => { throw new Error('Synthetic storage denial') }
+    for (const [storage, reason] of [
+      [{ ...source.storage, getItem: deny }, 'unavailable'],
+      [{ ...source.storage, setItem: deny }, 'write-failed'],
+    ] as const) {
+      assert.deepEqual(moveDraftAvatarPreference(storage, draft.name, destination.id), { ok: false, reason })
+      assert.equal(source.raw, raw)
+    }
+    source.replace('{')
+    assert.deepEqual(moveDraftAvatarPreference(source.storage, draft.name, destination.id), { ok: false, reason: 'corrupt' })
+    assert.equal(source.raw, '{')
+    assert.deepEqual(source.writes, [])
   })
 })
