@@ -51,7 +51,7 @@ it('real sandboxed Host panels preserve the exact saved fit across target edits,
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       await observe(app)
       const prefs = await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows()[0]!

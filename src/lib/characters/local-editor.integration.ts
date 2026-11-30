@@ -76,7 +76,7 @@ it('real native local skill editing preserves exact comparison snapshots through
       // Playwright cannot auto-dismiss a native dialog that Chromium never shows.
       // Do not send CDP accept/dismiss or bypass the actual main-process veto.
       page.on('dialog', dialog => { nativeDialogs.push(dialog.type()) })
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await observe(app)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
@@ -227,7 +227,7 @@ it('real native local skill editing preserves exact comparison snapshots through
       expect(nativeDialogs.every(type => type === 'beforeunload')).toBe(true)
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await browserExpect(page.locator('#pilot')).toHaveAttribute('title', person.name)
       expect(await readback(page)).toEqual(saved)
       expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(characterRaw)

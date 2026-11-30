@@ -48,7 +48,7 @@ it('native folder preferences survive fresh main restart without changing explic
   try {
     await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow()
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
       await page.locator('#settings-language').selectOption('en'); await page.keyboard.press('Escape')
@@ -103,7 +103,7 @@ it('native folder preferences survive fresh main restart without changing explic
       await page.screenshot({ path: join(evidence, 'collapsed-before-main-close.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(await raw(page)).toBe(characterRaw)
       expect(await readback(page)).toEqual(saved)
       await page.locator('a[href="#characters"]').first().click()

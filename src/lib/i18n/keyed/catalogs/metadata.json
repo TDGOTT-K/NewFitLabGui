@@ -4,6 +4,11 @@
     "translations": "Machine-assisted owned UI copy; native-language review pending. zh-TW uses the pinned OpenCC generator.",
     "boundary": "Public feed title and body are opaque plain text. Updating and downloads remain unavailable in this surface."
   },
+  "desktopStartup": {
+    "scope": "Issue #280: pending desktop application load and sanitized terminal load failure.",
+    "translations": "Machine-assisted repository-owned copy; native-language review pending. zh-TW uses the pinned generator.",
+    "boundary": "Application loading is not Host availability or readiness. No engine requests or private errors originate from the splash."
+  },
   "derivedHostIntegration": {
     "scope": "Issue #222: capacitor summaries, explicit selected-source target conditions and static catalog/skill-point availability labels.",
     "translations": "Machine-assisted repository-owned UI copy in en/ja/de/ru/fr; native-language review pending. zh-TW uses unchanged pinned OpenCC.",

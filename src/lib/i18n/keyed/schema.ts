@@ -909,6 +909,9 @@ export interface MessageParams {
   'slots.title': Record<string, never>
   'slots.unplacedState': { path: string | number; state: string | number }
   'slots.usedSlots': Record<string, never>
+  'startup.applicationFailed': Record<string, never>
+  'startup.applicationLoading': Record<string, never>
+  'startup.reload': Record<string, never>
   'window.browserClose': Record<string, never>
   'window.browserMaximize': Record<string, never>
   'window.browserMinimize': Record<string, never>

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unavailableQuote } from '../../src/lib/providers/client'
 import type { MarketQuote } from '../../src/lib/providers/types'
+import { waitForDesktopApplication } from '../helpers/desktop-startup'
 
 async function openPrice(page: Page) {
   await page.locator('#ship').click({ button: 'right' })
@@ -110,8 +111,7 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
     expect(await app.evaluate(({ app }) => ({ userData: app.getPath('userData'), sessionData: app.getPath('sessionData') })))
       .toEqual({ userData: join(fixtureRoot, 'newfitlab-gui'), sessionData: join(fixtureRoot, 'newfitlab-gui') })
     const page = await app.firstWindow()
-    await page.waitForURL('http://127.0.0.1:5310/')
-    await page.waitForLoadState('domcontentloaded')
+    await waitForDesktopApplication(page, env.FITLAB_DEV_URL)
     const result = await page.evaluate(async () => ({
       keys: Object.keys(window.fitlabProviders!), sso: await window.fitlabProviders!.ssoStatus(),
       quote: await window.fitlabProviders!.marketQuote(587),
@@ -141,8 +141,7 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
     await app.close()
     app = await _electron.launch({ args: ['.'], env })
     const reopened = await app.firstWindow()
-    await reopened.waitForURL('http://127.0.0.1:5310/')
-    await reopened.waitForLoadState('domcontentloaded')
+    await waitForDesktopApplication(reopened, env.FITLAB_DEV_URL)
     expect(await reopened.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(saved))).toEqual(saved)
     expect(await reopened.evaluate(() => window.fitlabAccounts!.status())).toMatchObject({ marketEnabled: true })
     await reopened.evaluate(() => window.fitlabAccounts!.market(false))

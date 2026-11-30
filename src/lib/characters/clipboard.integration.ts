@@ -37,7 +37,7 @@ it('real Host native legacy folder Paste saves immediately and survives main res
   }
   try {
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.evaluate(({ key, folder }) => {
         localStorage.setItem('fitlab-language', 'zh-CN')
@@ -68,7 +68,7 @@ it('real Host native legacy folder Paste saves immediately and survives main res
       await page.screenshot({ path: join(evidence, 'legacy-character-before-main-close.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(await characterRaw(page)).toBe(expectedRaw)
       expect(await readback(page)).toEqual(saved)
       await page.locator('a[href="#characters"]').first().click()

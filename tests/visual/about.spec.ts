@@ -313,7 +313,7 @@ test('real sandboxed Electron preload opens only fixed shell links without rende
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aboutShellUrls: string[] }).aboutShellUrls))
       .toEqual(['https://imfishman.com/', 'mailto:wzx2377951590@gmail.com'])
     expect(await page.evaluate(() => (window as unknown as DesktopWindow).fitlabExternal.open('file:///C:/private' as 'website'))).toBe(false)
-    await expect(page).toHaveURL('http://127.0.0.1:5310/')
+    await expect(page).toHaveURL('http://127.0.0.1:5310/desktop.html')
     expect(app.windows()).toHaveLength(1)
     expect(await page.evaluate(() => ({ node: typeof (globalThis as Record<string, unknown>).require,
       process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })

@@ -27,7 +27,7 @@ it('native initial saved-plan selection is clean and independent, without Save, 
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       const exchanges = () => app.evaluate(() => (globalThis as unknown as { pilotExchanges: unknown[] }).pilotExchanges)
       await ui.poll(async () => (await exchanges()).length).toBeGreaterThan(0)
       await page.evaluate(({ key, library }) => localStorage.setItem(key, JSON.stringify(library)), { key: LOADOUT_KEY, library })
