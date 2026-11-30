@@ -1,4 +1,5 @@
-import { _electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { fixtureElectron as _electron, fixtureElectronEnvironment } from '../helpers/fixture-electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -27,7 +28,7 @@ async function cleanup(app: DesktopApp | undefined) {
 }
 
 function environment(directory: string, baseURL: string) {
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  const env = fixtureElectronEnvironment()
   delete env.ELECTRON_RUN_AS_NODE; delete env.FITLAB_ENGINE_DLL; delete env.FITLAB_MARKET_CONSENT
   env.FITLAB_DEV_URL = baseURL; env.FITLAB_GUI_DATA_ROOT = directory
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_lifecycle_synthetic_engine__'

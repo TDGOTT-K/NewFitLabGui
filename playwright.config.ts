@@ -23,8 +23,6 @@ for (const [index, arg] of process.argv.entries()) {
 }
 
 const OLD_UI = process.env.FITLAB_OLD_UI ?? 'http://127.0.0.1:5327'
-// Native visual fixtures never contact the public announcement feed.
-process.env.FITLAB_TEST_OFFLINE_ANNOUNCEMENTS = '1'
 
 export default defineConfig({
   outputDir,
