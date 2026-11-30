@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { holdStartupModule } from '../helpers/desktop-startup'
 
 const require = createRequire(import.meta.url)
 const electron: string = require('electron')
@@ -42,9 +43,19 @@ test('real Electron locks each data directory, restores the primary, and allows 
   const primary = await _electron.launch({ args: ['.'], env })
   let secondary: ChildProcess | undefined
   let other: DesktopApp | undefined
+  let releasePrimary: (() => void) | undefined, releaseOther: (() => void) | undefined
   try {
     const page = await primary.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('#library-page')).toBeVisible()
+    const startup = await holdStartupModule(page)
+    releasePrimary = startup.release
+    // Gate the real dev module before recreating the renderer document. This
+    // uses the native window and preload; no launch flag or app readiness mock.
+    await page.reload({ waitUntil: 'commit' })
+    await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
+    const nativeWindow = await primary.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.id)
+    expect(await page.evaluate(() => window.fitlabEngine!.engineInfo())).toMatchObject({ ok: false, error: { code: 'ENGINE_START' } })
+    await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
     await primary.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!
       win.minimize(); win.hide()
@@ -63,21 +74,35 @@ test('real Electron locks each data directory, restores the primary, and allows 
       const windows = BrowserWindow.getAllWindows()
       return { count: windows.length, minimized: windows[0]!.isMinimized(), visible: windows[0]!.isVisible(), focused: windows[0]!.isFocused() }
     })).toEqual({ count: 1, minimized: false, visible: true, focused: true })
+    await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
+    startup.release()
+    await expect(page.locator('#library-page')).toBeVisible()
+    await expect(page.locator('#desktop-startup')).toHaveCount(0)
+    expect(await primary.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(win => win.id))).toEqual([nativeWindow])
     other = await _electron.launch({ args: ['.'], env: environment(independent, baseURL!) })
-    await (await other.firstWindow()).waitForLoadState('domcontentloaded')
+    const otherPage = await other.firstWindow()
+    await expect(otherPage.locator('#library-page')).toBeVisible()
+    const otherStartup = await holdStartupModule(otherPage)
+    releaseOther = otherStartup.release
+    await otherPage.reload({ waitUntil: 'commit' })
+    await expect(otherPage.locator('#desktop-startup').getByRole('status')).toBeVisible()
     expect(other.process().pid).not.toBe(primary.process().pid)
     expect(primary.process().exitCode).toBeNull()
-    await test.step('idle applications also finish a normal quit with already-settled queues', async () => {
+    await test.step('native quit queued during startup uses existing consent, and idle quit still works', async () => {
       // Playwright disposes its application channel on close; retain the real
       // process handles before it so exit assertions do not use a dead channel.
       const otherProcess = other!.process(), primaryProcess = primary.process()
-      await other!.close()
+      await other!.evaluate(({ app }) => app.quit())
+      expect(otherProcess.exitCode).toBeNull()
+      await expect(otherPage.locator('#desktop-startup')).toBeVisible()
+      otherStartup.release()
       await expect.poll(() => otherProcess.exitCode).toBe(0)
       expect(primaryProcess.exitCode).toBeNull()
       await primary.close()
       await expect.poll(() => primaryProcess.exitCode).toBe(0)
     })
   } finally {
+    releasePrimary?.(); releaseOther?.()
     if (secondary && secondary.exitCode === null && secondary.signalCode === null) secondary.kill()
     await cleanup(other); await cleanup(primary)
     await Promise.all([directory, independent].map(path => rm(path, { recursive: true, force: true })))
