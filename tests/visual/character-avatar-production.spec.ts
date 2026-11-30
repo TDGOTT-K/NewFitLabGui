@@ -13,7 +13,7 @@ const saved: CharacterStorage = { folders: [], characters: [
 const raw = JSON.stringify(saved)
 const existing = JSON.stringify({ version: 1, entries: [{ owner: { kind: 'saved', id: 'fixture-0' }, avatar: 'shield' }] })
 const fitKey = 'synthetic-avatar-fit-snapshot-control', fitRaw = JSON.stringify({ profile: { defaultLevel: 5, levels: { 3300: 0 } } })
-type Failure = 'none' | 'read' | 'quota'
+type Failure = 'none' | 'read' | 'quota' | 'profile-quota'
 interface AvatarControls {
   reads: string[]; writes: [string, string][]; failure: Failure
   peek(): { avatar: string | null; characters: string | null; fit: string | null }
@@ -55,6 +55,8 @@ async function setup(page: Page, theme: 'dark' | 'light' = 'dark', avatarRaw: st
       if (this === localStorage && (k === key || k === avatarKey)) controls.writes.push([k, value])
       if (this === localStorage && k === avatarKey && controls.failure === 'quota')
         throw new DOMException('Synthetic avatar quota denial', 'QuotaExceededError')
+      if (this === localStorage && k === key && controls.failure === 'profile-quota')
+        throw new DOMException('Synthetic character quota denial', 'QuotaExceededError')
       return set.call(this, k, value)
     }
   }, { key: CHARACTER_KEY, avatarKey: AVATAR_KEY, raw, avatarRaw, fitKey, fitRaw, theme, failure })
@@ -278,6 +280,114 @@ test('center-crops generated landscape and portrait PNGs for separate saved and 
   ])
   await expect(row(page).locator('img')).toHaveAttribute('src', savedPng!)
   await unchangedProfiles(page)
+})
+
+async function createAvatarDraft(page: Page, name: string) {
+  await page.locator('#character-add').click()
+  await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
+  const dialog = page.locator('.character-action-dialog')
+  await dialog.getByRole('textbox').fill(name)
+  await dialog.getByRole('button', { name: t('en', 'characters.create'), exact: true }).click()
+  await expect(page.locator('#character-save')).toBeEnabled()
+}
+
+for (const kind of ['built-in', 'custom'] as const) {
+  test(`new-character Save moves the exact ${kind} portrait to the roster and survives reload`, async ({ page }) => {
+    const otherOwners = [...JSON.parse(existing).entries, { owner: { kind: 'draft', name: 'Different Draft' }, avatar: 'trade' }]
+    await setup(page, 'dark', JSON.stringify({ version: 1, entries: otherOwners }))
+    const name = 'Transition Pilot'
+    await createAvatarDraft(page, name)
+    await trigger(page).click()
+    if (kind === 'custom') await imageInput(page).setInputFiles(await inputImage(page, 80, 40))
+    else await picker(page).locator('[data-avatar-choice="explore"]').click()
+    await expect(picker(page)).toHaveCount(0)
+    const target = kind === 'custom' ? 'img[data-avatar=custom]' : 'svg[data-avatar=explore]'
+    const attr = kind === 'custom' ? 'src' : 'data-avatar'
+    const choice = await trigger(page).locator(target).getAttribute(attr)
+    expect(choice).toBeTruthy()
+    if (kind === 'custom') expect(choice).toMatch(/^data:image\/png;base64,/)
+    const avatar = kind === 'custom' ? { kind: 'custom', png: choice } : choice
+    const before = await snapshot(page)
+    expect(JSON.parse(before.avatar!).entries).toEqual([...otherOwners, { owner: { kind: 'draft', name }, avatar }])
+    expect(before).toMatchObject({ characters: raw, fit: fitRaw })
+
+    await page.locator('#character-save').click()
+    await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+    await expect(page.locator('#character-save')).toHaveCount(0)
+    const after = await snapshot(page)
+    const library: CharacterStorage = JSON.parse(after.characters!)
+    const newcomer = library.characters.at(-1)!
+    expect(newcomer.id).toMatch(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/)
+    expect(library).toEqual({ ...saved, characters: [...saved.characters, {
+      id: newcomer.id, name, folder: '', profile: { defaultLevel: 0, levels: {} },
+    }] })
+    expect(after.fit).toBe(fitRaw)
+    expect(JSON.parse(after.avatar!).entries).toEqual([...otherOwners, { owner: { kind: 'saved', id: newcomer.id }, avatar }])
+    expect(await page.evaluate(() => window.avatarPickerFixture.writes.map(([key]) => key))).toEqual([AVATAR_KEY, CHARACTER_KEY, AVATAR_KEY])
+    await expect(trigger(page).locator(target)).toHaveAttribute(attr, choice!)
+    await expect(row(page, newcomer.id).locator(target)).toHaveAttribute(attr, choice!)
+
+    await page.reload()
+    await row(page, newcomer.id).click()
+    await expect(trigger(page).locator(target)).toHaveAttribute(attr, choice!)
+    await expect(row(page, newcomer.id).locator(target)).toHaveAttribute(attr, choice!)
+    await expect(row(page).locator('svg')).toHaveAttribute('data-avatar', 'shield')
+    expect(await snapshot(page)).toEqual(after)
+  })
+}
+
+test('rejected profile Save leaves the dirty draft and its portrait; retry transfers it only after success', async ({ page }) => {
+  await setup(page, 'dark', existing)
+  await createAvatarDraft(page, 'Retry Pilot')
+  await trigger(page).click(); await picker(page).locator('[data-avatar-choice="explore"]').click()
+  const before = await snapshot(page)
+  await page.evaluate(() => { window.avatarPickerFixture.failure = 'profile-quota' })
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.storageFailed'))
+  await expect(page.locator('#character-save')).toBeEnabled()
+  await expect(portrait(page)).toHaveAttribute('data-avatar', 'explore')
+  await expect(page.locator('.character-person')).toHaveCount(4)
+  expect(await snapshot(page)).toEqual(before)
+  expect(await page.evaluate(() => window.avatarPickerFixture.writes.map(([key]) => key))).toEqual([AVATAR_KEY, CHARACTER_KEY])
+  await page.evaluate(() => { window.avatarPickerFixture.failure = 'none' })
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+  await expect(portrait(page)).toHaveAttribute('data-avatar', 'explore')
+  await expect(page.locator('.character-person')).toHaveCount(5)
+})
+
+for (const failure of ['read', 'quota'] as const) {
+  test(`acknowledged profile Save does not claim or retire a portrait move denied by ${failure}`, async ({ page }) => {
+    await setup(page, 'dark', existing)
+    await createAvatarDraft(page, 'Denied Portrait Pilot')
+    await trigger(page).click(); await picker(page).locator('[data-avatar-choice="explore"]').click()
+    const before = await snapshot(page)
+    await page.evaluate(mode => { window.avatarPickerFixture.failure = mode }, failure)
+    await page.locator('#character-save').click()
+    await expect(page.locator('#character-status')).toHaveText(`${t('en', 'characters.saved')} ${t('en', 'avatars.saveFailed')}`)
+    await expect(page.locator('#character-save')).toHaveCount(0)
+    await expect(page.locator('.character-person')).toHaveCount(5)
+    const after = await snapshot(page)
+    expect(after).toMatchObject({ avatar: before.avatar, fit: before.fit })
+    const library: CharacterStorage = JSON.parse(after.characters!)
+    expect(library.characters.at(-1)?.name).toBe('Denied Portrait Pilot')
+    await expect(portrait(page)).not.toHaveAttribute('data-avatar', 'explore')
+    await expect(row(page, library.characters.at(-1)!.id).locator('svg')).not.toHaveAttribute('data-avatar', 'explore')
+  })
+}
+
+test('saving an existing ID does not move a same-named draft portrait', async ({ page }) => {
+  const avatars = JSON.stringify({ version: 1, entries: [...JSON.parse(existing).entries,
+    { owner: { kind: 'draft', name: 'Synthetic Alpha' }, avatar: 'explore' },
+  ] })
+  await setup(page, 'dark', avatars)
+  await row(page).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: t('en', 'characters.edit'), exact: true }).click()
+  await page.locator('#character-save').click()
+  await expect(page.locator('#character-status')).toHaveText(t('en', 'characters.saved'))
+  await expect(portrait(page)).toHaveAttribute('data-avatar', 'shield')
+  expect((await snapshot(page)).avatar).toBe(avatars)
+  expect(await page.evaluate(() => window.avatarPickerFixture.writes.map(([key]) => key))).toEqual([CHARACTER_KEY])
 })
 
 for (const mimeType of ['image/jpeg', 'image/webp', 'image/gif']) {
