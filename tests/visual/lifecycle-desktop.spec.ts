@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { HostBridge } from '../../src/lib/engine/host-contract'
 import { holdStartupModule } from '../helpers/desktop-startup'
 
 const require = createRequire(import.meta.url)
@@ -54,7 +55,10 @@ test('real Electron locks each data directory, restores the primary, and allows 
     await page.reload({ waitUntil: 'commit' })
     await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
     const nativeWindow = await primary.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.id)
-    expect(await page.evaluate(() => window.fitlabEngine!.engineInfo())).toMatchObject({ ok: false, error: { code: 'ENGINE_START' } })
+    expect(await page.evaluate(() => {
+      const { fitlabEngine } = window as Window & { fitlabEngine: Pick<HostBridge, 'engineInfo'> }
+      return fitlabEngine.engineInfo()
+    })).toMatchObject({ ok: false, error: { code: 'ENGINE_START' } })
     await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
     await primary.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!
