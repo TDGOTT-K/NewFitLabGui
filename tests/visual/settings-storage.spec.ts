@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { t } from '../../src/lib/i18n/keyed/messages'
 
 type Request = { operation: 'location' | 'open'; args: unknown[]; resolve(value: unknown): void; reject(error: Error): void }
-type FixtureWindow = Window & { storageFixture: Request[] }
+declare global { interface Window { storageFixture: Request[] } }
 const directory = 'D:\\SyntheticGuiFixture\\' + 'NestedFixture\\'.repeat(14) + 'newfitlab-gui'
 const settings = (page: Page) => page.getByRole('link', { name: t('en', 'header.settings'), exact: true })
 const dialog = (page: Page) => page.locator('#flow-dialog')
@@ -25,10 +25,10 @@ async function setup(page: Page) {
   await page.goto('/#library')
 }
 
-const calls = (page: Page) => page.evaluate(() => (window as FixtureWindow).storageFixture.map(({ operation, args }) => [operation, args]))
+const calls = (page: Page) => page.evaluate(() => window.storageFixture.map(({ operation, args }) => [operation, args]))
 async function settle(page: Page, index: number, value: unknown, denied = false) {
   await page.evaluate(({ index, value, denied }) => {
-    const request = (window as FixtureWindow).storageFixture[index]!
+    const request = window.storageFixture[index]!
     if (denied) request.reject(new Error('synthetic private OS error'))
     else request.resolve(value)
   }, { index, value, denied })
