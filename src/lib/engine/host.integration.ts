@@ -181,7 +181,17 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     env.FITLAB_GUI_DATA_ROOT = fixtureRoot
     await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async app => {
       const page = await app.firstWindow()
-      await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
+      const desktopUrl = page.url()
+      // Keep the packaged file-origin preferences of existing profiles.
+      // Probe the previous entry in this fresh synthetic profile, never real state.
+      await page.goto(new URL('index.html', desktopUrl).href)
+      await page.evaluate(() => localStorage.setItem('fitlab.theme', 'light'))
+      await page.goto(desktopUrl)
+      expect(await page.evaluate(() => localStorage.getItem('fitlab.theme'))).toBe('light')
+      await page.locator('html.light').waitFor()
+      await page.evaluate(() => localStorage.removeItem('fitlab.theme'))
+      await page.reload()
       await page.waitForLoadState('domcontentloaded')
       const result = await page.evaluate(async input => {
         const bridge = window.fitlabEngine!
@@ -217,7 +227,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async app => {
       const page = await app.firstWindow()
       await page.setViewportSize({ width: 1440, height: 900 })
-      await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
       // Art is optional; deterministic offline review never changes/mocks the engine gate.
       await page.route('https://images.evetech.net/**', route => route.abort())
       const state = emptyFitting(fixture.fits[0]!.shipId)

@@ -44,7 +44,7 @@ it('real sandboxed skill-name modal uses reviewed description replies and leaves
       actual.errors = errors
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await observe(app)
       const security = await app.evaluate(({ BrowserWindow }) => {
         const contents = BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Record<string, unknown> }

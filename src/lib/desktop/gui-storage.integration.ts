@@ -29,7 +29,7 @@ it('sandboxed desktop Settings resolves and opens only its isolated configured G
     })
     expect(settings).toEqual({ userData: configured, sessionData: configured, sandbox: true, contextIsolation: true, nodeIntegration: false })
     const page = await app.firstWindow()
-    await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+    await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
     await page.evaluate(() => localStorage.setItem('fitlab-language', 'zh-CN'))
     await page.reload()
     expect(await page.evaluate(() => ({ keys: Object.keys(window.fitlabGuiStorage ?? {}).sort(),

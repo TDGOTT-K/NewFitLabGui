@@ -39,7 +39,7 @@ it('native selected-folder New and explicit Save survive fresh main restart with
   }
   try {
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
       await page.locator('#settings-language').selectOption('en'); await page.keyboard.press('Escape')
@@ -79,7 +79,7 @@ it('native selected-folder New and explicit Save survive fresh main restart with
       await page.screenshot({ path: join(evidence, 'explicit-save-before-main-close.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(await stored(page)).toEqual(characters); expect(await fitReadback(page)).toEqual(savedLibrary)
       await page.locator('a[href="#characters"]').first().click()
       await browserExpect(page.locator('.character-folder').filter({ hasText: 'Fixture Folder' })).toContainText('Folder Child')

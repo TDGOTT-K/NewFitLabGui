@@ -35,7 +35,7 @@ it('real Host pilot picker cancellation does not calculate or save; explicit cho
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
       await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({
         characters: [person, { ...person, id: 'grouped', name: 'Grouped fixture', folder: 'crew' }],

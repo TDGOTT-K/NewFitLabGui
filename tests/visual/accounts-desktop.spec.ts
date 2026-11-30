@@ -2,6 +2,7 @@ import { _electron, expect, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { waitForDesktopApplication } from '../helpers/desktop-startup'
 
 test('real Electron safeStorage protects synthetic tokens across restart with metadata-only preload', async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'New desktop account boundary')
@@ -13,7 +14,7 @@ test('real Electron safeStorage protects synthetic tokens across restart with me
   env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
   let app = await _electron.launch({ args: ['.'], env })
   try {
-    await (await app.firstWindow()).waitForLoadState('domcontentloaded')
+    await waitForDesktopApplication(await app.firstWindow(), env.FITLAB_DEV_URL)
     const result = await app.evaluate(async ({ app, safeStorage }, modulePath) => {
       const { Accounts } = process.mainModule!.require(modulePath)
       const token = { characterId: 90000001, name: 'Synthetic DPAPI Pilot', lastSync: null,
@@ -40,8 +41,7 @@ test('real Electron safeStorage protects synthetic tokens across restart with me
     await app.close()
     app = await _electron.launch({ args: ['.'], env })
     const page = await app.firstWindow()
-    await page.waitForURL('http://127.0.0.1:5310/')
-    await page.waitForLoadState('domcontentloaded')
+    await waitForDesktopApplication(page, env.FITLAB_DEV_URL)
     const snapshot = await page.evaluate(() => window.fitlabAccounts!.status())
     expect(snapshot).toMatchObject({ characters: [{ characterId: 90000001, name: 'Synthetic DPAPI Pilot', lastSync: null }], startupSyncIds: [], code: null })
     expect(JSON.stringify(snapshot)).not.toContain('Token')
