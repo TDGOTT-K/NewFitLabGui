@@ -577,6 +577,53 @@ exists after an early failure or change any cleanup policy. Preserve the exact c
 before replacement when local review is required. The overall job must still finish
 within 30 minutes; completed test steps alone do not make a cancelled run acceptable.
 
+### Local review retention and operator rotation
+
+The active review store has a 2,000,000,000-byte limit within the shared 10 GB active
+budget. The early check reserves 300 MB for a selected review capture or 32 MB for
+diagnostics on other runs. The review reserve is based on a complete 284.6 MB capture.
+Actual capture sizes can vary. The final check counts deduplicated objects and the run
+manifest before writing any objects. A failed publication leaves the source evidence
+protected. A later publication reuses matching objects by hash.
+
+To recover a held capture, keep its original checkout and provider result. Use the
+exact capture revision to verify the identity and all three groups with `verify-group`.
+Match the archive hashes to the pack step and the run ID, attempt and head to the local
+evidence report. From the retention-tool checkout, set `GITHUB_RUN_ID`,
+`GITHUB_RUN_ATTEMPT`, `EVIDENCE_HEAD`, `PACK_OUTCOME`, `REVIEW_SELECTED`, and the four
+`UPLOAD_*` variables to the original report values. Run
+`node tools/retain-review.cjs --plan <held-checkout>` and save the JSON in the
+operator's designated scratch location. Include every pending capture's plan in the
+rotation so its objects stay available. The plan's `additionalBytes` includes the
+manifest. Add space for the next attempt to determine the required free bytes.
+
+The operator selects closed runs with a recorded evidence review. Generate a plan
+without `--apply` first:
+
+```powershell
+python -B tools/reclaim-review.py --generation <new-generation> --reviewed <run-attempt> --protect-inventory <held-plan.json> --required-free-bytes <bytes>
+```
+
+Repeat `--reviewed` and `--protect-inventory` for additional runs. With the shared
+host idle and enough physical disk space, copy only `archiveFiles` from
+`D:/FitLabData/review` to the same relative paths under
+`D:/FitLabData/review-archive/<new-generation>`. Use independent copies and keep
+existing generations intact. Rerun the same dry run to verify all cold hashes and
+review the exact `removeFiles`, `freeAfterBytes` and `shortfallBytes`. Once
+`missingArchivePaths` is empty and `shortfallBytes` is zero, the operator may rerun
+with `--apply <token>`. The tool checks the plan again under the shared storage
+lock and requires the lease to be absent. It preserves survivor references, protected
+held hashes, and unreferenced files from interrupted publications. If rotation stops
+partway, use the verified cold copies to restore all missing objects before restoring
+their manifests.
+
+After rotation, keep the shared host idle and repeat the held plan. Confirm the
+expected new manifest path and enough room for both recovery and the next attempt.
+From the held checkout, with the original report variables still set, run the
+absolute path to `tools/retain-review.cjs` from the retention-tool checkout. Check
+the resulting active run manifest against the plan and retain the held source and
+original provider result. A new attempt must pass the normal required checks.
+
 The historical 17a355a baseline inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
 11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
