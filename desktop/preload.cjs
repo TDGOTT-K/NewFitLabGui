@@ -43,6 +43,12 @@ contextBridge.exposeInMainWorld('fitlabExternal', {
   open: destination => ipcRenderer.invoke('fitlab:external', destination),
 })
 
+// Only the already configured GUI folder; the renderer cannot choose a path.
+contextBridge.exposeInMainWorld('fitlabGuiStorage', {
+  location: () => ipcRenderer.invoke('fitlab:gui-storage-location'),
+  openFolder: () => ipcRenderer.invoke('fitlab:open-gui-storage-folder'),
+})
+
 // Status and public quotes only; no login URL, token, credentials or storage API.
 contextBridge.exposeInMainWorld('fitlabProviders', {
   ssoStatus: () => ipcRenderer.invoke('fitlab:providers', 'ssoStatus'),

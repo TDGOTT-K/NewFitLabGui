@@ -12,4 +12,23 @@ function configureGuiStorage(app, root) {
   app.setPath('sessionData', directory)
 }
 
-module.exports = { configureGuiStorage }
+function registerGuiStorageIpc(ipc, app, shell, isTrusted) {
+  function location() {
+    try {
+      const directory = app.getPath('userData')
+      return typeof directory === 'string' && path.isAbsolute(directory) ? directory : null
+    } catch { return null }
+  }
+  ipc.handle('fitlab:gui-storage-location', (event, ...args) =>
+    isTrusted(event) && args.length === 0 ? location() : null)
+  ipc.handle('fitlab:open-gui-storage-folder', async (event, ...args) => {
+    if (!isTrusted(event) || args.length !== 0) return false
+    const directory = location()
+    if (directory === null) return false
+    // Electron resolves to an empty string on success, or an OS error string.
+    try { return await shell.openPath(directory) === '' }
+    catch { return false }
+  })
+}
+
+module.exports = { configureGuiStorage, registerGuiStorageIpc }
