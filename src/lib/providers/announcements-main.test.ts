@@ -28,6 +28,7 @@ it('shares only in-flight requests and distinguishes empty, malformed, oversized
     .mockResolvedValueOnce(Response.json(envelope()))
     .mockResolvedValueOnce(new Response('{'))
     .mockResolvedValueOnce(new Response('x'.repeat(200_001)))
+    .mockResolvedValueOnce(new Response(new ReadableStream({ start: controller => { controller.error(new Error('private stream diagnostic')) } })))
     .mockRejectedValueOnce(new Error('private diagnostic'))
   const refresh = createAnnouncements({ version: '0.0.1', fetchFeed, now: () => now })
   const active = refresh()
@@ -39,6 +40,7 @@ it('shares only in-flight requests and distinguishes empty, malformed, oversized
   })
   await expect(refresh()).resolves.toEqual({ status: 'invalid' })
   await expect(refresh()).resolves.toEqual({ status: 'invalid' })
+  await expect(refresh()).resolves.toEqual({ status: 'unavailable' })
   await expect(refresh()).resolves.toEqual({ status: 'unavailable' })
 })
 

@@ -16,9 +16,11 @@ and uses the frozen legacy dictionaries, aliases and English/source fallback beh
 User-authored names, tags, folders and notes remain unchanged. Language markers, shell fonts,
 catalog labels and accessibility copy follow the selection; visual references stay zh-CN.
 Public game-name translations stay development-only; production uses Host-provided names.
-Theme selection shares the header preference and survives reloads. Storage,
-updates and announcements are explicitly unavailable: no current directory, version or
-announcement counts are invented, no backend actions run, and personal storage is unchanged.
+Theme selection shares the header preference and survives reloads. The announcement viewer
+uses the fixed public feed via a no-argument desktop bridge. Only eligible, unread startup
+notices can open over the Library before navigation or another dialog intervenes. Read receipts
+are optional GUI preferences for displayed notices only; browser-only mode does not fetch.
+An update notice does not start a download or update installation, and no legacy state is read.
 With the isolated reference server and GUI dev server running, `node tools/check-settings-parity.mjs`
 supplements the frozen dark check with full-dialog dark/light comparisons at the unchanged
 2% limit. Images stay in memory, state reads are fixture-only and backend writes are blocked.

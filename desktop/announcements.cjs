@@ -3,6 +3,7 @@ const FEED_URL = 'https://imfishman.com/announcements/feed.json'
 const MAX_TEXT = 200_000
 const MAX_BYTES = MAX_TEXT * 4
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(-[a-zA-Z0-9.-]+)?$/
+class InvalidFeed extends Error {}
 
 function parseVersion(value) {
   if (typeof value !== 'string' || value.length > 100) return null
@@ -45,20 +46,23 @@ function selectAnnouncements(feed, appVersion, now) {
 
 async function readBounded(response) {
   if (!response.body || Number(response.headers.get('content-length')) > MAX_BYTES)
-    throw new TypeError('Unsupported feed size')
+    throw new InvalidFeed('Unsupported feed size')
   const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true })
   let size = 0, text = ''
+  function decode(value, stream) {
+    try { text += decoder.decode(value, { stream }) }
+    catch { throw new InvalidFeed('Unsupported feed encoding') }
+    if (text.length > MAX_TEXT) throw new InvalidFeed('Unsupported feed size')
+  }
   try {
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > MAX_BYTES) throw new TypeError('Unsupported feed size')
-      text += decoder.decode(value, { stream: true })
-      if (text.length > MAX_TEXT) throw new TypeError('Unsupported feed size')
+      if (size > MAX_BYTES) throw new InvalidFeed('Unsupported feed size')
+      decode(value, true)
     }
-    text += decoder.decode()
-    if (text.length > MAX_TEXT) throw new TypeError('Unsupported feed size')
+    decode(undefined, false)
     return text
   } catch (error) {
     void reader.cancel().catch(() => {})
@@ -76,12 +80,11 @@ function createAnnouncements({ version, fetchFeed = globalThis.fetch, now = Date
         cache: 'no-store', signal: AbortSignal.timeout(8_000) })
       if (!response.ok) return { status: 'unavailable' }
     } catch { return { status: 'unavailable' } }
-    try {
-      const feed = JSON.parse(await readBounded(response))
-      return { status: 'available', items: selectAnnouncements(feed, version, now()) }
-    } catch (error) {
-      return { status: error?.name === 'AbortError' || error?.name === 'TimeoutError' ? 'unavailable' : 'invalid' }
-    }
+    let text
+    try { text = await readBounded(response) }
+    catch (error) { return { status: error instanceof InvalidFeed ? 'invalid' : 'unavailable' } }
+    try { return { status: 'available', items: selectAnnouncements(JSON.parse(text), version, now()) } }
+    catch { return { status: 'invalid' } }
   }
   return () => pending ??= load().finally(() => { pending = undefined })
 }
