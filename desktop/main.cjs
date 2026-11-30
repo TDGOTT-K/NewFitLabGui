@@ -7,6 +7,8 @@ const { registerHostIpc } = require('./host-ipc.cjs')
 const { registerExternalLinks, handleExternalPopup } = require('./external-links.cjs')
 const { MarketProvider } = require('./providers.cjs')
 const { registerProviderIpc } = require('./provider-ipc.cjs')
+const { createAnnouncements, registerAnnouncementIpc } = require('./announcements.cjs')
+const { version } = require('../package.json')
 const { configureGuiStorage, registerGuiStorageIpc } = require('./gui-storage.cjs')
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('./personal-fits.cjs')
 const { Accounts, registerAccountIpc } = require('./accounts.cjs')
@@ -46,6 +48,9 @@ function start() {
   registerExternalLinks(ipcMain, shell, isTrusted)
   registerGuiStorageIpc(ipcMain, app, shell, isTrusted)
   registerProviderIpc(ipcMain, market, isTrusted)
+  const readAnnouncements = process.env.FITLAB_TEST_OFFLINE_ANNOUNCEMENTS === '1'
+    ? () => ({ status: 'unavailable' }) : createAnnouncements({ version })
+  registerAnnouncementIpc(ipcMain, readAnnouncements, isTrusted)
   registerAccountIpc(ipcMain, accounts, isTrusted)
   registerPersonalFitIpc(ipcMain, library, isTrusted)
 
