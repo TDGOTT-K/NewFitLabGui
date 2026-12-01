@@ -67,10 +67,13 @@ describe('plan naming Library setup failure evidence', () => {
   })
 
   it('never snapshots the page or allocates a retained path on success', async () => {
-    const { page, events, evaluate } = fakePage()
+    const { page, events, evaluate, response } = fakePage()
     const setup = observePlanLibrarySetup(page, origin)
     const path = vi.fn(() => 'never-written')
     const write = vi.fn()
+    setup.startNavigation()
+    response(200, origin + '/', 'document')
+    setup.waitForFirstRow(200)
     await setup.retain(false, path, write)
     expect(evaluate).not.toHaveBeenCalled()
     expect(path).not.toHaveBeenCalled()
