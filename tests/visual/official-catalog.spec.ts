@@ -1,9 +1,24 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import fixture from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
 import { officialName } from '../../src/lib/catalog/localization'
 import { languages, type Language } from '../../src/lib/i18n/languages'
+import { observeLibrarySetup } from '../helpers/plan-library-setup'
 
-for (const theme of ['dark', 'light'] as const) test(`official catalog maps react in place without rewriting fitting/user data (${theme})`, async ({ page }) => {
+const librarySetups = new WeakMap<Page, ReturnType<typeof observeLibrarySetup>>()
+test.afterEach(async ({ page }, info) => {
+  const setup = librarySetups.get(page)
+  if (!setup) return
+  librarySetups.delete(page)
+  try {
+    await setup.retain(info.status !== info.expectedStatus, () => info.outputPath('official-catalog-library-setup.json'))
+  } catch {
+    console.warn('Official catalog Library setup diagnostic could not be retained')
+  }
+})
+
+for (const theme of ['dark', 'light'] as const) test(`official catalog maps react in place without rewriting fitting/user data (${theme})`, async ({ page }, info) => {
+  const setup = observeLibrarySetup(page, info.project.use.baseURL, 'officialCatalogInitComplete')
+  librarySetups.set(page, setup)
   // Synthetic UI boundary only, using a public fixture revalidated against test:host.
   // All acceptance screenshots and mandatory engine tests use the actual reviewed Host.
   await page.addInitScript(({ fixture, theme }) => {
@@ -23,9 +38,14 @@ for (const theme of ['dark', 'light'] as const) test(`official catalog maps reac
       catalogType: async ({ typeId }: { typeId: number }) => ok(fixture.items.find(item => item.type.typeId === typeId)),
       catalogCharges: async () => ok({ total: 1, offset: 0, types: [fixture.items.find(item => item.type.typeId === 12608)!.type] }),
       evaluateFit: async () => ({ ok: false, error: { code: 'ENGINE_UNAVAILABLE', message: 'UI fixture, not live calculations' } }),
-    } })
+    }, officialCatalogInitComplete: true })
   }, { fixture, theme })
-  await page.goto('/#library'); await page.locator('.library-row').first().click()
+  setup.startNavigation()
+  const navigation = await page.goto('/#library')
+  setup.waitForFirstRow(navigation?.status() ?? null)
+  await page.locator('.library-row').first().click()
+  setup.stop()
+  librarySetups.delete(page)
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)

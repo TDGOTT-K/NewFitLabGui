@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { observePlanLibrarySetup } from '../../tests/helpers/plan-library-setup'
+import { observeLibrarySetup, observePlanLibrarySetup } from '../../tests/helpers/plan-library-setup'
 
 const origin = 'http://127.0.0.1:5310'
 const documentState = {
@@ -52,7 +52,8 @@ describe('plan naming Library setup failure evidence', () => {
     expect(contents).not.toMatch(/synthetic-secret|personal-path|example\.invalid/)
     const capture = JSON.parse(contents)
     expect(capture).toMatchObject({
-      phase: 'first-row', navigationStatus: 200, document: { state: 'captured', ...documentState },
+      phase: 'first-row', navigationStatus: 200, navigationElapsedMs: expect.any(Number),
+      document: { state: 'captured', ...documentState },
       totals: { responses: 81, httpErrors: 2, requestFailures: 2, renderer: 2 },
       httpErrors: [{ kind: 'script', path: '/src/main.ts', status: 503 },
         { kind: 'script', path: '[same-origin path redacted]', status: 404 }],
@@ -90,8 +91,48 @@ describe('plan naming Library setup failure evidence', () => {
     expect(contents).not.toContain('synthetic-secret')
     expect(JSON.parse(contents).document).toEqual({
       state: 'captured', readyState: 'complete', hash: '[other]', appMounted: false,
-      viteErrorOverlay: false, libraryPresent: false, libraryVisible: null, rowCount: null, fixtureInit: false,
+      viteErrorOverlay: false, libraryPresent: false, libraryVisible: null, rowCount: null,
+      fixtureRowPresent: null, firstRow: null, fixtureInit: false,
     })
+  })
+
+  it.each([
+    { fixture: false, row: false, visible: false, disabled: false, offscreen: false, hit: false, sample: null },
+    { fixture: false, row: true, visible: false, disabled: false, offscreen: false, hit: false, sample: null },
+    { fixture: true, row: true, visible: true, disabled: true, offscreen: false, hit: false, sample: 'miss' },
+    { fixture: true, row: true, visible: true, disabled: false, offscreen: true, hit: false, sample: 'offscreen' },
+    { fixture: true, row: true, visible: true, disabled: false, offscreen: false, hit: true, sample: 'hit' },
+  ])('distinguishes fixture membership and the observed first row: $sample', async input => {
+    const row = {
+      checkVisibility: () => input.visible, matches: () => input.disabled, closest: () => null,
+      getBoundingClientRect: () => ({ left: input.offscreen ? 70 : -10, right: 80, top: 0, bottom: 20 }),
+      contains: (hit: unknown) => hit === row,
+    }
+    const library = {
+      checkVisibility: () => true,
+      querySelector: (selector: string) => selector === '.library-row' ? input.row && row
+        : selector === '.library-row[data-fit-id="visual-rifter"]' && input.fixture && row,
+      querySelectorAll: () => input.row ? [row] : [],
+    }
+    const hitTest = vi.fn(() => input.hit ? row : {})
+    vi.stubGlobal('document', {
+      readyState: 'complete', querySelector: (selector: string) => selector === '#library-page' ? library : null,
+      getElementById: () => ({ childElementCount: 1 }), elementFromPoint: hitTest,
+    })
+    vi.stubGlobal('location', { hash: '#library' })
+    vi.stubGlobal('window', { officialCatalogInitComplete: true, innerWidth: 60, innerHeight: 40 })
+    const { page, evaluate } = fakePage()
+    evaluate.mockImplementation(async (read: (flag: string) => unknown, flag: string) => read(flag))
+    const setup = observeLibrarySetup(page, origin, 'officialCatalogInitComplete')
+    const write = vi.fn<(path: string, data: string) => Promise<void>>()
+    await setup.retain(true, () => 'failure.json', write)
+    expect(JSON.parse(write.mock.calls[0]![1]).document).toMatchObject({
+      state: 'captured', appMounted: true, libraryPresent: true, libraryVisible: true, fixtureInit: true,
+      fixtureRowPresent: input.fixture, rowCount: input.row ? 1 : 0,
+      firstRow: input.row ? { visible: input.visible, disabled: input.disabled, hitTest: input.sample } : null,
+    })
+    if (input.sample === 'hit' || input.sample === 'miss') expect(hitTest).toHaveBeenCalledExactlyOnceWith(30, 10)
+    else expect(hitTest).not.toHaveBeenCalled()
   })
 
   it('preserves the failure stage and observations if the page cannot be captured', async () => {
