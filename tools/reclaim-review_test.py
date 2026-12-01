@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
 
 spec = importlib.util.spec_from_file_location("reclaim_review", Path(__file__).with_name("reclaim-review.py"))
@@ -27,6 +29,10 @@ class RotationTest(unittest.TestCase):
         self.orphan = self.object(b"unreferenced since interrupted CI")
         self.manifest("12-1", [self.unique, self.shared, self.held])
         self.manifest("13-1", [self.shared])
+        self.held_work = self.root / "held" / "NewFitLabGui-14-1" / "checkout"
+        self.held_source = self.put(self.held_work, "test-results/shared.png", self.held.read_bytes())
+        self.protection = self.put(self.root, "held-inventory.json",
+                                   reclaim.canonical_bytes(reclaim.pending_held(self.root)))
 
     def put(self, root, name, data):
         file = root / name
@@ -46,7 +52,7 @@ class RotationTest(unittest.TestCase):
         self.put(self.active, f"runs/{run}.json", json.dumps(data).encode())
 
     def plan(self, needed=0):
-        return reclaim.plan(self.root, "reviewed", self.selected, {self.held.name}, needed)
+        return reclaim.plan(self.root, "reviewed", self.selected, self.protection, needed)
 
     def archive(self):
         for item in self.plan()["archiveFiles"]:
@@ -54,7 +60,7 @@ class RotationTest(unittest.TestCase):
             self.put(self.cold, name, (self.active / name).read_bytes())
 
     def apply(self, token, needed=0):
-        return reclaim.apply_plan(self.root, "reviewed", self.selected, {self.held.name}, needed,
+        return reclaim.apply_plan(self.root, "reviewed", self.selected, self.protection, needed,
                                   token, contextlib.nullcontext)
 
     def test_dry_run_preserves_referenced_and_unreferenced_objects(self):
@@ -107,6 +113,92 @@ class RotationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lease is active"):
             self.apply(self.plan()["token"])
         self.assertTrue(self.unique.exists())
+
+    def test_omitted_or_stale_held_inventory_blocks_apply(self):
+        self.archive()
+        token = self.plan()["token"]
+        with self.assertRaisesRegex(ValueError, "requires --protect-inventory"):
+            reclaim.apply_plan(self.root, "reviewed", self.selected, None, 0, token, contextlib.nullcontext)
+        # A same-size change cannot hide behind an unchanged inventory filename or byte count.
+        self.held_source.write_bytes(b"X" * self.held_source.stat().st_size)
+        with self.assertRaisesRegex(ValueError, "stale or incomplete"):
+            self.apply(token)
+        self.protection.write_bytes(reclaim.canonical_bytes(reclaim.pending_held(self.root)))
+        with self.assertRaisesRegex(ValueError, "current plan"):
+            self.apply(token)
+        self.assertTrue(self.unique.exists() and self.held.exists())
+
+    def test_new_held_run_requires_attestation(self):
+        self.archive()
+        token = self.plan()["token"]
+        self.put(self.root / "held" / "NewFitLabGui-15-1" / "checkout",
+                 "test-results/last.png", self.unique.read_bytes())
+        with self.assertRaisesRegex(ValueError, "stale or incomplete"):
+            self.apply(token)
+        self.protection.write_bytes(reclaim.canonical_bytes(reclaim.pending_held(self.root)))
+        self.assertNotIn(reclaim.object_name(self.unique.name),
+                         {item["path"] for item in self.plan()["removeFiles"]})
+
+    def test_interruption_preserves_verified_cold_and_restores_original_plan(self):
+        self.archive()
+        before = self.plan()
+        unlink = Path.unlink
+
+        def interrupt(path):
+            if path == self.unique:
+                raise PermissionError("synthetic interruption")
+            return unlink(path)
+
+        with patch.object(Path, "unlink", interrupt):
+            with self.assertRaisesRegex(PermissionError, "synthetic interruption"):
+                self.apply(before["token"])
+        self.assertTrue(all(path.exists() for path in (self.unique, self.shared, self.held, self.orphan)))
+        with self.assertRaisesRegex(ValueError, "Missing selected run"):
+            self.apply(before["token"])
+        for item in sorted(before["archiveFiles"], key=lambda item: item["path"].startswith("runs/")):
+            name = item["path"]
+            self.assertEqual(reclaim.digest(self.cold / name, item["bytes"]), item["sha256"])
+            if not (self.active / name).exists():
+                self.put(self.active, name, (self.cold / name).read_bytes())
+        self.assertEqual(self.plan()["token"], before["token"])
+
+    def test_packed_recovery_excludes_admission_through_publication(self):
+        payload = b"synthetic verified pack"
+        head = "b" * 40
+        rel = "output/review-evidence/settings/sample"
+        source = self.put(self.held_work, rel, payload)
+        sha = hashlib.sha256(payload).hexdigest()
+        manifest = {"head": head, "run": "14-1", "pack": "success",
+                    "entries": [{"path": rel, "sha256": sha, "bytes": len(payload)}]}
+        guard = threading.Lock()
+        dest = self.active / "runs" / "14-1.json"
+
+        def verify(work, run, actual_head):
+            self.assertEqual((work, run, actual_head), (self.held_work, "14-1", head))
+            self.assertFalse(guard.acquire(blocking=False), "competing admission acquired verification lock")
+            self.assertFalse(dest.exists())
+            return manifest
+
+        def link(src, target):
+            self.assertFalse(guard.acquire(blocking=False), "competing admission acquired publication lock")
+            os_link(src, target)
+
+        os_link = os.link
+        lease = self.put(self.root, "ci-lease.json", b"{}")
+        with self.assertRaisesRegex(ValueError, "lease is active"):
+            reclaim.recover_held(self.root, "14-1", head, lambda: guard, verify)
+        lease.unlink()
+        with self.assertRaisesRegex(ValueError, "reserve needs"):
+            reclaim.recover_held(self.root, "14-1", head, lambda: guard, verify, limit=1)
+        self.assertFalse(dest.exists())
+        self.assertFalse((self.active / reclaim.object_name(sha)).exists())
+        with patch.object(os, "link", link):
+            result = reclaim.recover_held(self.root, "14-1", head, lambda: guard, verify)
+        self.assertEqual(str(dest), result["manifest"])
+        self.assertEqual(json.loads(dest.read_bytes()), manifest)
+        self.assertEqual(source.read_bytes(), payload)
+        self.assertTrue(guard.acquire(blocking=False))
+        guard.release()
 
 
 if __name__ == "__main__":

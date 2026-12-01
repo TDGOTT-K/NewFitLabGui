@@ -77,7 +77,7 @@ function verifyObject(file, sha, bytes, stat = ordinary(file)) {
   }
 }
 
-function planRetention(work, store, env) {
+function sourceInventory(work, env) {
   const id = env.GITHUB_RUN_ID + '-' + env.GITHUB_RUN_ATTEMPT
   if (!/^[1-9]\d*-[1-9]\d*$/.test(id) || !/^[0-9a-f]{40}$/.test(env.EVIDENCE_HEAD))
     throw new Error('Missing evidence identity')
@@ -91,7 +91,6 @@ function planRetention(work, store, env) {
   if ((env.PACK_OUTCOME !== 'success' && env.UPLOAD_FAILURES !== 'success') ||
       ['failure','cancelled'].includes(env.UPLOAD_FAILURES)) sources.push('test-results')
   if (!sources.length) return
-  const used = storeBytes(store)
   const entries = []
   const objects = new Map()
   for (const source of sources) {
@@ -99,24 +98,32 @@ function planRetention(work, store, env) {
     for (const file of walk(path.join(work, source))) {
       const bytes = ordinary(file).size
       const sha = hash(file)
-      if (!objects.has(sha)) {
-        const dest = objectPath(store, sha)
-        const stat = statIfPresent(dest)
-        if (stat) verifyObject(dest, sha, bytes, stat)
-        objects.set(sha, { file, dest, sha, bytes, missing: !stat })
-      }
+      if (!objects.has(sha)) objects.set(sha, { file, sha, bytes })
       entries.push({ path: path.relative(work, file).split(path.sep).join('/'), sha256: sha, bytes })
     }
     if (entries.length === start && source !== 'test-results') throw new Error('Missing evidence: '+source)
   }
-  const manifest = { head: env.EVIDENCE_HEAD, run: id, pack: env.PACK_OUTCOME, entries }
-  const dest = path.join(store, 'runs', id + '.json')
+  return { manifest: { head: env.EVIDENCE_HEAD, run: id, pack: env.PACK_OUTCOME, entries }, objects }
+}
+
+function planRetention(work, store, env) {
+  const source = sourceInventory(work, env)
+  if (!source) return
+  const { manifest, objects } = source
+  const used = storeBytes(store)
+  const missing = []
+  for (const object of objects.values()) {
+    const dest = objectPath(store, object.sha)
+    const stat = statIfPresent(dest)
+    if (stat) verifyObject(dest, object.sha, object.bytes, stat)
+    else missing.push({ ...object, dest })
+  }
+  const dest = path.join(store, 'runs', manifest.run + '.json')
   const data = JSON.stringify(manifest) + '\n'
   const present = statIfPresent(dest)
   if (present && (!present.isFile() || fs.readFileSync(dest, 'utf8') !== data)) {
     throw new Error('Conflicting retained manifest: ' + dest)
   }
-  const missing = [...objects.values()].filter(object => object.missing)
   const manifestBytes = present ? 0 : Buffer.byteLength(data)
   const additionalBytes = missing.reduce((sum, object) => sum + object.bytes, manifestBytes)
   return { manifest, dest, data, used, manifestBytes, missing, additionalBytes }
@@ -170,7 +177,7 @@ function retain(work, store, env, limit = LIMIT) {
   console.log('Verified local review manifest: '+dest+' ('+manifest.entries.length+' files)')
 }
 
-module.exports = { retain, planRetention, preflight, STORE, LIMIT }
+module.exports = { retain, planRetention, preflight, sourceInventory, STORE, LIMIT }
 if (require.main === module) {
   const command = process.argv[2]
   const work = process.argv[3] ?? process.cwd()
@@ -183,9 +190,7 @@ if (require.main === module) {
       ...plan.manifest, used: plan.used, limit: LIMIT, additionalBytes: plan.additionalBytes,
       manifestBytes: plan.manifestBytes, missingHashes: plan.missing.map(object => object.sha),
     }))
-  } else if (command === undefined) {
-    retain(process.cwd(), STORE, process.env)
   } else {
-    throw new Error('Expected --preflight or --plan')
+    throw new Error('Expected --preflight or --plan. For manual recovery use reclaim-review.py recover-packed.')
   }
 }

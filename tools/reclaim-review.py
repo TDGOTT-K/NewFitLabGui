@@ -6,8 +6,11 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
+import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path("D:/FitLabData")
@@ -77,13 +80,55 @@ def canonical_bytes(data):
     return json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
 
 
-def plan(root, generation, reviewed, protected, needed, limit=LIMIT):
+def pending_held(root):
+    """Inventory original evidence in every held GUI checkout, including failed runs."""
+    held = root / "held"
+    found = {}
+    if checked(held, missing_ok=True) is None:
+        return found
+    for job in sorted(held.iterdir()):
+        if not job.name.lower().startswith("newfitlabgui-"):
+            continue
+        run = job.name.split("-", 1)[1]
+        if not RUN.fullmatch(run) or not stat.S_ISDIR(checked(job).st_mode):
+            raise ValueError(f"Unrecognized held GUI run: {job.name}")
+        work = job / "checkout"
+        entries = []
+        for base in (work / "output" / "review-evidence", work / "test-results"):
+            if checked(base, missing_ok=True) is None:
+                continue
+            for item, size in files(base):
+                entries.append({"path": item.relative_to(work).as_posix(), "bytes": size,
+                                "sha256": digest(item, size)})
+        if entries:
+            found[run] = sorted(entries, key=lambda entry: entry["path"])
+    return found
+
+
+def protection(root, snapshot, reviewed):
+    # The supplied file is an attestation of the live held inventory, never a
+    # substitute for it. Resolve it inside the lock when applying.
+    pending = pending_held(root)
+    if pending and snapshot is None:
+        raise ValueError("Pending held GUI evidence requires --protect-inventory")
+    if snapshot is not None:
+        checked(snapshot)
+        if json.loads(snapshot.read_bytes()) != pending:
+            raise ValueError("Held protection inventory is stale or incomplete")
+    if reviewed.intersection(pending):
+        raise ValueError("A held GUI run cannot be selected for rotation")
+    hashes = {entry["sha256"] for entries in pending.values() for entry in entries}
+    return hashes, hashlib.sha256(canonical_bytes(pending)).hexdigest()
+
+
+def plan(root, generation, reviewed, protection_file, needed, limit=LIMIT):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", generation):
         raise ValueError("Use a single archive generation name")
     if not reviewed or any(not RUN.fullmatch(run) for run in reviewed):
         raise ValueError("Supply exact reviewed run-attempt IDs")
     if not 0 <= needed <= limit:
         raise ValueError("Invalid required free bytes")
+    protected, protection_digest = protection(root, protection_file, reviewed)
     store = root / "review"
     archive = root / "review-archive" / generation
     active = {item.relative_to(store).as_posix(): size for item, size in files(store)}
@@ -135,6 +180,7 @@ def plan(root, generation, reviewed, protected, needed, limit=LIMIT):
         "runs": sorted(reviewed),
         "manifests": manifests,
         "protected": sorted(protected),
+        "heldInventorySha256": protection_digest,
         "archiveFiles": to_archive,
         "missingArchivePaths": missing_archive,
         "removeFiles": to_remove,
@@ -148,11 +194,15 @@ def plan(root, generation, reviewed, protected, needed, limit=LIMIT):
     return details
 
 
-def apply_plan(root, generation, reviewed, protected, needed, token, lock):
+def require_idle(root):
+    if checked(root / "ci-lease.json", missing_ok=True) is not None:
+        raise ValueError("The shared storage lease is active")
+
+
+def apply_plan(root, generation, reviewed, protection_file, needed, token, lock):
     with lock():
-        if checked(root / "ci-lease.json", missing_ok=True) is not None:
-            raise ValueError("The shared storage lease is active")
-        current = plan(root, generation, reviewed, protected, needed)
+        require_idle(root)
+        current = plan(root, generation, reviewed, protection_file, needed)
         if current["token"] != token or current["missingArchivePaths"] or current["shortfallBytes"]:
             raise ValueError("Rotation requires a current plan, verified cold copies and sufficient capacity")
         # Remove manifests first. If interrupted, remaining objects stay protected.
@@ -164,39 +214,124 @@ def apply_plan(root, generation, reviewed, protected, needed, token, lock):
         return current
 
 
+def verify_held(work, run, head):
+    # The verifier is read-only. Even if this controller is terminated while
+    # waiting for Node, no child process can publish after the lock is released.
+    verifier = Path(__file__).with_name("verify-held-review.cjs")
+    result = subprocess.run(["node", str(verifier), str(work), run, head],
+                            check=True, capture_output=True, text=True, encoding="utf-8", timeout=180)
+    return json.loads(result.stdout)
+
+
+def recover_held(root, run, head, lock, verify=verify_held, limit=LIMIT, reserve=300_000_000,
+                 admit=lambda: None):
+    if not RUN.fullmatch(run) or not HEAD.fullmatch(head):
+        raise ValueError("Use the exact provider run-attempt and full head")
+    with lock():
+        require_idle(root)
+        admit()
+        work = root / "held" / ("NewFitLabGui-" + run) / "checkout"
+        checked(work)
+        checked(work / "test-results")
+        packed = work / "output" / "review-evidence"
+        # Reject all links before handing evidence to the read-only verifier.
+        for directory in (packed, work / "test-results"):
+            for _ in files(directory):
+                pass
+        manifest = verify(work, run, head)
+        if manifest.get("head") != head or manifest.get("pack") != "success":
+            raise ValueError("Verified held manifest does not match the requested head and pack outcome")
+        sizes = inventory(manifest, run)
+        store = root / "review"
+        records = {item.relative_to(work).as_posix(): (item, size) for item, size in files(packed)}
+        planned = {}
+        for entry in manifest["entries"]:
+            name, sha, size = entry["path"], entry["sha256"], entry["bytes"]
+            source, size_on_disk = records.pop(name)
+            if size != size_on_disk or digest(source, size) != sha:
+                raise ValueError(f"Held evidence changed after verification: {name}")
+            planned[sha] = source
+        if records or not planned:
+            raise ValueError("Verified held manifest does not cover the complete pack")
+        used = sum(size for _, size in files(store)) if checked(store, missing_ok=True) else 0
+        missing = {}
+        for sha, source in planned.items():
+            target = store / object_name(sha)
+            if checked(target, missing_ok=True) is None:
+                missing[sha] = source
+            elif digest(target, sizes[sha]) != sha:
+                raise ValueError(f"Corrupt active object: {sha}")
+        destination = store / "runs" / (run + ".json")
+        data = (json.dumps(manifest, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+        exists = checked(destination, missing_ok=True) is not None
+        if exists and (destination.read_bytes() != data or missing):
+            raise ValueError("Existing manifest is conflicting or has missing objects")
+        extra = sum(sizes[sha] for sha in missing) + (0 if exists else len(data))
+        if used + extra + reserve > limit:
+            raise ValueError(f"Recovery plus reserve needs {extra + reserve} bytes; {limit - used} free")
+        if not exists:
+            store.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".recover-", dir=store) as staging:
+                staged = Path(staging) / "pending"
+                for sha, source in sorted(missing.items()):
+                    target = store / object_name(sha)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, staged)
+                    if digest(staged, sizes[sha]) != sha:
+                        raise ValueError(f"Held evidence changed during copy: {sha}")
+                    os.link(staged, target)
+                    staged.unlink()
+                destination.parent.mkdir(exist_ok=True)
+                with staged.open("xb") as stream:
+                    stream.write(data)
+                os.link(staged, destination)
+        return {"manifest": str(destination), "run": run, "head": head, "entries": len(manifest["entries"]),
+                "additionalBytes": extra, "freeAfterBytes": limit - used - extra}
+
+
+def installed_storage():
+    sys.path.insert(0, "D:/AI/disk-relief")
+    import fitlab_job_storage
+    if fitlab_job_storage.ROOT != ROOT or fitlab_job_storage.LEASE != ROOT / "ci-lease.json":
+        raise ValueError("Installed storage guard uses a different root or lease")
+    return fitlab_job_storage
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--generation", required=True, help="Name under D:/FitLabData/review-archive")
-    parser.add_argument("--reviewed", action="append", required=True,
+    modes = parser.add_subparsers(dest="mode", required=True)
+    modes.add_parser("inventory", help="Print fresh inventories of all held GUI evidence")
+    rotate = modes.add_parser("rotate", help="Plan or apply an operator rotation")
+    recover = modes.add_parser("recover-packed", help="Operator only: verify and publish a held full pack")
+    recover.add_argument("--run", required=True)
+    recover.add_argument("--head", required=True)
+    rotate.add_argument("--generation", required=True, help="Name under D:/FitLabData/review-archive")
+    rotate.add_argument("--reviewed", action="append", required=True,
                         help="Attest a closed, fully reviewed run-attempt (repeatable)")
-    parser.add_argument("--protect-inventory", action="append", type=Path, default=[],
-                        help="Retention --plan JSON for any held evidence (repeatable)")
-    parser.add_argument("--required-free-bytes", type=int, required=True)
-    parser.add_argument("--apply", metavar="TOKEN", help="Operator only, use the token from the verified plan")
+    rotate.add_argument("--protect-inventory", type=lambda path: Path(path).absolute(),
+                        help="Fresh inventory JSON of every held GUI capture")
+    rotate.add_argument("--required-free-bytes", type=int, required=True)
+    rotate.add_argument("--apply", metavar="TOKEN", help="Operator only, use the token from the verified plan")
     args = parser.parse_args()
-    reviewed = set(args.reviewed)
-    protected = set()
-    for source in args.protect_inventory:
-        checked(source.absolute())
-        data = json.loads(source.read_bytes())
-        if data["run"] in reviewed:
-            raise ValueError("A protected run cannot be selected for rotation")
-        protected.update(inventory(data, data["run"]))
-    if args.apply:
-        # Use the installed admission lock so neither runner can acquire the lease
-        # between revalidation and the final unlink.
-        sys.path.insert(0, "D:/AI/disk-relief")
-        from fitlab_job_storage import locked
-
-        result = apply_plan(ROOT, args.generation, reviewed, protected,
-                            args.required_free_bytes, args.apply, locked)
+    if args.mode == "inventory":
+        require_idle(ROOT)
+        result = pending_held(ROOT)
+    elif args.mode == "recover-packed":
+        storage = installed_storage()
+        result = recover_held(ROOT, args.run, args.head, storage.locked, admit=lambda: storage.admit(None))
+    elif args.apply:
+        result = apply_plan(ROOT, args.generation, set(args.reviewed), args.protect_inventory,
+                            args.required_free_bytes, args.apply, installed_storage().locked)
     else:
-        result = plan(ROOT, args.generation, reviewed, protected, args.required_free_bytes)
+        require_idle(ROOT)
+        result = plan(ROOT, args.generation, set(args.reviewed), args.protect_inventory, args.required_free_bytes)
     print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.stderr or str(error))
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.TimeoutExpired) as error:
         sys.exit(str(error))

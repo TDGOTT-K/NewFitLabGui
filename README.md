@@ -586,26 +586,28 @@ Actual capture sizes can vary. The final check counts deduplicated objects and t
 manifest before writing any objects. A failed publication leaves the source evidence
 protected. A later publication reuses matching objects by hash.
 
-To recover a held capture, keep its original checkout and provider result. Use the
-exact capture revision to verify the identity and all three groups with `verify-group`.
-Match the archive hashes to the pack step and the run ID, attempt and head to the local
-evidence report. From the retention-tool checkout, set `GITHUB_RUN_ID`,
+For a held full pack, keep the original checkout, screenshots and failed provider
+result. Match the archive hashes to the provider pack step and the exact run, attempt
+and head to the evidence report. To estimate the required space, set `GITHUB_RUN_ID`,
 `GITHUB_RUN_ATTEMPT`, `EVIDENCE_HEAD`, `PACK_OUTCOME`, `REVIEW_SELECTED`, and the four
-`UPLOAD_*` variables to the original report values. Run
-`node tools/retain-review.cjs --plan <held-checkout>` and save the JSON in the
-operator's designated scratch location. Include every pending capture's plan in the
-rotation so its objects stay available. The plan's `additionalBytes` includes the
-manifest. Add space for the next attempt to determine the required free bytes.
+`UPLOAD_*` variables for the intended retention. For a full pack use
+`PACK_OUTCOME=success`, `REVIEW_SELECTED=true`, the three group outcomes `failure` and
+`UPLOAD_FAILURES=skipped`. Use the read-only
+`node tools/retain-review.cjs --plan <held-checkout>` estimate. Add 300 MB to the
+reported `additionalBytes` (objects plus manifest) to size rotation.
 
-The operator selects closed runs with a recorded evidence review. Generate a plan
-without `--apply` first:
+The operator selects closed runs with a recorded evidence review. While both runners
+are idle and the lease is absent, generate a fresh held inventory and a read-only
+rotation plan. Direct the inventory to the operator's designated scratch directory:
 
 ```powershell
-python -B tools/reclaim-review.py --generation <new-generation> --reviewed <run-attempt> --protect-inventory <held-plan.json> --required-free-bytes <bytes>
+python -B tools/reclaim-review.py inventory | Set-Content -Encoding utf8 <operator-scratch/held-inventory.json>
+python -B tools/reclaim-review.py rotate --generation <new-generation> --reviewed <run-attempt> --protect-inventory <operator-scratch/held-inventory.json> --required-free-bytes <bytes>
 ```
 
-Repeat `--reviewed` and `--protect-inventory` for additional runs. With the shared
-host idle and enough physical disk space, copy only `archiveFiles` from
+Repeat `--reviewed` for additional closed runs. Rotation verifies the supplied
+inventory against all pending held GUI evidence. It rejects omitted, incomplete or
+stale inventories. With enough physical disk space, copy only `archiveFiles` from
 `D:/FitLabData/review` to the same relative paths under
 `D:/FitLabData/review-archive/<new-generation>`. Use independent copies and keep
 existing generations intact. Rerun the same dry run to verify all cold hashes and
@@ -614,15 +616,24 @@ review the exact `removeFiles`, `freeAfterBytes` and `shortfallBytes`. Once
 with `--apply <token>`. The tool checks the plan again under the shared storage
 lock and requires the lease to be absent. It preserves survivor references, protected
 held hashes, and unreferenced files from interrupted publications. If rotation stops
-partway, use the verified cold copies to restore all missing objects before restoring
-their manifests.
+partway, do not retry apply. Keep the operator window, check the cold copies against
+the verified plan and restore missing objects before missing manifests. Generate a
+fresh inventory and plan again.
 
-After rotation, keep the shared host idle and repeat the held plan. Confirm the
-expected new manifest path and enough room for both recovery and the next attempt.
-From the held checkout, with the original report variables still set, run the
-absolute path to `tools/retain-review.cjs` from the retention-tool checkout. Check
-the resulting active run manifest against the plan and retain the held source and
-original provider result. A new attempt must pass the normal required checks.
+After rotation, the operator can publish a complete, successful held pack:
+
+```powershell
+python -B tools/reclaim-review.py recover-packed --run <run-attempt> --head <exact-40-character-head>
+```
+
+The command locates only the specified held checkout, refuses any active lease,
+holds the installed exclusion lock throughout verification and publication, checks
+shared admission and the 300 MB reserve, and verifies archive hashes and all PNG
+unions against the held `test-results` using the checkout's lossless verifier.
+It publishes objects before the manifest and does not alter the held source. Use a
+revision with the same evidence registry as the original pack. Confirm the manifest
+and its hashes after publication; the original provider result remains unchanged.
+A new attempt must pass the normal required checks.
 
 The historical 17a355a baseline inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,

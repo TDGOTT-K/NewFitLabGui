@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
 const { planRetention, preflight, retain } = require('./retain-review.cjs')
+const { verifyPackedHeld } = require('./verify-held-review.cjs')
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'review-retention-'))
@@ -90,4 +91,29 @@ test('keeps rejected fallback diagnostics and does not change upload coverage', 
   assert.deepEqual(planRetention(work, store, selected).manifest.entries.map(entry => entry.path),
     ['test-results/trace.zip'])
   assert.equal(planRetention(work, store, { ...selected, UPLOAD_FAILURES: 'skipped' }), undefined)
+})
+
+test('held recovery verifies every group against the original screenshot root, without publishing', t => {
+  const { work, store, env, put } = fixture(t)
+  put('settings.set.json', 'settings fixture')
+  for (const group of ['share', 'host']) {
+    const dir = path.join(work, 'output/review-evidence', group)
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, group + '.set.json'), group + ' fixture')
+  }
+  const seen = []
+  const manifest = verifyPackedHeld(work, '123-1', env.EVIDENCE_HEAD, (dir, group, options) => {
+    assert.equal(dir, path.join(work, 'output/review-evidence', group))
+    assert.equal(options.sourceRoot, path.join(work, 'test-results'))
+    assert.equal(options.head, env.EVIDENCE_HEAD)
+    seen.push(group)
+  })
+  assert.deepEqual(seen, ['settings', 'share', 'host'])
+  assert.deepEqual(manifest.entries.map(entry => entry.path),
+    ['output/review-evidence/settings/settings.set.json', 'output/review-evidence/share/share.set.json',
+      'output/review-evidence/host/host.set.json'])
+  assert.throws(() => verifyPackedHeld(work, '123-1', env.EVIDENCE_HEAD, (_, group) => {
+    if (group === 'host') throw new Error('Synthetic corrupt Host archive')
+  }), /corrupt Host/)
+  assert.equal(fs.existsSync(store), false)
 })
