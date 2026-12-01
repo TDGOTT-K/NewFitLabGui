@@ -9,10 +9,15 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.goto('/#sandbox')
 })
 
-test('explicit fixed observations stay paused and never call combat or external assets', async ({ page }) => {
+test('explicit fixed observations stay paused and never call combat or external assets', async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error('The sandbox test requires a configured Playwright baseURL')
+  const allowedOrigin = new URL(baseURL).origin
   const unsafeRequests: string[] = []
   page.on('request', request => {
-    if (request.method() !== 'GET' || /^https?:/.test(request.url()) && new URL(request.url()).origin !== 'http://127.0.0.1:5310') unsafeRequests.push(request.url())
+    const url = request.url()
+    if (request.method() !== 'GET' || (/^https?:/.test(url) && new URL(url).origin !== allowedOrigin)) {
+      unsafeRequests.push(url)
+    }
   })
   await page.reload()
   await expect(page.locator('#sandbox-page h1')).toContainText('FIXTURE / DEMO')
