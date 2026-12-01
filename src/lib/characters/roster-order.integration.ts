@@ -21,6 +21,7 @@ it('native same-folder before/after ordering survives fresh main restart with in
   const launch = () => _electron.launch({ args: ['.'], env })
   const raw = (page: Page) => page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
   const stored = async (page: Page) => JSON.parse((await raw(page))!) as CharacterStorage
+  const libraryLink = (page: Page) => page.getByRole('link', { name: t('en', 'shell.library'), exact: true })
   const row = (page: Page, id: string) => page.locator(`.character-person[data-id="${id}"]`)
   const folder = (page: Page) => page.locator('.character-folder').filter({ has: page.locator('summary span', { hasText: 'Fixture Folder' }) })
   const order = (page: Page) => folder(page).locator('.character-person').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.id))
@@ -47,7 +48,7 @@ it('native same-folder before/after ordering survives fresh main restart with in
   }
   try {
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
       await page.locator('#settings-language').selectOption('en'); await page.keyboard.press('Escape')
@@ -68,7 +69,9 @@ it('native same-folder before/after ordering survives fresh main restart with in
       await namePrompt(page, 'Fixture Folder')
       for (const person of [alpha, beta]) await action(page, person, t('en', 'characters.moveFolder', { name: 'Fixture Folder' }))
       before = await stored(page)
-      await page.locator('a[href="#library"]').first().click(); await createPersonalFit(page)
+      await libraryLink(page).click()
+      await browserExpect(page).toHaveURL(/#library$/)
+      await createPersonalFit(page)
       await page.locator('#pilot').click(); await page.locator(`[data-pilot-id="${alpha.id}"]`).click()
       await page.locator('#save-fit').click(); await browserExpect(page.locator('#save')).toHaveText(t('en', 'personal.saved'))
       saved = await readback(page)
@@ -88,12 +91,14 @@ it('native same-folder before/after ordering survives fresh main restart with in
       expect(after).toEqual({ ...before, characters: [before.characters[1], before.characters[0]] })
       characterRaw = await raw(page)
       await page.locator('#character-search').fill('Alpha'); await page.locator('#character-search').fill('')
-      await page.locator('a[href="#library"]').first().click(); await page.locator('a[href="#characters"]').first().click()
+      await libraryLink(page).click()
+      await browserExpect(page).toHaveURL(/#fitting$/)
+      await page.locator('a[href="#characters"]').first().click()
       expect(await order(page)).toEqual([beta.id, alpha.id]); expect(await readback(page, false)).toEqual(saved)
       await page.screenshot({ path: join(evidence, 'reordered-before-main-close.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(await raw(page)).toBe(characterRaw); expect(await readback(page)).toEqual(saved)
       await page.locator('a[href="#characters"]').first().click()
       expect(await order(page)).toEqual([beta.id, alpha.id])

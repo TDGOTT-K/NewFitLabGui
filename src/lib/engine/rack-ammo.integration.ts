@@ -29,7 +29,7 @@ it('real Host rack ammo-only removal cancels without RPC/write, preserves module
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       // Observe actual main requests/responses; never substitute a capability or result.
       await app.evaluate((_electron, source) => {
         const { createRequire } = process.getBuiltinModule('module')

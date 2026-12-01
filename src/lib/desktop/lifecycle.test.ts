@@ -122,7 +122,7 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
     electron: { app, BrowserWindow: TestWindow, ipcMain: {
       on: vi.fn((name: string, handler: (...args: any[]) => void) => handlers.set(name, handler)),
     }, shell: {}, safeStorage: {} },
-    './gui-storage.cjs': { configureGuiStorage: (target: TestApp, root: string | undefined) => {
+    './gui-storage.cjs': { registerGuiStorageIpc: register, configureGuiStorage: (target: TestApp, root: string | undefined) => {
       const directory = join(root ?? target.getPath('appData'), 'newfitlab-gui')
       target.setPath('userData', directory); target.setPath('sessionData', directory)
     } },

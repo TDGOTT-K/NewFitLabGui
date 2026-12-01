@@ -39,7 +39,7 @@
     {
       "path": "cli/NEngine.Cli.dll",
       "bytes": 8192,
-      "sha256": "302042e12b8e106df4236fe3da2d7bf321c837057f0b77ceed5978512c08a096"
+      "sha256": "0cca0cf23bd3cb749507322f179806bf752b20ba5eae19055b8fb64e1dd3b151"
     },
     {
       "path": "cli/NEngine.Cli.exe",
@@ -49,7 +49,7 @@
     {
       "path": "cli/NEngine.Cli.pdb",
       "bytes": 12572,
-      "sha256": "f59c92fd1e751613677d5b72239cce27cc35f1fafd374bd47f796f3b82335ab2"
+      "sha256": "380f14f43f518a81acaadafc2b0c1b5c7cc9910353f3b49dd32c73f2ff11f724"
     },
     {
       "path": "cli/NEngine.Cli.runtimeconfig.json",
@@ -58,93 +58,93 @@
     },
     {
       "path": "cli/NEngine.Data.dll",
-      "bytes": 98816,
-      "sha256": "f7c3a0b44e7dcf5ca18d2ec50650e82ad7273b60679cb3cc1bf7c20d08a28aaa"
+      "bytes": 104960,
+      "sha256": "9b99e0dc63ea86f7ded24a6c72f63db840e5190df6b6ca7e5ae787c086973b97"
     },
     {
       "path": "cli/NEngine.Data.pdb",
-      "bytes": 34636,
-      "sha256": "dede80de5a3d9bbbc4a45b9a1647c4b9b58434d45f314428fb7806bbd98381f6"
+      "bytes": 36164,
+      "sha256": "17e70356dbbe9cacacf8d34780ba76ec0dcbbb481dc89845405fc700b3c489a5"
     },
     {
       "path": "cli/NEngine.Dogma.dll",
-      "bytes": 446464,
-      "sha256": "afc765f0c30382676c1111b899eec8c2c106ba8451435e61ca3d11eeeacd4e2e"
+      "bytes": 482304,
+      "sha256": "b26eea3cda19bd1e4dbbe32c7e17cd36add44af98efec30e201d493da2474182"
     },
     {
       "path": "cli/NEngine.Dogma.pdb",
-      "bytes": 74068,
-      "sha256": "5f74926373f7b4d165131f3fac3a05e14a7530439b6ae4f1c67d99546d42b54f"
+      "bytes": 81736,
+      "sha256": "85ac732a6d116b3f0d420eebff17acf1307a6887432f2962303b564246275a35"
     },
     {
       "path": "cli/NEngine.Host.dll",
-      "bytes": 1917952,
-      "sha256": "1e8cbde4389a4657e7457706c28e938b5e83f016670f7f89cb38ba18c7dd06e5"
+      "bytes": 2064896,
+      "sha256": "7f285d46bdbe7a68f262606b1d78f36ba9342002a19ed30f3caa01fc6286dda0"
     },
     {
       "path": "cli/NEngine.Host.pdb",
-      "bytes": 180768,
-      "sha256": "678a017e7a1f99d3ea362a1ae173d6e9653ff945872a976a6f44bd76bfc4ace1"
+      "bytes": 197068,
+      "sha256": "e8cb310d972ea66e8c817ca7e825690432f6e569b9f2ad889a427913f65bc94c"
     },
     {
       "path": "cli/NEngine.Kernel.dll",
       "bytes": 132096,
-      "sha256": "7681da3884a597220e68203807173145502213a6c11ca64732faa68dd31c38a4"
+      "sha256": "7f5a3bf740cb1dcdbab369815446eddf2528b69bad9c5eec72948ed32b7087c2"
     },
     {
       "path": "cli/NEngine.Kernel.pdb",
       "bytes": 52596,
-      "sha256": "40b761b61ff045547157b80b1d4db1f5e190705fff5394ddb641116dea2cc6fd"
+      "sha256": "1d56557b0de28a8ff7ca3d7bd74ffe5fa7e9a5a2ef8aa75b5f70fe7c76cb24e2"
     },
     {
       "path": "cli/NEngine.Mcp.dll",
-      "bytes": 54784,
-      "sha256": "28325580325004bf44f080eeeeae3c364442ed1b7c4fe436cf3df9c0ae4bd5e7"
+      "bytes": 64000,
+      "sha256": "86f6893894d63e861117df0aaf57d5d0f0008eee647a3fc4bd21a437fda2a408"
     },
     {
       "path": "cli/NEngine.Mcp.pdb",
-      "bytes": 18068,
-      "sha256": "c8c5339c02a399572bd0dfbadfe4a9163d0114659c61fd1d84ac229845f341f2"
+      "bytes": 19008,
+      "sha256": "8910d59310d4f1acbcf64c701b24ff5ebfc166b07052b14da6b27ba45667e0d8"
     },
     {
       "path": "cli/NEngine.Rules.Eve.dll",
-      "bytes": 413184,
-      "sha256": "f939a98a5e20a299cd6eb85001f0c1168106995b43e3d3106590b4c9329bb3c1"
+      "bytes": 489984,
+      "sha256": "f93bd709ddbee1606816601ffe417fc2e2f979d16fa4f273d3c494d5a1b94060"
     },
     {
       "path": "cli/NEngine.Rules.Eve.pdb",
-      "bytes": 122160,
-      "sha256": "ac99f2d97a3abf085b094e5cfdb613ee3c73fcafe2905a909a29961af67d681d"
+      "bytes": 150444,
+      "sha256": "efc60e7a62b88ca2e0aed1984ce8e84020f2c2908f948691b12312e49d3f8222"
     },
     {
       "path": "cli/NEngine.Rules.Sample.dll",
       "bytes": 14336,
-      "sha256": "ba2743b539188f066e17985780f6c9e86b105e09fea06469a29dbc95fb530c84"
+      "sha256": "ff49586fe0cd282137b8d8110afb0a554d81fd101db91c339f2ee2db79946f90"
     },
     {
       "path": "cli/NEngine.Rules.Sample.pdb",
       "bytes": 13776,
-      "sha256": "9702b487b207d92c60667a93b47562a48a10aa2ed7a1aa8220492fc81be8868d"
+      "sha256": "f8f02489e45a413f169e66355f562bb662b400ade903df150b8d71b7c62292ca"
     },
     {
       "path": "cli/NEngine.Scripting.dll",
-      "bytes": 119296,
-      "sha256": "9b048e0e34140a63756bb0b9f410a23db1f4e6e65ba4507bf11f2d743f09e89b"
+      "bytes": 135168,
+      "sha256": "ab94fce4ce96a58d984d327f075bf2f82a6b9ea32c22f63d733cc7b549f31cc1"
     },
     {
       "path": "cli/NEngine.Scripting.pdb",
-      "bytes": 18396,
-      "sha256": "8dc03f3a8354725550a028702f9be499fd31425370b08cecb0387312b8da7fc5"
+      "bytes": 19020,
+      "sha256": "769a47a18fe66d60925b0b7b2467f10d3ac7ab52e091f37b3ac187e073ecc979"
     },
     {
       "path": "cli/NEngine.World.dll",
       "bytes": 51200,
-      "sha256": "fee48f258cfd3cdeea9e4ce9b321de50ac2add83c383e1bcfea2ba262a2da086"
+      "sha256": "742da597bf7dd659837fdb03ae783f3cf798d89df4b0800de81e67fb2d3991a9"
     },
     {
       "path": "cli/NEngine.World.pdb",
       "bytes": 20304,
-      "sha256": "f5764d0acb9e7ec2c979285d00408237531a0d36be7917ec1860dd6173b8a315"
+      "sha256": "a31798275dddac53620706083574d0ed582894ece6c7db0da03ae109ed7327fe"
     },
     {
       "path": "cli/Newtonsoft.Json.dll",
@@ -173,8 +173,8 @@
     },
     {
       "path": "data/3503375.bin",
-      "bytes": 162102456,
-      "sha256": "a746e52360815e1e1be48054be63238083272789262c1dd6d834e46a4a8dd64c"
+      "bytes": 162271477,
+      "sha256": "4563ff274fdff4ebc5c3c67a76652f3eb34cd143ea9729efced641b750d5564d"
     },
     {
       "path": "dotnet/dotnet.exe",
@@ -1143,8 +1143,8 @@
     },
     {
       "path": "provenance.json",
-      "bytes": 2441,
-      "sha256": "dd547e2b332bd727f10a53c57775a3a15e8b94edbfb08edbe923f777cf3f5678"
+      "bytes": 1401,
+      "sha256": "5df96f953e40a54f1099efd6ab9bc9dcead193590411ec5ddc5640b9b0b48dd6"
     },
     {
       "path": "provenance/bootstrap.py",
@@ -1158,13 +1158,13 @@
     },
     {
       "path": "provenance/FitEvalContract.cs",
-      "bytes": 3670,
-      "sha256": "157d7109d28ccd32b78c6408b865792ff8fb0796558c6694632e3422b50e147a"
+      "bytes": 4500,
+      "sha256": "22116c2ad44446111b9b3cce990de4645618cceda00e25c7230941a575726b33"
     },
     {
       "path": "provenance/FittingCatalog.cs",
-      "bytes": 7796,
-      "sha256": "0473a99272e8807c606caf2a4b78eab751e9fa6c294314f85cb4cc74531608bf"
+      "bytes": 7541,
+      "sha256": "c45d042daddcfc1456d8f628c88c72783527a5c67d665883dfeaf004e5cc4cfc"
     },
     {
       "path": "provenance/global.json",
@@ -1173,13 +1173,18 @@
     },
     {
       "path": "provenance/host-cli-files.json",
-      "bytes": 8908,
-      "sha256": "fcc37372826e16161a5dff708cb6dbe8d949a02d14381c1ca05b0b2fbd10a83d"
+      "bytes": 6552,
+      "sha256": "1c68169bdeeac96f4f11b7f3578fe7dccd9f8bd63c858790a22693ebff20a43b"
     },
     {
       "path": "provenance/source-lock.json",
       "bytes": 609,
       "sha256": "3b807fbcbe8c18923d2b0ddb3e4f5c37f9c9cabcd6eda4f288c3a82be8edc3b3"
+    },
+    {
+      "path": "schema/attribute-info-v1.schema.json",
+      "bytes": 3471,
+      "sha256": "74db8d64b085ffa57fa57c3a3220d90019ac0baa1b7e33dee9802b5a0e784d12"
     },
     {
       "path": "schema/capacitor-average-v1.schema.json",
@@ -1190,6 +1195,11 @@
       "path": "schema/capacitor-discrete-v1.schema.json",
       "bytes": 6453,
       "sha256": "969ba32575c663e9862e13afcfe12ed41ba61f402a842e7be55fbd53f33aae52"
+    },
+    {
+      "path": "schema/capacitor-discrete-v2.schema.json",
+      "bytes": 3370,
+      "sha256": "f2053b7b4ecd27fb5a43756c66813e6b60e7b10d81c48777cffec12b21ee83fa"
     },
     {
       "path": "schema/capacitor-usage-v1.schema.json",
@@ -1207,6 +1217,11 @@
       "sha256": "d4d739e13755dcb46b1745694f697d0de239740fc2d264573b9971b3e9a36a1a"
     },
     {
+      "path": "schema/fit-explain-v1.schema.json",
+      "bytes": 6947,
+      "sha256": "c44d8949f00ad1d29f7e32aa8b6a0dc307c560a87113355c6cfd20be0a735679"
+    },
+    {
       "path": "schema/market-taxonomy-v1.schema.json",
       "bytes": 3011,
       "sha256": "ef72e9249cb0ab0e91a309e96b3aa7602053ba96ab7e2953033178751cc25adc"
@@ -1215,6 +1230,11 @@
       "path": "schema/missile-application-v1.schema.json",
       "bytes": 6001,
       "sha256": "cc2bd06d35a77e64f3b2dd30e0d2d9edec7e3f5d393a6d7aba96be0856539e41"
+    },
+    {
+      "path": "schema/missile-application-v2.schema.json",
+      "bytes": 6031,
+      "sha256": "1c5fc24e1112852184f1bb5ebb1211ce0bf359b89b9739616dbe4880517d2ba0"
     },
     {
       "path": "schema/mutation-catalog-v1.schema.json",
@@ -1227,9 +1247,24 @@
       "sha256": "f7a4429c985d3f354f8e0103a79f84268701e13f0585273c5685ce2d0242d01f"
     },
     {
+      "path": "schema/pilot-plan-v1.schema.json",
+      "bytes": 6563,
+      "sha256": "fff09ac165ab05015a525e846d9e5d552219f7cb85cd445510c110280154f710"
+    },
+    {
+      "path": "schema/pilot-plan-v2.schema.json",
+      "bytes": 5170,
+      "sha256": "8ce47a3255f7405af88415d57a3ae55d6f15c860b9b35c974791279b15335332"
+    },
+    {
       "path": "schema/skill-points-v1.schema.json",
       "bytes": 4730,
       "sha256": "b85aea2d2dd8209436cadf3057d72d8d61187ae343f3d2d019dde87016eb0762"
+    },
+    {
+      "path": "schema/skill-prerequisites-v1.schema.json",
+      "bytes": 3811,
+      "sha256": "d7ba8986a3dbcb39eba49fc32cb5ec7129b9c4bc36e0d00dfaf3a7d21906c9bd"
     },
     {
       "path": "schema/turret-application-v1.schema.json",
@@ -1250,6 +1285,11 @@
       "path": "schema/type-traits-v1.schema.json",
       "bytes": 4739,
       "sha256": "d55ebc412e9892f93141676d9b72aa6138d0d9f66268780b4139d35d91200e94"
+    },
+    {
+      "path": "schema/type-variations-v1.schema.json",
+      "bytes": 3616,
+      "sha256": "f854976f53e3d6e09a2e71b7987d4886d3f5b2e57d4687ef12e3926dd908d5d8"
     }
   ]
 }

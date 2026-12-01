@@ -2,6 +2,8 @@ import type { FitInput, HostFitResult, ModuleState, Rack } from './types'
 import type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 import type { CapacitorRequest, MissileApplicationRequest, TurretApplicationRequest } from './derived-contract'
 import type { SkillPointRequest } from './catalog-contract'
+import type { SkillAdjustmentRequest } from './skill-adjustment'
+import type { PlanAnalysisRequest } from './plan-analysis'
 import { assertContract } from './schema'
 export type { HostAttributeInfo, HostNames } from '../catalog/metadata'
 
@@ -52,6 +54,8 @@ export interface HostBridge {
   catalogTraits?(params: { schemaVersion: 'type-traits-v1'; typeId: number }): Promise<HostReply>
   catalogEffects?(params: { schemaVersion: 'type-effects-v1'; typeId: number }): Promise<HostReply>
   projectSkillPoints?(params: SkillPointRequest): Promise<HostReply>
+  adjustSkillPrerequisites?(params: SkillAdjustmentRequest): Promise<HostReply>
+  analyzePlan?(params: PlanAnalysisRequest): Promise<HostReply>
 }
 export class HostClientError extends Error {
   constructor(public code: string | number, message: string, public data?: unknown) {

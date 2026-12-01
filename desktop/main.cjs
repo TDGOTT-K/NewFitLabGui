@@ -1,5 +1,5 @@
 // Electron shell. Frameless window; the renderer draws its own title bar (AppHeader).
-// FITLAB_DEV_URL points at the Vite dev server; otherwise dist/index.html is loaded.
+// FITLAB_DEV_URL points at the Vite dev server; otherwise dist/desktop.html is loaded.
 const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron')
 const path = require('node:path')
 const { HostTransport, hostOptions } = require('./host-transport.cjs')
@@ -7,7 +7,7 @@ const { registerHostIpc } = require('./host-ipc.cjs')
 const { registerExternalLinks, handleExternalPopup } = require('./external-links.cjs')
 const { MarketProvider } = require('./providers.cjs')
 const { registerProviderIpc } = require('./provider-ipc.cjs')
-const { configureGuiStorage } = require('./gui-storage.cjs')
+const { configureGuiStorage, registerGuiStorageIpc } = require('./gui-storage.cjs')
 const { PersonalFitLibrary, registerPersonalFitIpc } = require('./personal-fits.cjs')
 const { Accounts, registerAccountIpc } = require('./accounts.cjs')
 const { EveOAuth } = require('./eve-oauth.cjs')
@@ -44,6 +44,7 @@ function start() {
     fromSender: sender => BrowserWindow.fromWebContents(sender) })
   registerHostIpc(ipcMain, engine, isTrusted)
   registerExternalLinks(ipcMain, shell, isTrusted)
+  registerGuiStorageIpc(ipcMain, app, shell, isTrusted)
   registerProviderIpc(ipcMain, market, isTrusted)
   registerAccountIpc(ipcMain, accounts, isTrusted)
   registerPersonalFitIpc(ipcMain, library, isTrusted)
@@ -70,8 +71,11 @@ function start() {
     const dev = process.env.FITLAB_DEV_URL
     win.webContents.setWindowOpenHandler(({ url }) => handleExternalPopup(shell, url))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
-    if (dev) win.loadURL(dev)
-    else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+    if (dev) {
+      const url = new URL(dev)
+      url.pathname = new URL('desktop.html', url).pathname
+      win.loadURL(url.href)
+    } else win.loadFile(path.join(__dirname, '..', 'dist', 'desktop.html'))
     instance.windowCreated(win)
   }
 

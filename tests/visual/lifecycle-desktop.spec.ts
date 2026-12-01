@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { holdStartupModule, waitForDesktopApplication } from '../helpers/desktop-startup'
 
 const require = createRequire(import.meta.url)
 const electron: string = require('electron')
@@ -42,9 +43,26 @@ test('real Electron locks each data directory, restores the primary, and allows 
   const primary = await _electron.launch({ args: ['.'], env })
   let secondary: ChildProcess | undefined
   let other: DesktopApp | undefined
+  let releasePrimary: (() => void) | undefined, releaseOther: (() => void) | undefined
   try {
     const page = await primary.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('#library-page')).toBeVisible()
+    const startup = await holdStartupModule(page)
+    releasePrimary = startup.release
+    // Gate the real dev module before recreating the renderer document. This
+    // uses the native window and preload; no launch flag or app readiness mock.
+    await page.reload({ waitUntil: 'commit' })
+    await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
+    const nativeWindow = await primary.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.id)
+    expect(await page.evaluate(() => {
+      const fitlabEngine: unknown = Reflect.get(window, 'fitlabEngine')
+      if (!fitlabEngine || typeof fitlabEngine !== 'object' ||
+          !('engineInfo' in fitlabEngine) || typeof fitlabEngine.engineInfo !== 'function') {
+        throw new Error('Desktop Host preload probe is missing')
+      }
+      return fitlabEngine.engineInfo()
+    })).toMatchObject({ ok: false, error: { code: 'ENGINE_START' } })
+    await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
     await primary.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!
       win.minimize(); win.hide()
@@ -63,21 +81,35 @@ test('real Electron locks each data directory, restores the primary, and allows 
       const windows = BrowserWindow.getAllWindows()
       return { count: windows.length, minimized: windows[0]!.isMinimized(), visible: windows[0]!.isVisible(), focused: windows[0]!.isFocused() }
     })).toEqual({ count: 1, minimized: false, visible: true, focused: true })
+    await expect(page.locator('#desktop-startup').getByRole('status')).toBeVisible()
+    startup.release()
+    await expect(page.locator('#library-page')).toBeVisible()
+    await expect(page.locator('#desktop-startup')).toHaveCount(0)
+    expect(await primary.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(win => win.id))).toEqual([nativeWindow])
     other = await _electron.launch({ args: ['.'], env: environment(independent, baseURL!) })
-    await (await other.firstWindow()).waitForLoadState('domcontentloaded')
+    const otherPage = await other.firstWindow()
+    await expect(otherPage.locator('#library-page')).toBeVisible()
+    const otherStartup = await holdStartupModule(otherPage)
+    releaseOther = otherStartup.release
+    await otherPage.reload({ waitUntil: 'commit' })
+    await expect(otherPage.locator('#desktop-startup').getByRole('status')).toBeVisible()
     expect(other.process().pid).not.toBe(primary.process().pid)
     expect(primary.process().exitCode).toBeNull()
-    await test.step('idle applications also finish a normal quit with already-settled queues', async () => {
+    await test.step('native quit queued during startup uses existing consent, and idle quit still works', async () => {
       // Playwright disposes its application channel on close; retain the real
       // process handles before it so exit assertions do not use a dead channel.
       const otherProcess = other!.process(), primaryProcess = primary.process()
-      await other!.close()
+      await other!.evaluate(({ app }) => app.quit())
+      expect(otherProcess.exitCode).toBeNull()
+      await expect(otherPage.locator('#desktop-startup')).toBeVisible()
+      otherStartup.release()
       await expect.poll(() => otherProcess.exitCode).toBe(0)
       expect(primaryProcess.exitCode).toBeNull()
       await primary.close()
       await expect.poll(() => primaryProcess.exitCode).toBe(0)
     })
   } finally {
+    releasePrimary?.(); releaseOther?.()
     if (secondary && secondary.exitCode === null && secondary.signalCode === null) secondary.kill()
     await cleanup(other); await cleanup(primary)
     await Promise.all([directory, independent].map(path => rm(path, { recursive: true, force: true })))
@@ -94,7 +126,8 @@ test('real quit respects dirty Characters and waits both actual atomic write tai
     // Electron itself cancels will-prevent-unload. Do not ask CDP to dismiss a
     // Chrome dialog that Electron has not displayed (nor accept/bypass the veto).
     page.on('dialog', () => {})
-    await page.goto(baseURL! + '#characters')
+    await waitForDesktopApplication(page, baseURL!)
+    await page.evaluate(() => { location.hash = '#characters' })
     await page.getByRole('button', { name: '新增角色或文件夹' }).click()
     await page.getByRole('menuitem', { name: '新建自定义角色', exact: true }).click()
     await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('Synthetic shutdown character')
@@ -160,9 +193,7 @@ test('real quit respects dirty Characters and waits both actual atomic write tai
     expect(JSON.parse(await readFile(join(directory, 'newfitlab-gui', 'personal-fits.v1.json'), 'utf8')).fits).toEqual([fit])
 
     app = await _electron.launch({ args: ['.'], env }); page = await app.firstWindow()
-    // firstWindow can still be on about:blank: wait for the application origin,
-    // not that initial document's already-completed load event.
-    await page.waitForURL(baseURL! + '**')
+    await waitForDesktopApplication(page, baseURL!)
     await expect(page.locator('#app')).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('newfitlab.gui.characters.v1'))).toBe(characters)
     expect(await page.evaluate(() => (window as unknown as { fitlabPersonalFits: { list(): Promise<unknown> } }).fitlabPersonalFits.list()))
@@ -180,7 +211,7 @@ test('a real second launch during write drain reopens the primary after persiste
   let secondary: ChildProcess | undefined
   try {
     let page = await app.firstWindow()
-    await page.waitForURL(baseURL! + '**')
+    await waitForDesktopApplication(page, baseURL!)
     await app.evaluate(({ app }) => {
       const fs: typeof import('node:fs/promises') = process.mainModule!.require('node:fs/promises')
       const path: typeof import('node:path') = process.mainModule!.require('node:path')
@@ -213,7 +244,7 @@ test('a real second launch during write drain reopens the primary after persiste
     expect(rootProcess.exitCode).toBeNull()
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(true)
     page = await app.firstWindow()
-    await page.waitForURL(baseURL! + '**')
+    await waitForDesktopApplication(page, baseURL!)
     await expect(page.locator('#app')).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { fitlabPersonalFits: { list(): Promise<unknown> } }).fitlabPersonalFits.list()))
       .toMatchObject({ ok: true, library: { fits: [fit] } })
@@ -238,7 +269,7 @@ for (const veto of [false, true]) test(veto
     const old = await app.firstWindow()
     // Electron cancels the veto itself, without a Chrome dialog to dismiss.
     old.on('dialog', () => {})
-    await old.waitForURL(baseURL! + '**')
+    await waitForDesktopApplication(old, baseURL!)
     // Pause at the actual renderer beforeunload, after native close begins.
     // Main remains responsive, so no sleep/startup-speed race or product IPC
     // hook is needed to deliver a real secondary during this interval.
@@ -280,7 +311,7 @@ for (const veto of [false, true]) test(veto
     const reopened = await app.firstWindow()
     if (veto) expect(reopened).toBe(old)
     else expect(reopened).not.toBe(old)
-    await reopened.waitForURL(baseURL! + '**')
+    await waitForDesktopApplication(reopened, baseURL!)
     await expect(reopened.locator('#app')).toBeVisible()
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(true)
     await app.close()

@@ -71,7 +71,7 @@ it('real desktop acceptance: pick Rifter, fit each native rack, charge/drone/car
     }
     app = await _electron.launch({ args: ['.'], env })
     let page = await app.firstWindow()
-    await page.waitForURL('**/dist/index.html')
+    await page.waitForURL('**/dist/desktop.html')
     await page.route('https://images.evetech.net/**', route => route.abort())
     await createPersonalFit(page, hullId)
     await browserExpect(page.locator('#slots')).toHaveAttribute('data-source', 'engine')
@@ -172,7 +172,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     const app = await _electron.launch({ args: ['.'], env })
     try {
       const page = await app.firstWindow()
-      await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.locator('.utility-navigation a').filter({ hasText: '设置' }).click()
@@ -249,7 +249,7 @@ for (const [raw, code] of [['{bad json', 'LIBRARY_CORRUPT'], ['{"version":999,"f
     const app = await _electron.launch({ args: ['.'], env })
     try {
       const page = await app.firstWindow()
-      await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
       await browserExpect(page.locator('#library-page [role="alert"]')).toHaveText(t('zh-CN', 'personal.failure', { code }))
       expect(await page.evaluate(() => window.fitlabPersonalFits!.list())).toEqual({ ok: false, code })
       expect(await readFile(file, 'utf8')).toBe(raw)
@@ -271,7 +271,7 @@ it('restarts on the last opened saved fit, not merely the last written fit, with
   try {
     app = await _electron.launch({ args: ['.'], env })
     let page = await app.firstWindow()
-    await page.waitForURL('**/dist/index.html')
+    await page.waitForURL('**/dist/desktop.html')
     for (const fit of [first, second]) expect(await page.evaluate(fit => window.fitlabPersonalFits!.save(fit), fit)).toMatchObject({ ok: true })
     await app.close(); app = undefined
     app = await _electron.launch({ args: ['.'], env })
@@ -311,7 +311,7 @@ it('reopens explicit rejected module states and out-of-layout positions without 
     expect(result.issues).toContainEqual(expect.objectContaining({ severity: 'error', path: 'high:99' }))
     app = await _electron.launch({ args: ['.'], env })
     let page = await app.firstWindow()
-    await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
     expect(await page.evaluate(fit => window.fitlabPersonalFits!.save(fit), fit)).toMatchObject({ ok: true })
     await app.close(); app = undefined
     app = await _electron.launch({ args: ['.'], env })
