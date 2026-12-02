@@ -143,6 +143,29 @@ describe('startup diagnostics remain outside the ownership protocol (fake pipes)
       Number.isInteger(record.cpuUserMicros) && Number.isInteger(record.cpuSystemMicros))).toBe(true)
   })
 
+  it('keeps holder and main exits unconfirmed when a silent holder accepts a stop request but never closes', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const f = fakeHolder()
+    f.holder.kill.mockImplementation(() => true) // A stop request is not a close event (run 41147286160).
+    const pending = captureOwnedRoot(f.app, { startHolder: f.startHolder })
+    const rejected = expect(pending).rejects.toMatchObject({
+      message: 'Owned-process capture failed: Owned-process handle capture timed out',
+      cause: { cleanup: { capturedIdentity: { startTicks: '' }, armed: false, eofSent: true,
+        holderStopRequested: true, holderStopError: null, holderExited: false,
+        mainExitObserved: false, mainExitCode: null } },
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(f.holder.stdin.writableEnded).toBe(true)
+    expect(f.holder.kill).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(f.holder.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL')
+    await vi.advanceTimersByTimeAsync(3000)
+    await rejected
+    expect(f.writes).toEqual([])
+  })
+
   it('never treats diagnostic stderr as an arm acknowledgement or actual-main exit evidence', async () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'info').mockImplementation(() => {})
