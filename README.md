@@ -581,6 +581,64 @@ exists after an early failure or change any cleanup policy. Preserve the exact c
 before replacement when local review is required. The overall job must still finish
 within 30 minutes; completed test steps alone do not make a cancelled run acceptable.
 
+### Local review retention and operator rotation
+
+The active review store has a 2,000,000,000-byte limit within the shared 10 GB active
+budget. The early check reserves 300 MB for a selected review capture or 32 MB for
+diagnostics on other runs. The review reserve is based on a complete 284.6 MB capture.
+Actual capture sizes can vary. The final check counts deduplicated objects and the run
+manifest before writing any objects. A failed publication leaves the source evidence
+protected. A later publication reuses matching objects by hash.
+
+For a held full pack, keep the original checkout, screenshots and failed provider
+result. Match the archive hashes to the provider pack step and the exact run, attempt
+and head to the evidence report. To estimate the required space, set `GITHUB_RUN_ID`,
+`GITHUB_RUN_ATTEMPT`, `EVIDENCE_HEAD`, `PACK_OUTCOME`, `REVIEW_SELECTED`, and the four
+`UPLOAD_*` variables for the intended retention. For a full pack use
+`PACK_OUTCOME=success`, `REVIEW_SELECTED=true`, the three group outcomes `failure` and
+`UPLOAD_FAILURES=skipped`. Use the read-only
+`node tools/retain-review.cjs --plan <held-checkout>` estimate. Add 300 MB to the
+reported `additionalBytes` (objects plus manifest) to size rotation.
+
+The operator selects closed runs with a recorded evidence review. While both runners
+are idle and the lease is absent, generate a fresh held inventory and a read-only
+rotation plan. Direct the inventory to the operator's designated scratch directory:
+
+```powershell
+python -B tools/reclaim-review.py inventory | Set-Content -Encoding utf8 <operator-scratch/held-inventory.json>
+python -B tools/reclaim-review.py rotate --generation <new-generation> --reviewed <run-attempt> --protect-inventory <operator-scratch/held-inventory.json> --required-free-bytes <bytes>
+```
+
+Repeat `--reviewed` for additional closed runs. Rotation verifies the supplied
+inventory against all pending held GUI evidence. It rejects omitted, incomplete or
+stale inventories. With enough physical disk space, copy only `archiveFiles` from
+`D:/FitLabData/review` to the same relative paths under
+`D:/FitLabData/review-archive/<new-generation>`. Use independent copies and keep
+existing generations intact. Rerun the same dry run to verify all cold hashes and
+review the exact `removeFiles`, `freeAfterBytes` and `shortfallBytes`. Once
+`missingArchivePaths` is empty and `shortfallBytes` is zero, the operator may rerun
+with `--apply <token>`. The tool checks the plan again under the shared storage
+lock and requires the lease to be absent. It preserves survivor references, protected
+held hashes, and unreferenced files from interrupted publications. If rotation stops
+partway, do not retry apply. Keep the operator window, check the cold copies against
+the verified plan and restore missing objects before missing manifests. Generate a
+fresh inventory and plan again.
+
+After rotation, the operator can publish a complete, successful held pack:
+
+```powershell
+python -B tools/reclaim-review.py recover-packed --run <run-attempt> --head <exact-40-character-head>
+```
+
+The command locates only the specified held checkout, refuses any active lease,
+holds the installed exclusion lock throughout verification and publication, checks
+shared admission and the 300 MB reserve, and verifies archive hashes and all PNG
+unions against the held `test-results` using the checkout's lossless verifier.
+It publishes objects before the manifest and does not alter the held source. Use a
+revision with the same evidence registry as the original pack. Confirm the manifest
+and its hashes after publication; the original provider result remains unchanged.
+A new attempt must pass the normal required checks.
+
 The historical 17a355a baseline inventory contained 890 settings PNGs, 84 share PNGs and 308 Host PNGs
 (1,282 separate paths). Its measured inventory (211,649,314 settings bytes,
 11,761,596 share bytes and 78,141,164 Host bytes), verified archives were 114,245,827 bytes
