@@ -56,6 +56,49 @@ async function snapshot(page: Page) {
 }
 const menu = (page: Page) => page.locator('#plan-picker')
 
+for (const theme of ['dark', 'light']) {
+  test(`saved plan explanation is read-only and owned by its visible picker option (${theme})`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new')
+    await setup(page, 'en', theme)
+    await page.clock.install()
+    const before = await snapshot(page)
+    const requestCount = () => page.evaluate(() => (window as unknown as { requests: unknown[] }).requests.length)
+    const requestBefore = await requestCount()
+    const trigger = page.locator('#implant-config')
+    await trigger.press('Enter')
+    const row = menu(page).locator('[data-plan-id="synthetic-a"]')
+    const tooltip = menu(page).getByRole('tooltip')
+    await row.hover()
+    await expect(tooltip).toContainText(t('en', 'loadouts.benefitsUnavailable'))
+    await expect(tooltip.locator('strong')).toHaveText(plans[0]!.name)
+    await expect(row).toHaveAttribute('aria-describedby', 'plan-affix-explanation')
+    await page.clock.fastForward(800)
+    await expect(tooltip).toHaveAttribute('data-mode', 'locked')
+    await tooltip.hover()
+    await page.clock.fastForward(120)
+    await expect(tooltip).toBeVisible()
+    await menu(page).locator('input').hover()
+    await page.clock.fastForward(120)
+    await expect(tooltip).toHaveCount(0)
+
+    await row.focus()
+    await expect(tooltip).toHaveAttribute('data-mode', 'focus')
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toHaveCount(0)
+    await expect(row).toBeFocused()
+    await expect(menu(page)).toBeVisible()
+    await menu(page).locator('[data-plan-id="synthetic-b"]').focus()
+    await expect(tooltip.locator('strong')).toHaveText(plans[1]!.name)
+    await menu(page).locator('input').fill('no result')
+    await expect(tooltip).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(menu(page)).toBeHidden()
+    expect(await snapshot(page)).toEqual(before)
+    expect(await requestCount()).toBe(requestBefore)
+  })
+}
+
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
   test(`quick plan picker ${locale}/${theme}: local rows, search, keyboard, Escape and Manage`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
