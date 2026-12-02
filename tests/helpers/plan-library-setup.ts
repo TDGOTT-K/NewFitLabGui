@@ -4,7 +4,7 @@ import type { ConsoleMessage, Page, Request, Response } from '@playwright/test'
 type Resource = { kind: 'document' | 'script'; path: string }
 type ResponseSample = Resource & { status: number }
 type DiagnosticWriter = (path: string, contents: string, options: { flag: 'wx'; signal: AbortSignal }) => Promise<void>
-type FixtureInitFlag = 'planNameInitComplete' | 'officialCatalogInitComplete'
+type FixtureInitFlag = 'planNameInitComplete' | 'officialCatalogInitComplete' | 'planLibraryCountsInitComplete'
 const LIMIT = 24
 const CAPTURE_MS = 1_000
 

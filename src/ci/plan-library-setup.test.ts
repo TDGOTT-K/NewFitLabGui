@@ -113,8 +113,8 @@ describe('plan naming Library setup failure evidence', () => {
     }
     const library = {
       checkVisibility: () => true,
-      querySelector: (selector: string) => selector === '.library-row' ? input.row && row
-        : selector === '.library-row[data-fit-id="visual-rifter"]' && input.fixture && row,
+      querySelector: (selector: string) => selector === '.library-row' ? (input.row ? row : null)
+        : (selector === '.library-row[data-fit-id="visual-rifter"]' && input.fixture ? row : null),
       querySelectorAll: () => input.row ? [row] : [],
     }
     const hitTest = vi.fn(() => input.hit ? row : {})
@@ -154,5 +154,27 @@ describe('plan naming Library setup failure evidence', () => {
       httpErrors: [{ kind: 'document', path: '/', status: 500 }],
       renderer: [{ event: 'crash', kind: 'page-crash' }],
     })
+  })
+
+  it.each([false, true])('records the counts fixture init rather than a different fixture flag (%s)', async fixtureInit => {
+    const library = { checkVisibility: () => true, querySelector: () => null, querySelectorAll: () => [] }
+    vi.stubGlobal('document', { readyState: 'complete', querySelector: (selector: string) => selector === '#library-page' ? library : null,
+      getElementById: () => ({ childElementCount: 1 }) })
+    vi.stubGlobal('location', { hash: '#library' })
+    vi.stubGlobal('window', { planLibraryCountsInitComplete: fixtureInit, planNameInitComplete: !fixtureInit,
+      officialCatalogInitComplete: !fixtureInit })
+    const { page, events, evaluate } = fakePage()
+    evaluate.mockImplementation(async (read: (flag: string) => unknown, flag: string) => read(flag))
+    const setup = observeLibrarySetup(page, origin, 'planLibraryCountsInitComplete')
+    setup.startNavigation()
+    setup.waitForFirstRow(200)
+    const write = vi.fn<(path: string, data: string) => Promise<void>>()
+    await setup.retain(true, () => 'plan-library-counts-setup.json', write)
+    expect(JSON.parse(write.mock.calls[0]![1])).toMatchObject({
+      phase: 'first-row', navigationStatus: 200, navigationElapsedMs: expect.any(Number),
+      document: { state: 'captured', hash: '#library', appMounted: true, libraryVisible: true, fixtureInit,
+        rowCount: 0, fixtureRowPresent: false, firstRow: null },
+    })
+    expect(events.eventNames()).toEqual([])
   })
 })
