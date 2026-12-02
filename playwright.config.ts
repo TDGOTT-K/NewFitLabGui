@@ -23,6 +23,14 @@ for (const [index, arg] of process.argv.entries()) {
 }
 
 const OLD_UI = process.env.FITLAB_OLD_UI ?? 'http://127.0.0.1:5327'
+const privatePort = process.env.FITLAB_VISUAL_PORT
+if (privatePort !== undefined) {
+  const port = Number(privatePort)
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || String(port) !== privatePort) {
+    throw new Error('FITLAB_VISUAL_PORT must be a port from 1 to 65535')
+  }
+}
+const newOrigin = `http://127.0.0.1:${privatePort ?? '5310'}`
 
 export default defineConfig({
   outputDir,
@@ -31,12 +39,15 @@ export default defineConfig({
   snapshotPathTemplate: 'reference/old-ui/{arg}{ext}',
   use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: 'dark', locale: 'zh-CN' },
   projects: [
-    { name: 'new', use: { baseURL: 'http://127.0.0.1:5310' } },
+    { name: 'new', use: { baseURL: newOrigin } },
     { name: 'old', use: { baseURL: OLD_UI } },
   ],
   webServer: process.env.PW_NO_SERVER ? undefined : {
-    command: 'npm run dev -- --host 127.0.0.1',
-    url: 'http://127.0.0.1:5310',
-    reuseExistingServer: true,
+    command: privatePort === undefined
+      ? 'npm run dev -- --host 127.0.0.1'
+      : `npm run dev -- --host 127.0.0.1 --port ${privatePort}`,
+    url: newOrigin,
+    // A private run must own its Vite process instead of adopting another checkout.
+    reuseExistingServer: privatePort === undefined,
   },
 })

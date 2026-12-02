@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { isSandboxRead } from '../helpers/sandbox-request'
 
 const fixture: typeof import('../../reference/fixture.json') = JSON.parse(readFileSync(new URL('../../reference/fixture.json', import.meta.url), 'utf8'))
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'Fixture interactions target the new GUI only')
   await page.addInitScript(() => localStorage.setItem('fitlab-language', 'zh-CN'))
-  await page.goto('/#sandbox')
 })
 
 test('explicit fixed observations stay paused and never call combat or external assets', async ({ page, baseURL }) => {
@@ -15,10 +15,9 @@ test('explicit fixed observations stay paused and never call combat or external 
   const unsafeRequests: string[] = []
   page.on('request', request => {
     const url = request.url()
-    if (request.method() !== 'GET' || (/^https?:/.test(url) && new URL(url).origin !== allowedOrigin)) {
-      unsafeRequests.push(url)
-    }
+    if (!isSandboxRead(request.method(), url, allowedOrigin)) unsafeRequests.push(url)
   })
+  await page.goto('/#sandbox')
   await page.reload()
   await expect(page.locator('#sandbox-page h1')).toContainText('FIXTURE / DEMO')
   await expect(page.locator('#clock')).toHaveText(fixture.sandbox.timeLabel)
@@ -37,6 +36,7 @@ test('explicit fixed observations stay paused and never call combat or external 
 })
 
 test('overview filtering, sorting and scene selection share one observed ship', async ({ page }) => {
+  await page.goto('/#sandbox')
   await page.getByRole('button', { name: '红方', exact: true }).click()
   await expect(page.locator('.ship-row')).toHaveCount(1)
   await page.locator('.ship-row').press('Enter')
@@ -57,6 +57,7 @@ test('overview filtering, sorting and scene selection share one observed ship', 
 })
 
 test('team drafts are independent, in-memory and never executed', async ({ page }) => {
+  await page.goto('/#sandbox')
   await page.locator('#script').click()
   const source = page.locator('#source-code')
   await expect(source).toBeFocused()
@@ -95,6 +96,7 @@ test('team drafts are independent, in-memory and never executed', async ({ page 
 
 for (const theme of ['dark', 'light']) {
   test(`panel layout and view controls at 1440x900 (${theme})`, async ({ page }) => {
+    await page.goto('/#sandbox')
     if (theme === 'light') await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
     await page.locator('#battle-log-toggle').click()
     await expect(page.locator('#battle-log-panel')).toBeVisible()
