@@ -44,6 +44,16 @@ jobs:
       - name: Select review uploads from exact changed paths
         id: review_uploads
         run: node tools/ci-review-policy.cjs select
+      - name: Check local review retention capacity
+        id: review_capacity
+        env:
+          REVIEW_SELECTED: ${{ steps.review_uploads.outputs.upload }}
+        run: node tools/retain-review.cjs --preflight "$env:REVIEW_SELECTED"
+      - name: Test review retention and manual rotation with synthetic evidence
+        run: |
+          node --test tools/retain-review.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          C:/Main/IT/Python/3.9/python.exe -B tools/reclaim-review_test.py
       - name: Reuse dependency caches within the shared active budget
         run: |
           if (-not $env:FITLAB_JOB_ROOT -or -not (Test-Path -LiteralPath $env:FITLAB_JOB_ROOT -PathType Container)) {
@@ -86,7 +96,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check working storage before packing
         id: pack_storage
-        if: always() && steps.storage.outcome == 'success' && steps.review_uploads.outcome == 'success'
+        if: always() && steps.storage.outcome == 'success' && steps.review_capacity.outcome == 'success'
         run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Package and verify lossless screenshot review evidence
         id: evidence
