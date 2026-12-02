@@ -609,7 +609,7 @@
   "settings.storage.open": "Открыть в проводнике",
   "settings.storage.migrate": "Перенести в этот каталог",
   "settings.updates.title": "Обновления приложения",
-  "settings.updates.versionUnavailable": "Версия недоступна",
+  "settings.updates.currentVersion": "Текущая версия приложения: {version}",
   "settings.updates.unavailable": "Подсистема обновлений не подключена. Проверка, скачивание и установка обновлений недоступны.",
   "settings.updates.check": "Проверить обновления",
   "settings.updates.download": "Перейти в центр загрузок",

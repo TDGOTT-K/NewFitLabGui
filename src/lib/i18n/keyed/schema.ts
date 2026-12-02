@@ -788,11 +788,11 @@ export interface MessageParams {
   'settings.title': Record<string, never>
   'settings.unavailable': Record<string, never>
   'settings.updates.check': Record<string, never>
+  'settings.updates.currentVersion': { version: string | number }
   'settings.updates.download': Record<string, never>
   'settings.updates.note': Record<string, never>
   'settings.updates.title': Record<string, never>
   'settings.updates.unavailable': Record<string, never>
-  'settings.updates.versionUnavailable': Record<string, never>
   'share.apply': Record<string, never>
   'share.changed': Record<string, never>
   'share.close': Record<string, never>

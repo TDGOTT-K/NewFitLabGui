@@ -609,7 +609,7 @@
   "settings.storage.open": "Ouvrir dans l’explorateur de fichiers",
   "settings.storage.migrate": "Migrer vers ce répertoire",
   "settings.updates.title": "Mises à jour de l’application",
-  "settings.updates.versionUnavailable": "Version indisponible",
+  "settings.updates.currentVersion": "Version actuelle de l’application : {version}",
   "settings.updates.unavailable": "Le service de mise à jour n’est pas connecté. La recherche, le téléchargement et l’installation des mises à jour sont indisponibles.",
   "settings.updates.check": "Rechercher des mises à jour",
   "settings.updates.download": "Accéder au centre de téléchargement",
