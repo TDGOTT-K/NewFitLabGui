@@ -43,6 +43,24 @@ it('grants 120ms to cross a locked panel and retires it after leaving both surfa
   expect(current).toBeNull()
 })
 
+it('does not let a retired owner\'s pending close dismiss a same-ID replacement', () => {
+  explanation.enter(a)
+  vi.advanceTimersByTime(800)
+  expect(current?.mode).toBe('locked')
+  explanation.leave(a)
+  vi.advanceTimersByTime(60)
+
+  explanation.enter(replacement)
+  vi.advanceTimersByTime(60) // The old owner's close would have fired here.
+  expect(current?.owner).toBe(replacement)
+  expect(current?.mode).toBe('preview')
+  vi.advanceTimersByTime(739)
+  expect(current?.mode).toBe('preview')
+  vi.advanceTimersByTime(1)
+  expect(current?.owner).toBe(replacement)
+  expect(current?.mode).toBe('locked')
+})
+
 it('locks keyboard focus immediately and retires only the exact published owner', () => {
   explanation.enter(a)
   vi.advanceTimersByTime(799)
