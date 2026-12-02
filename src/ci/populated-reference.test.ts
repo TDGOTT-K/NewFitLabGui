@@ -18,6 +18,7 @@ const driver = await import(driverModule) as {
   exclusiveImage(path: string, bytes: Buffer): void
   executeState(page: unknown, state: State, theme: string): Promise<unknown>
   ownOrigin(url: string, origin: string): boolean
+  requireCaptureAvailability(identity: unknown, state: State): void
   capture(options: Record<string, unknown>): Promise<{ destination: string; region: { implemented: boolean; selector: string; oldCapture: { deferredReason: string } } }>
 }
 const repo = resolve('.')
@@ -207,6 +208,21 @@ describe('additive populated reference infrastructure (issue319)', () => {
     for (const url of ['http://127.0.0.1:5210/api/catalog', 'http://localhost:5328/', 'https://images.evetech.net/types/587/icon',
       'https://esi.evetech.net/', 'http://127.0.0.1:5329/', 'http://user@127.0.0.1:5328/']) {
       expect(driver.ownOrigin(url, origin)).toBe(false)
+    }
+  })
+
+  it('requires legacy capabilities for fitting ammo and state menus, not for the static library', () => {
+    const reason = 'No verified immutable old catalog_item result bundle is provisioned'
+    const identity = { metadata: { loadoutCatalog: { available: true }, typeCapabilities: { available: false, reason } } }
+    expect(() => driver.requireCaptureAvailability(identity, state)).not.toThrow()
+    for (const name of ['fitting-ammo-menu', 'fitting-state-menu']) {
+      const menu = { ...state, name }
+      expect(() => driver.requireCaptureAvailability(identity, menu)).toThrow(reason)
+      expect(() => driver.requireCaptureAvailability({ metadata: { loadoutCatalog: { available: true } } }, menu))
+        .toThrow('Verified legacy catalog_item capabilities unavailable')
+      expect(() => driver.requireCaptureAvailability({ metadata: {
+        loadoutCatalog: { available: true }, typeCapabilities: { available: 'true' },
+      } }, menu)).toThrow('Verified legacy catalog_item capabilities unavailable')
     }
   })
 

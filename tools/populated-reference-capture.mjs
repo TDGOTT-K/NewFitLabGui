@@ -29,6 +29,9 @@ const SELECTOR_ROOTS = ['#library-page', '#library-nav', '#library-list', '#libr
   '.character-context-menu', '.loadout-management', '#pilot-picker', '#pilot', '#app-settings', '#export-fit',
   '#import-fit-image', '#theme', '#nav-library', '#manage-characters']
 const STORAGE = new Set(['fitlab-pilot-folders', 'fitlab-plan-folders'])
+// These menu states depend on returned charge policy or module state declarations.
+// A static Library listing does not need either.
+const CAPABILITY_SCENARIOS = new Set(['fitting-ammo-menu', 'fitting-state-menu'])
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const within = (parent, child) => {
   const part = relative(parent, child)
@@ -184,6 +187,18 @@ export function startServer({ repo, oldRoot, fixture, runDirectory, loadoutCatal
   return { ready, stop: async () => { if (!child.stdin.destroyed) child.stdin.end(); await exited } }
 }
 
+export function requireCaptureAvailability(identity, state) {
+  if (state.requiresCalculation && !identity.calculation?.available) throw new Error(identity.calculation?.reason ?? 'Verified calculation unavailable')
+  const catalog = identity.metadata?.loadoutCatalog
+  if (!catalog?.available) throw new Error(catalog?.reason ?? 'Verified loadout catalog unavailable')
+  if (CAPABILITY_SCENARIOS.has(state.name)) {
+    const capabilities = identity.metadata?.typeCapabilities
+    if (capabilities?.available !== true) {
+      throw new Error(capabilities?.reason ?? 'Verified legacy catalog_item capabilities unavailable')
+    }
+  }
+}
+
 export async function capture({ repo, oldRoot, outputRoot, loadoutCatalog, name, theme, chromium, port = 5328, serverFactory = startServer }) {
   const fixture = join(repo, 'reference', 'fixture.json')
   const bytes = readFileSync(fixture)
@@ -202,9 +217,7 @@ export async function capture({ repo, oldRoot, outputRoot, loadoutCatalog, name,
   try {
     const identity = await server.ready
     if (identity.fixtureSha256 !== sha(bytes)) throw new Error('Server input provenance mismatch')
-    if (state.requiresCalculation && !identity.calculation?.available) throw new Error(identity.calculation?.reason ?? 'Verified calculation unavailable')
-    const catalog = identity.metadata?.loadoutCatalog
-    if (!catalog?.available) throw new Error(catalog?.reason ?? 'Verified loadout catalog unavailable')
+    requireCaptureAvailability(identity, state)
     browser = await chromium.launch()
     // Every capture owns its own process/context, including storage, routing and server state.
     const context = await browser.newContext({ baseURL: identity.url, viewport: { width: 1440, height: 900 },
