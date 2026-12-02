@@ -1,12 +1,21 @@
 import type { EngineClient } from '../engine/client'
-import type { FitInput, FitResult } from '../engine/types'
+import type { FitInput, FitIssue, FitResult } from '../engine/types'
 import { HostClientError } from '../engine/host-contract'
-import type { Message } from '../i18n/keyed/messages'
+import { t, type Message } from '../i18n/keyed/messages'
+import type { Language } from '../i18n/languages'
 
 export interface InspectorEvaluation {
   status: 'unavailable' | 'received'
   result: FitResult | null
   error?: Message
+}
+
+/** Only the GUI's scope label and severity are translated; Host diagnostics remain opaque. */
+export function formatFitIssue(locale: Language, { severity, path, code, message }: FitIssue): string {
+  return t(locale, 'fit.issue', {
+    severity: severity === 'error' ? t(locale, 'fit.error') : t(locale, 'fit.warning'),
+    path: path ?? t(locale, 'inspector.ship'), code, message,
+  })
 }
 
 /** Same safe-code policy as the legacy Host boundary; never retain process text/data. */

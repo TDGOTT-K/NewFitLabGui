@@ -1,6 +1,7 @@
 <script lang="ts">
   import { language, renderMessage, t } from '../../settings/language.svelte'
   import type { Message } from '../../i18n/keyed/messages'
+  import { formatFitIssue } from '../../workbench/inspector'
   import { workbench } from '../../workbench/store.svelte'
   const preview = $derived(workbench.equipmentPreview.current)
   const rackLabels = {
@@ -16,7 +17,7 @@
 {#if preview && preview.phase !== 'queued'}
   <div class="fit-install-preview" role="status">
     <b>{#if preview.target && 'rack' in preview.target}{t('slots.slotLabel', { rack: renderMessage(rackLabels[preview.target.rack]), index: preview.target.index + 1 })}{' · '}{preview.previousItem ? language.item(preview.previousItem) : preview.previousTypeId ? t('catalog.itemUnavailable', { typeId: preview.previousTypeId }) : t('slots.empty')}{' → '}{/if}{preview.item ? language.item(preview.item) : t('catalog.itemUnavailable', { typeId: preview.typeId })}</b>
-    {#if errors.length}{#each errors as issue}<small>{t('fit.issue', { severity: t('fit.error'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</small>{/each}
+    {#if errors.length}{#each errors as issue}<small>{formatFitIssue(language.current, issue)}</small>{/each}
     {:else}<small>{preview.phase === 'waiting' ? t('equipmentPreview.waiting') : preview.phase === 'calculating' ? t('equipmentPreview.calculating')
         : preview.phase === 'unavailable' ? t('equipmentPreview.unavailable')
         : preview.source === 'drag' ? t('equipmentPreview.dragHint') : t('equipmentPreview.hoverHint')}</small>{/if}
