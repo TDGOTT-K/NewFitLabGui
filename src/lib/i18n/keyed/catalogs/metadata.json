@@ -20,6 +20,11 @@
     "translations": "Reuse the old public ui.copyName wording in all six source locales under the existing license notices; zh-TW uses the unchanged pinned generator. Native-language review remains pending.",
     "boundary": "No canonical names/suffixes, profiles, storage, Host contracts, focus, sizing or confirmation lifecycle changes."
   },
+  "comparisonCharacters": {
+    "scope": "Issue #228: roster comparison-character entry, confirmation and result messages.",
+    "translations": "Machine-assisted repository-owned copy; native-language review pending. zh-TW uses the pinned generator.",
+    "boundary": "Level labels are Roman numerals; stored names are captured at creation. Result messages do not claim account training completeness or skill-point totals."
+  },
   "draftGuard": {
     "scope": "Issue #82: central unsaved-draft Save/Discard/Cancel dialog and retained safe transition diagnostics.",
     "translations": "Machine-assisted repository-owned UI copy; native-language review pending. zh-TW uses unchanged pinned OpenCC. Fit names remain opaque interpolated text.",
