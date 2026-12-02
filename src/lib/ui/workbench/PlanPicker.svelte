@@ -39,6 +39,13 @@
     left = Math.max(8, Math.min(rect.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8))
     top = Math.max(8, Math.min(rect.bottom + 8, innerHeight - panel.offsetHeight - 8))
   }
+  function positionExplanation(button: HTMLButtonElement, tooltip: HTMLDivElement) {
+    const rect = button.getBoundingClientRect()
+    const width = tooltip.offsetWidth, height = tooltip.offsetHeight
+    explanationLeft = Math.max(8, Math.min(rect.right + 8 + width <= innerWidth - 8
+      ? rect.right + 8 : rect.left - width - 8, innerWidth - width - 8))
+    explanationTop = Math.max(8, Math.min(rect.top, innerHeight - height - 8))
+  }
   function close(focus = false) {
     open = false; owner = null; reads.cancel(); explanation.dismiss()
     if (panel?.matches(':popover-open')) panel.hidePopover()
@@ -79,12 +86,7 @@
       explanation.dismiss()
       return
     }
-    if (!explanationPanel) return
-    const rect = target.button.getBoundingClientRect()
-    const width = explanationPanel.offsetWidth, height = explanationPanel.offsetHeight
-    explanationLeft = Math.max(8, Math.min(rect.right + 8 + width <= innerWidth - 8
-      ? rect.right + 8 : rect.left - width - 8, innerWidth - width - 8))
-    explanationTop = Math.max(8, Math.min(rect.top, innerHeight - height - 8))
+    if (explanationPanel) positionExplanation(target.button, explanationPanel)
   })
   function explain(plan: LoadoutPlan, button: HTMLButtonElement, focus: boolean) {
     if (!owner?.()) return
@@ -140,6 +142,16 @@
     const resize = () => { explanation.dismiss(); position() }
     const scroll = (event: Event) => {
       if (event.target instanceof Node && explanationPanel?.contains(event.target)) return
+      const target = description?.owner.button
+      // Arrow keys and Tab can scroll the picker as the next option receives focus.
+      if (event.target === panel && description?.mode === 'focus' && target === document.activeElement) {
+        const row = target.getBoundingClientRect()
+        const viewportTop = panel.getBoundingClientRect().top + panel.clientTop
+        if (row.bottom > viewportTop && row.top < viewportTop + panel.clientHeight) {
+          if (explanationPanel) positionExplanation(target, explanationPanel)
+          return
+        }
+      }
       resize()
     }
     const pointer = (event: PointerEvent) => {
