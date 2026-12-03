@@ -1,4 +1,9 @@
 {
+  "announcements": {
+    "scope": "Issue #278: bounded public feed, Settings viewer, read receipts, and guarded startup presentation.",
+    "translations": "Machine-assisted owned UI copy; native-language review pending. zh-TW uses the pinned OpenCC generator.",
+    "boundary": "Public feed title and body are opaque plain text. Updating and downloads remain unavailable in this surface."
+  },
   "desktopStartup": {
     "scope": "Issue #280: pending desktop application load and sanitized terminal load failure.",
     "translations": "Machine-assisted repository-owned copy; native-language review pending. zh-TW uses the pinned generator.",
