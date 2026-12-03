@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
-import { version } from '../../package.json'
+import packageInfo from '../../package.json' with { type: 'json' }
 
 const expectedAppearance: Record<Language, string[]> = {
   'zh-CN': ['设置', '界面语言', '界面主题', '夜间', '日间'],
@@ -44,7 +44,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       for (const [key, selector] of Object.entries(selectors)) {
         await expect(page.locator(selector)).toHaveText(catalog[key as keyof typeof selectors])
       }
-      await expect(page.locator('[data-update-version]')).toHaveText(t(locale, 'settings.updates.currentVersion', { version }))
+      await expect(page.locator('[data-update-version]')).toHaveText(t(locale, 'settings.updates.currentVersion', { version: packageInfo.version }))
       await expect(page.locator('#storage-directory')).toHaveValue(catalog['settings.unavailable'])
       await expect(page.locator('#storage-status')).toHaveText(catalog['settings.storage.unavailable'])
       await expect(page.locator('#storage-open')).toHaveAttribute('title', catalog['settings.storage.unavailable'])

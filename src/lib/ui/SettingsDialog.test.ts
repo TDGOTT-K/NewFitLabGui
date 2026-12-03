@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import { version } from '../../../package.json'
 import { languages, type Language } from '../i18n/languages'
@@ -19,9 +19,18 @@ vi.mock('../settings/language.svelte', async () => {
 vi.mock('../theme.svelte', () => ({ theme: { light: false } }))
 vi.mock('./ProviderSettings.svelte', () => ({ default: () => {} }))
 
+afterEach(() => vi.unstubAllGlobals())
+
 it.each(Object.keys(languages) as Language[])('shows the build version without claiming update discovery in %s', locale => {
   preference.current = locale
-  const { body } = render(SettingsDialog)
+  vi.stubGlobal('window', {})
+  const { body } = render(SettingsDialog, {
+    props: {
+      announcementStatus: { key: 'settings.announcements.unavailable', params: {} },
+      announcementReadFailed: false,
+      viewAnnouncements: () => {},
+    },
+  })
   expect(body.match(/<p data-update-version[^>]*>([^<]*)<\/p>/)?.[1])
     .toBe(t(locale, 'settings.updates.currentVersion', { version }))
   expect(body.match(/<p data-update-status[^>]*>([^<]*)<\/p>/)?.[1]).toBe(t(locale, 'settings.updates.unavailable'))
