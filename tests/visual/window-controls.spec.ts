@@ -1,7 +1,9 @@
-import { _electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { fixtureElectron as _electron } from '../helpers/fixture-electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { waitForDesktopApplication } from '../helpers/desktop-startup'
 
 type DesktopWindow = Window & { fitlabWindow: { minimize(): void; toggleMaximize(): void; close(): void } }
 
@@ -19,8 +21,7 @@ test('real Electron window controls leave the drag region and change window stat
   const app = await _electron.launch({ args: ['.'], env })
   try {
     const page = await app.firstWindow()
-    await page.waitForURL('http://127.0.0.1:5310/')
-    await page.waitForLoadState('domcontentloaded')
+    await waitForDesktopApplication(page, env.FITLAB_DEV_URL)
 
     const controls = page.locator('.web-window-controls')
     await expect(controls).toBeVisible()

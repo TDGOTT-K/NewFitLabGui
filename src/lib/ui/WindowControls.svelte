@@ -5,9 +5,9 @@
 </script>
 
 <div class="web-window-controls" role="group" aria-label={t('window.group')}>
-  <button title={api ? t('window.minimize') : t('window.browserMinimize')} aria-label={api ? t('window.minimize') : t('window.browserMinimize')} aria-disabled={!api} onclick={() => api?.minimize()}>&#x2212;</button>
-  <button title={api ? t('window.maximize') : t('window.browserMaximize')} aria-label={api ? t('window.maximize') : t('window.browserMaximize')} aria-disabled={!api} onclick={() => api?.toggleMaximize()}>&#x25A1;</button>
-  <button class="window-close" title={api ? t('window.close') : t('window.browserClose')} aria-label={api ? t('window.close') : t('window.browserClose')} aria-disabled={!api} onclick={() => api?.close()}>&#x00D7;</button>
+  <button data-window-action="minimize" title={api ? t('window.minimize') : t('window.browserMinimize')} aria-label={api ? t('window.minimize') : t('window.browserMinimize')} aria-disabled={!api} onclick={() => api?.minimize()}>&#x2212;</button>
+  <button data-window-action="maximize" title={api ? t('window.maximize') : t('window.browserMaximize')} aria-label={api ? t('window.maximize') : t('window.browserMaximize')} aria-disabled={!api} onclick={() => api?.toggleMaximize()}>&#x25A1;</button>
+  <button data-window-action="close" class="window-close" title={api ? t('window.close') : t('window.browserClose')} aria-label={api ? t('window.close') : t('window.browserClose')} aria-disabled={!api} onclick={() => api?.close()}>&#x00D7;</button>
 </div>
 
 <style>

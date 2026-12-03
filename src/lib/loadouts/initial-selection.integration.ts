@@ -1,4 +1,5 @@
-import { _electron, expect as ui } from '@playwright/test'
+import { expect as ui } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -27,7 +28,7 @@ it('native initial saved-plan selection is clean and independent, without Save, 
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       const exchanges = () => app.evaluate(() => (globalThis as unknown as { pilotExchanges: unknown[] }).pilotExchanges)
       await ui.poll(async () => (await exchanges()).length).toBeGreaterThan(0)
       await page.evaluate(({ key, library }) => localStorage.setItem(key, JSON.stringify(library)), { key: LOADOUT_KEY, library })

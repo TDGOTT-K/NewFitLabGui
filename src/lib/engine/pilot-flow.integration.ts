@@ -1,4 +1,5 @@
-import { _electron, expect as browserExpect, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as browserExpect, type ElectronApplication, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -60,7 +61,7 @@ it('real pinned Host receives selected local skills; undo, save, restart and ros
     await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow()
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
       expect(await page.evaluate(() => ({ node: typeof (globalThis as Record<string, unknown>).require,
         process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })
@@ -95,7 +96,7 @@ it('real pinned Host receives selected local skills; undo, save, restart and ros
     await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow()
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       await browserExpect(page.locator('#pilot')).toHaveAttribute('title', person.name)
       await received(app, page, person.profile)
       expect(await library(page)).toEqual(saved)

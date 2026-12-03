@@ -18,6 +18,27 @@ function setup(pages = [{ total: 2, offset: 0, types: [skill()] }, { total: 2, o
   return { bridge, client: new HostCharacterSkillClient(bridge) }
 }
 describe('fixed Host local comparison-level input', () => {
+  it('reads descriptions only for admitted skill identities through the existing strict description adapter', async () => {
+    const { client, bridge } = setup()
+    const value = { schemaVersion: 'type-description-v1', engineVersion: 'synthetic-test', dataBuild: 1,
+      dataSourceSha256: 'a'.repeat(64), typeId: 3300, source: 'official-sde:types.description',
+      textFormat: 'eve-markup', description: { en: 'Isolated description, not a modifier result' } }
+    bridge.catalogDescription = vi.fn(async () => ({ ok: true as const, result: value }))
+    expect((await client.description(9999)).status).toBe('unavailable')
+    expect((await client.description(2147483648)).status).toBe('unavailable')
+    expect(bridge.catalogDescription).not.toHaveBeenCalled()
+    expect(await client.description(3300)).toEqual({ status: 'available', value })
+    expect(bridge.catalogDescription).toHaveBeenCalledWith({ schemaVersion: 'type-description-v1', typeId: 3300 })
+    value.typeId = 3311
+    await expect(client.description(3300)).rejects.toMatchObject({ code: 'ENGINE_SCHEMA' })
+    expect(bridge.catalogType).not.toHaveBeenCalled()
+    expect(bridge.evaluateFit).not.toHaveBeenCalled()
+  })
+  it('does not invent a description capability for an older/disconnected bridge', async () => {
+    const { client, bridge } = setup()
+    expect((await client.description(3300)).status).toBe('unavailable')
+    expect(bridge.engineInfo).not.toHaveBeenCalled()
+  })
   it('loads the complete paged catalog with canonical group identities and official labels; caches concurrent reads', async () => {
     const { client, bridge } = setup()
     const [a, b] = await Promise.all([client.catalog(), client.catalog()])

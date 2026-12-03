@@ -1,4 +1,5 @@
-import { _electron, expect as ui, type ElectronApplication } from '@playwright/test'
+import { expect as ui, type ElectronApplication } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -31,7 +32,7 @@ it('real Host mixed-rack actions preserve passive modules, cancel quietly, undo 
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       await app.evaluate((_electron, source) => {
         // Use main's built-in module access: serialized callbacks have neither
         // Vitest's SSR import helper nor a VM dynamic-import callback.

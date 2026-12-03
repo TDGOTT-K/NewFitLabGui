@@ -351,7 +351,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       if (mode === 'partial') {
         await expect(page.locator('[data-stat="cpu.used"]')).toHaveText(catalog['fit.unavailable'])
         await expect(page.locator('[data-stat="hp.shield"]')).toHaveText(catalog['fit.unavailable'])
-        await expect(page.locator('#ship-stats .notice')).toContainText('設定 {name} <b>$&')
+        await expect(page.locator('#ship-stats .notice')).toHaveText(t(locale, 'fit.issue', {
+          severity: catalog['fit.warning'], path: catalog['inspector.ship'], code: 'OPAQUE', message: '設定 {name} <b>$&',
+        }))
         await expect(page.locator('#ship-stats .notice b')).toHaveCount(0)
       }
       // A computed value alone cannot supply official unit metadata.

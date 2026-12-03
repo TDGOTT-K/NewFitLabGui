@@ -1,15 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
 import { MockEngineClient, UnavailableEngineClient, type EngineClient } from '../engine/client'
-import { evaluateInspector } from './inspector'
+import { evaluateInspector, formatFitIssue } from './inspector'
 import { emptyFitting, engineInput } from './fitting'
 import type { FitResult } from '../engine/types'
 import { HostClientError } from '../engine/host-contract'
 import { languages } from '../i18n/languages'
-import { renderMessage } from '../i18n/keyed/messages'
+import { renderMessage, t } from '../i18n/keyed/messages'
 import { stat } from './stats'
 
 const inspectorFixtureInput = () => engineInput(emptyFitting(fixture.fits[0]!.shipId))
+
+it.each(Object.keys(languages) as (keyof typeof languages)[])('localizes ship-scope diagnostics without rewriting Host fields in %s', locale => {
+  const issue = { severity: 'warning' as const, path: null, code: 'HOST_WARNING', message: '設定 {path} <b>$&' }
+  expect(formatFitIssue(locale, issue)).toBe(t(locale, 'fit.issue', {
+    severity: t(locale, 'fit.warning'), path: t(locale, 'inspector.ship'), code: issue.code, message: issue.message,
+  }))
+  const path = 'med:0/charge'
+  expect(formatFitIssue(locale, { ...issue, path, severity: 'error' })).toBe(t(locale, 'fit.issue', {
+    severity: t(locale, 'fit.error'), path, code: issue.code, message: issue.message,
+  }))
+})
 
 describe('inspector evaluation boundary', () => {
   it('uses the fixed empty fit and no-skill profile, not invented game attributes', () => {

@@ -1,4 +1,5 @@
-import { _electron, expect as ui } from '@playwright/test'
+import { expect as ui } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -29,7 +30,7 @@ it('real Host equipment menu cancels without calculation or persistence; install
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
       await createPersonalFit(page)
       await ui(page.locator('#engine-status')).toHaveText(t('zh-CN', 'fit.available'))

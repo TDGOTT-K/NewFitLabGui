@@ -1,13 +1,15 @@
-import { _electron, expect as browserExpect, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as browserExpect, type ElectronApplication, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { afterEach, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CHARACTER_KEY } from './model'
+import skillOrder from './skill-order.fixture.json'
 import { t } from '../i18n/keyed/messages'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
 import { createPersonalFit } from '../../../tests/helpers/create-personal-fit'
 import { decodeCatalogPage, unwrapHost } from '../engine/host-contract'
-import { decodeSkillPoints } from '../engine/catalog-decode'
+import { decodeSkillPoints, decodeTypeDescription } from '../engine/catalog-decode'
 import { assertContract } from '../engine/schema'
 import type { SkillPointRequest } from '../engine/catalog-contract'
 import { decodeSkillAdjustment, type SkillAdjustmentRequest } from '../engine/skill-adjustment'
@@ -15,18 +17,25 @@ import lock from '../../../tools/host-artifact-lock.json'
 
 type PointExchange = { params: SkillPointRequest; response: unknown }
 type AdjustmentExchange = { params: SkillAdjustmentRequest; response: unknown }
-type NativeObservation = { points: PointExchange[]; adjustments: AdjustmentExchange[]; unloadVetoes: number }
+type DescriptionRequest = { schemaVersion: 'type-description-v1'; typeId: number }
+type NativeObservation = {
+  points: PointExchange[]
+  adjustments: AdjustmentExchange[]
+  descriptions: { params: DescriptionRequest; response: unknown }[]
+  unloadVetoes: number
+}
 async function observe(app: ElectronApplication) {
   await app.evaluate(({ BrowserWindow }, source) => {
     const { createRequire } = process.getBuiltinModule('module')
     const { HostTransport } = createRequire(source)(source), original = HostTransport.prototype.request
-    const observation: NativeObservation = { points: [], adjustments: [], unloadVetoes: 0 }
+    const observation: NativeObservation = { points: [], adjustments: [], descriptions: [], unloadVetoes: 0 }
     ;(globalThis as unknown as { localSkillObservation: NativeObservation }).localSkillObservation = observation
-    HostTransport.prototype.request = async function (method: string, params: SkillPointRequest | SkillAdjustmentRequest) {
+    HostTransport.prototype.request = async function (method: string, params: SkillPointRequest | SkillAdjustmentRequest | DescriptionRequest) {
       const captured = structuredClone(params), response = await original.call(this, method, params)
       // Observe real responses unchanged; never replace a successful Host result.
       if (method === 'skills.projectPoints') observation.points.push({ params: captured as SkillPointRequest, response: structuredClone(response) })
       if (method === 'skills.adjustPrerequisites') observation.adjustments.push({ params: captured as SkillAdjustmentRequest, response: structuredClone(response) })
+      if (method === 'catalog.description') observation.descriptions.push({ params: captured as DescriptionRequest, response: structuredClone(response) })
       return response
     }
     BrowserWindow.getAllWindows()[0]!.webContents.on('will-prevent-unload', () => { observation.unloadVetoes++ })
@@ -68,7 +77,7 @@ it('real native local skill editing preserves exact comparison snapshots through
       // Playwright cannot auto-dismiss a native dialog that Chromium never shows.
       // Do not send CDP accept/dismiss or bypass the actual main-process veto.
       page.on('dialog', dialog => { nativeDialogs.push(dialog.type()) })
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await observe(app)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
@@ -76,6 +85,13 @@ it('real native local skill editing preserves exact comparison snapshots through
       await page.locator('a[href="#characters"]').first().click()
       await browserExpect(page.locator('#character-skills .source-note')).toHaveCount(0)
       await browserExpect(page.locator('#character-detail > .source-note')).toHaveText(t('en', 'characters.manualNotice'))
+      // Real reviewed Host, not the metadata replay used by browser tests. Sorting
+      // stays Chinese-canonical even while labels are displayed in English.
+      await page.locator('#skills-learned').uncheck()
+      await browserExpect(page.locator('[data-skill-type-id]')).toHaveCount(511)
+      expect(await page.locator('[data-skill-group="255"] [data-skill-type-id]').evaluateAll(rows =>
+        rows.map(row => Number(row.getAttribute('data-skill-type-id'))))).toEqual(skillOrder.gunneryOrder)
+      await page.locator('#skills-learned').check()
       await page.locator('#character-add').click()
       await page.getByRole('menuitem', { name: t('en', 'characters.newCustom'), exact: true }).click()
       await page.getByRole('textbox', { name: t('en', 'characters.name'), exact: true }).fill('Synthetic local level3')
@@ -118,6 +134,33 @@ it('real native local skill editing preserves exact comparison snapshots through
       await page.getByRole('button', { name: t('en', 'characters.clear'), exact: true }).click()
       await browserExpect(receipt).toHaveCount(0)
       await page.locator('#skill-search').fill('Gunnery')
+      const skillRow = page.locator('[data-skill-type-id="3300"].character-skill')
+      const beforeInspection = await skillRow.locator('.skill-level-box').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-pressed')))
+      const gunneryDescription = async () => (await observation(app)).descriptions.find(({ params }) => params.typeId === 3300)
+      await skillRow.locator('.character-skill-info').hover()
+      const tooltip = page.getByRole('tooltip')
+      await browserExpect(tooltip).toHaveAttribute('data-level', 'name')
+      // Earlier editor gestures can hover other skills. Gunnery's description
+      // must come from its own Host exchange, which hover may reuse from cache.
+      await browserExpect.poll(async () => Boolean(await gunneryDescription())).toBe(true)
+      const descriptionExchange = (await gunneryDescription())!
+      expect(descriptionExchange.params).toEqual({ schemaVersion: 'type-description-v1', typeId: 3300 })
+      const officialDescription = decodeTypeDescription(descriptionExchange.response)
+      expect(officialDescription).toMatchObject({ typeId: 3300, engineVersion: lock.engineVersion,
+        dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256 })
+      replies.push({ request: descriptionExchange.params, reply: descriptionExchange.response })
+      const text = officialDescription.description?.en
+      if (text !== undefined) await browserExpect(tooltip.locator('[data-description-state]')).toHaveText(text)
+      else await browserExpect(tooltip).toContainText(t('en', 'characters.skillInspectorUnavailable'))
+      await browserExpect(tooltip).toContainText(t('en', 'characters.skillInspectorNote'))
+      await page.screenshot({ path: join(evidence, 'skill-inspector-native-name.png') })
+      await skillRow.locator('.skill-level-box').nth(2).focus()
+      await browserExpect(tooltip).toHaveAttribute('data-level', '3')
+      await browserExpect(skillRow.locator('.skill-level-box').nth(2)).toHaveAttribute('aria-describedby', 'character-skill-inspector')
+      expect(await skillRow.locator('.skill-level-box').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-pressed')))).toEqual(beforeInspection)
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBeNull()
+      await page.screenshot({ path: join(evidence, 'skill-inspector-native-level.png') })
+      await page.keyboard.press('Escape'); await browserExpect(tooltip).toHaveCount(0)
       await page.locator('[data-skill-type-id="3300"] .skill-level-box').nth(2).click()
       await browserExpect(page.locator('#character-status')).toHaveText(t('en', 'characters.manualNotice'))
       // The adopted contract intentionally replaces the old always-unavailable
@@ -162,6 +205,11 @@ it('real native local skill editing preserves exact comparison snapshots through
       characterRaw = await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)
       person = JSON.parse(characterRaw!).characters[0]
       expect(person.profile).toEqual({ defaultLevel: 0, levels: { 3300: 3 } })
+      await skillRow.locator('.skill-level-box').nth(2).focus()
+      await browserExpect(skillRow.locator('.skill-level-box').nth(2)).toHaveAttribute('aria-disabled', 'true')
+      await browserExpect(tooltip).toHaveAttribute('data-level', '3')
+      expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(characterRaw)
+      await page.keyboard.press('Escape')
       await page.locator('a[href="#library"]').first().click()
       await createPersonalFit(page)
       await page.locator('#pilot').click(); await page.locator(`[data-pilot-id="${person.id}"]`).click()
@@ -180,7 +228,7 @@ it('real native local skill editing preserves exact comparison snapshots through
       expect(nativeDialogs.every(type => type === 'beforeunload')).toBe(true)
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await browserExpect(page.locator('#pilot')).toHaveAttribute('title', person.name)
       expect(await readback(page)).toEqual(saved)
       expect(await page.evaluate(key => localStorage.getItem(key), CHARACTER_KEY)).toBe(characterRaw)

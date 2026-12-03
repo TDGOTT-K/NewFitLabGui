@@ -1,4 +1,5 @@
-import { _electron, expect as ui } from '@playwright/test'
+import { expect as ui } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -38,7 +39,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.stack ?? error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       const exchanges = () => app.evaluate(() => (globalThis as unknown as {
         planAnalysisExchanges: { request: PlanAnalysisRequest; response: PlanAnalysis }[]
       }).planAnalysisExchanges)

@@ -1,8 +1,42 @@
-import { _electron, expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../helpers/fixture-electron'
 import { readFileSync } from 'node:fs'
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 type DesktopWindow = Window & { fitlabExternal: { open(destination: 'website' | 'email'): Promise<boolean> } }
+type LinkResult = boolean | 'reject'
+type DeferredLinkWindow = DesktopWindow & {
+  aboutLinkRequests: { destination: 'website' | 'email'; settle(result: LinkResult): void }[]
+}
+
+async function deferAboutLinks(page: Page) {
+  await page.evaluate(() => {
+    const fixture = window as unknown as DeferredLinkWindow
+    fixture.aboutLinkRequests = []
+    fixture.fitlabExternal = {
+      open: destination => new Promise<boolean>((resolve, reject) => {
+        fixture.aboutLinkRequests.push({
+          destination,
+          settle: result => result === 'reject' ? reject(new Error('synthetic private diagnostics')) : resolve(result),
+        })
+      }),
+    }
+    // This fixture exercises result ordering only. Prevent any real launch even if a link handler regresses.
+    window.addEventListener('click', event => {
+      if (event.target instanceof Element && event.target.closest('#flow-dialog a[href]')) event.preventDefault()
+    })
+  })
+  return {
+    destinations: () => page.evaluate(() => (window as unknown as DeferredLinkWindow).aboutLinkRequests.map(request => request.destination)),
+    settle: (index: number, result: LinkResult) => page.evaluate(async ({ index, result }) => {
+      const request = (window as unknown as DeferredLinkWindow).aboutLinkRequests[index]
+      if (!request) throw new Error('Expected a pending About link request')
+      request.settle(result)
+      // Allow the awaited result and the resulting Svelte render to settle before checking for no feedback.
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    }, { index, result }),
+  }
+}
 
 const address = 'TYDiRLFWukWdHpiZKQdGLoX7ivH2PFtPBS'
 
@@ -140,6 +174,100 @@ test('delegates only named destinations and keeps bridge errors inside the dialo
   await expect(page).toHaveURL(/#library$/)
 })
 
+for (const closeWith of ['Escape', 'button', 'Settings'] as const) {
+  test(`retires delayed About link feedback on ${closeWith} and preserves focus`, async ({ page }) => {
+    const links = await deferAboutLinks(page)
+    const about = page.getByRole('link', { name: '开发者介绍', exact: true })
+    const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+    const close = dialog.getByRole('button', { name: '关闭', exact: true })
+    const status = dialog.locator('#flow-error')
+    await about.click()
+    await dialog.getByRole('link', { name: /官网下载/ }).press('Enter')
+    expect(await links.destinations()).toEqual(['website'])
+    if (closeWith === 'button') await close.click()
+    else await page.keyboard.press('Escape')
+    await expect(about).toBeFocused()
+
+    if (closeWith === 'Settings') {
+      await page.getByRole('link', { name: '设置', exact: true }).click()
+      const settings = page.getByRole('dialog', { name: '设置', exact: true })
+      await expect(dialog).toHaveCount(0)
+      const settingsClose = settings.getByRole('button', { name: '关闭', exact: true })
+      await expect(settingsClose).toBeFocused()
+      await links.settle(0, 'reject')
+      await expect(settingsClose).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(settings).not.toBeVisible()
+    }
+    await about.press('Enter')
+    await expect(close).toBeFocused()
+    if (closeWith !== 'Settings') await links.settle(0, closeWith === 'Escape' ? false : 'reject')
+    await expect(status).toBeEmpty()
+    await expect(close).toBeFocused()
+    await expect(page).toHaveURL(/#library$/)
+  })
+}
+
+test('only the latest About link activation can publish feedback', async ({ page, context }) => {
+  const links = await deferAboutLinks(page)
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  const website = dialog.getByRole('link', { name: /官网下载/ })
+  const email = dialog.getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true })
+  const status = dialog.locator('#flow-error')
+
+  await website.click()
+  await email.press('Enter')
+  await links.settle(1, true)
+  await links.settle(0, 'reject')
+  await expect(status).toBeEmpty()
+  await expect(email).toBeFocused()
+
+  await website.click()
+  await email.press('Enter')
+  await links.settle(2, false)
+  await expect(status).toBeEmpty()
+  await links.settle(3, false)
+  await expect(status).toContainText('外部链接暂不可用')
+
+  await website.click()
+  await email.press('Enter')
+  await links.settle(5, 'reject')
+  await expect(status).toContainText('外部链接暂不可用')
+  await links.settle(4, true)
+  await expect(status).toContainText('外部链接暂不可用')
+  await expect(dialog).not.toContainText('synthetic private diagnostics')
+  await expect(email).toBeFocused()
+  expect(await links.destinations()).toEqual(['website', 'email', 'website', 'email', 'website', 'email'])
+  expect(context.pages()).toHaveLength(1)
+  await expect(page).toHaveURL(/#library$/)
+  await page.evaluate(async () => {
+    const path = '/src/lib/settings/language.svelte.ts'
+    const { language } = await import(/* @vite-ignore */ path)
+    language.set('en')
+  })
+  await expect(page.locator('#flow-error')).toHaveText('External links unavailable; open in the desktop app or copy the link manually.')
+  await expect(page.getByRole('dialog', { name: 'About the developer', exact: true })
+    .getByRole('link', { name: 'wzx2377951590@gmail.com', exact: true })).toBeFocused()
+})
+
+test('a replaced About link bridge cannot publish its former request failure', async ({ page }) => {
+  const links = await deferAboutLinks(page)
+  await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
+  const website = dialog.getByRole('link', { name: /官网下载/ })
+  const status = dialog.locator('#flow-error')
+  await website.click()
+  await page.evaluate(() => {
+    (window as unknown as DesktopWindow).fitlabExternal = { open: async () => false }
+  })
+  await links.settle(0, false)
+  await expect(status).toBeEmpty()
+  await expect(website).toBeFocused()
+  await website.press('Enter')
+  await expect(status).toContainText('外部链接暂不可用')
+})
+
 test('about and the unavailable game entry leave an unsaved character and storage untouched', async ({ page }) => {
   await page.getByRole('link', { name: '角色管理', exact: true }).click()
   await page.getByRole('button', { name: '新增角色或文件夹' }).click()
@@ -186,7 +314,7 @@ test('real sandboxed Electron preload opens only fixed shell links without rende
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aboutShellUrls: string[] }).aboutShellUrls))
       .toEqual(['https://imfishman.com/', 'mailto:wzx2377951590@gmail.com'])
     expect(await page.evaluate(() => (window as unknown as DesktopWindow).fitlabExternal.open('file:///C:/private' as 'website'))).toBe(false)
-    await expect(page).toHaveURL('http://127.0.0.1:5310/')
+    await expect(page).toHaveURL('http://127.0.0.1:5310/desktop.html')
     expect(app.windows()).toHaveLength(1)
     expect(await page.evaluate(() => ({ node: typeof (globalThis as Record<string, unknown>).require,
       process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })

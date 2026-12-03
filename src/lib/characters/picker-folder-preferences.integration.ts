@@ -1,4 +1,5 @@
-import { _electron, expect as ui, type Page } from '@playwright/test'
+import { expect as ui, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -34,7 +35,7 @@ it('native picker/Characters share folder preferences through fresh-main restart
     await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow()
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(false)
       await page.evaluate(({ key, library }) => localStorage.setItem(key, JSON.stringify(library)), { key: CHARACTER_KEY, library })
       // Load only the synthetic roster into the continuously mounted Characters consumer.
@@ -81,7 +82,7 @@ it('native picker/Characters share folder preferences through fresh-main restart
     await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow()
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       await ui(page.locator('#pilot')).toHaveAttribute('title', 'Synthetic Alpha')
       expect(await raw(page)).toBe(savedRoster); expect(disk()).toBe(savedBytes)
       await page.locator('#pilot').click()

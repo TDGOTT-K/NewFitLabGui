@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { _electron } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { afterEach, describe, expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
 import officialFixture from '../catalog/official-test-fixture.json'
@@ -12,10 +12,13 @@ import { exportV2, decodeFitCodes } from '../share/codec'
 import { emptyFitting } from '../workbench/fitting'
 import { HostEngineClient } from './client'
 import { HostCatalogAdapter } from '../catalog/host'
+import { HostCharacterSkillClient } from '../characters/adapter'
 import { readImplantSets, verifyImplantSet } from '../loadouts/implant-sets'
 import { ALL_FIVE, type FitInput } from './types'
 import type { HostBridge, HostReply } from './host-contract'
+import type { SkillAdjustment, SkillAdjustmentRequest } from './skill-adjustment'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../../../tests/helpers/owned-electron'
+import lock from '../../../tools/host-artifact-lock.json'
 
 const require = createRequire(import.meta.url)
 const { HostTransport, hostOptions } = require('../../../desktop/host-transport.cjs')
@@ -37,6 +40,7 @@ function connect() {
     evaluateFit: params => call('evaluateFit', params), engineInfo: () => call('engineInfo'),
     searchCatalog: params => call('searchCatalog', params), catalogType: params => call('catalogType', params),
     catalogCharges: params => call('catalogCharges', params),
+    adjustSkillPrerequisites: params => call('adjustSkillPrerequisites', params),
   }
   return { transport, bridge, starts: () => starts }
 }
@@ -46,6 +50,44 @@ afterEach(async () => {
 })
 
 describe('real NewFitlab fit-eval-v1 stdio', () => {
+  it('checks real Host I-IV comparison prerequisite receipts before roster writes', async () => {
+    const { bridge, starts } = connect()
+    const requests: SkillAdjustmentRequest[] = []
+    const request = bridge.adjustSkillPrerequisites!
+    const client = new HostCharacterSkillClient({ ...bridge, adjustSkillPrerequisites: params => {
+      requests.push(structuredClone(params))
+      return request(params)
+    } })
+    const catalog = await client.catalog()
+    if (catalog.status !== 'available') throw new Error('Pinned Host skill catalog unavailable')
+    expect(catalog.value.source).toBe('engine')
+    const roots = catalog.value.items.map(({ typeId }) => typeId)
+    expect(roots).toHaveLength(511)
+    expect(new Set(roots).size).toBe(roots.length)
+
+    // Read all four actual receipts before testing completeness. This probe never writes a roster.
+    const levels = [1, 2, 3, 4] as const
+    const receipts: { level: number; receipt: SkillAdjustment }[] = []
+    for (const level of levels) {
+      const result = await client.adjustPreset!(level)
+      if (result.status !== 'available' || !result.value.adjustment) throw new Error(`Missing prerequisite receipt for level ${level}`)
+      receipts.push({ level, receipt: result.value.adjustment })
+    }
+    expect(requests).toEqual(levels.map(defaultLevel => ({
+      schemaVersion: 'skill-prerequisites-v1', dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256,
+      typeIds: roots, profile: { defaultLevel, levels: {} },
+    })))
+    expect(starts()).toBe(1)
+    for (const { level, receipt } of receipts) {
+      expect(receipt, `Prerequisite receipt for level ${level}`).toMatchObject({
+        schemaVersion: 'skill-prerequisites-v1', semantics: 'raiseSelectedPrerequisites',
+        engineVersion: lock.engineVersion, dataBuild: lock.dataBuild, dataSourceSha256: lock.dataSourceSha256,
+        profile: { defaultLevel: level }, complete: true, unavailable: [],
+      })
+      expect(receipt.evaluatedTypeIds).toEqual(expect.arrayContaining(roots))
+    }
+  })
+
   it('verifies complete High-grade Snake membership and declared implant slots against the pinned Host', async () => {
     const { bridge } = connect()
     const catalog = new HostCatalogAdapter(bridge)
@@ -181,7 +223,17 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     env.FITLAB_GUI_DATA_ROOT = fixtureRoot
     await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async app => {
       const page = await app.firstWindow()
-      await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
+      const desktopUrl = page.url()
+      // Keep the packaged file-origin preferences of existing profiles.
+      // Probe the previous entry in this fresh synthetic profile, never real state.
+      await page.goto(new URL('index.html', desktopUrl).href)
+      await page.evaluate(() => localStorage.setItem('fitlab.theme', 'light'))
+      await page.goto(desktopUrl)
+      expect(await page.evaluate(() => localStorage.getItem('fitlab.theme'))).toBe('light')
+      await page.locator('html.light').waitFor()
+      await page.evaluate(() => localStorage.removeItem('fitlab.theme'))
+      await page.reload()
       await page.waitForLoadState('domcontentloaded')
       const result = await page.evaluate(async input => {
         const bridge = window.fitlabEngine!
@@ -217,7 +269,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async app => {
       const page = await app.firstWindow()
       await page.setViewportSize({ width: 1440, height: 900 })
-      await page.waitForURL('**/dist/index.html')
+      await page.waitForURL('**/dist/desktop.html')
       // Art is optional; deterministic offline review never changes/mocks the engine gate.
       await page.route('https://images.evetech.net/**', route => route.abort())
       const state = emptyFitting(fixture.fits[0]!.shipId)

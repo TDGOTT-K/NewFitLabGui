@@ -1,4 +1,5 @@
-import { _electron, expect as ui, type ElectronApplication } from '@playwright/test'
+import { expect as ui, type ElectronApplication } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -29,7 +30,7 @@ it('real Host rack ammo-only removal cancels without RPC/write, preserves module
       const page = await app.firstWindow(), errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       // Observe actual main requests/responses; never substitute a capability or result.
       await app.evaluate((_electron, source) => {
         const { createRequire } = process.getBuiltinModule('module')

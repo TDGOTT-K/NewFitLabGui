@@ -1,7 +1,8 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../helpers/fixture-electron'
 import { cleanupActiveOwnedElectron, runOwnedElectron } from '../helpers/owned-electron'
 import { renamePlan } from '../helpers/plan-name'
 import { t } from '../../src/lib/i18n/keyed/messages'
@@ -268,7 +269,7 @@ test('native synthetic plan session: document reload restores; Cancel retains; f
   let saved: string | null = null
   await runOwnedElectron(() => _electron.launch({ args: ['.'], env }), async (app, root) => {
     const page = await app.firstWindow(); await page.waitForURL(url => url.origin === new URL(baseURL!).origin)
-    await seed(page); await page.goto(new URL('/#library', baseURL).href); await page.reload()
+    await seed(page); await page.goto(new URL('/desktop.html#library', baseURL).href); await page.reload()
     await expect.poll(async () => (await drafts(page)).fitting.dirty).toBe(true)
     saved = await libraryBytes(page)
     await page.evaluate(() => { location.hash = '#characters' }); await catalog(page); await page.locator('#plans-tab').click()
@@ -276,6 +277,7 @@ test('native synthetic plan session: document reload restores; Cancel retains; f
     const previous = await page.evaluate(() => (window as unknown as { gui248Document: string }).gui248Document)
     await page.reload()
     expect(await page.evaluate(() => (window as unknown as { gui248Document: string }).gui248Document)).not.toBe(previous)
+    await expect(page.locator('#characters-page')).toBeVisible()
     expect((await drafts(page)).fitting.plan.name).toBe('Unsaved Fitting')
     const cache = await sessionBytes(page, 'fitting')
     const other = await sessionBytes(page, 'characters')

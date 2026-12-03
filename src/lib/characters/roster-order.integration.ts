@@ -1,4 +1,5 @@
-import { _electron, expect as browserExpect, type Page } from '@playwright/test'
+import { expect as browserExpect, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { afterEach, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -48,7 +49,7 @@ it('native same-folder before/after ordering survives fresh main restart with in
   }
   try {
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       await page.route('https://images.evetech.net/**', route => route.abort())
       await page.getByRole('link', { name: t('zh-CN', 'header.settings'), exact: true }).click()
       await page.locator('#settings-language').selectOption('en'); await page.keyboard.press('Escape')
@@ -98,7 +99,7 @@ it('native same-folder before/after ordering survives fresh main restart with in
       await page.screenshot({ path: join(evidence, 'reordered-before-main-close.png') })
     }, { onRecord: record => records.push(record) })
     await runOwnedElectron(launch, async app => {
-      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/)
+      const page = await app.firstWindow(); await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/)
       expect(await raw(page)).toBe(characterRaw); expect(await readback(page)).toEqual(saved)
       await page.locator('a[href="#characters"]').first().click()
       expect(await order(page)).toEqual([beta.id, alpha.id])

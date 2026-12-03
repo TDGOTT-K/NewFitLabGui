@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import fixture from '../../reference/fixture.json' with { type: 'json' }
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'Settings interactions target the new UI')
@@ -27,6 +28,165 @@ test('opens over the current page, traps focus and restores the opener on Escape
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(dialog).not.toBeVisible()
   await expect(settings).toBeFocused()
+})
+
+test('route navigation dismisses settings without reverting preferences or the unsaved fit', async ({ page }) => {
+  await page.locator('.library-row').click()
+  await page.getByRole('button', { name: '编辑装配名称', exact: true }).click()
+  const name = page.getByRole('textbox', { name: '装配名称', exact: true })
+  await name.fill('Independent settings route draft')
+  await name.press('Enter')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    // Browser-only metadata is retained automatically. A synthetic fitting edit
+    // creates the independent unsaved full draft without a Host or user save.
+    const next = workbench.snapshot()
+    next.fitting.cargo = [{ typeId: 34, count: 1 }]
+    workbench.commit(next, { key: 'fitting.initial', params: {} })
+  })
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.locator('#settings-language').selectOption('en')
+  await page.locator('#settings-theme').selectOption('light')
+  const dialog = page.locator('#flow-dialog')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.fit, fitting: workbench.fitting,
+      past: workbench.past, future: workbench.future, dirty: workbench.dirty, revision: workbench.revision,
+      inputVersion: workbench.computation.inputVersion,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot()
+  expect(before.dirty).toBe(true)
+  expect(before.local).toContainEqual(['fitlab-language', 'en'])
+  expect(before.local).toContainEqual(['fitlab.theme', 'light'])
+  await page.goBack() // Browser navigation remains possible while the modal is open.
+  await expect(page).toHaveURL(/#library$/)
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('html')).toHaveClass(/light/)
+  expect(await snapshot()).toEqual(before)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('#settings-language')).toHaveValue('en')
+  await expect(page.locator('#settings-theme')).toHaveValue('light')
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeFocused()
+  expect(await snapshot()).toEqual(before)
+})
+
+for (const reopen of [false, true]) {
+  test(`route dismissal leaves focus with ${reopen ? 'a reopened Settings session' : 'the destination'}`, async ({ page }) => {
+    await page.getByRole('link', { name: '设置', exact: true }).click()
+    const retainedFocus = await page.evaluate(reopen => new Promise<boolean>(resolve => {
+      const dialog = document.querySelector<HTMLDialogElement>('#flow-dialog')!
+      const destination = document.querySelector<HTMLAnchorElement>('header a[href="#sandbox"]:not([aria-haspopup])')!
+      const settings = document.querySelector<HTMLAnchorElement>('header a[aria-haspopup="dialog"]')!
+      const theme = document.querySelector<HTMLSelectElement>('#settings-theme')!
+      dialog.addEventListener('close', () => {
+        resolve(document.activeElement === (reopen ? theme : destination) && dialog.open === reopen)
+      }, { once: true })
+      // Native close restores the opener synchronously. Hand focus to the next
+      // action before its queued close notification reaches the component.
+      window.addEventListener('hashchange', () => {
+        if (reopen) {
+          settings.focus()
+          dialog.addEventListener('focusin', () => theme.focus(), { once: true })
+          settings.click()
+        } else destination.focus()
+      }, { once: true })
+      location.hash = '#sandbox'
+    }), reopen)
+    expect(retainedFocus).toBe(true)
+    await expect(page).toHaveURL(/#sandbox$/)
+    if (reopen) {
+      await page.keyboard.press('Escape')
+      await expect(page.locator('#flow-dialog')).not.toBeVisible()
+      await expect(page.getByRole('link', { name: '设置', exact: true })).toBeFocused()
+    }
+    // Later route changes while Settings is closed cannot reuse an old opener.
+    await page.locator('header a[href="#sandbox"]:not([aria-haspopup])').focus()
+    await page.evaluate(() => { location.hash = '#library' })
+    await expect(page).toHaveURL(/#library$/)
+    await expect(page.locator('header a[href="#sandbox"]:not([aria-haspopup])')).toBeFocused()
+  })
+}
+
+test('settings route dismissal preserves personal history until explicit Save', async ({ page }) => {
+  await page.addInitScript(hullTypeId => {
+    const first = { id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Synthetic settings fit',
+      notes: '', tags: [] as string[], characterName: '', request: { schemaVersion: 'fit-eval-v1', hullTypeId,
+        modules: [], drones: [], cargo: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } } }
+    let library = { version: 1, fits: [first], selectedId: first.id }
+    const harness = window as unknown as { settingsRouteSaves: unknown[]; fitlabPersonalFits: unknown }
+    harness.settingsRouteSaves = []
+    // Isolated synthetic persistence only; never reads a real save or Host.
+    harness.fitlabPersonalFits = {
+      list: async () => ({ ok: true, library: structuredClone(library) }),
+      select: async (id: string) => { library.selectedId = id; return { ok: true, library: structuredClone(library) } },
+      save: async (fit: typeof first) => {
+        harness.settingsRouteSaves.push(structuredClone(fit))
+        library = { version: 1, fits: [structuredClone(fit)], selectedId: fit.id }
+        return { ok: true, library: structuredClone(library) }
+      },
+      delete: async () => ({ ok: false, code: 'LIBRARY_NOT_FOUND' }),
+    }
+  }, fixture.fits[0]!.shipId)
+  await page.reload()
+  await expect(page.locator('#editor-page h1')).toHaveText('Synthetic settings fit')
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const next = workbench.snapshot()
+    next.metadata.name = 'Unsaved settings fit'
+    next.fitting.cargo = [{ typeId: 34, count: 1 }]
+    workbench.commit(next, { key: 'fitting.initial', params: {} })
+    const future = workbench.snapshot()
+    future.metadata.notes = 'Retained redo entry'
+    workbench.commit(future, { key: 'fitting.initial', params: {} })
+    workbench.undo()
+  })
+  await page.getByRole('link', { name: '设置', exact: true }).click()
+  await page.locator('#settings-language').selectOption('en')
+  await page.locator('#settings-theme').selectOption('light')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const libraryPath = '/src/lib/library/personal.svelte.ts'
+    const { personalLibrary } = await import(/* @vite-ignore */ libraryPath)
+    return JSON.parse(JSON.stringify({ current: workbench.snapshot(), past: workbench.past, future: workbench.future,
+      dirty: workbench.dirty, revision: workbench.revision, inputVersion: workbench.computation.inputVersion,
+      fits: personalLibrary.fits, selectedId: personalLibrary.selectedId,
+      saves: (window as unknown as { settingsRouteSaves: unknown[] }).settingsRouteSaves,
+      local: Object.entries(localStorage), session: Object.entries(sessionStorage) }))
+  })
+  const before = await snapshot()
+  expect(before.dirty).toBe(true)
+  expect(before.past).toHaveLength(1)
+  expect(before.future).toHaveLength(1)
+  expect(before.saves).toEqual([])
+  await page.evaluate(() => { location.hash = '#sandbox' })
+  await expect(page.locator('#flow-dialog')).not.toBeVisible()
+  await expect(page).toHaveURL(/#sandbox$/)
+  expect(await snapshot()).toEqual(before)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page.locator('#settings-language')).toHaveValue('en')
+  await expect(page.locator('#settings-theme')).toHaveValue('light')
+  await page.keyboard.press('Escape')
+  expect(await snapshot()).toEqual(before)
+  await page.evaluate(() => { location.hash = '#fitting' })
+  await expect(page.locator('#editor-page h1')).toHaveText('Unsaved settings fit')
+  expect(await snapshot()).toEqual(before)
+  await page.locator('#save-fit').click()
+  await expect.poll(async () => (await snapshot()).dirty).toBe(false)
+  const after = await snapshot()
+  expect(after.saves).toHaveLength(1)
+  expect(after.fits[0]).toMatchObject({ name: 'Unsaved settings fit', notes: '',
+    request: { cargo: [{ typeId: 34, quantity: 1 }] } })
+  expect(after.current).toEqual(before.current)
+  expect(after.past).toEqual(before.past)
+  expect(after.future).toEqual(before.future)
 })
 
 test('theme selector and header share a persisted preference in both directions', async ({ page }) => {
@@ -111,8 +271,13 @@ test('system locale applies to the shell and switching uses the existing languag
 
 test('backend actions remain disabled without network, private reads or storage writes', async ({ page }) => {
   const requests: string[] = []
+  const rendererOrigin = new URL(page.url()).origin
   page.on('request', request => {
-    if (/\/api\/(storage|version|updates?)|announcements|feed\.json/.test(request.url())) requests.push(request.url())
+    const url = new URL(request.url())
+    // Vite serves the renderer's static announcement helpers on reload.
+    if (request.resourceType() === 'script' && url.origin === rendererOrigin &&
+        url.pathname === '/src/lib/providers/announcements.ts') return
+    if (/\/api\/(storage|version|updates?)|announcements|feed\.json/.test(url.href)) requests.push(url.href)
   })
   await page.addInitScript(() => {
     const reads: string[] = [], writes: string[] = []

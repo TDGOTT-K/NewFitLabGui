@@ -50,6 +50,27 @@ export interface MessageParams {
   'accounts.sync': Record<string, never>
   'accounts.timeout': Record<string, never>
   'accounts.title': Record<string, never>
+  'avatars.chooseImage': Record<string, never>
+  'avatars.combat': Record<string, never>
+  'avatars.command': Record<string, never>
+  'avatars.corrupt': Record<string, never>
+  'avatars.customImage': Record<string, never>
+  'avatars.explore': Record<string, never>
+  'avatars.haul': Record<string, never>
+  'avatars.imageTooLarge': Record<string, never>
+  'avatars.imageUnreadable': Record<string, never>
+  'avatars.industry': Record<string, never>
+  'avatars.level': { level: string | number }
+  'avatars.mining': Record<string, never>
+  'avatars.processingImage': Record<string, never>
+  'avatars.repair': Record<string, never>
+  'avatars.restoreDefault': Record<string, never>
+  'avatars.saveFailed': Record<string, never>
+  'avatars.science': Record<string, never>
+  'avatars.shield': Record<string, never>
+  'avatars.title': Record<string, never>
+  'avatars.trade': Record<string, never>
+  'avatars.unavailable': Record<string, never>
   'catalog.abyssEntry': Record<string, never>
   'catalog.abyssHint': Record<string, never>
   'catalog.abyssUnavailable': Record<string, never>
@@ -134,6 +155,16 @@ export interface MessageParams {
   'characters.clear': Record<string, never>
   'characters.clipboardEmpty': Record<string, never>
   'characters.clipboardInvalid': Record<string, never>
+  'characters.clipboardReadFailed': Record<string, never>
+  'characters.closeSkillDetails': Record<string, never>
+  'characters.comparisonConfirm': Record<string, never>
+  'characters.comparisonCreate': Record<string, never>
+  'characters.comparisonCreated': Record<string, never>
+  'characters.comparisonDirty': Record<string, never>
+  'characters.comparisonName': { level: string | number }
+  'characters.comparisonPrompt': Record<string, never>
+  'characters.comparisonUnavailable': Record<string, never>
+  'characters.comparisonWriteFailed': { count: string | number }
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
@@ -147,6 +178,7 @@ export interface MessageParams {
   'characters.defaultFolder': Record<string, never>
   'characters.delete': Record<string, never>
   'characters.deleteFolder': Record<string, never>
+  'characters.deleteFolderAndUngroup': Record<string, never>
   'characters.deleteFolderPrompt': Record<string, never>
   'characters.deletePrompt': { name: string | number }
   'characters.deleted': Record<string, never>
@@ -160,6 +192,7 @@ export interface MessageParams {
   'characters.empty': Record<string, never>
   'characters.endEdit': Record<string, never>
   'characters.folderName': Record<string, never>
+  'characters.folderPaste': Record<string, never>
   'characters.groupCount': { count: number }
   'characters.groupPoints': { points: string | number }
   'characters.import': Record<string, never>
@@ -183,15 +216,19 @@ export interface MessageParams {
   'characters.name': Record<string, never>
   'characters.newCustom': Record<string, never>
   'characters.newFolder': Record<string, never>
+  'characters.newHere': Record<string, never>
   'characters.newTitle': Record<string, never>
   'characters.none': Record<string, never>
-  'characters.pasteReady': Record<string, never>
+  'characters.pasted': { name: string | number }
   'characters.planLibrary': Record<string, never>
   'characters.planUngrouped': Record<string, never>
   'characters.plansBoundary': Record<string, never>
   'characters.plansCatalogUnavailable': Record<string, never>
   'characters.plansUnavailable': Record<string, never>
+  'characters.pointsFailed': Record<string, never>
   'characters.pointsHint': Record<string, never>
+  'characters.pointsLoading': Record<string, never>
+  'characters.pointsUnavailable': Record<string, never>
   'characters.prerequisiteMode': Record<string, never>
   'characters.prerequisiteRaise': { from: string | number; name: string | number; to: string | number }
   'characters.prerequisiteReceipt': { raised: string | number; unavailable: string | number }
@@ -212,7 +249,19 @@ export interface MessageParams {
   'characters.searchRoster': Record<string, never>
   'characters.searchSkills': Record<string, never>
   'characters.selectionFailed': Record<string, never>
+  'characters.sessionFailed': Record<string, never>
+  'characters.sessionRestored': Record<string, never>
   'characters.shortcuts': Record<string, never>
+  'characters.skillDetailsAbsent': Record<string, never>
+  'characters.skillDetailsFailed': Record<string, never>
+  'characters.skillDetailsLoading': Record<string, never>
+  'characters.skillDetailsNote': Record<string, never>
+  'characters.skillInspectorFailed': Record<string, never>
+  'characters.skillInspectorLevel': { level: string | number; name: string | number }
+  'characters.skillInspectorLoading': Record<string, never>
+  'characters.skillInspectorName': { name: string | number }
+  'characters.skillInspectorNote': Record<string, never>
+  'characters.skillInspectorUnavailable': Record<string, never>
   'characters.skillsTab': Record<string, never>
   'characters.skillsUnavailable': Record<string, never>
   'characters.sourceNote': Record<string, never>
@@ -500,6 +549,10 @@ export interface MessageParams {
   'loadouts.applied': Record<string, never>
   'loadouts.apply': Record<string, never>
   'loadouts.basicBoundary': Record<string, never>
+  'loadouts.benefitsShort': Record<string, never>
+  'loadouts.benefitsSummary': Record<string, never>
+  'loadouts.benefitsTitle': Record<string, never>
+  'loadouts.benefitsUnavailable': Record<string, never>
   'loadouts.booster': Record<string, never>
   'loadouts.calculationPilot': Record<string, never>
   'loadouts.chooseKind': { kind: string | number }
@@ -514,6 +567,7 @@ export interface MessageParams {
   'loadouts.clipboardUnavailable': Record<string, never>
   'loadouts.clipboardUnsaved': Record<string, never>
   'loadouts.clipboardWriteFailed': Record<string, never>
+  'loadouts.collapseBenefits': Record<string, never>
   'loadouts.conflict': Record<string, never>
   'loadouts.copyUnavailable': Record<string, never>
   'loadouts.copyUnsaved': Record<string, never>
@@ -540,6 +594,7 @@ export interface MessageParams {
   'loadouts.empty': Record<string, never>
   'loadouts.emptyFolder': Record<string, never>
   'loadouts.evaluationFailed': Record<string, never>
+  'loadouts.expandBenefits': Record<string, never>
   'loadouts.folderActions': Record<string, never>
   'loadouts.folderInvalid': Record<string, never>
   'loadouts.folderWriteFailed': Record<string, never>
@@ -561,6 +616,8 @@ export interface MessageParams {
   'loadouts.noMatchingPlans': Record<string, never>
   'loadouts.pilotChanged': Record<string, never>
   'loadouts.remove': { typeId: string | number }
+  'loadouts.resetBenefitPanelSize': Record<string, never>
+  'loadouts.resizeBenefitPanel': Record<string, never>
   'loadouts.resizeBrowser': Record<string, never>
   'loadouts.resizeLibrary': Record<string, never>
   'loadouts.restorePrompt': { name: string | number }
@@ -741,19 +798,34 @@ export interface MessageParams {
   'sandbox.type': Record<string, never>
   'sandbox.view': Record<string, never>
   'sandbox.viewFixture': Record<string, never>
+  'settings.announcements.acknowledge': Record<string, never>
+  'settings.announcements.close': Record<string, never>
+  'settings.announcements.count': { total: string | number; unread: string | number }
   'settings.announcements.disconnected': Record<string, never>
+  'settings.announcements.empty': Record<string, never>
+  'settings.announcements.invalid': Record<string, never>
+  'settings.announcements.loading': Record<string, never>
+  'settings.announcements.readFailed': Record<string, never>
   'settings.announcements.title': Record<string, never>
+  'settings.announcements.total': { total: string | number }
   'settings.announcements.unavailable': Record<string, never>
+  'settings.announcements.updateUnavailable': Record<string, never>
   'settings.announcements.view': Record<string, never>
   'settings.close': Record<string, never>
   'settings.dark': Record<string, never>
   'settings.language': Record<string, never>
   'settings.languageSummary': { count: number; name: string | number }
   'settings.light': Record<string, never>
+  'settings.storage.available': Record<string, never>
   'settings.storage.choose': Record<string, never>
+  'settings.storage.loading': Record<string, never>
   'settings.storage.migrate': Record<string, never>
   'settings.storage.note': Record<string, never>
   'settings.storage.open': Record<string, never>
+  'settings.storage.openAccepted': Record<string, never>
+  'settings.storage.openFailed': Record<string, never>
+  'settings.storage.opening': Record<string, never>
+  'settings.storage.readFailed': Record<string, never>
   'settings.storage.title': Record<string, never>
   'settings.storage.unavailable': Record<string, never>
   'settings.theme': Record<string, never>
@@ -872,6 +944,9 @@ export interface MessageParams {
   'slots.title': Record<string, never>
   'slots.unplacedState': { path: string | number; state: string | number }
   'slots.usedSlots': Record<string, never>
+  'startup.applicationFailed': Record<string, never>
+  'startup.applicationLoading': Record<string, never>
+  'startup.reload': Record<string, never>
   'window.browserClose': Record<string, never>
   'window.browserMaximize': Record<string, never>
   'window.browserMinimize': Record<string, never>
