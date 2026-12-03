@@ -157,6 +157,14 @@ export interface MessageParams {
   'characters.clipboardInvalid': Record<string, never>
   'characters.clipboardReadFailed': Record<string, never>
   'characters.closeSkillDetails': Record<string, never>
+  'characters.comparisonConfirm': Record<string, never>
+  'characters.comparisonCreate': Record<string, never>
+  'characters.comparisonCreated': Record<string, never>
+  'characters.comparisonDirty': Record<string, never>
+  'characters.comparisonName': { level: string | number }
+  'characters.comparisonPrompt': Record<string, never>
+  'characters.comparisonUnavailable': Record<string, never>
+  'characters.comparisonWriteFailed': { count: string | number }
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
@@ -763,9 +771,18 @@ export interface MessageParams {
   'sandbox.type': Record<string, never>
   'sandbox.view': Record<string, never>
   'sandbox.viewFixture': Record<string, never>
+  'settings.announcements.acknowledge': Record<string, never>
+  'settings.announcements.close': Record<string, never>
+  'settings.announcements.count': { total: string | number; unread: string | number }
   'settings.announcements.disconnected': Record<string, never>
+  'settings.announcements.empty': Record<string, never>
+  'settings.announcements.invalid': Record<string, never>
+  'settings.announcements.loading': Record<string, never>
+  'settings.announcements.readFailed': Record<string, never>
   'settings.announcements.title': Record<string, never>
+  'settings.announcements.total': { total: string | number }
   'settings.announcements.unavailable': Record<string, never>
+  'settings.announcements.updateUnavailable': Record<string, never>
   'settings.announcements.view': Record<string, never>
   'settings.close': Record<string, never>
   'settings.dark': Record<string, never>

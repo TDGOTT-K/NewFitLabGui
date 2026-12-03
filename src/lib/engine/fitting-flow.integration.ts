@@ -1,4 +1,5 @@
-import { _electron, expect as browserExpect, type Page } from '@playwright/test'
+import { expect as browserExpect, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
