@@ -1,7 +1,8 @@
-import { _electron, expect as ui } from '@playwright/test'
+import { expect as ui } from '@playwright/test'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { fixtureElectron } from '../../../tests/helpers/fixture-electron'
 import { hiddenElectronPng } from '../../../tests/helpers/hidden-electron-png'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
 import type { BoosterRollRequest, BoosterRolled, BoosterVerification, BoosterVerifyRequest } from '../engine/booster-plan-roll'
@@ -10,7 +11,7 @@ import { LOADOUT_KEY, type LoadoutLibrary } from './model'
 
 afterEach(cleanupActiveOwnedElectron)
 
-it('rolls and replays with the real Host in both plan editors, preserving save and fit ownership', async () => {
+it('rolls and replays with the real Host in both plan editors, preserving the saved receipt across desktop restart', async () => {
   const output = resolve('output')
   await mkdir(output, { recursive: true })
   const directory = await mkdtemp(join(output, 'plan-booster-native-'))
@@ -22,7 +23,7 @@ it('rolls and replays with the real Host in both plan editors, preserving save a
   type Exchange =
     | { method: 'plan.rollBoosters'; request: BoosterRollRequest; response: BoosterRolled }
     | { method: 'plan.verifyBoosterReceipt'; request: BoosterVerifyRequest; response: BoosterVerification }
-  const evidence: { records: TeardownRecord[]; exchanges?: Exchange[]; error?: string } = { records }
+  const evidence: { records: TeardownRecord[]; exchanges?: Exchange[]; reopenedExchanges?: Exchange[]; error?: string } = { records }
   const pilot = { name: 'Synthetic roll snapshot', profile: { defaultLevel: 0, levels: { 3300: 0, 3405: 1, 3411: 2, 25530: 5 } } }
   const target = { kind: 'booster', slot: 1, typeId: 9950 } as const
   const other = { kind: 'booster', slot: 2, typeId: 15466, enabledSideEffects: [2736] } as const
@@ -35,13 +36,15 @@ it('rolls and replays with the real Host in both plan editors, preserving save a
     { id: 'native-legacy', name: 'Synthetic legacy plan', items: [] },
   ] }
   const raw = JSON.stringify(library)
+  const launch = () => fixtureElectron.launch({ args: [resolve('tests/fixtures/quiet-desktop.cjs')], env })
+  const teardown = { onRecord: (record: TeardownRecord) => records.push(record) }
   try {
-    await runOwnedElectron(() => _electron.launch({ args: [resolve('tests/fixtures/quiet-desktop.cjs')], env }), async app => {
+    const { committed, receipt, reopenedItems } = await runOwnedElectron(launch, async app => {
       const page = await app.firstWindow()
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.stack ?? error.message))
       await page.route('https://images.evetech.net/**', route => route.abort())
-      await page.waitForURL(/\/dist\/index\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
       await page.evaluate(({ key, raw }) => {
         localStorage.setItem('fitlab-language', 'en')
         localStorage.setItem(key, raw)
@@ -73,13 +76,20 @@ it('rolls and replays with the real Host in both plan editors, preserving save a
       await ui(roll.getByRole('status')).toContainText(t('en', 'loadouts.rollReplayVerified'))
       await ui(roll.getByRole('status')).toContainText(t('en', 'loadouts.rollMatches'))
       await ui(dialog.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true })).toBeDisabled()
+      await ui(dialog.getByText(t('en', 'loadouts.effectsFittingUnsupported'), { exact: true })).toBeVisible()
       expect(await fitCount()).toBe(before)
       await dialog.getByRole('button', { name: t('en', 'characters.save'), exact: true }).click()
       await ui(dialog.locator('.plan-action-status')).toHaveText(t('en', 'loadouts.saved'))
-      const committed = (await saved())!
+      const committed = await saved()
+      if (!committed) throw new Error('Missing saved plan library')
       const plans = (JSON.parse(committed) as LoadoutLibrary).plans
-      expect(plans[0]?.boosterReceipt).toEqual(first.response.receipt)
-      expect(plans[0]?.pilot).toEqual(pilot)
+      const savedPlan = plans[0]!
+      expect(savedPlan.boosterReceipt).toEqual(first.response.receipt)
+      expect(savedPlan.pilot).toEqual(pilot)
+      const reopenedItems = first.response.resultPlan.items.map(({ enabledSideEffects, ...item }) =>
+        enabledSideEffects?.length ? { ...item, enabledSideEffects: [...enabledSideEffects].sort((a, b) => a - b) } : item)
+      expect(savedPlan.items).toEqual(expect.arrayContaining(reopenedItems))
+      expect(savedPlan.items).toHaveLength(reopenedItems.length)
       expect(plans.slice(1)).toEqual(library.plans.slice(1))
       await dialog.getByRole('combobox', { name: t('en', 'loadouts.calculationPilot') }).selectOption('untrained')
       await ui(roll.getByRole('status')).not.toContainText(t('en', 'loadouts.rollMatches'))
@@ -127,9 +137,48 @@ it('rolls and replays with the real Host in both plan editors, preserving save a
       await ui(quit).toContainText('Synthetic other plan')
       await discard.click()
       await closed
-    }, { onRecord: record => records.push(record) })
-    expect(records).toHaveLength(1)
-    expect(records[0]).toMatchObject({ forced: false, exitObserved: true, exitCode: 0, cleanupErrors: [] })
+      return { committed, receipt: first.response.receipt, reopenedItems }
+    }, teardown)
+
+    await runOwnedElectron(launch, async app => {
+      const page = await app.firstWindow()
+      await page.route('https://images.evetech.net/**', route => route.abort())
+      await page.waitForURL(/\/dist\/desktop\.html(?:#.*)?$/, { waitUntil: 'domcontentloaded' })
+      const saved = () => page.evaluate(key => localStorage.getItem(key), LOADOUT_KEY)
+      expect(await saved()).toBe(committed)
+      await page.locator('.library-row').first().click()
+      await ui(page.locator('#engine-status')).toHaveText(t('en', 'fit.available'))
+      const fitCount = () => app.evaluate(() => (globalThis as unknown as { pilotExchanges: unknown[] }).pilotExchanges.length)
+      const before = await fitCount()
+      await page.locator('#implant-config').click()
+      await page.locator('#plan-picker .loadout-manage').click()
+      const dialog = page.locator('.loadout-dialog')
+      await ui(dialog.locator('.plan-name-row h2')).toHaveText('Synthetic roll plan')
+      const roll = dialog.getByRole('region', { name: t('en', 'loadouts.rollHeading') })
+      await roll.getByRole('button', { name: t('en', 'loadouts.rollVerify'), exact: true }).click()
+      await ui(roll.getByRole('status')).toContainText(t('en', 'loadouts.rollReplayVerified'))
+      await ui(roll.getByRole('status')).toContainText(t('en', 'loadouts.rollMatches'))
+      evidence.reopenedExchanges = await app.evaluate(() => (globalThis as unknown as { boosterRollExchanges: Exchange[] }).boosterRollExchanges)
+      expect(evidence.reopenedExchanges).toHaveLength(1)
+      expect(evidence.reopenedExchanges[0]).toMatchObject({
+        method: 'plan.verifyBoosterReceipt',
+        request: { receipt, currentPlan: { profile: pilot.profile, items: expect.arrayContaining(reopenedItems) } },
+        response: { receiptHash: receipt.receiptHash, status: 'verified', currentPlanMatch: 'matches' },
+      })
+      // The untouched second booster keeps an explicit effect, regardless of
+      // the first booster's stochastic outcome. Neither effect is fit input.
+      await ui(dialog.getByRole('button', { name: t('en', 'loadouts.apply'), exact: true })).toBeDisabled()
+      await ui(dialog.getByText(t('en', 'loadouts.effectsFittingUnsupported'), { exact: true })).toBeVisible()
+      expect(await fitCount()).toBe(before)
+      expect(await saved()).toBe(committed)
+      const closed = app.waitForEvent('close')
+      await page.locator('.window-close').click()
+      await closed
+    }, teardown)
+    expect(records).toHaveLength(2)
+    for (const record of records) {
+      expect(record).toMatchObject({ forced: false, exitObserved: true, exitCode: 0, cleanupErrors: [] })
+    }
   } catch (error) { evidence.error = String(error); throw error }
   finally {
     await cleanupActiveOwnedElectron()

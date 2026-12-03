@@ -539,7 +539,8 @@
         adjustment = result.value.adjustment ?? null
         status = result.value.notice ?? ({ key: 'characters.unsaved', params: {} } satisfies Message)
         cacheDraft()
-      } else status = result.status === 'unavailable' ? result.reason : invalid
+      } else if (result.status === 'unavailable') status = result.reason
+      else status = invalid
     } catch {
       if (currentEdit()) status = failed
     } finally {
@@ -664,9 +665,13 @@
     if (hidden || view !== 'skills' || busy || dialog?.open || (target && !ownsFolder(target))) return
     const value = decodeCharacterClipboard(text, clipboardSkillIds)
     if (value.status !== 'valid') {
-      status = value.status === 'catalog-unavailable' ? catalogNotice ?? SKILLS_UNAVAILABLE
-        : value.status === 'empty' ? { key: 'characters.clipboardEmpty', params: {} } satisfies Message
+      if (value.status === 'catalog-unavailable') {
+        if (catalogNotice) status = catalogNotice
+        else status = SKILLS_UNAVAILABLE
+      } else {
+        status = value.status === 'empty' ? { key: 'characters.clipboardEmpty', params: {} } satisfies Message
           : { key: 'characters.clipboardInvalid', params: {} } satisfies Message
+      }
       return
     }
     if (storageProblem) { status = { key: 'characters.storageFailed', params: {} } satisfies Message; return }

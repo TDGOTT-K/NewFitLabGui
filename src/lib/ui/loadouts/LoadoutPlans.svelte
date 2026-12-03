@@ -176,8 +176,8 @@
   let layoutProblem = $state<Message | null>(null)
   // Document-local expansion only; search never overwrites it or storage.
   let openFolders = $state<string[]>([''])
-  const invalidFolderName: Message = { key: 'loadouts.folderInvalid', params: {} }
-  const folderWriteFailed: Message = { key: 'loadouts.folderWriteFailed', params: {} }
+  const invalidFolderName = { key: 'loadouts.folderInvalid', params: {} } satisfies Message
+  const folderWriteFailed = { key: 'loadouts.folderWriteFailed', params: {} } satisfies Message
   let folderNotice = $state<Message | null>(null)
   let folderEdit = $state.raw<{ command: PlanFolderCommand; expected: PlanFolderEdit; anchor: string; initial: string } | null>(null)
   let folderInput = $state<HTMLInputElement>()
@@ -559,7 +559,7 @@
   })
   $effect(() => {
     const target = rowContext
-    if (!active || editor.busy || blocked || (target && !library.plans.some(plan =>
+    if (!active || editor.busy || !!blocked || (target && !library.plans.some(plan =>
       plan.id === target.id && JSON.stringify(plan) === target.source))) closeRowMenu(false)
   })
   $effect(() => {
@@ -573,7 +573,7 @@
     void editor.baseRevision
     if (active) untrack(() => {
       refreshLayout()
-      if (dirty || editor.busy || blocked) return
+      if (dirty || editor.busy || !!blocked) return
       const read = readPlans(storage)
       if (read.status === 'ok') refresh(read.data)
       else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
@@ -702,7 +702,7 @@
   }
   function openRowMenu(event: MouseEvent | KeyboardEvent, plan: LoadoutPlan) {
     event.preventDefault(); event.stopPropagation()
-    if (!clipboardScope(event.target) || blocked) return
+    if (!clipboardScope(event.target) || !!blocked) return
     closeActions(false)
     const origin = event.currentTarget as HTMLButtonElement, bounds = origin.getBoundingClientRect()
     rowContext = { id: plan.id, source: JSON.stringify(plan),
@@ -740,11 +740,11 @@
     const serialized = JSON.stringify(requested)
     const baseline = editor.baseline, revision = editor.baseRevision, version = JSON.stringify(editor.sourceVersion)
     closeRowMenu(false)
-    if (!target || !active || editor.busy || blocked || confirmDialog?.open) return
+    if (!target || !active || editor.busy || !!blocked || confirmDialog?.open) return
     if (!await guard()) { focusRow(target); return }
     // Consent belongs to this owner and exact draft, not a later native-close,
     // route, or other editor operation. No shared saved records are modified.
-    if (!mounted || !active || editor !== owner || editor.busy || blocked || location.hash !== target.route ||
+    if (!mounted || !active || editor !== owner || editor.busy || !!blocked || location.hash !== target.route ||
       !target.origin.isConnected || !target.origin.getClientRects().length || editor.plan !== requested ||
       JSON.stringify(editor.plan) !== serialized || editor.baseline !== baseline || editor.baseRevision !== revision ||
       JSON.stringify(editor.sourceVersion) !== version) return
@@ -781,7 +781,7 @@
     return planClipboardScope(folderLibrary, target, active, editor.busy)
   }
   function copyEvent(event: ClipboardEvent) {
-    if (!clipboardScope(event.target) || clipboardBusy || blocked || !event.clipboardData || !editor.plan) return
+    if (!clipboardScope(event.target) || clipboardBusy || !!blocked || !event.clipboardData || !editor.plan) return
     const raw = encodePlanClipboard($state.snapshot(editor.plan))
     if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; return }
     try {
@@ -792,7 +792,7 @@
   }
   function pasteEvent(event: ClipboardEvent) {
     const origin = event.target
-    if (!(origin instanceof HTMLElement) || !clipboardScope(origin) || clipboardBusy || blocked || !event.clipboardData) return
+    if (!(origin instanceof HTMLElement) || !clipboardScope(origin) || clipboardBusy || !!blocked || !event.clipboardData) return
     event.preventDefault()
     try {
       const raw = event.clipboardData.getData('text/plain')
@@ -824,7 +824,7 @@
   async function copySaved() {
     const target = rowContext
     closeRowMenu(false)
-    if (!target || !clipboardScope(target.origin) || clipboardBusy || blocked || location.hash !== target.route) return
+    if (!target || !clipboardScope(target.origin) || clipboardBusy || !!blocked || location.hash !== target.route) return
     const read = readPlans(storage)
     if (read.status !== 'ok') {
       blocked = { key: read.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }
@@ -850,7 +850,7 @@
     if (target?.route === location.hash) void pasteClipboard(() => navigator.clipboard.readText(), target.origin)
   }
   async function pasteClipboard(readText: () => Promise<string>, origin: HTMLElement) {
-    if (!clipboardScope(origin) || clipboardBusy || blocked) return
+    if (!clipboardScope(origin) || clipboardBusy || !!blocked) return
     const request = clipboardRequest(origin)
     let restoreFocus = false
     try {
@@ -1046,7 +1046,7 @@
   }
   async function saveAsNew() {
     closeActions(false)
-    if (!active || editor.busy || !editor.plan || blocked) { moreButton?.focus(); return }
+    if (!active || editor.busy || !editor.plan || !!blocked) { moreButton?.focus(); return }
     let result: SessionCommitResult<SaveAsNewResult>
     try {
       const reserved = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
