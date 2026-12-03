@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { holdStartupModule, waitForDesktopApplication } from '../helpers/desktop-startup'
+import { startupQuitTrace } from '../helpers/startup-quit-trace'
 
 const require = createRequire(import.meta.url)
 const electron: string = require('electron')
@@ -44,6 +45,10 @@ test('real Electron locks each data directory, restores the primary, and allows 
   let secondary: ChildProcess | undefined
   let other: DesktopApp | undefined
   let releasePrimary: (() => void) | undefined, releaseOther: (() => void) | undefined
+  let stopObserving: (() => void) | undefined
+  let quitTrace: ReturnType<typeof startupQuitTrace> | undefined
+  let otherProcess: ChildProcess | undefined
+  let startupQuitVerified = false
   try {
     const page = await primary.firstWindow()
     await expect(page.locator('#library-page')).toBeVisible()
@@ -89,26 +94,64 @@ test('real Electron locks each data directory, restores the primary, and allows 
     other = await _electron.launch({ args: ['.'], env: environment(independent, baseURL!) })
     const otherPage = await other.firstWindow()
     await expect(otherPage.locator('#library-page')).toBeVisible()
-    const otherStartup = await holdStartupModule(otherPage)
+    const trace = quitTrace = startupQuitTrace()
+    const process = otherProcess = other.process()
+    const exitedOther = () => trace.mark('owned-process-exit')
+    const consoleMessage = (message: { text(): string }) => trace.mainMessage(message.text())
+    process.once('exit', exitedOther)
+    other.on('console', consoleMessage)
+    const observedApp = other
+    stopObserving = () => { observedApp.off('console', consoleMessage); process.off('exit', exitedOther) }
+    // Only observe the independent synthetic app; do not answer IPC or cancel native events.
+    await other.evaluate(({ app, BrowserWindow, ipcMain }) => {
+      const win = BrowserWindow.getAllWindows()[0]!
+      const contents = win.webContents
+      const mark = (phase: string) => console.log('startup-quit-observed:' + phase)
+      // Report observed IPC, not whether the guard accepted the pending ID.
+      ipcMain.prependListener('fitlab:draft-close-ready', event => {
+        if (event.sender === contents && event.senderFrame === contents.mainFrame) mark('draft-ready-ipc')
+      })
+      ipcMain.prependListener('fitlab:draft-close-reply', (event, reply) => {
+        if (event.sender !== contents || event.senderFrame !== contents.mainFrame) return
+        mark(reply?.approved === true ? 'draft-reply-approved-ipc'
+          : reply?.approved === false ? 'draft-reply-denied-ipc' : 'draft-reply-invalid-ipc')
+      })
+      app.on('before-quit', event => mark(event.defaultPrevented ? 'before-quit-blocked' : 'before-quit-allowed'))
+      win.on('close', event => mark(event.defaultPrevented ? 'window-close-blocked' : 'window-close-allowed'))
+      contents.on('will-prevent-unload', () => mark('unload-veto'))
+      win.once('closed', () => mark('window-closed'))
+      contents.on('did-finish-load', () => mark('renderer-load-finished'))
+      contents.on('did-fail-load', (_event, _code, _reason, _url, mainFrame) => {
+        if (mainFrame) mark('renderer-load-failed')
+      })
+      app.on('will-quit', event => mark(event.defaultPrevented ? 'will-quit-blocked' : 'will-quit-allowed'))
+      app.once('quit', () => mark('app-quit'))
+    })
+    const otherStartup = await holdStartupModule(otherPage, 'continue', trace.mark)
     releaseOther = otherStartup.release
     await otherPage.reload({ waitUntil: 'commit' })
     await expect(otherPage.locator('#desktop-startup').getByRole('status')).toBeVisible()
+    trace.mark('startup-visible')
     expect(other.process().pid).not.toBe(primary.process().pid)
     expect(primary.process().exitCode).toBeNull()
     await test.step('native quit queued during startup uses existing consent, and idle quit still works', async () => {
       // Playwright disposes its application channel on close; retain the real
       // process handles before it so exit assertions do not use a dead channel.
-      const otherProcess = other!.process(), primaryProcess = primary.process()
+      const primaryProcess = primary.process()
+      trace.mark('quit-requested')
       await other!.evaluate(({ app }) => app.quit())
-      expect(otherProcess.exitCode).toBeNull()
+      expect(process.exitCode).toBeNull()
       await expect(otherPage.locator('#desktop-startup')).toBeVisible()
       otherStartup.release()
-      await expect.poll(() => otherProcess.exitCode).toBe(0)
+      await expect.poll(() => process.exitCode).toBe(0)
+      startupQuitVerified = true
       expect(primaryProcess.exitCode).toBeNull()
       await primary.close()
       await expect.poll(() => primaryProcess.exitCode).toBe(0)
     })
   } finally {
+    if (quitTrace && !startupQuitVerified) console.log('native-startup-quit', quitTrace.diagnostic(otherProcess))
+    stopObserving?.()
     releasePrimary?.(); releaseOther?.()
     if (secondary && secondary.exitCode === null && secondary.signalCode === null) secondary.kill()
     await cleanup(other); await cleanup(primary)
