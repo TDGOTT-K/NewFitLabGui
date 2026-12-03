@@ -291,12 +291,17 @@
   async function confirmDelete() {
     const target = deleteTarget, version = deleteVersion
     if (!target || workbench.deletingId) return
+    const noncurrent = target.id !== workbench.fit.id
     deleteError = false
     const removed = await workbench.deletePersonal(target.id)
     // Closing/navigating while IPC is pending cannot revoke a submitted write,
     // but its receipt must not close another flow or steal its focus.
     if (deleteVersion !== version) return
-    if (removed) { copyNotice = null; notice = 'deleted'; deleteDialog?.close() }
+    if (removed) {
+      // Read the refreshed tag domain only after the saved-row deletion is acknowledged.
+      if (noncurrent && !hidden) tags = tags.filter(tag => availableTags.includes(tag))
+      copyNotice = null; notice = 'deleted'; deleteDialog?.close()
+    }
     else deleteError = true
   }
   function dismissRowMenu(event: Event) {
