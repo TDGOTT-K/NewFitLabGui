@@ -4,6 +4,7 @@
   import type { Message } from '../i18n/keyed/messages'
   import ProviderSettings from './ProviderSettings.svelte'
   import type { AccountBridge } from '../providers/accounts'
+  import { version } from '../../../package.json'
 
   let { announcementStatus, announcementReadFailed, viewAnnouncements }: {
     announcementStatus: Message; announcementReadFailed: boolean;
@@ -147,7 +148,7 @@
     </section>
     <section class="storage-settings" id="app-update-settings" aria-labelledby="update-title">
       <h3 id="update-title" lang={language.current}>{t('settings.updates.title')}</h3>
-      <p data-update-version>{t('settings.updates.versionUnavailable')}</p>
+      <p data-update-version lang={language.current}>{t('settings.updates.currentVersion', { version })}</p>
       <p data-update-status role="status">{renderMessage(updatesUnavailable)}</p>
       <ul data-update-notes></ul>
       <div class="storage-actions">
