@@ -14,6 +14,7 @@
   import DraftTransitionDialog from './lib/ui/DraftTransitionDialog.svelte'
 
   let editor = $state<Workbench>()
+  let initialRouteReady = $state(false)
   let attachedOwner: string | undefined
   let savedScroll: { owner: string; offsets: WorkbenchScroll } | undefined
   const showEditor = $derived(route.current === 'fitting' && !workbench.editorDeleted)
@@ -36,11 +37,12 @@
   onMount(() => {
     const stopComputation = workbench.startComputation()
     const revision = workbench.revision
+    let mounted = true
     void personalLibrary.load().then(async loaded => {
       const selected = personalLibrary.fits.find(fit => fit.id === personalLibrary.selectedId)
       if (loaded && selected && await workbench.restoreSelected(selected, revision)) location.hash = '#fitting'
-    })
-    return stopComputation
+    }).finally(() => { if (mounted) initialRouteReady = true })
+    return () => { mounted = false; stopComputation() }
   })
 
   $effect(() => {
@@ -53,7 +55,7 @@
   })
 </script>
 
-<AppHeader />
+<AppHeader {initialRouteReady} />
 <Library hidden={route.current !== 'library'} />
 <Characters hidden={route.current !== 'characters'} />
 {#if showEditor}

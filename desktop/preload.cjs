@@ -55,6 +55,10 @@ contextBridge.exposeInMainWorld('fitlabProviders', {
   marketQuote: typeId => ipcRenderer.invoke('fitlab:providers', 'marketQuote', { typeId }),
 })
 
+contextBridge.exposeInMainWorld('fitlabAnnouncements', {
+  refresh: () => ipcRenderer.invoke('fitlab:announcements'),
+})
+
 // Fixed operations only. No arbitrary IPC channels, commands, paths or process access.
 contextBridge.exposeInMainWorld('fitlabEngine', {
   evaluateFit: params => ipcRenderer.invoke('fitlab:engine', 'evaluateFit', params),
