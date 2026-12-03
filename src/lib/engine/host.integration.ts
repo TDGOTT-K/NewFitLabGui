@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { _electron } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { afterEach, describe, expect, it } from 'vitest'
 import fixture from '../../../reference/fixture.json'
 import officialFixture from '../catalog/official-test-fixture.json'

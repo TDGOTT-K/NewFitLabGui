@@ -17,6 +17,7 @@ interface Window {
     reply(id: string, approved: boolean): void
   }
   fitlabExternal?: { open(destination: 'website' | 'email'): Promise<boolean> }
+  fitlabAnnouncements?: import('./lib/providers/announcements').AnnouncementBridge
   fitlabGuiStorage?: { location(): Promise<string | null>; openFolder(): Promise<boolean> }
   fitlabEngine?: import('./lib/engine/host-contract').HostBridge
   fitlabPersonalFits?: import('./lib/library/personal.svelte').PersonalFitBridge
