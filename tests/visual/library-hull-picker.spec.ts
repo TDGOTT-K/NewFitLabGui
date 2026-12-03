@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { pickCreationHull, createPersonalFit } from '../helpers/create-personal-fit'
 import fixture from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
 
-type Proof = { writes: number; evaluations: number; errors: string[]; fail: boolean; hold: boolean; release?: () => void }
+type Proof = { writes: number; selections: number; deletions: number; evaluations: number; errors: string[]; fail: boolean; hold: boolean; release?: () => void }
 
 // Synthetic DOM behavior only; no native/live Host or user library acceptance.
 test.beforeEach(async ({ page }, info) => {
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }, info) => {
     localStorage.setItem('fitlab-language', 'zh-CN')
     const path = ['舰船', '护卫舰', '标准护卫舰', '米玛塔尔']
     localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify(path.map((_, i) => JSON.stringify(path.slice(0, i + 1)))))
-    const state: Proof = { writes: 0, evaluations: 0, errors: [], fail: false, hold: false }
+    const state: Proof = { writes: 0, selections: 0, deletions: 0, evaluations: 0, errors: [], fail: false, hold: false }
     let records: unknown[] = []
     Object.assign(window, { pickerProof: state })
     addEventListener('error', event => state.errors.push(event.message))
@@ -25,8 +25,8 @@ test.beforeEach(async ({ page }, info) => {
         records = [structuredClone(fit)]
         return { ok: true, library: { version: 1, fits: records, selectedId: null } }
       },
-      select: async () => ({ ok: false, code: 'LIBRARY_NOT_FOUND' }),
-      delete: async () => ({ ok: false, code: 'LIBRARY_NOT_FOUND' }),
+      select: async () => { state.selections++; return { ok: false, code: 'LIBRARY_NOT_FOUND' } },
+      delete: async () => { state.deletions++; return { ok: false, code: 'LIBRARY_NOT_FOUND' } },
     } })
   })
   await page.goto('/#library')
@@ -44,12 +44,108 @@ test.afterEach(async ({ page }) => {
 })
 const picker = (page: Page) => page.locator('#hull-picker-dialog')
 const group = (page: Page) => page.locator('#library-nav [data-library-filter=\'g:["舰船","护卫舰","标准护卫舰","米玛塔尔"]\']')
+const blank = (page: Page) => page.locator('.library-paste-space')
+const blankNew = (page: Page) => page.getByRole('menuitem', { name: '新建装配', exact: true })
+async function libraryCalls(page: Page) {
+  return page.evaluate(() => {
+    const { writes, selections, deletions, evaluations } = (window as unknown as { pickerProof: Proof }).pickerProof
+    return { writes, selections, deletions, evaluations }
+  })
+}
 async function snapshot(page: Page) {
   return page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
     return JSON.stringify({ snapshot: workbench.snapshot(), past: workbench.past, future: workbench.future, storage: { ...localStorage } })
   })
 }
+
+test('blank New works without clipboard data and creates an independent unsaved draft only on submit', async ({ page }) => {
+  await page.locator('#library-nav [data-library-filter="h:587"]').click()
+  const originalId = await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return workbench.fit.id
+  })
+  const before = await snapshot(page), calls = await libraryCalls(page)
+  await blank(page).click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: '粘贴', exact: true })).toBeDisabled()
+  await expect(blankNew(page)).toBeFocused()
+  await blankNew(page).click()
+  await expect(page.locator('.library-row-menu')).toHaveCount(0)
+  await expect(picker(page)).not.toBeVisible()
+  const name = page.locator('#create-fit-name')
+  await expect(name).toBeFocused()
+  await name.fill('Cancelled blank-space name')
+  await page.keyboard.press('Escape')
+  await expect(blank(page)).toBeFocused()
+  expect(await snapshot(page)).toBe(before)
+
+  await blank(page).press('ContextMenu')
+  await expect(blankNew(page)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await name.fill('New from Library blank space')
+  await page.locator('#create-fit-tags .add-fit-tag').click()
+  await page.locator('#create-fit-tags input').fill('Independent')
+  expect(await snapshot(page)).toBe(before)
+  expect(await libraryCalls(page)).toEqual(calls)
+  await page.locator('#create-fit-form button[type="submit"]').click()
+  await expect(page).toHaveURL(/#fitting$/)
+  await expect(page.locator('#editor-page h1')).toHaveText('New from Library blank space')
+  const created = await page.evaluate(async () => {
+    const benchPath = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ benchPath)
+    const libraryPath = '/src/lib/library/personal.svelte.ts', { personalLibrary } = await import(/* @vite-ignore */ libraryPath)
+    return { id: workbench.fit.id, hull: workbench.fit.shipId, tags: [...workbench.fit.tags], dirty: workbench.dirty,
+      stored: personalLibrary.fits.some((fit: { id: string }) => fit.id === workbench.fit.id), selectedId: personalLibrary.selectedId }
+  })
+  expect(created.id).toMatch(/^personal-/)
+  expect(created.id).not.toBe(originalId)
+  expect(created).toMatchObject({ hull: 587, tags: ['Independent'], dirty: true, stored: false, selectedId: null })
+  const { evaluations: _before, ...beforeWrites } = calls
+  const { evaluations: _after, ...afterWrites } = await libraryCalls(page)
+  expect(afterWrites).toEqual(beforeWrites)
+})
+
+test('blank New from a singleton group still requires Next and preserves dirty draft on Cancel', async ({ page }) => {
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    await workbench.newPersonal(587, 'Keep current dirty fit')
+  })
+  await page.locator('#library-nav [data-library-filter=\'g:["舰船","轻型护卫舰"]\']').click()
+  const single = page.locator('#library-nav [data-library-filter=\'g:["舰船","轻型护卫舰","米玛塔尔"]\']')
+  await single.click()
+  await page.locator('#library-search').fill('Retained query')
+  const before = await snapshot(page), calls = await libraryCalls(page)
+  await blank(page).press('Shift+F10')
+  await expect(blankNew(page)).toBeFocused()
+  await page.keyboard.press('Enter')
+  const next = picker(page).locator('#new-fit-hull-next')
+  await expect(next).toBeDisabled()
+  await expect(picker(page).locator('button.active')).toHaveText('米玛塔尔')
+  await picker(page).locator('[data-ship-id="588"]').click()
+  await expect(next).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(blank(page)).toBeFocused()
+
+  await blank(page).press('Shift+F10')
+  await blankNew(page).click()
+  await expect(next).toBeDisabled()
+  await picker(page).locator('[data-ship-id="588"]').click()
+  await next.click()
+  const name = page.locator('#create-fit-name')
+  await expect(name).toBeFocused()
+  await name.fill('Do not replace the dirty fit')
+  expect(await snapshot(page)).toBe(before)
+  await page.locator('#create-fit-form button[type="submit"]').click()
+  const guard = page.locator('#draft-transition-dialog')
+  await expect(guard).toBeVisible()
+  await guard.locator('[data-draft-choice="cancel"]').click()
+  await expect(name).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(blank(page)).toBeFocused()
+  await expect(single).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#library-search')).toHaveValue('Retained query')
+  expect(await snapshot(page)).toBe(before)
+  expect(await libraryCalls(page)).toEqual(calls)
+})
 
 test('group picker requires explicit hull then Next and naming; Escape never creates a draft', async ({ page }) => {
   await group(page).click()
