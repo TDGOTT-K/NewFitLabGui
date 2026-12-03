@@ -16,9 +16,11 @@ and uses the frozen legacy dictionaries, aliases and English/source fallback beh
 User-authored names, tags, folders and notes remain unchanged. Language markers, shell fonts,
 catalog labels and accessibility copy follow the selection; visual references stay zh-CN.
 Public game-name translations stay development-only; production uses Host-provided names.
-Theme selection shares the header preference and survives reloads. Storage,
-updates and announcements are explicitly unavailable: no current directory, version or
-announcement counts are invented, no backend actions run, and personal storage is unchanged.
+Theme selection shares the header preference and survives reloads. The announcement viewer
+uses the fixed public feed via a no-argument desktop bridge. Only eligible, unread startup
+notices can open over the Library before navigation or another dialog intervenes. Read receipts
+are optional GUI preferences for displayed notices only; browser-only mode does not fetch.
+An update notice does not start a download or update installation, and no legacy state is read.
 With the isolated reference server and GUI dev server running, `node tools/check-settings-parity.mjs`
 supplements the frozen dark check with full-dialog dark/light comparisons at the unchanged
 2% limit. Images stay in memory, state reads are fixture-only and backend writes are blocked.
@@ -497,10 +499,12 @@ defaults to `D:/AI/GPT6/EVE-FitLab`; override `FITLAB_OLD_ROOT` if necessary.
 Reference generation is a deliberate operator action, never a CI repair.
 `npm run test:visual` compares implemented regions against committed old screenshots;
 pending regions are listed as skipped, not counted as completed work.
-For an isolated visual run, set `FITLAB_VISUAL_PORT` to an unused loopback port (for
-example, `15354`) before running `npm run test:visual -- --workers=1`. Playwright
-starts its own Vite server on that port, and Electron uses the same origin. When
-unset, the normal port remains `5310`.
+In an admitted visual run, `FITLAB_VISUAL_PORT` selects an unused loopback port
+(for example, `15354`). Playwright starts its own Vite server on that port, and
+Electron uses the same origin. When unset, the normal port remains `5310`.
+The local storage wrapper accepts one visual spec per invocation, not a full
+suite. The managed Windows workflow keeps the default port; its pass is not
+private-port full-suite evidence.
 The implemented inspector reference shows unavailable calculations: it validates geometry
 and that state only, not normal numeric results. Real Host numeric-state acceptance runs
 separately in `test:host`. New baseline capture requires operator review. The legacy source is never a

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { language, renderMessage, t } from '../../settings/language.svelte'
+  import { formatFitIssue } from '../../workbench/inspector'
   import { workbench } from '../../workbench/store.svelte'
   import type { TargetProfile } from '../../workbench/derived.svelte'
   const readings = $derived(workbench.derived.application)
@@ -54,7 +55,7 @@
         {#if 'error' in reading && reading.error}<p class="profile-note" role="status">{renderMessage(reading.error)}</p>{/if}
       {/each}
       {#each [...(turret?.issues ?? []), ...(missile?.issues ?? [])] as issue}
-        <p class="profile-note">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</p>
+        <p class="profile-note">{formatFitIssue(language.current, issue)}</p>
       {/each}
     {/if}
     <p class="profile-note">{t('derived.applicationBoundary')}</p>

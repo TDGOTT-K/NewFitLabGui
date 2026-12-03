@@ -1,4 +1,5 @@
-import { _electron, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../helpers/fixture-electron'
 import { desktopDevEntry, waitForDesktopApplication } from '../helpers/desktop-startup'
 import { readFileSync } from 'node:fs'
 
