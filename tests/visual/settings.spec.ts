@@ -271,8 +271,13 @@ test('system locale applies to the shell and switching uses the existing languag
 
 test('backend actions remain disabled without network, private reads or storage writes', async ({ page }) => {
   const requests: string[] = []
+  const rendererOrigin = new URL(page.url()).origin
   page.on('request', request => {
-    if (/\/api\/(storage|version|updates?)|announcements|feed\.json/.test(request.url())) requests.push(request.url())
+    const url = new URL(request.url())
+    // Vite serves the renderer's static announcement helpers on reload.
+    if (request.resourceType() === 'script' && url.origin === rendererOrigin &&
+        url.pathname === '/src/lib/providers/announcements.ts') return
+    if (/\/api\/(storage|version|updates?)|announcements|feed\.json/.test(url.href)) requests.push(url.href)
   })
   await page.addInitScript(() => {
     const reads: string[] = [], writes: string[] = []

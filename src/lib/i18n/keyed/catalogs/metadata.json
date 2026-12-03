@@ -1,4 +1,9 @@
 {
+  "announcements": {
+    "scope": "Issue #278: bounded public feed, Settings viewer, read receipts, and guarded startup presentation.",
+    "translations": "Machine-assisted owned UI copy; native-language review pending. zh-TW uses the pinned OpenCC generator.",
+    "boundary": "Public feed title and body are opaque plain text. Updating and downloads remain unavailable in this surface."
+  },
   "desktopStartup": {
     "scope": "Issue #280: pending desktop application load and sanitized terminal load failure.",
     "translations": "Machine-assisted repository-owned copy; native-language review pending. zh-TW uses the pinned generator.",
@@ -19,6 +24,11 @@
     "scope": "Issue #212: copy-specific character prompt message only; new/rename/folder prompts and accessible input name unchanged.",
     "translations": "Reuse the old public ui.copyName wording in all six source locales under the existing license notices; zh-TW uses the unchanged pinned generator. Native-language review remains pending.",
     "boundary": "No canonical names/suffixes, profiles, storage, Host contracts, focus, sizing or confirmation lifecycle changes."
+  },
+  "comparisonCharacters": {
+    "scope": "Issue #228: roster comparison-character entry, confirmation and result messages.",
+    "translations": "Machine-assisted repository-owned copy; native-language review pending. zh-TW uses the pinned generator.",
+    "boundary": "Level labels are Roman numerals; stored names are captured at creation. Result messages do not claim account training completeness or skill-point totals."
   },
   "draftGuard": {
     "scope": "Issue #82: central unsaved-draft Save/Discard/Cancel dialog and retained safe transition diagnostics.",

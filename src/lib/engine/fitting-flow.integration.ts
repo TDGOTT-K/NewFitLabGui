@@ -1,4 +1,5 @@
-import { _electron, expect as browserExpect, type Page } from '@playwright/test'
+import { expect as browserExpect, type Page } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,13 +11,19 @@ import { createPersonalFit, pickCreationHull } from '../../../tests/helpers/crea
 import { languages, type Language } from '../i18n/languages'
 import codes from '../share/fixtures.json'
 import { decodeFitCodes } from '../share/codec'
-import type { PersonalFit, LibraryReply } from '../library/personal.svelte'
+import type { PersonalFit, PersonalLibrary, LibraryReply } from '../library/personal.svelte'
 import { decodeCatalogPage, decodeTypeInfo } from './host-contract'
 import { decodeFitResult } from './host-contract'
 import type { HostFitResult, Rack } from './types'
 
 const require = createRequire(import.meta.url)
 const { HostTransport, hostOptions } = require('../../../desktop/host-transport.cjs')
+const { PersonalFitLibrary } = require('../../../desktop/personal-fits.cjs') as {
+  PersonalFitLibrary: new (userData: string) => {
+    save(fit: PersonalFit): Promise<PersonalLibrary>
+    list(): Promise<PersonalLibrary>
+  }
+}
 const keys = ['cpu.used', 'pg.used', 'hp.shield'] as const
 async function assertStats(page: Page, result: HostFitResult) {
   const number = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value)
@@ -269,13 +276,14 @@ it('restarts on the last opened saved fit, not merely the last written fit, with
   const transport = new HostTransport(hostOptions())
   let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
   try {
+    // Seed on disk before the renderer can read or restore a partial library.
+    const userData = join(directory, 'newfitlab-gui')
+    const seed = new PersonalFitLibrary(userData)
+    await seed.save(first)
+    await seed.save(second)
+    expect(await new PersonalFitLibrary(userData).list()).toEqual({ version: 1, fits: [first, second], selectedId: second.id })
     app = await _electron.launch({ args: ['.'], env })
     let page = await app.firstWindow()
-    await page.waitForURL('**/dist/desktop.html')
-    for (const fit of [first, second]) expect(await page.evaluate(fit => window.fitlabPersonalFits!.save(fit), fit)).toMatchObject({ ok: true })
-    await app.close(); app = undefined
-    app = await _electron.launch({ args: ['.'], env })
-    page = await app.firstWindow()
     await page.route('https://images.evetech.net/**', route => route.abort())
     await browserExpect(page.locator('#editor-page h1')).toHaveText(second.name)
     await page.locator('#fit-library').click()
