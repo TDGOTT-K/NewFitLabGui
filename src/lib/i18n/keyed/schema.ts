@@ -157,6 +157,14 @@ export interface MessageParams {
   'characters.clipboardInvalid': Record<string, never>
   'characters.clipboardReadFailed': Record<string, never>
   'characters.closeSkillDetails': Record<string, never>
+  'characters.comparisonConfirm': Record<string, never>
+  'characters.comparisonCreate': Record<string, never>
+  'characters.comparisonCreated': Record<string, never>
+  'characters.comparisonDirty': Record<string, never>
+  'characters.comparisonName': { level: string | number }
+  'characters.comparisonPrompt': Record<string, never>
+  'characters.comparisonUnavailable': Record<string, never>
+  'characters.comparisonWriteFailed': { count: string | number }
   'characters.confirm': Record<string, never>
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
