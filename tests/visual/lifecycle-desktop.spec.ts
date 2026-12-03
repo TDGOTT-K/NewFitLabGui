@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { holdStartupModule, waitForDesktopApplication } from '../helpers/desktop-startup'
-import { startupQuitTrace } from '../helpers/startup-quit-trace'
+import { observeStartupModule, startupQuitTrace } from '../helpers/startup-quit-trace'
 
 const require = createRequire(import.meta.url)
 const electron: string = require('electron')
@@ -102,7 +102,12 @@ test('real Electron locks each data directory, restores the primary, and allows 
     process.once('exit', exitedOther)
     other.on('console', consoleMessage)
     const observedApp = other
-    stopObserving = () => { observedApp.off('console', consoleMessage); process.off('exit', exitedOther) }
+    const stopModuleTrace = observeStartupModule(otherPage, baseURL!, trace.mark)
+    stopObserving = () => {
+      stopModuleTrace()
+      observedApp.off('console', consoleMessage)
+      process.off('exit', exitedOther)
+    }
     // Only observe the independent synthetic app; do not answer IPC or cancel native events.
     await other.evaluate(({ app, BrowserWindow, ipcMain }) => {
       const win = BrowserWindow.getAllWindows()[0]!

@@ -1,3 +1,5 @@
+import type { Page, Request, Response } from '@playwright/test'
+
 const prefix = 'startup-quit-observed:'
 const allowed = new Set([
   'draft-ready-ipc', 'draft-reply-approved-ipc', 'draft-reply-denied-ipc', 'draft-reply-invalid-ipc',
@@ -25,5 +27,35 @@ export function startupQuitTrace(now = () => performance.now()) {
     diagnostic(process: { exitCode: number | null; signalCode: string | null } | undefined) {
       return JSON.stringify({ events, omitted, exitCode: process?.exitCode ?? null, signalCode: process?.signalCode ?? null })
     },
+  }
+}
+
+// A continued route only authorizes the fetch. Observe the actual transfer
+// separately without waiting for it or logging a URL, response body or error.
+export function observeStartupModule(page: Page, baseURL: string, mark: (phase: string) => void) {
+  const origin = new URL(baseURL).origin
+  const isModule = (request: Request) => {
+    const url = new URL(request.url())
+    return url.origin === origin && url.pathname === '/src/App.svelte'
+  }
+  const response = (value: Response) => {
+    if (!isModule(value.request())) return
+    mark(value.ok() || value.status() === 304 ? 'app-module-response-ok' : 'app-module-response-not-ok')
+  }
+  const finished = (request: Request) => { if (isModule(request)) mark('app-module-transfer-finished') }
+  const failed = (request: Request) => { if (isModule(request)) mark('app-module-transfer-failed') }
+  const pageError = () => mark('renderer-page-error')
+  const crash = () => mark('renderer-crashed')
+  page.on('response', response)
+  page.on('requestfinished', finished)
+  page.on('requestfailed', failed)
+  page.on('pageerror', pageError)
+  page.on('crash', crash)
+  return () => {
+    page.off('response', response)
+    page.off('requestfinished', finished)
+    page.off('requestfailed', failed)
+    page.off('pageerror', pageError)
+    page.off('crash', crash)
   }
 }
