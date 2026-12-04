@@ -460,6 +460,27 @@ describe('ordered workbench edits', () => {
     expect({ snapshot: store.snapshot(), past: store.past, future: store.future }).toEqual(before)
   })
 
+  it('preserves category navigation on restore and leaves compatibility untouched when history is unavailable', () => {
+    const store = new WorkbenchStore(), target = { rack: 'high', index: 0 } as const
+    store.selectedTarget = target; store.catalogFilter = target
+    store.undo(); store.redo()
+    expect(store.catalogFilter).toEqual(target)
+    store.edit({ ...metadata(store.fit), name: 'Renamed' }, { key: 'workbenchTitle.nameChanged', params: {} })
+    expect(store.catalogFilter).toEqual(target)
+    const category = { path: ['Synthetic'] }
+    store.catalogFilter = category
+    store.undo(); expect(store.catalogFilter).toEqual(category)
+    expect(store.future).toHaveLength(1)
+    store.redo(); expect(store.catalogFilter).toEqual(category)
+    expect(store.past).toHaveLength(1)
+    store.catalogFilter = target
+    store.editorDeleted = true
+    store.undo()
+    expect(store.past).toHaveLength(1)
+    expect(store.catalogFilter).toEqual(target)
+    expect(store.selectedTarget).toEqual(target)
+  })
+
   it.each(['undo', 'open', 'catalog'] as const)('retires a pending rack subset on %s and ignores late metadata', async action => {
     const store = new WorkbenchStore()
     store.catalogClient = catalog
@@ -484,11 +505,16 @@ describe('ordered workbench edits', () => {
 
   it.each(['undo', 'open', 'catalog', 'leave'] as const)('explicit %s cancels active and queued edits, reports it, and does not wait for the old client', async action => {
     const store = new WorkbenchStore()
+    const filter = { bay: 'cargo' } as const
+    store.catalogFilter = filter
     const { first, second, type } = delayedCatalog(store)
     const one = store.requestEquipmentEdit(cargo(42))
     const two = store.requestEquipmentEdit(cargo(43))
     await vi.waitFor(() => expect(type).toHaveBeenCalledWith(42))
-    if (action === 'undo') store.undo() // Must also cancel when no committed undo history exists.
+    if (action === 'undo') {
+      store.undo() // Must also cancel when no committed undo history exists.
+      expect(store.catalogFilter).toEqual(filter)
+    }
     if (action === 'open') {
       store.open({ ...exampleFits[0]!, id: 'another-fixture' })
       await store.resolveTransition('discard')

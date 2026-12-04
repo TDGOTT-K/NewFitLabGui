@@ -419,6 +419,11 @@ export class WorkbenchStore {
     this.fitting = structuredClone($state.snapshot(next.fitting))
     this.computation.invalidate()
   }
+  private restoreHistory(next: Snapshot) {
+    this.restore(next)
+    // Compatibility belongs to the previous fitting; category navigation and selection do not.
+    if (this.catalogFilter && !('path' in this.catalogFilter)) this.catalogFilter = null
+  }
   removeEquipment(target: EditTarget) {
     if (this.importedEquipment()) return
     const selected = structuredClone($state.snapshot(target))
@@ -699,7 +704,7 @@ export class WorkbenchStore {
     if (!previous) return
     this.future = [...this.future, this.snapshot()]
     this.past = this.past.slice(0, -1)
-    this.restore(previous)
+    this.restoreHistory(previous)
     this.message = { key: 'fitting.undone', params: {} } satisfies Message; this.retain()
     if (cancelled) this.message = { kind: 'cancelled', notice: this.message }
   }
@@ -711,7 +716,7 @@ export class WorkbenchStore {
     if (!next) return
     this.past = [...this.past, this.snapshot()]
     this.future = this.future.slice(0, -1)
-    this.restore(next)
+    this.restoreHistory(next)
     this.message = { key: 'fitting.redone', params: {} } satisfies Message; this.retain()
     if (cancelled) this.message = { kind: 'cancelled', notice: this.message }
   }
