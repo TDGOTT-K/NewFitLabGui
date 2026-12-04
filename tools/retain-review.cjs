@@ -2,13 +2,25 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash, randomUUID } = require('node:crypto')
+const { execFileSync } = require('node:child_process')
+const policy = require('./review-capacity.json')
 
 const STORE = 'D:/FitLabData/review'
-const LIMIT = 2_000_000_000
+const LIMIT = policy.reviewLimit
 // The full #382 pack was 284,560,969 bytes. Leave room for its manifest and growth.
 // The smaller reserve covers ordinary diagnostics on non-UI runs.
-const REVIEW_RESERVE = 300_000_000
-const DIAGNOSTICS_RESERVE = 32_000_000
+const REVIEW_RESERVE = policy.reviewReserve
+const DIAGNOSTICS_RESERVE = policy.diagnosticsReserve
+
+function requireRunnerGrowth(logical, physical) {
+  execFileSync('C:/Main/IT/Python/3.9/python.exe', ['-B', path.join(__dirname, 'review_storage.py'),
+    String(logical), String(physical)], { stdio: 'inherit' })
+}
+
+function sharedGuard(store) {
+  const canonical = file => path.resolve(file).toLowerCase()
+  return canonical(store) === canonical(STORE) ? requireRunnerGrowth : () => {}
+}
 
 function hash(file) {
   const digest = createHash('sha256')
@@ -61,11 +73,12 @@ function requireCapacity(used, required, limit) {
   }
 }
 
-function preflight(store, reviewSelected, limit = LIMIT) {
+function preflight(store, reviewSelected, limit = LIMIT, requireGrowth = sharedGuard(store)) {
   if (!['true', 'false'].includes(reviewSelected)) throw new Error('Missing review upload selection')
   const used = storeBytes(store)
   const reserve = reviewSelected === 'true' ? REVIEW_RESERVE : DIAGNOSTICS_RESERVE
   requireCapacity(used, reserve, limit)
+  requireGrowth(reserve, reserve)
   return { used, reserve, limit }
 }
 
@@ -129,11 +142,19 @@ function planRetention(work, store, env) {
   return { manifest, dest, data, used, manifestBytes, missing, additionalBytes }
 }
 
-function retain(work, store, env, limit = LIMIT) {
+function retain(work, store, env, limit = LIMIT, requireGrowth = sharedGuard(store)) {
   const plan = planRetention(work, store, env)
   if (!plan) return
   const { manifest, dest, data, missing } = plan
   requireCapacity(plan.used, plan.additionalBytes, limit)
+  // The shared guard counts hardlinks by path. All copies are exclusive and
+  // only one staging file exists at a time, but count its peak overlap.
+  let physical = 0, logical = 0
+  for (const bytes of [...missing.map(object => object.bytes), plan.manifestBytes]) {
+    logical = Math.max(logical, physical + 2 * bytes)
+    physical += bytes
+  }
+  requireGrowth(logical, physical)
   if (plan.additionalBytes || missing.length) {
     fs.mkdirSync(store, { recursive: true })
     ordinary(store)
