@@ -581,12 +581,15 @@ within 30 minutes; completed test steps alone do not make a cancelled run accept
 
 ### Local review retention and operator rotation
 
-The active review store has a 2,000,000,000-byte limit within the shared 10 GB active
-budget. The early check reserves 300 MB for a selected review capture or 32 MB for
-diagnostics on other runs. The review reserve is based on a complete 284.6 MB capture.
-Actual capture sizes can vary. The final check counts deduplicated objects and the run
-manifest before writing any objects. A failed publication leaves the source evidence
-protected. A later publication reuses matching objects by hash.
+The active review store has a 3,000,000,000-byte ceiling, not an allocation. The
+installed guard still accounts for both runners, active jobs, scratch and review data
+against the shared 10 GB active budget with a 1 GB free floor, and retains its C: and
+D: operating floors. The early check projects 300 MB for a selected review capture
+or 32 MB for diagnostics against both the review ceiling and the shared guard. The
+review reserve is based on a complete 284.6 MB capture; actual capture sizes can vary.
+Before writing, the final check projects only new objects and the manifest, including
+the temporary hardlink overlap in the shared logical byte count. A denied publication
+leaves source evidence protected. A later publication reuses matching objects by hash.
 
 For a held full pack, keep the original checkout, screenshots and failed provider
 result. Match the archive hashes to the provider pack step and the exact run, attempt
@@ -620,7 +623,8 @@ lock and requires the lease to be absent. It preserves survivor references, prot
 held hashes, and unreferenced files from interrupted publications. If rotation stops
 partway, do not retry apply. Keep the operator window, check the cold copies against
 the verified plan and restore missing objects before missing manifests. Generate a
-fresh inventory and plan again.
+fresh inventory and plan again. The plan's free-byte figures are for the review store;
+they do not predict physical reclaimed space or replace normal shared admission.
 
 After rotation, the operator can publish a complete, successful held pack:
 
@@ -630,7 +634,7 @@ python -B tools/reclaim-review.py recover-packed --run <run-attempt> --head <exa
 
 The command locates only the specified held checkout, refuses any active lease,
 holds the installed exclusion lock throughout verification and publication, checks
-shared admission and the 300 MB reserve, and verifies archive hashes and all PNG
+shared admission, projected writes and the 300 MB reserve, and verifies archive hashes and all PNG
 unions against the held `test-results` using the checkout's lossless verifier.
 It publishes objects before the manifest and does not alter the held source. Use a
 revision with the same evidence registry as the original pack. Confirm the manifest
