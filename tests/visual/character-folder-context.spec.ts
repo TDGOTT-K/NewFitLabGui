@@ -19,6 +19,7 @@ async function setup(page: Page, theme: string) {
   await expect(folderSummary(page)).toBeVisible()
 }
 const dialog = (page: Page) => page.locator('.character-action-dialog[open]')
+const rootActions = ['新建自定义角色', '创建 I～IV 技能对比角色', '新建文件夹', '从 EVE 官网导入']
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'new', 'Production renderer only'))
 for (const theme of ['dark', 'light']) {
   test(`${theme}: pointer and keyboard folder menu cancel without selection, collapse or storage changes`, async ({ page }) => {
@@ -30,11 +31,11 @@ for (const theme of ['dark', 'light']) {
     await expect(folderMenu(page).getByRole('menuitem').first()).toHaveText('修改名称')
     await page.keyboard.press('Escape')
     await page.locator('#character-list').dispatchEvent('contextmenu', { clientX: 100, clientY: 700 })
-    await expect(folderMenu(page).getByRole('menuitem')).toHaveText(['新建自定义角色', '新建文件夹', '从 EVE 官网导入'])
+    await expect(folderMenu(page).getByRole('menuitem')).toHaveText(rootActions)
     await page.keyboard.press('Escape')
     await folderSummary(page, 'default').press('Shift+F10')
     await expect(folderMenu(page)).not.toHaveAttribute('data-folder-target')
-    await expect(folderMenu(page).getByRole('menuitem')).toHaveText(['新建自定义角色', '新建文件夹', '从 EVE 官网导入'])
+    await expect(folderMenu(page).getByRole('menuitem')).toHaveText(rootActions)
     await page.keyboard.press('Escape')
   })
   test(`${theme}: explicit New here is a blank independent draft; only explicit Save writes its target folder`, async ({ page }) => {

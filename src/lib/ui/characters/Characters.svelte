@@ -20,6 +20,7 @@
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, SKILLS_UNAVAILABLE, type CharacterAvailability, type CharacterSkillClient, type ProfileSelection, type SkillCatalog, type SkillEntry } from '../../characters/adapter'
   import { compareSkillNames } from '../../characters/skill-order'
+  import { comparisonLevelLabel, createComparisonCharacters, type ComparisonLevel } from '../../characters/comparison'
   import { decodeCharacterClipboard } from '../../characters/clipboard'
   import { prepareCharacterPaste, commitCharacterPaste } from '../../characters/paste-save'
   import { connectCharacterDraft, writeCharacterDraft, clearCharacterDraft, commitCharacterDraft } from '../../characters/session-draft'
@@ -390,6 +391,45 @@
     folderDraftId = target ? draft.id : null
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
     cacheDraft()
+  }
+  async function createComparisonSet() {
+    if (busy || dialog?.open || hidden || view !== 'skills') return
+    const source = client, selected = selectedId, folder = pasteFolder, owner = draft
+    const version = ++editVersion, epoch = folderOwnerEpoch
+    let expectedData = data
+    const owns = () => dialog.isConnected && !hidden && view === 'skills' && version === editVersion &&
+      epoch === folderOwnerEpoch && client === source && selectedId === selected && pasteFolder === folder &&
+      draft === owner && data === expectedData
+    const append = (level: ComparisonLevel, profile: SkillProfile) => {
+      if (storageProblem || folder && !data.folders.some(entry => entry.id === folder)) return false
+      let original: string | null = null
+      const stored = readCharacters({ ...storage, getItem: key => original = storage.getItem(key) })
+      const memory = readCharacters({ ...storage, getItem: () => JSON.stringify(data) })
+      if (!('data' in stored) || !('data' in memory) || JSON.stringify(stored.data) !== JSON.stringify(memory.data)) return false
+      const character = { id: crypto.randomUUID(), name: t('characters.comparisonName', { level: comparisonLevelLabel[level] }),
+        folder, profile }
+      if (!persist({ ...data, characters: [...data.characters, character] }, original)) return false
+      expectedData = data
+      return true
+    }
+    const adjust = source.adjustPreset
+    busy = true
+    try {
+      const result = await createComparisonCharacters({
+        confirm: async () => await ask({ key: 'characters.comparisonCreate', params: {} } satisfies Message,
+          { key: 'characters.comparisonPrompt', params: {} } satisfies Message, null,
+          { key: 'characters.comparisonConfirm', params: {} } satisfies Message) === true,
+        owns, dirty: () => dirty,
+        adjustPreset: adjust ? level => adjust.call(source, level) : undefined, append,
+      })
+      if (!owns() || result.status === 'cancelled' || result.status === 'stale') return
+      if (result.status === 'write-failed') status = { key: 'characters.comparisonWriteFailed', params: { count: result.count } } satisfies Message
+      else if (result.status === 'dirty') status = { key: 'characters.comparisonDirty', params: {} } satisfies Message
+      else if (result.status === 'unavailable') status = { key: 'characters.comparisonUnavailable', params: {} } satisfies Message
+      else status = { key: 'characters.comparisonCreated', params: {} } satisfies Message
+    } finally {
+      if (editVersion === version) busy = false
+    }
   }
   async function edit(c: GuiCharacter) {
     if (builtin(c) || !await guard()) return
@@ -864,7 +904,12 @@
     {:else if menu.character}{@const c = menu.character}
       <button role="menuitem" disabled={builtin(c)} onclick={() => rename(c)}>{t('characters.rename')}</button><button role="menuitem" onclick={() => create(c)}>{t('characters.copyAction')}</button><button role="menuitem" disabled={builtin(c)} onclick={() => edit(c)}>{t('characters.edit')}</button><button role="menuitem" disabled={builtin(c)} onclick={() => remove(c)}>{t('characters.delete')}</button>
       {#if !builtin(c)}<button role="menuitem" onclick={() => move(c,'')}>{t('characters.moveRoot')}</button>{#each data.folders as f}<button role="menuitem" onclick={() => move(c,f.id)}>{t('characters.moveFolder', { name: f.name })}</button>{/each}{/if}
-    {:else}<button role="menuitem" onclick={() => create()}>{t('characters.newCustom')}</button><button role="menuitem" onclick={folder}>{t('characters.newFolder')}</button><button role="menuitem" onclick={() => importFromEve()}>{t('characters.import')}</button>{/if}
+    {:else}
+      <button role="menuitem" onclick={() => create()}>{t('characters.newCustom')}</button>
+      <button role="menuitem" onclick={createComparisonSet}>{t('characters.comparisonCreate')}</button>
+      <button role="menuitem" onclick={folder}>{t('characters.newFolder')}</button>
+      <button role="menuitem" onclick={() => importFromEve()}>{t('characters.import')}</button>
+    {/if}
   </div>
 {/if}
 {#if avatarTarget && !hidden}

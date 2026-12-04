@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { catalogs } from '../../src/lib/i18n/keyed/messages'
+import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
+import packageInfo from '../../package.json' with { type: 'json' }
 
 const expectedAppearance: Record<Language, string[]> = {
   'zh-CN': ['设置', '界面语言', '界面主题', '夜间', '日间'],
@@ -34,7 +35,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       const selectors = {
         'settings.storage.title': '#storage-title', 'settings.storage.note': '.storage-settings .profile-note >> nth=0',
         'settings.storage.open': '#storage-open', 'settings.storage.migrate': '#storage-migrate',
-        'settings.updates.title': '#update-title', 'settings.updates.versionUnavailable': '[data-update-version]',
+        'settings.updates.title': '#update-title',
         'settings.updates.unavailable': '[data-update-status]', 'settings.updates.check': '[data-update-check]',
         'settings.updates.download': '[data-update-center]', 'settings.updates.note': '#app-update-settings .profile-note',
         'settings.announcements.title': '#announcements-title', 'settings.announcements.unavailable': '[data-announcement-status]',
@@ -43,6 +44,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       for (const [key, selector] of Object.entries(selectors)) {
         await expect(page.locator(selector)).toHaveText(catalog[key as keyof typeof selectors])
       }
+      await expect(page.locator('[data-update-version]')).toHaveText(t(locale, 'settings.updates.currentVersion', { version: packageInfo.version }))
       await expect(page.locator('#storage-directory')).toHaveValue(catalog['settings.unavailable'])
       await expect(page.locator('#storage-status')).toHaveText(catalog['settings.storage.unavailable'])
       await expect(page.locator('#storage-open')).toHaveAttribute('title', catalog['settings.storage.unavailable'])
@@ -57,7 +59,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       const overflow = await page.locator('#flow-dialog').evaluate(dialog => {
         const body = dialog.querySelector<HTMLElement>('.flow-body')!
         const bounds = body.getBoundingClientRect()
-        return [...dialog.querySelectorAll<HTMLElement>('.flow-body, .app-settings-row, label, select, h3, .profile-note, .storage-actions, .storage-actions button, [data-update-status], [data-announcement-status]')]
+        return [...dialog.querySelectorAll<HTMLElement>('.flow-body, .app-settings-row, label, select, h3, .profile-note, .storage-actions, .storage-actions button, [data-update-version], [data-update-status], [data-announcement-status]')]
           .filter(element => element.getBoundingClientRect().width > 0)
           .filter(element => element.scrollWidth > element.clientWidth + 1 || element.getBoundingClientRect().right > bounds.right + 1 || element.getBoundingClientRect().left < bounds.left - 1)
           .map(element => element.id || element.className || element.tagName)

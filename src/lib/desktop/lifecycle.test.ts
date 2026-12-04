@@ -8,7 +8,9 @@ import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const main = readFileSync(new URL('../../../desktop/main.cjs', import.meta.url), 'utf8')
+const mainEntry = new URL('../../../desktop/main.cjs', import.meta.url)
+const requireFromMain = createRequire(mainEntry)
+const main = readFileSync(mainEntry, 'utf8')
 const { PersonalFitLibrary } = require('../../../desktop/personal-fits.cjs')
 const { Accounts } = require('../../../desktop/accounts.cjs')
 const directories: string[] = []
@@ -134,6 +136,7 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
     './host-ipc.cjs': { registerHostIpc: register },
     './external-links.cjs': { registerExternalLinks: register, handleExternalPopup: vi.fn() },
     './provider-ipc.cjs': { registerProviderIpc: register },
+    './announcements.cjs': { createAnnouncements: vi.fn(), registerAnnouncementIpc: register },
   }
   runInNewContext(main, {
     require: (name: string) => {
@@ -142,7 +145,7 @@ function shell(options: { roots?: Set<string>; root?: string; accounts?: any; li
         runInNewContext(readFileSync(new URL('../../../desktop/lifecycle.cjs', import.meta.url), 'utf8'), { module, console: { error: errors }, setImmediate })
         return module.exports
       }
-      return modules[name] ?? require(name.startsWith('./') ? '../../../desktop/' + name.slice(2) : name)
+      return modules[name] ?? requireFromMain(name)
     },
     __dirname: '/synthetic/desktop', process: { env: { FITLAB_GUI_DATA_ROOT: options.root ?? '/synthetic/one' } },
     console: { error: errors },

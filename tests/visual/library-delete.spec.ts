@@ -7,12 +7,13 @@ const first: PersonalFit = { id: 'personal-12345678-1234-1234-1234-123456789abc'
   notes: '', tags: [], characterName: '', request: { schemaVersion: 'fit-eval-v1', hullTypeId: 587,
     modules: [], drones: [], cargo: null, implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} } } }
 const otherId = first.id.replace('abc', 'abd')
+const other = { ...first, id: otherId, name: 'Other synthetic' }
 type Harness = { deleteCalls: string[]; saves: PersonalFit[]; holdDelete: boolean; failDelete: boolean; releaseDelete?: () => void }
 
 // Synthetic renderer persistence only; never labeled live Host/native acceptance.
-async function setup(page: Page) {
-  await page.addInitScript(first => {
-    let library = { version: 1 as const, fits: [first, { ...structuredClone(first), id: first.id.replace('abc', 'abd'), name: 'Other synthetic' }], selectedId: first.id as string | null }
+async function setup(page: Page, records = [first, other]) {
+  await page.addInitScript(({ records, selectedId }) => {
+    let library = { version: 1 as const, fits: records, selectedId: selectedId as string | null }
     const harness = window as unknown as Harness & { fitlabPersonalFits: unknown }
     harness.deleteCalls = []; harness.saves = []; harness.holdDelete = false; harness.failDelete = false
     const reply = () => ({ ok: true, library: structuredClone(library) })
@@ -33,7 +34,7 @@ async function setup(page: Page) {
         return reply()
       },
     }
-  }, first)
+  }, { records, selectedId: first.id })
   await page.goto('/#library')
   await expect(page.locator('#editor-page h1')).toHaveText(first.name)
   await page.evaluate(async () => {
@@ -133,6 +134,69 @@ test('quiet Library delete: unrelated saved row removal preserves the selected d
     return { name: loadoutDrafts.characters.plan?.name, dirty: loadoutDrafts.characters.dirty }
   })).toEqual({ name: 'Independent plan', dirty: true })
 })
+
+for (const untagged of [false, true]) {
+  test(`quiet Library delete: acknowledged noncurrent deletion prunes the last in-scope ${untagged ? 'Untagged filter' : 'orphaned tag'}`, async ({ page }) => {
+    const survivor = { ...first, tags: ['common'] }
+    const removed = { ...other, tags: untagged ? [] : ['common', 'last-only'] }
+    const outside = { ...removed, id: first.id.replace('abc', 'abe'), request: { ...first.request, hullTypeId: 593 } }
+    const orphan = untagged ? '无标签' : 'last-only'
+    await page.addInitScript(() => {
+      const path = ['舰船', '护卫舰', '标准护卫舰', '米玛塔尔']
+      localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify(path.map((_, i) => JSON.stringify(path.slice(0, i + 1)))))
+    })
+    await setup(page, [survivor, removed, outside])
+    const hull = page.locator('[data-library-filter="h:587"]')
+    const add = page.locator('.add-filter-tag'), choices = page.locator('.library-tag-choices')
+    const chips = page.locator('.filter-tag > span'), rows = page.locator('.library-row')
+    const search = page.locator('#library-search')
+    await hull.click()
+    await search.fill('Synthetic')
+    if (!untagged) {
+      await add.click()
+      await choices.getByRole('button', { name: 'common 2', exact: true }).click()
+    }
+    await add.click()
+    await choices.getByRole('button', { name: `${orphan} 1`, exact: true }).click()
+    const selected = untagged ? [orphan] : ['common', orphan]
+    await expect(chips).toHaveText(selected)
+    await expect(rows).toHaveCount(1)
+    const before = JSON.parse(await state(page))
+
+    // Cancellation and a rejected receipt leave the same filters and row intact.
+    await menuDelete(page, otherId)
+    await page.keyboard.press('Escape')
+    await expect(chips).toHaveText(selected)
+    expect(JSON.parse(await state(page)).calls).toEqual([])
+    await page.evaluate(() => { (window as unknown as Harness).failDelete = true })
+    await menuDelete(page, otherId)
+    await page.locator('#library-confirm-delete').click()
+    await expect(page.locator('.library-delete-dialog [role=alert]')).toContainText('LIBRARY_IO')
+    await expect(chips).toHaveText(selected)
+    await expect(rows).toHaveCount(1)
+
+    await page.evaluate(() => {
+      const harness = window as unknown as Harness
+      harness.failDelete = false; harness.holdDelete = true
+    })
+    await page.locator('#library-confirm-delete').click()
+    await expect(page.locator('#library-confirm-delete')).toBeDisabled()
+    await expect(chips).toHaveText(selected)
+    await page.evaluate(() => { (window as unknown as Harness).releaseDelete?.() })
+
+    await expect(page.locator('.library-delete-dialog')).not.toBeVisible()
+    await expect(chips).toHaveCount(untagged ? 0 : 1)
+    if (!untagged) await expect(chips).toHaveText(['common'])
+    await expect(hull).toHaveAttribute('aria-pressed', 'true')
+    await expect(search).toHaveValue('Synthetic')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toHaveAttribute('data-fit-id', first.id)
+    await expect(page.locator('#library-count')).toHaveText('1 / 3 份装配')
+    const after = JSON.parse(await state(page))
+    for (const key of ['snapshot', 'past', 'future', 'revision', 'dirty', 'selectedId', 'storage', 'saves', 'deleted']) expect(after[key]).toEqual(before[key])
+    expect(after.calls).toEqual([otherId, otherId])
+  })
+}
 
 test('quiet Library delete: failed write retains error/dialog/row/draft; cancel does not retry', async ({ page }) => {
   await setup(page)
