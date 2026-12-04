@@ -31,6 +31,7 @@
   let shareOpen = $state(false)
   let hullContext = $state.raw<HullContext | null>(null)
   let creationRequest = $state.raw<HullContext | null>(null)
+  let shipPicker = $state.raw<{ open(origin: HTMLElement): Promise<void> }>()
   let pickerHulls = $state<number[]>([])
   let creationHull = $state<number | null>(null)
   let officialHulls = $state<Record<number, CatalogItem>>({})
@@ -143,6 +144,7 @@
   let notice = $state<'renamed' | 'deleted' | null>(null)
   let copyNotice = $state<Message | null>(null)
   let pasteBusy = $state(false)
+  const blankNewDisabled = $derived(!personalLibrary.bridge || pasteBusy || workbench.saving || !!workbench.deletingId)
   let viewVersion = 0
   let deleteDialog: HTMLDialogElement | undefined
   let deleteTarget = $state<Pick<LibraryFit, 'id' | 'name'> | null>(null)
@@ -186,6 +188,14 @@
     menuPosition = { x: Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)),
       y: Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) }
     menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+  }
+  function newFitFromBlank() {
+    const origin = menuOrigin
+    if (hidden || !blankMenuOpen || blankNewDisabled || !shipPicker || !origin) return
+    closeMenu(false)
+    // Keep the actual blank trigger as the owner's focus target across both dialogs.
+    origin.focus({ preventScroll: true })
+    void shipPicker.open(origin)
   }
   function copyFit() {
     const source = menuFit && workbench.copyPersonal(menuFit.id)
@@ -291,12 +301,17 @@
   async function confirmDelete() {
     const target = deleteTarget, version = deleteVersion
     if (!target || workbench.deletingId) return
+    const noncurrent = target.id !== workbench.fit.id
     deleteError = false
     const removed = await workbench.deletePersonal(target.id)
     // Closing/navigating while IPC is pending cannot revoke a submitted write,
     // but its receipt must not close another flow or steal its focus.
     if (deleteVersion !== version) return
-    if (removed) { copyNotice = null; notice = 'deleted'; deleteDialog?.close() }
+    if (removed) {
+      // Read the refreshed tag domain only after the saved-row deletion is acknowledged.
+      if (noncurrent && !hidden) tags = tags.filter(tag => availableTags.includes(tag))
+      copyNotice = null; notice = 'deleted'; deleteDialog?.close()
+    }
     else deleteError = true
   }
   function dismissRowMenu(event: Event) {
@@ -360,6 +375,13 @@
   function addTag(tag: string) {
     viewVersion++
     tags = tag === UNTAGGED ? [tag] : [...tags.filter(t => t !== UNTAGGED), tag]
+    tagPickerOpen = false
+    addTagButton.focus()
+  }
+
+  function removeTag(tag: string) {
+    viewVersion++
+    tags = tags.filter(t => t !== tag)
     tagPickerOpen = false
     addTagButton.focus()
   }
@@ -469,7 +491,7 @@
 <main id="library-page" {hidden} aria-label={t('library.fixtureLabel')}>
   <div class="library-heading">
     <div><small>{t('library.kicker')}</small><h1>{t('shell.library')}</h1></div>
-    {#if personalLibrary.bridge}<ShipPicker {hidden} {filter} {hullName}
+    {#if personalLibrary.bridge}<ShipPicker bind:this={shipPicker} {hidden} {filter} {hullName}
       oncreate={request => { creationRequest = request }} onreveal={ids => { pickerHulls = ids }} />{/if}
     <button id="import-fit-image" class="scan-fit-image" aria-label={t('library.importImage')} title={t('library.scanHint')}
       onclick={() => { shareOpen = true }}>
@@ -488,7 +510,7 @@
         <div class="library-selected-tags">
           {#each tags as tag (tag)}
             <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={t('library.removeTag', { tag: tagLabel(tag) })}
-              onclick={() => { viewVersion++; tags = tags.filter(t => t !== tag); addTagButton.focus() }}>×</button></span>
+              onclick={() => removeTag(tag)}>×</button></span>
           {:else}<span class="filter-tag-placeholder">{t('library.anyTag')}</span>{/each}
           <button class="add-filter-tag" aria-label={t('library.addTag')} aria-haspopup="dialog" aria-expanded={tagPickerOpen}
             bind:this={addTagButton} onclick={openTagPicker}>＋</button>
@@ -549,6 +571,7 @@
     <button role="menuitem" onclick={copyFit}>{t('library.copy')}</button>
     <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
     {:else}
+    <button role="menuitem" disabled={blankNewDisabled} onclick={newFitFromBlank}>{t('libraryHull.new')}</button>
     <button role="menuitem" disabled={!personalLibrary.bridge || !libraryClipboard.available || pasteBusy || workbench.saving || !!workbench.deletingId} onclick={pasteFit}>{t('library.paste')}</button>
     {/if}
   </div>

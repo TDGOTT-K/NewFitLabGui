@@ -1,5 +1,6 @@
 <script lang="ts">
   import { language, renderMessage, t } from '../../settings/language.svelte'
+  import { formatFitIssue } from '../../workbench/inspector'
   import { workbench } from '../../workbench/store.svelte'
   const readings = $derived(workbench.derived.capacitor)
   const usage = $derived(readings.usage.value)
@@ -47,7 +48,7 @@
         <p class="profile-note" role="status">{reason}</p>
       {/each}
       {#each [...(usage?.issues ?? []), ...(average?.usage.issues ?? []), ...(discrete?.issues ?? [])] as issue}
-        <p class="profile-note">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</p>
+        <p class="profile-note">{formatFitIssue(language.current, issue)}</p>
       {/each}
       <p class="profile-note">{t('derived.capBoundary')}</p>
       <p class="profile-note" data-derived="curve-unavailable">{t('derived.curvePending')}</p>

@@ -11,7 +11,7 @@
   let dialog: HTMLDialogElement
   let opened = $state(false), selection = $state<LibraryFilter>(null)
   let expanded = $state<Set<string>>(new Set())
-  let origin: HTMLButtonElement
+  let origin: HTMLElement
   let scroll: HTMLDivElement
   const selectedHull = $derived(selection && 'hullId' in selection ? selection.hullId : null)
   const selectedKey = $derived(selection && 'path' in selection ? JSON.stringify(selection.path) : '')
@@ -29,7 +29,9 @@
   onDestroy(() => onreveal([]))
 
   function request(typeId: number) { oncreate({ typeId, origin, x: 0, y: 0 }) }
-  async function open() {
+  export async function open(trigger: HTMLElement) {
+    if (hidden || opened) return
+    origin = trigger
     // Same explicit-hull distinction as the active old Library creation action.
     if (filter && 'hullId' in filter) { request(filter.hullId); return }
     const path = filter && 'path' in filter ? [...filter.path] : []
@@ -85,7 +87,7 @@
   {/each}
 {/snippet}
 
-<button id="new-personal-fit" bind:this={origin} onclick={open}>{t('personal.new')}</button>
+<button id="new-personal-fit" onclick={event => open(event.currentTarget)}>{t('personal.new')}</button>
 <dialog id="hull-picker-dialog" bind:this={dialog} aria-label={t('personal.pick')}
   oncancel={event => { event.preventDefault(); close() }} onclose={() => { if (opened && !dialog.open) close() }}>
   <div class="flow-head"><b>{t('libraryHull.title', { hull: t('personal.pick') })}</b>

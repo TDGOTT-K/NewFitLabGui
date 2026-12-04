@@ -9,6 +9,7 @@
   import companion from '../../library/hull-names.dev.json'
   import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
+  import { formatFitIssue } from '../../workbench/inspector'
   import { itemInfo } from '../../item-info/state.svelte'
   import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, outputStatUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
   import type { FitResult } from '../../engine/types'
@@ -196,7 +197,7 @@
     {#if desktopHost()}<ApplicationPanel />{/if}
   {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
-    <p class="notice" role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</p>
+    <p class="notice" role="status">{formatFitIssue(language.current, issue)}</p>
   {/each}
   <section id="scenario-controls">
     <div class="panel-title scenario-heading"><span>{t('inspector.scenario')}</span><button id="edit-scenario" onclick={() => scenarioAction()}>{t('inspector.settings')}</button></div>

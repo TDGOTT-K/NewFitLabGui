@@ -2,6 +2,25 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash, randomUUID } = require('node:crypto')
+const { execFileSync } = require('node:child_process')
+const policy = require('./review-capacity.json')
+
+const STORE = 'D:/FitLabData/review'
+const LIMIT = policy.reviewLimit
+// The full #382 pack was 284,560,969 bytes. Leave room for its manifest and growth.
+// The smaller reserve covers ordinary diagnostics on non-UI runs.
+const REVIEW_RESERVE = policy.reviewReserve
+const DIAGNOSTICS_RESERVE = policy.diagnosticsReserve
+
+function requireRunnerGrowth(logical, physical) {
+  execFileSync('C:/Main/IT/Python/3.9/python.exe', ['-B', path.join(__dirname, 'review_storage.py'),
+    String(logical), String(physical)], { stdio: 'inherit' })
+}
+
+function sharedGuard(store) {
+  const canonical = file => path.resolve(file).toLowerCase()
+  return canonical(store) === canonical(STORE) ? requireRunnerGrowth : () => {}
+}
 
 function hash(file) {
   const digest = createHash('sha256')
@@ -15,14 +34,24 @@ function hash(file) {
 }
 
 function ordinary(file) {
-  if (fs.realpathSync.native(file).toLowerCase() !== path.resolve(file).toLowerCase())
+  const stat = fs.lstatSync(file)
+  const canonical = value => process.platform === 'win32' ? value.toLowerCase() : value
+  if (stat.isSymbolicLink() || canonical(fs.realpathSync.native(file)) !== canonical(path.resolve(file)))
     throw new Error('Linked evidence path: ' + file)
-  return fs.lstatSync(file)
+  return stat
+}
+
+function statIfPresent(file) {
+  try { return ordinary(file) } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    return undefined
+  }
 }
 
 function* walk(root) {
-  if (!fs.existsSync(root)) return
-  if (!ordinary(root).isDirectory()) throw new Error('Expected evidence directory')
+  const stat = statIfPresent(root)
+  if (!stat) return
+  if (!stat.isDirectory()) throw new Error('Expected evidence directory: ' + root)
   for (const name of fs.readdirSync(root).sort()) {
     const file = path.join(root, name)
     const stat = ordinary(file)
@@ -32,7 +61,36 @@ function* walk(root) {
   }
 }
 
-function retain(work, store, env) {
+function storeBytes(store) {
+  let bytes = 0
+  for (const file of walk(store)) bytes += ordinary(file).size
+  return bytes
+}
+
+function requireCapacity(used, required, limit) {
+  if (used + required > limit) {
+    throw new Error(`Review store budget reached: ${used} used + ${required} needed > ${limit} bytes. Preserve evidence and request operator rotation.`)
+  }
+}
+
+function preflight(store, reviewSelected, limit = LIMIT, requireGrowth = sharedGuard(store)) {
+  if (!['true', 'false'].includes(reviewSelected)) throw new Error('Missing review upload selection')
+  const used = storeBytes(store)
+  const reserve = reviewSelected === 'true' ? REVIEW_RESERVE : DIAGNOSTICS_RESERVE
+  requireCapacity(used, reserve, limit)
+  requireGrowth(reserve, reserve)
+  return { used, reserve, limit }
+}
+
+const objectPath = (store, sha) => path.join(store, 'objects', sha.slice(0, 2), sha)
+
+function verifyObject(file, sha, bytes, stat = ordinary(file)) {
+  if (!stat.isFile() || stat.size !== bytes || hash(file) !== sha) {
+    throw new Error('Corrupt retained object: ' + file)
+  }
+}
+
+function sourceInventory(work, env) {
   const id = env.GITHUB_RUN_ID + '-' + env.GITHUB_RUN_ATTEMPT
   if (!/^[1-9]\d*-[1-9]\d*$/.test(id) || !/^[0-9a-f]{40}$/.test(env.EVIDENCE_HEAD))
     throw new Error('Missing evidence identity')
@@ -46,50 +104,114 @@ function retain(work, store, env) {
   if ((env.PACK_OUTCOME !== 'success' && env.UPLOAD_FAILURES !== 'success') ||
       ['failure','cancelled'].includes(env.UPLOAD_FAILURES)) sources.push('test-results')
   if (!sources.length) return
-  fs.mkdirSync(store, { recursive: true })
-  ordinary(store)
-  let used = 0
-  for (const item of walk(store)) used += fs.statSync(item).size
-  const limit = 2_000_000_000
   const entries = []
+  const objects = new Map()
   for (const source of sources) {
     const start = entries.length
     for (const file of walk(path.join(work, source))) {
-      const sha = hash(file), dir = path.join(store,'objects',sha.slice(0,2))
-      fs.mkdirSync(dir, { recursive:true })
-      ordinary(dir)
-      const dest = path.join(dir,sha)
-      if (!fs.existsSync(dest)) {
-        used += fs.statSync(file).size
-        if (used > limit) throw new Error('Review store budget reached; hold original checkout evidence')
-        const tmp = path.join(dir,randomUUID()+'.tmp')
-        try {
-          fs.copyFileSync(file,tmp,fs.constants.COPYFILE_EXCL)
-          if (hash(tmp) !== sha) throw new Error('Source changed during capture: '+file)
-          try { fs.linkSync(tmp,dest) } catch(e) { if(e.code!=='EEXIST') throw e }
-        } finally { if (fs.existsSync(tmp)) fs.unlinkSync(tmp) }
-      }
-      ordinary(dest)
-      if (hash(dest)!==sha) throw new Error('Corrupt retained object: '+sha)
-      entries.push({ path:path.relative(work,file).split(path.sep).join('/'), sha256:sha, bytes:fs.statSync(dest).size })
+      const bytes = ordinary(file).size
+      const sha = hash(file)
+      if (!objects.has(sha)) objects.set(sha, { file, sha, bytes })
+      entries.push({ path: path.relative(work, file).split(path.sep).join('/'), sha256: sha, bytes })
     }
     if (entries.length === start && source !== 'test-results') throw new Error('Missing evidence: '+source)
   }
-  const dir = path.join(store,'runs')
-  fs.mkdirSync(dir,{recursive:true})
-  ordinary(dir)
-  const dest = path.join(dir,id+'.json'), tmp=dest+'.'+randomUUID()+'.tmp'
-  const data = JSON.stringify({head:env.EVIDENCE_HEAD,run:id,pack:env.PACK_OUTCOME,entries})+'\n'
-  if (used + Buffer.byteLength(data) > limit) throw new Error('Review manifest budget reached')
-  try {
-    fs.writeFileSync(tmp,data,{flag:'wx'})
-    try { fs.linkSync(tmp,dest) } catch(e) {
-      if(e.code!=='EEXIST' || fs.readFileSync(dest,'utf8')!==data) throw e
-    }
-  } finally { if(fs.existsSync(tmp)) fs.unlinkSync(tmp) }
-  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, 'Verified local manifest: '+dest+'\n')
-  console.log('Verified local review manifest: '+dest+' ('+entries.length+' files)')
+  return { manifest: { head: env.EVIDENCE_HEAD, run: id, pack: env.PACK_OUTCOME, entries }, objects }
 }
 
-module.exports = { retain }
-if (require.main === module) retain(process.cwd(),'D:/FitLabData/review',process.env)
+function planRetention(work, store, env) {
+  const source = sourceInventory(work, env)
+  if (!source) return
+  const { manifest, objects } = source
+  const used = storeBytes(store)
+  const missing = []
+  for (const object of objects.values()) {
+    const dest = objectPath(store, object.sha)
+    const stat = statIfPresent(dest)
+    if (stat) verifyObject(dest, object.sha, object.bytes, stat)
+    else missing.push({ ...object, dest })
+  }
+  const dest = path.join(store, 'runs', manifest.run + '.json')
+  const data = JSON.stringify(manifest) + '\n'
+  const present = statIfPresent(dest)
+  if (present && (!present.isFile() || fs.readFileSync(dest, 'utf8') !== data)) {
+    throw new Error('Conflicting retained manifest: ' + dest)
+  }
+  const manifestBytes = present ? 0 : Buffer.byteLength(data)
+  const additionalBytes = missing.reduce((sum, object) => sum + object.bytes, manifestBytes)
+  return { manifest, dest, data, used, manifestBytes, missing, additionalBytes }
+}
+
+function retain(work, store, env, limit = LIMIT, requireGrowth = sharedGuard(store)) {
+  const plan = planRetention(work, store, env)
+  if (!plan) return
+  const { manifest, dest, data, missing } = plan
+  requireCapacity(plan.used, plan.additionalBytes, limit)
+  // The shared guard counts hardlinks by path. All copies are exclusive and
+  // only one staging file exists at a time, but count its peak overlap.
+  let physical = 0, logical = 0
+  for (const bytes of [...missing.map(object => object.bytes), plan.manifestBytes]) {
+    logical = Math.max(logical, physical + 2 * bytes)
+    physical += bytes
+  }
+  requireGrowth(logical, physical)
+  if (plan.additionalBytes || missing.length) {
+    fs.mkdirSync(store, { recursive: true })
+    ordinary(store)
+    // A private staging directory makes cleanup safe even if a publish is interrupted.
+    // An interrupted run can leave complete CAS objects and scratch files. Keep both
+    // counted and preserve any unknown objects for operator inspection.
+    const staging = fs.mkdtempSync(path.join(store, '.retain-' + randomUUID() + '-'))
+    const tmp = path.join(staging, 'pending')
+    function publish(target, write, verify) {
+      const dir = path.dirname(target)
+      fs.mkdirSync(dir, { recursive: true })
+      ordinary(dir)
+      try {
+        write(tmp)
+        verify(tmp)
+        try { fs.linkSync(tmp, target) } catch (error) {
+          if (error.code !== 'EEXIST') throw error
+          verify(target)
+        }
+      } finally {
+        if (statIfPresent(tmp)) fs.unlinkSync(tmp)
+      }
+    }
+    try {
+      for (const { file, dest: target, sha, bytes } of missing) {
+        publish(target, tmp => fs.copyFileSync(file, tmp, fs.constants.COPYFILE_EXCL),
+          file => verifyObject(file, sha, bytes))
+      }
+      if (plan.manifestBytes) {
+        publish(dest, tmp => fs.writeFileSync(tmp, data, { flag: 'wx' }), file => {
+          if (!ordinary(file).isFile() || fs.readFileSync(file, 'utf8') !== data) {
+            throw new Error('Conflicting retained manifest: ' + file)
+          }
+        })
+      }
+    } finally {
+      fs.rmdirSync(staging)
+    }
+  }
+  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, 'Verified local manifest: '+dest+'\n')
+  console.log('Verified local review manifest: '+dest+' ('+manifest.entries.length+' files)')
+}
+
+module.exports = { retain, planRetention, preflight, sourceInventory, STORE, LIMIT }
+if (require.main === module) {
+  const command = process.argv[2]
+  const work = process.argv[3] ?? process.cwd()
+  if (command === '--preflight') {
+    console.log('Local review retention capacity:', preflight(STORE, process.argv[3]))
+  } else if (command === '--plan') {
+    const plan = planRetention(work, STORE, process.env)
+    if (!plan) throw new Error('No review retention inputs selected')
+    console.log(JSON.stringify({
+      ...plan.manifest, used: plan.used, limit: LIMIT, additionalBytes: plan.additionalBytes,
+      manifestBytes: plan.manifestBytes, missingHashes: plan.missing.map(object => object.sha),
+    }))
+  } else {
+    throw new Error('Expected --preflight or --plan. For manual recovery use reclaim-review.py recover-packed.')
+  }
+}

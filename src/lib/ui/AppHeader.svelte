@@ -9,10 +9,15 @@
   import WindowControls from './WindowControls.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
   import AboutDialog from './AboutDialog.svelte'
+  import Announcements from './Announcements.svelte'
 
+  let { initialRouteReady }: { initialRouteReady: boolean } = $props()
   let settings = $state<SettingsDialog>()
   let about = $state<AboutDialog>()
   let showingAbout = $state(false)
+  let announcements = $state<Announcements>()
+  let announcementStatus = $state<Message>({ key: 'settings.announcements.unavailable', params: {} })
+  let announcementReadFailed = $state(false)
 
   async function openSettings() {
     showingAbout = false
@@ -65,8 +70,10 @@
 {#if showingAbout}
   <AboutDialog bind:this={about} />
 {:else}
-  <SettingsDialog bind:this={settings} />
+  <SettingsDialog bind:this={settings} {announcementStatus} {announcementReadFailed}
+    viewAnnouncements={(trigger, dialog, owns) => announcements?.view(trigger, dialog, owns)} />
 {/if}
+<Announcements bind:this={announcements} bind:status={announcementStatus} bind:readFailed={announcementReadFailed} {initialRouteReady} />
 
 <style>
   header {

@@ -4,7 +4,12 @@
   import type { Message } from '../i18n/keyed/messages'
   import ProviderSettings from './ProviderSettings.svelte'
   import type { AccountBridge } from '../providers/accounts'
+  import { version } from '../../../package.json'
 
+  let { announcementStatus, announcementReadFailed, viewAnnouncements }: {
+    announcementStatus: Message; announcementReadFailed: boolean;
+    viewAnnouncements: (trigger: HTMLButtonElement, dialog: HTMLDialogElement, owns: () => boolean) => void;
+  } = $props()
   const accountBridge: AccountBridge | undefined = typeof window === 'undefined' ? undefined : window.fitlabAccounts
   let providers = $state(false)
 
@@ -77,6 +82,12 @@
       ? ({ key: 'settings.storage.openAccepted', params: {} } satisfies Message)
       : ({ key: 'settings.storage.openFailed', params: {} } satisfies Message)
   }
+
+  function viewPublicAnnouncements(trigger: HTMLButtonElement) {
+    const owner = dialog, session = storageSession, hash = location.hash
+    viewAnnouncements(trigger, owner, () => owner === dialog && owner.open && owner.isConnected &&
+      trigger.isConnected && session === storageSession && hash === location.hash && !providers)
+  }
   function keepFocusInside(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([hidden]), select:not(:disabled), input:not(:disabled)')]
@@ -137,7 +148,7 @@
     </section>
     <section class="storage-settings" id="app-update-settings" aria-labelledby="update-title">
       <h3 id="update-title" lang={language.current}>{t('settings.updates.title')}</h3>
-      <p data-update-version>{t('settings.updates.versionUnavailable')}</p>
+      <p data-update-version lang={language.current}>{t('settings.updates.currentVersion', { version })}</p>
       <p data-update-status role="status">{renderMessage(updatesUnavailable)}</p>
       <ul data-update-notes></ul>
       <div class="storage-actions">
@@ -148,9 +159,12 @@
     </section>
     <section class="storage-settings" aria-labelledby="announcements-title">
       <h3 id="announcements-title" lang={language.current}>{t('settings.announcements.title')}</h3>
-      <p class="announcement-status" data-announcement-status role="status">{t('settings.announcements.unavailable')}</p>
+      <p class="announcement-status" data-announcement-status role="status">{renderMessage(announcementStatus)}</p>
+      {#if announcementReadFailed}<p class="announcement-status" role="status">{t('settings.announcements.readFailed')}</p>{/if}
       <div class="storage-actions">
-        <button type="button" disabled title={t('settings.announcements.disconnected')}>{t('settings.announcements.view')}</button>
+        <button type="button" disabled={!window.fitlabAnnouncements}
+          title={window.fitlabAnnouncements ? undefined : t('settings.announcements.disconnected')}
+          onclick={event => viewPublicAnnouncements(event.currentTarget)}>{t('settings.announcements.view')}</button>
       </div>
     </section>
     {#if accountBridge}

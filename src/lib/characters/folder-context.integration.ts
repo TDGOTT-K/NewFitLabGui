@@ -1,4 +1,5 @@
-import { _electron, expect as browserExpect } from '@playwright/test'
+import { expect as browserExpect } from '@playwright/test'
+import { fixtureElectron as _electron } from '../../../tests/helpers/fixture-electron'
 import { afterEach, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
