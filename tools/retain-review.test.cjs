@@ -5,6 +5,7 @@ const path = require('node:path')
 const os = require('node:os')
 const { planRetention, preflight, retain } = require('./retain-review.cjs')
 const { verifyPackedHeld } = require('./verify-held-review.cjs')
+const { reviewLimit, reviewReserve, diagnosticsReserve } = require('./review-capacity.json')
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'review-retention-'))
@@ -48,6 +49,36 @@ test('preflight counts all active bytes including unknown partial files', t => {
   assert.deepEqual(preflight(store, 'true', 300_000_003), { used: 3, reserve: 300_000_000, limit: 300_000_003 })
   assert.equal(preflight(store, 'false', 32_000_003).reserve, 32_000_000)
   assert.equal(fs.readFileSync(path.join(store, 'pending'), 'utf8'), 'abc')
+})
+
+test('preflight projects the unchanged review and diagnostics reserves into shared storage', t => {
+  const { store } = fixture(t)
+  assert.equal(reviewLimit, 3_000_000_000)
+  const projected = []
+  for (const selected of ['true', 'false']) {
+    assert.equal(preflight(store, selected, undefined, (...growth) => projected.push(growth)).limit, reviewLimit)
+  }
+  assert.deepEqual(projected, [[reviewReserve, reviewReserve], [diagnosticsReserve, diagnosticsReserve]])
+  assert.throws(() => preflight(store, 'true', undefined, () => { throw new Error('shared floor') }), /shared floor/)
+  assert.equal(fs.existsSync(store), false)
+})
+
+test('checks shared growth before writing unique bytes including the staging hardlink peak', t => {
+  const { work, store, env, put } = fixture(t)
+  const source = put('one', 'abc')
+  put('duplicate', 'abc')
+  const plan = planRetention(work, store, env)
+  const project = (logical, physical) => {
+    assert.equal(logical, 3 + 2 * plan.manifestBytes)
+    assert.equal(physical, plan.additionalBytes)
+    assert.equal(fs.existsSync(store), false)
+    throw new Error('shared floor')
+  }
+  assert.throws(() => retain(work, store, env, undefined, project), /shared floor/)
+  assert.equal(fs.existsSync(store), false)
+  assert.equal(fs.readFileSync(source, 'utf8'), 'abc')
+  retain(work, store, env)
+  retain(work, store, env, undefined, (...growth) => assert.deepEqual(growth, [0, 0]))
 })
 
 test('an interrupted manifest publish leaves verified objects reusable', t => {

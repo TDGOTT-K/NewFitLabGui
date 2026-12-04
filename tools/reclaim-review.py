@@ -12,9 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+from review_storage import POLICY, ROOT, installed_storage, peak_bytes, require_growth
 
-ROOT = Path("D:/FitLabData")
-LIMIT = 2_000_000_000
+LIMIT = POLICY["reviewLimit"]
 RUN = re.compile(r"[1-9][0-9]*-[1-9][0-9]*")
 SHA = re.compile(r"[0-9a-f]{64}")
 HEAD = re.compile(r"[0-9a-f]{40}")
@@ -223,8 +223,8 @@ def verify_held(work, run, head):
     return json.loads(result.stdout)
 
 
-def recover_held(root, run, head, lock, verify=verify_held, limit=LIMIT, reserve=300_000_000,
-                 admit=lambda: None):
+def recover_held(root, run, head, lock, verify=verify_held, limit=LIMIT, reserve=POLICY["reviewReserve"],
+                 admit=lambda: None, project=lambda logical, physical: None):
     if not RUN.fullmatch(run) or not HEAD.fullmatch(head):
         raise ValueError("Use the exact provider run-attempt and full head")
     with lock():
@@ -269,6 +269,8 @@ def recover_held(root, run, head, lock, verify=verify_held, limit=LIMIT, reserve
         extra = sum(sizes[sha] for sha in missing) + (0 if exists else len(data))
         if used + extra + reserve > limit:
             raise ValueError(f"Recovery plus reserve needs {extra + reserve} bytes; {limit - used} free")
+        writes = [sizes[sha] for sha in sorted(missing)] + [0 if exists else len(data)]
+        project(max(peak_bytes(writes), extra + reserve), extra + reserve)
         if not exists:
             store.mkdir(exist_ok=True)
             with tempfile.TemporaryDirectory(prefix=".recover-", dir=store) as staging:
@@ -287,14 +289,6 @@ def recover_held(root, run, head, lock, verify=verify_held, limit=LIMIT, reserve
                 os.link(staged, destination)
         return {"manifest": str(destination), "run": run, "head": head, "entries": len(manifest["entries"]),
                 "additionalBytes": extra, "freeAfterBytes": limit - used - extra}
-
-
-def installed_storage():
-    sys.path.insert(0, "D:/AI/disk-relief")
-    import fitlab_job_storage
-    if fitlab_job_storage.ROOT != ROOT or fitlab_job_storage.LEASE != ROOT / "ci-lease.json":
-        raise ValueError("Installed storage guard uses a different root or lease")
-    return fitlab_job_storage
 
 
 def main():
@@ -318,7 +312,8 @@ def main():
         result = pending_held(ROOT)
     elif args.mode == "recover-packed":
         storage = installed_storage()
-        result = recover_held(ROOT, args.run, args.head, storage.locked, admit=lambda: storage.admit(None))
+        result = recover_held(ROOT, args.run, args.head, storage.locked, admit=lambda: storage.admit(None),
+                              project=lambda logical, physical: require_growth(storage, logical, physical))
     elif args.apply:
         result = apply_plan(ROOT, args.generation, set(args.reviewed), args.protect_inventory,
                             args.required_free_bytes, args.apply, installed_storage().locked)
