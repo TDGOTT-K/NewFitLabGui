@@ -228,8 +228,15 @@ test('real quit respects dirty Characters and waits both actual atomic write tai
     expect(app.process().exitCode).toBeNull()
     // Let accounts settle first: the old implementation exited with the fit rename pending.
     await app.evaluate(() => (globalThis as unknown as { gui83Writes: WriteGate }).gui83Writes.release('account'))
-    await expect.poll(async () => JSON.parse(await readFile(join(directory, 'newfitlab-gui', 'provider-settings.v1.json'), 'utf8')))
-      .toEqual({ version: 1, marketEnabled: false })
+    const providerSettings = join(directory, 'newfitlab-gui', 'provider-settings.v1.json')
+    await expect.poll(async () => {
+      // Releasing the gate permits the rename; its destination may not exist on the first read.
+      try { return JSON.parse(await readFile(providerSettings, 'utf8')) }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+        throw error
+      }
+    }).toEqual({ version: 1, marketEnabled: false })
     expect(app.process().exitCode).toBeNull()
     const closed = app.waitForEvent('close')
     await app.evaluate(() => (globalThis as unknown as { gui83Writes: WriteGate }).gui83Writes.release('fit'))
