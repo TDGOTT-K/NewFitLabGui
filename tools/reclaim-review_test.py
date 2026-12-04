@@ -6,9 +6,11 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import review_storage as capacity
 
 spec = importlib.util.spec_from_file_location("reclaim_review", Path(__file__).with_name("reclaim-review.py"))
 reclaim = importlib.util.module_from_spec(spec)
@@ -73,6 +75,13 @@ class RotationTest(unittest.TestCase):
                          {"runs/12-1.json", reclaim.object_name(self.unique.name)})
         with self.assertRaisesRegex(ValueError, "verified cold copies"):
             self.apply(details["token"])
+
+    def test_rotation_uses_review_ceiling_and_reports_exact_shortfall(self):
+        details = self.plan()
+        self.assertEqual(reclaim.LIMIT, 3_000_000_000)
+        self.assertEqual(details["freeAfterBytes"], 3_000_000_000 - details["usedBytes"] + details["reclaimableBytes"])
+        self.assertEqual(self.plan(details["freeAfterBytes"])["shortfallBytes"], 0)
+        self.assertEqual(self.plan(details["freeAfterBytes"] + 1)["shortfallBytes"], 1)
 
     def test_apply_uses_verified_generation_and_preserves_all_other_files(self):
         self.archive()
@@ -190,6 +199,15 @@ class RotationTest(unittest.TestCase):
         lease.unlink()
         with self.assertRaisesRegex(ValueError, "reserve needs"):
             reclaim.recover_held(self.root, "14-1", head, lambda: guard, verify, limit=1)
+
+        def project(logical, physical):
+            self.assertFalse(guard.acquire(blocking=False), "competing admission acquired projection lock")
+            expected = len(payload) + len((json.dumps(manifest, separators=(",", ":")) + "\n").encode())
+            self.assertEqual((logical, physical), (expected + 300_000_000, expected + 300_000_000))
+            raise ValueError("projected shortfall")
+
+        with self.assertRaisesRegex(ValueError, "projected shortfall"):
+            reclaim.recover_held(self.root, "14-1", head, lambda: guard, verify, project=project)
         self.assertFalse(dest.exists())
         self.assertFalse((self.active / reclaim.object_name(sha)).exists())
         with patch.object(os, "link", link):
@@ -199,6 +217,43 @@ class RotationTest(unittest.TestCase):
         self.assertEqual(source.read_bytes(), payload)
         self.assertTrue(guard.acquire(blocking=False))
         guard.release()
+
+
+class SharedCapacityTest(unittest.TestCase):
+    def test_checks_exact_shared_and_volume_edges_using_the_installed_admission_accounting(self):
+        storage = SimpleNamespace(LIMIT=10_000_000_000, RESERVE=1_000_000_000, admit=lambda _: print(
+            "Active CI, checkouts, local scratch and retained review bytes: 8700000000/10000000000"))
+        with patch.object(capacity.shutil, "disk_usage", return_value=SimpleNamespace(free=capacity.D_FLOOR + 200_000_000)):
+            self.assertEqual(capacity.require_growth(storage, 300_000_000, 200_000_000),
+                             {"sharedUsed": 8_700_000_000, "sharedRemaining": 0, "dRemaining": 0})
+            with self.assertRaisesRegex(ValueError, "shortfall 1"):
+                capacity.require_growth(storage, 300_000_001, 200_000_000)
+            with self.assertRaisesRegex(ValueError, "D:.*shortfall 1"):
+                capacity.require_growth(storage, 300_000_000, 200_000_001)
+            with self.assertRaisesRegex(ValueError, "Invalid projected"):
+                capacity.require_growth(storage, 0, 1)
+        self.assertEqual(capacity.peak_bytes([6, 2, 3]), 14)
+
+    def test_fails_closed_on_unknown_accounting_or_missing_lease_owner(self):
+        storage = SimpleNamespace(LIMIT=10_000_000_000, RESERVE=1_000_000_000, admit=lambda _: print("unknown"))
+        with self.assertRaisesRegex(ValueError, "Cannot verify shared active bytes"):
+            capacity.require_growth(storage, 0, 0)
+        with tempfile.TemporaryDirectory(prefix="review-runner-") as raw:
+            workspace = Path(raw)
+            lease = workspace / "ci-lease.json"
+            lease.write_text(json.dumps({"key": "NewFitLabGui-123-1", "pid": 10, "created": 99}))
+            storage.CHECKOUT = {"NewFitLabGui": workspace}
+            storage.LEASE = lease
+            storage.locked = contextlib.nullcontext
+            storage.ordinary = lambda _: None
+            storage.worker = lambda: 10
+            storage.stamp = lambda _: 100
+            with patch.object(capacity.Path, "cwd", return_value=workspace), patch.dict(os.environ, {
+                "GITHUB_WORKSPACE": str(workspace), "GITHUB_REPOSITORY": "TDGOTT-K/NewFitLabGui",
+                "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
+            }):
+                with self.assertRaisesRegex(ValueError, "does not own the shared storage lease"):
+                    capacity.require_runner_growth(storage, 0, 0)
 
 
 if __name__ == "__main__":
