@@ -369,6 +369,13 @@
     addTagButton.focus()
   }
 
+  function removeTag(tag: string) {
+    viewVersion++
+    tags = tags.filter(t => t !== tag)
+    tagPickerOpen = false
+    addTagButton.focus()
+  }
+
   function closePicker(event: PointerEvent) {
     if (event.target instanceof Element && !event.target.closest('.library-tag-filter')) tagPickerOpen = false
   }
@@ -493,7 +500,7 @@
         <div class="library-selected-tags">
           {#each tags as tag (tag)}
             <span class="filter-tag"><span>{tagLabel(tag)}</span><button aria-label={t('library.removeTag', { tag: tagLabel(tag) })}
-              onclick={() => { viewVersion++; tags = tags.filter(t => t !== tag); addTagButton.focus() }}>×</button></span>
+              onclick={() => removeTag(tag)}>×</button></span>
           {:else}<span class="filter-tag-placeholder">{t('library.anyTag')}</span>{/each}
           <button class="add-filter-tag" aria-label={t('library.addTag')} aria-haspopup="dialog" aria-expanded={tagPickerOpen}
             bind:this={addTagButton} onclick={openTagPicker}>＋</button>

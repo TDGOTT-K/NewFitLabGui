@@ -238,6 +238,65 @@ async function syntheticHost(page: Page) {
   })
 }
 
+test('removing a Library filter chip dismisses the picker without changing the fitting selection', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Library interaction only')
+  const locale = 'en', hull = hullCatalog.find(hull => hull.id === 587)!
+  await page.addInitScript(keys => {
+    localStorage.setItem('fitlab-language', 'en')
+    localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify(keys))
+  }, hull.path.map((_, i) => JSON.stringify(hull.path.slice(0, i + 1))))
+  await page.route('https://images.evetech.net/**', route => route.abort())
+  await page.goto('/#library')
+  await page.evaluate(async () => {
+    const path = '/src/lib/library/personal.svelte.ts'
+    const { personalLibrary } = await import(/* @vite-ignore */ path)
+    const fit = (suffix: string, tags: string[], hullTypeId = 587, name = `Scoped ${suffix}`) => ({
+      id: `personal-${suffix}`, name, tags, characterName: '', notes: '', revision: 1, updatedAt: '2026-10-01T00:00:00Z',
+      request: { hullTypeId, modules: [], drones: [], cargo: [] },
+    })
+    personalLibrary.fits = [fit('both', ['Keep', 'Remove']), fit('keep', ['Keep']), fit('untagged', []),
+      fit('other-hull', ['Outside'], 582), fit('other-name', ['Keep'], 587, 'Unmatched')]
+    personalLibrary.selectedId = 'personal-both'
+  })
+  const scope = page.locator('[data-library-filter="h:587"]'), search = page.locator('#library-search')
+  const add = page.getByRole('button', { name: t(locale, 'library.addTag'), exact: true })
+  const picker = page.locator('.library-tag-picker'), query = picker.locator('input')
+  const choice = (name: string) => picker.locator('button').filter({ has: page.getByText(name, { exact: true }) })
+  const chip = (tag: string) => page.getByRole('button', { name: t(locale, 'library.removeTag', { tag }), exact: true })
+  const assertDismissed = async () => {
+    await expect(picker).toBeHidden()
+    await expect(add).toHaveAttribute('aria-expanded', 'false')
+    await expect(add).toBeFocused()
+  }
+
+  await scope.click(); await search.fill('Scoped')
+  await add.click(); await choice('Keep').click()
+  await add.click(); await choice('Remove').click()
+  await expect(page.locator('.library-row')).toHaveCount(1)
+  await expect(page.locator('[data-fit-id="personal-both"]')).toBeVisible()
+  await add.click(); await expect(add).toHaveAttribute('aria-expanded', 'true'); await query.fill('not a tag')
+  const beforeClick = JSON.parse(await retained(page))
+  await chip('Remove').click()
+  await assertDismissed()
+  expect(JSON.parse(await retained(page))).toEqual({ ...beforeClick, tags: ['Keep'], rows: ['personal-both', 'personal-keep'] })
+
+  await add.press('Enter'); await expect(query).toBeFocused(); await expect(query).toHaveValue('')
+  await expect(choice('Remove')).toBeVisible()
+  await expect(choice('Keep')).toHaveCount(0)
+  await expect(choice('Outside')).toHaveCount(0)
+  const untagged = t(locale, 'library.untagged')
+  await choice(untagged).click()
+  await expect(page.locator('.library-row')).toHaveCount(1)
+  await expect(page.locator('[data-fit-id="personal-untagged"]')).toBeVisible()
+  await add.press('Enter'); await expect(query).toBeFocused()
+  await page.keyboard.press('Shift+Tab'); await expect(add).toBeFocused()
+  await page.keyboard.press('Shift+Tab'); await expect(chip(untagged)).toBeFocused()
+  const beforeKey = JSON.parse(await retained(page))
+  await page.keyboard.press('Enter')
+  await assertDismissed()
+  expect(JSON.parse(await retained(page))).toEqual({ ...beforeKey, tags: [], rows: ['personal-both', 'personal-keep', 'personal-untagged'] })
+})
+
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light']) {
   test(`Library keyed presentation and canonical state ${locale} ${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Library migration only')
