@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('populated_reference', Path(__file__).with_name('populated-reference-server.py'))
@@ -67,6 +68,54 @@ class FixtureHarness(unittest.TestCase):
                                'effects': [{'name': 'unit-effect'}], 'description': {'en': 'synthetic'}})
         self.assertEqual(self.app.get('/api/characters')[1]['skills'], [{'skillTypeId': 3300, 'level': 5}])
         self.assertEqual(self.app.get('/api/catalog-source'), {'buildNumber': 3248221, 'scope': 'legacy_catalog'})
+
+    def test_required_metadata_is_explicitly_unavailable_not_legacy_or_synthetic_success(self):
+        before = json.loads(json.dumps(self.app.state))
+        for route, prerequisite in (('/api/loadout-catalog', 'loadoutCatalog'),
+                                    ('/api/capabilities/587', 'typeCapabilities'),
+                                    ('/api/capabilities/3300', 'typeCapabilities')):
+            with self.assertRaises(module.MetadataUnavailable) as failure:
+                self.app.get(route)
+            self.assertEqual(failure.exception.prerequisite, prerequisite)
+            self.assertEqual(str(failure.exception), module.METADATA_LIMITS[prerequisite])
+            availability = self.app.get('/api/reference-context')['metadata'][prerequisite]
+            self.assertEqual(availability, {'available': False, 'reason': str(failure.exception)})
+        self.assertEqual(self.app.state, before)
+        # Unknown type IDs are not an invitation to discover or synthesize metadata.
+        with self.assertRaises(KeyError):
+            self.app.get('/api/capabilities/999999')
+
+    def test_loadout_catalog_requires_pinned_bytes_and_matching_consumer(self):
+        # Only the verifier pins are substituted in this synthetic control.
+        response = b'{"implants":[{"id":1}],"boosters":[{"id":2}],"source":{"control":true}}'
+        artifact = self.directory / 'loadout-catalog.json'
+        artifact.write_bytes(response)
+        consumer = b'export const control = "synthetic consumer";'
+        (self.root / 'loadout-catalog.js').write_bytes(consumer)
+        with (self.root / 'app.js').open('ab') as stream:
+            stream.write(b"\nimport './loadout-catalog.js';")
+        pins = {
+            'responseSha256': hashlib.sha256(response).hexdigest(),
+            'consumerSha256': hashlib.sha256(consumer).hexdigest(),
+        }
+        state = self.directory / 'catalog-state'
+        with patch.dict(module.LOADOUT_CATALOG_PROVENANCE, pins), patch.object(module, 'LOADOUT_CATALOG_SIZE', len(response)):
+            app = module.FixtureApp(self.root, self.fixture, state, artifact)
+            self.assertEqual(app.get('/api/loadout-catalog'), response)
+            metadata = app.get('/api/reference-context')['metadata']
+            self.assertEqual(metadata['loadoutCatalog'], {'available': True, **module.LOADOUT_CATALOG_PROVENANCE})
+            self.assertFalse(metadata['typeCapabilities']['available'])
+            self.assertFalse(app.provenance['calculation']['available'])
+
+            altered = self.directory / 'different-catalog.json'
+            altered.write_bytes(response.replace(b'true', b'null'))
+            with self.assertRaisesRegex(ValueError, 'does not match the verified old response'):
+                module.FixtureApp(self.root, self.fixture, self.directory / 'invalid-catalog', altered)
+            with patch.dict(module.LOADOUT_CATALOG_PROVENANCE, {'consumerSha256': 'mismatched'}):
+                with self.assertRaisesRegex(ValueError, 'does not match the verified response consumer'):
+                    module.FixtureApp(self.root, self.fixture, self.directory / 'unmatched-consumer', artifact)
+            self.assertFalse((self.directory / 'invalid-catalog').exists())
+            self.assertFalse((self.directory / 'unmatched-consumer').exists())
 
     def test_presentation_ack_revision_order_and_input_ownership(self):
         self.app.state['fits'].append(dict(self.fit, id='second'))
@@ -124,10 +173,22 @@ class FixtureHarness(unittest.TestCase):
                 return result
             self.assertEqual(request('GET', '/api/library')[0], 200)
             self.assertEqual(request('GET', '/app.js?v=1')[0], 200)
+            for route, prerequisite in (('/api/loadout-catalog', 'loadoutCatalog'),
+                                        ('/api/capabilities/587', 'typeCapabilities')):
+                status, raw = request('GET', route)
+                self.assertEqual(status, 503, route)
+                self.assertEqual(json.loads(raw), {'error': module.METADATA_LIMITS[prerequisite],
+                                                  'unavailable': True, 'prerequisite': prerequisite})
+            status, raw = request('GET', '/api/reference-context')
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(raw)['metadata'], self.app.provenance['metadata'])
             for route in ('/api/prices', '/api/engine-status', '/api/eve/config', '/api/eve/callback',
-                          '/api/unknown', '/server.py', '/state/library.json', '/data/item-metadata.json'):
+                          '/api/unknown', '/server.py', '/state/library.json', '/data/item-metadata.json',
+                          '/api/capabilities/999999', '/api/capabilities/0'):
                 self.assertEqual(request('GET', route)[0], 404, route)
             self.assertEqual(request('GET', '/api/library?extra=1')[0], 400)
+            for route in ('/api/loadout-catalog?extra=1', '/api/capabilities/587?extra=1'):
+                self.assertEqual(request('GET', route)[0], 400, route)
             self.assertEqual(request('POST', '/api/save', self.fit, origin=False)[0], 400)
             for route in ('/api/analyze-static', '/api/preview', '/api/workbench-edit', '/api/storage', '/api/eve/login'):
                 status, raw = request('POST', route, {})

@@ -29,6 +29,8 @@ const fixture = (value: State = state) => ({ populatedReference: { version: 1, s
 
 describe('additive populated reference infrastructure (issue319)', () => {
   for (const name of ['fixture_selection_and_retained_exact_input', 'public_metadata_projection_and_builtin_skills',
+    'required_metadata_is_explicitly_unavailable_not_legacy_or_synthetic_success',
+    'loadout_catalog_requires_pinned_bytes_and_matching_consumer',
     'presentation_ack_revision_order_and_input_ownership', 'fresh_state_no_reuse_and_no_persistent_mutation',
     'synthetic_character_validation_and_no_external_sources', 'explicit_http_routes_queries_and_rejected_operations',
     'no_egress_or_old_dynamic_imports_and_no_delete_implementation']) it(`synthetic Python control: ${name}`, () => {
@@ -208,7 +210,7 @@ describe('additive populated reference infrastructure (issue319)', () => {
     }
   })
 
-  it('owns a fresh context/server for each capture, verifies input provenance, and never launches for unavailable numerics', async () => {
+  it('owns a fresh context/server for each capture and verifies catalog and calculation availability before launch', async () => {
     // Entire repo/PNG set below is isolated synthetic control data, never frozen UI evidence.
     const synthetic = mkdtempSync(join(parent, 'capture-orchestration-'))
     mkdirSync(join(synthetic, 'reference', 'old-ui'), { recursive: true })
@@ -224,10 +226,13 @@ describe('additive populated reference infrastructure (issue319)', () => {
     writeFileSync(join(synthetic, 'reference', 'fixture.json'), bytes, { flag: 'wx' })
     const fixtureSha256 = createHash('sha256').update(bytes).digest('hex')
     const stop = vi.fn(async () => {}), contexts: unknown[] = [], roots: unknown[] = []
-    const serverFactory = vi.fn((options: { runDirectory: string }) => {
+    const loadoutCatalog = join(synthetic, 'output', 'unit-catalog.json')
+    const serverFactory = vi.fn((options: { runDirectory: string; loadoutCatalog?: string }) => {
       roots.push(options.runDirectory)
       return { ready: Promise.resolve({ url: 'http://127.0.0.1:5328', fixtureSha256,
-        calculation: { available: false, reason: 'No admitted transport' } }), stop }
+        calculation: { available: false, reason: 'No admitted transport' },
+        metadata: { loadoutCatalog: options.loadoutCatalog === loadoutCatalog
+          ? { available: true } : { available: false, reason: 'No admitted catalog' } } }), stop }
     })
     const element = {
       count: async () => 1, waitFor: async () => {},
@@ -244,24 +249,25 @@ describe('additive populated reference infrastructure (issue319)', () => {
     const options = { repo: synthetic, oldRoot: 'unused-synthetic', outputRoot: join(synthetic, 'output'),
       name: state.name, theme: 'dark', chromium, serverFactory }
     await expect(driver.capture({ ...options, name: numeric.name })).rejects.toThrow(/No admitted transport/)
+    await expect(driver.capture(options)).rejects.toThrow(/No admitted catalog/)
     expect(chromium.launch).not.toHaveBeenCalled()
-    expect(stop).toHaveBeenCalledOnce()
-    const first = await driver.capture(options)
-    const second = await driver.capture(options)
+    expect(stop).toHaveBeenCalledTimes(2)
+    const first = await driver.capture({ ...options, loadoutCatalog })
+    const second = await driver.capture({ ...options, loadoutCatalog })
     expect(first.destination).not.toBe(second.destination)
     expect(first.region.implemented).toBe(false)
     expect(first.region.selector).toBe(state.selector)
     expect(first.region.oldCapture.deferredReason).toContain('explicit populated capture driver')
-    expect(new Set(roots).size).toBe(3)
+    expect(new Set(roots).size).toBe(4)
     expect(contexts).toEqual([0, 1].map(() => ({ baseURL: 'http://127.0.0.1:5328', viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1, locale: 'zh-CN', colorScheme: 'dark', serviceWorkers: 'block' })))
     expect(browser.close).toHaveBeenCalledTimes(2)
-    expect(stop).toHaveBeenCalledTimes(3)
+    expect(stop).toHaveBeenCalledTimes(4)
     expect(readFileSync(first.destination, 'utf8')).toBe('synthetic screenshot API control only')
     writeFileSync(join(synthetic, 'reference', 'old-ui', `populated-${state.name}-dark.png`), 'frozen synthetic sentinel', { flag: 'wx' })
-    await expect(driver.capture(options)).rejects.toThrow(/existing frozen reference/)
-    expect(stop).toHaveBeenCalledTimes(3)
-    expect(serverFactory).toHaveBeenCalledTimes(3)
+    await expect(driver.capture({ ...options, loadoutCatalog })).rejects.toThrow(/existing frozen reference/)
+    expect(stop).toHaveBeenCalledTimes(4)
+    expect(serverFactory).toHaveBeenCalledTimes(4)
   })
 
   it('can preserve a genuine pointer-held drag state without forced DOM changes or a synthetic drop', async () => {
