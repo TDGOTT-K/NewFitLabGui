@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { cleanupActiveOwnedElectron, runOwnedElectron, type TeardownRecord } from '../../../tests/helpers/owned-electron'
+import { hiddenElectronPng } from '../../../tests/helpers/hidden-electron-png'
 import { CHARACTER_KEY, NO_SKILLS_NAME } from '../characters/model'
 import type { PlanAnalysis, PlanAnalysisRequest } from '../engine/plan-analysis'
 import { t } from '../i18n/keyed/messages'
@@ -87,41 +88,8 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
         response: { prerequisiteStatus: 'unsatisfied', coverage: { status: 'complete' }, selected: null },
       })
       expect(await fitCount()).toBe(fittingBefore)
-      const pngs = resolve('test-results', 'host-catalog-localization')
-      await mkdir(pngs, { recursive: true })
-      // Capture the offscreen compositor's bitmap while it belongs to the
-      // paint event. An initial invalidation can emit an empty frame.
-      const browserWindow = await app.browserWindow(page)
-      const capture = async (file: string) => {
-        await page.evaluate(async () => {
-          await document.fonts.ready
-          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-        })
-        const png = await browserWindow.evaluate((window, file) => {
-          if (window.isVisible()) throw new Error('Expected the analysis window to stay hidden')
-          const contents: Electron.WebContents = window.webContents
-          if (!contents.isOffscreen()) throw new Error('Expected offscreen analysis capture')
-          return new Promise<string>((resolve, reject) => {
-            const paint = (_event: Electron.Event, _dirty: Electron.Rectangle, image: Electron.NativeImage) => {
-              if (image.isEmpty()) return
-              clearTimeout(deadline)
-              contents.off('paint', paint)
-              resolve(image.toPNG().toString('base64'))
-            }
-            const deadline = setTimeout(() => {
-              contents.off('paint', paint)
-              reject(new Error(`Timed out waiting for analysis evidence: ${file}`))
-            }, 5000)
-            contents.on('paint', paint)
-            contents.invalidate()
-          })
-        }, file)
-        const image = Buffer.from(png, 'base64')
-        await writeFile(join(directory, file), image, { flag: 'wx' })
-        await writeFile(join(pngs, file), image)
-      }
       await analysis.scrollIntoViewIfNeeded()
-      await capture('plan-analysis-untrained.png')
+      await hiddenElectronPng(app, page, directory, 'plan-analysis-untrained.png')
       await shield.click()
       await explosion.click({ button: 'right' })
       await effects.getByRole('menuitem', { name: t('en', 'loadouts.effectEnable') }).click()
@@ -160,7 +128,7 @@ it('runs real whole-draft analysis through both plan editors and preserves the s
       expect(errors).toEqual([])
       evidence.exchanges = await exchanges()
       await partial.scrollIntoViewIfNeeded()
-      await capture('plan-analysis-partial.png')
+      await hiddenElectronPng(app, page, directory, 'plan-analysis-partial.png')
       await panel.locator('.plan-list button').filter({ hasText: 'Empty public plan' }).click()
       const empty = panel.locator('.plan-analysis')
       await ui(empty.locator('.analysis-status strong')).toHaveText(t('en', 'loadouts.analysisComplete', { requested: 0, evaluated: 0 }))

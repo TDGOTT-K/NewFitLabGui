@@ -28,6 +28,10 @@
   import { planLibraryDrag } from './plan-library-drag'
   import PlanAnalysisStatus from './PlanAnalysisStatus.svelte'
   import PlanBoosterEffects from './PlanBoosterEffects.svelte'
+  import PlanBoosterRoll from './PlanBoosterRoll.svelte'
+  import { boosterPlanInput, retainBoosterRoll } from '../../loadouts/booster-roll'
+  import type { BoosterTarget, BoosterVerification } from '../../engine/booster-plan-roll'
+  import { HostClientError } from '../../engine/host-contract'
   import { makePlanAnalysisRequest } from '../../engine/plan-analysis'
   import type { PlanBoosterEffects as BoosterEffects } from '../../engine/plan-analysis-types'
   import { observePlanAnalysis, type PlanAnalysisObservation } from '../../loadouts/analysis-observation'
@@ -39,6 +43,27 @@
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const workspaceId = $props.id()
   const editor = $derived(loadoutDrafts[workspace])
+  const rollInput = $derived(editor.plan && active ? boosterPlanInput($state.snapshot(editor.plan)) : undefined)
+  const hasBoosters = $derived(editor.plan?.items.some(item => item.kind === 'booster') ?? false)
+  const rollEngine = $derived(workbench.engineClient)
+  let boosterOperation = $state.raw<{ owner: typeof editor; phase: 'roll' | 'verify' } | null>(null)
+  let boosterNotice = $state.raw<{
+    plan: LoadoutPlan; content: string; client: typeof rollEngine; message?: Message; verification?: BoosterVerification
+  } | null>(null)
+  const currentBoosterNotice = $derived(boosterNotice?.plan === editor.plan && boosterNotice?.client === rollEngine &&
+    boosterNotice?.content === JSON.stringify(editor.plan) ? boosterNotice : null)
+  $effect(() => {
+    // Retire work on tab, route, engine replacement and dialog close, including
+    // a reply that arrives after the same plan has been reopened.
+    void [active, route.current, rollEngine]
+    return () => {
+      if (boosterOperation) {
+        boosterOperation.owner.busy = false
+        boosterOperation = null
+      }
+      boosterNotice = null
+    }
+  })
   const analysisTarget = $derived.by(() => {
     const owner = editor.plan
     if (!active || !owner) return null
@@ -87,6 +112,59 @@
     else delete item.enabledSideEffects
     editor.revokeQuitApproval()
   }
+  async function runBoosterAction(phase: 'roll' | 'verify', target?: BoosterTarget) {
+    const owner = editor, plan = owner.plan, client = rollEngine
+    if (!plan || !canInstallHere() || owner.busy) return
+    const input = rollInput, captured = $state.snapshot(plan)
+    const receipt = captured.boosterReceipt
+    if (phase === 'roll' ? !client.rollBoosters || !hasBoosters || !input
+      : !client.verifyBoosterReceipt || !receipt) return
+    if (target && !plan.items.some(item => item.kind === target.kind && item.slot === target.slot && item.typeId === target.typeId)) return
+    const content = JSON.stringify(plan), hash = location.hash
+    const baseline = owner.baseline, revision = owner.baseRevision, version = JSON.stringify(owner.sourceVersion)
+    const operation = { owner, phase }
+    const current = () => boosterOperation === operation && canInstallHere() && owner === editor &&
+      plan === owner.plan && content === JSON.stringify(plan) && location.hash === hash && client === rollEngine &&
+      owner.baseline === baseline && owner.baseRevision === revision && JSON.stringify(owner.sourceVersion) === version
+    const publish = (notice: { message: Message } | { verification: BoosterVerification }) => {
+      if (owner.plan) boosterNotice = { plan: owner.plan, content: JSON.stringify(owner.plan), client, ...notice }
+    }
+    boosterOperation = operation
+    boosterNotice = null
+    owner.busy = true
+    try {
+      if (phase === 'verify') {
+        const verification = await client.verifyBoosterReceipt!(receipt!, input)
+        if (current()) publish({ verification })
+        return
+      }
+      const result = await client.rollBoosters!(input!, target)
+      if (!current()) return
+      if (result.status !== 'rolled') {
+        const message = result.reason === 'dataMismatch' ? { key: 'loadouts.rollDataChanged', params: {} } satisfies Message
+          : result.reason === 'noBooster' ? { key: 'loadouts.rollEmpty', params: {} } satisfies Message
+          : result.reason === 'planNotAdmitted' ? { key: 'loadouts.rollNotAdmitted', params: {} } satisfies Message
+          : { key: 'loadouts.rollProjectionUnavailable', params: {} } satisfies Message
+        publish({ message })
+        return
+      }
+      const next = retainBoosterRoll(captured, result)
+      if (!next) throw new Error('Invalid rolled draft')
+      owner.plan = next
+      owner.revokeQuitApproval()
+      publish({ message: { key: 'loadouts.rollComplete', params: {} } satisfies Message })
+    } catch (error) {
+      if (current()) publish({ message: error instanceof HostClientError &&
+        (error.code === -32601 || error.code === 'ENGINE_UNAVAILABLE')
+        ? { key: 'loadouts.rollUnavailable', params: {} } satisfies Message
+        : { key: 'loadouts.rollFailed', params: {} } satisfies Message })
+    } finally {
+      if (boosterOperation === operation) {
+        boosterOperation = null
+        owner.busy = false
+      }
+    }
+  }
   let library = $state<LoadoutLibrary>({ version: 1, revision: 0, plans: [] })
   let blocked = $state<Message | null>(null)
   let status = $state<Message | null>(null)
@@ -98,8 +176,8 @@
   let layoutProblem = $state<Message | null>(null)
   // Document-local expansion only; search never overwrites it or storage.
   let openFolders = $state<string[]>([''])
-  const invalidFolderName: Message = { key: 'loadouts.folderInvalid', params: {} }
-  const folderWriteFailed: Message = { key: 'loadouts.folderWriteFailed', params: {} }
+  const invalidFolderName = { key: 'loadouts.folderInvalid', params: {} } satisfies Message
+  const folderWriteFailed = { key: 'loadouts.folderWriteFailed', params: {} } satisfies Message
   let folderNotice = $state<Message | null>(null)
   let folderEdit = $state.raw<{ command: PlanFolderCommand; expected: PlanFolderEdit; anchor: string; initial: string } | null>(null)
   let folderInput = $state<HTMLInputElement>()
@@ -481,7 +559,7 @@
   })
   $effect(() => {
     const target = rowContext
-    if (!active || editor.busy || blocked || (target && !library.plans.some(plan =>
+    if (!active || editor.busy || !!blocked || (target && !library.plans.some(plan =>
       plan.id === target.id && JSON.stringify(plan) === target.source))) closeRowMenu(false)
   })
   $effect(() => {
@@ -495,7 +573,7 @@
     void editor.baseRevision
     if (active) untrack(() => {
       refreshLayout()
-      if (dirty || editor.busy || blocked) return
+      if (dirty || editor.busy || !!blocked) return
       const read = readPlans(storage)
       if (read.status === 'ok') refresh(read.data)
       else blocked = read.status === 'corrupt' ? { key: 'loadouts.libraryCorrupt', params: {} } satisfies Message
@@ -624,7 +702,7 @@
   }
   function openRowMenu(event: MouseEvent | KeyboardEvent, plan: LoadoutPlan) {
     event.preventDefault(); event.stopPropagation()
-    if (!clipboardScope(event.target) || blocked) return
+    if (!clipboardScope(event.target) || !!blocked) return
     closeActions(false)
     const origin = event.currentTarget as HTMLButtonElement, bounds = origin.getBoundingClientRect()
     rowContext = { id: plan.id, source: JSON.stringify(plan),
@@ -662,11 +740,11 @@
     const serialized = JSON.stringify(requested)
     const baseline = editor.baseline, revision = editor.baseRevision, version = JSON.stringify(editor.sourceVersion)
     closeRowMenu(false)
-    if (!target || !active || editor.busy || blocked || confirmDialog?.open) return
+    if (!target || !active || editor.busy || !!blocked || confirmDialog?.open) return
     if (!await guard()) { focusRow(target); return }
     // Consent belongs to this owner and exact draft, not a later native-close,
     // route, or other editor operation. No shared saved records are modified.
-    if (!mounted || !active || editor !== owner || editor.busy || blocked || location.hash !== target.route ||
+    if (!mounted || !active || editor !== owner || editor.busy || !!blocked || location.hash !== target.route ||
       !target.origin.isConnected || !target.origin.getClientRects().length || editor.plan !== requested ||
       JSON.stringify(editor.plan) !== serialized || editor.baseline !== baseline || editor.baseRevision !== revision ||
       JSON.stringify(editor.sourceVersion) !== version) return
@@ -703,7 +781,7 @@
     return planClipboardScope(folderLibrary, target, active, editor.busy)
   }
   function copyEvent(event: ClipboardEvent) {
-    if (!clipboardScope(event.target) || clipboardBusy || blocked || !event.clipboardData || !editor.plan) return
+    if (!clipboardScope(event.target) || clipboardBusy || !!blocked || !event.clipboardData || !editor.plan) return
     const raw = encodePlanClipboard($state.snapshot(editor.plan))
     if (!raw) { status = { key: 'loadouts.clipboardUnavailable', params: {} } satisfies Message; return }
     try {
@@ -714,7 +792,7 @@
   }
   function pasteEvent(event: ClipboardEvent) {
     const origin = event.target
-    if (!(origin instanceof HTMLElement) || !clipboardScope(origin) || clipboardBusy || blocked || !event.clipboardData) return
+    if (!(origin instanceof HTMLElement) || !clipboardScope(origin) || clipboardBusy || !!blocked || !event.clipboardData) return
     event.preventDefault()
     try {
       const raw = event.clipboardData.getData('text/plain')
@@ -746,7 +824,7 @@
   async function copySaved() {
     const target = rowContext
     closeRowMenu(false)
-    if (!target || !clipboardScope(target.origin) || clipboardBusy || blocked || location.hash !== target.route) return
+    if (!target || !clipboardScope(target.origin) || clipboardBusy || !!blocked || location.hash !== target.route) return
     const read = readPlans(storage)
     if (read.status !== 'ok') {
       blocked = { key: read.status === 'corrupt' ? 'loadouts.libraryCorrupt' : 'loadouts.libraryUnavailable', params: {} }
@@ -772,7 +850,7 @@
     if (target?.route === location.hash) void pasteClipboard(() => navigator.clipboard.readText(), target.origin)
   }
   async function pasteClipboard(readText: () => Promise<string>, origin: HTMLElement) {
-    if (!clipboardScope(origin) || clipboardBusy || blocked) return
+    if (!clipboardScope(origin) || clipboardBusy || !!blocked) return
     const request = clipboardRequest(origin)
     let restoreFocus = false
     try {
@@ -968,7 +1046,7 @@
   }
   async function saveAsNew() {
     closeActions(false)
-    if (!active || editor.busy || !editor.plan || blocked) { moreButton?.focus(); return }
+    if (!active || editor.busy || !editor.plan || !!blocked) { moreButton?.focus(); return }
     let result: SessionCommitResult<SaveAsNewResult>
     try {
       const reserved = Object.values(loadoutDrafts).flatMap(draft => draft.plan ? [$state.snapshot(draft.plan)] : [])
@@ -1182,6 +1260,12 @@
               selected={item.enabledSideEffects ?? []} disabled={editor.busy}
               ontoggleeffect={id => toggleSideEffect(owner, item, id)} />
           {/key}
+          {#if rollInput && rollEngine.rollBoosters}
+            <button type="button" class="plan-roll-slot" disabled={editor.busy || !!naming}
+              onclick={() => runBoosterAction('roll', { kind: 'booster', slot: item.slot, typeId: item.typeId })}>
+              {t('loadouts.rollSlot', { slot: item.slot })}
+            </button>
+          {/if}
         {/if}
       {:else}<p>{t('loadouts.empty')}</p>{/each}</div>
       {#each browserKinds as kind}
@@ -1215,6 +1299,13 @@
     </button>{/if}
     {#if active && editor.plan}
       <PlanAnalysisStatus pilot={editor.plan.pilot} supported={!!analysisTarget?.input} observation={analysisState} />
+      {#if hasBoosters || editor.plan.boosterReceipt}
+        <PlanBoosterRoll receipt={editor.plan.boosterReceipt} {hasBoosters}
+          supported={!!rollEngine.rollBoosters} canRoll={!!rollInput} hasPilot={!!editor.plan.pilot}
+          canVerify={!!rollEngine.verifyBoosterReceipt} disabled={editor.busy || !!naming}
+          phase={boosterOperation?.phase} notice={currentBoosterNotice}
+          onroll={() => runBoosterAction('roll')} onverify={() => runBoosterAction('verify')} />
+      {/if}
       {#if hasSelectedSideEffects(editor.plan)}<p class="boundary">{t('loadouts.effectsFittingUnsupported')}</p>{/if}
     {/if}
     <p class="boundary" data-plan-item-content>{t('loadouts.basicBoundary')}</p>
@@ -1330,6 +1421,7 @@
   .installed.drop-compatible { outline: 1px solid var(--accent); outline-offset: -1px; }
   .installed span { min-width: 0; overflow-wrap: anywhere; }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  .plan-roll-slot { margin: 0 8px 6px; }
   /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
   .plan-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; min-width: 0; }
   .plan-name-row h2 { box-sizing: border-box; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }

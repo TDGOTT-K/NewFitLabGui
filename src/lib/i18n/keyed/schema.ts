@@ -624,6 +624,33 @@ export interface MessageParams {
   'loadouts.restoreSaved': Record<string, never>
   'loadouts.restored': Record<string, never>
   'loadouts.retainedPilot': { name: string | number }
+  'loadouts.rollAll': Record<string, never>
+  'loadouts.rollBusy': Record<string, never>
+  'loadouts.rollComplete': Record<string, never>
+  'loadouts.rollDataChanged': Record<string, never>
+  'loadouts.rollDiffers': Record<string, never>
+  'loadouts.rollDose': { seconds: string | number; slot: string | number; typeId: string | number }
+  'loadouts.rollEffect': { chance: string | number; effectId: string | number }
+  'loadouts.rollEffectApplied': Record<string, never>
+  'loadouts.rollEffectSkipped': Record<string, never>
+  'loadouts.rollEmpty': Record<string, never>
+  'loadouts.rollFailed': Record<string, never>
+  'loadouts.rollHeading': Record<string, never>
+  'loadouts.rollMatchUnavailable': Record<string, never>
+  'loadouts.rollMatchUnchecked': Record<string, never>
+  'loadouts.rollMatches': Record<string, never>
+  'loadouts.rollNotAdmitted': Record<string, never>
+  'loadouts.rollProjectionUnavailable': Record<string, never>
+  'loadouts.rollReceipt': Record<string, never>
+  'loadouts.rollReplayInvalid': Record<string, never>
+  'loadouts.rollReplayUnsupported': Record<string, never>
+  'loadouts.rollReplayVerified': Record<string, never>
+  'loadouts.rollRulesChanged': Record<string, never>
+  'loadouts.rollScope': Record<string, never>
+  'loadouts.rollSlot': { slot: string | number }
+  'loadouts.rollUnavailable': Record<string, never>
+  'loadouts.rollVerify': Record<string, never>
+  'loadouts.rollVerifyBusy': Record<string, never>
   'loadouts.saveAsNew': Record<string, never>
   'loadouts.saveAsNewInvalid': Record<string, never>
   'loadouts.saved': Record<string, never>

@@ -5,6 +5,8 @@ import { decodeCapacitorUsage, decodeCapacitorAverage, decodeCapacitorDiscrete, 
   type TurretTarget, type MissileTarget } from './derived-contract'
 import { assertContract } from './schema'
 import { decodePlanAnalysis, type PlanAnalysis, type PlanAnalysisRequest } from './plan-analysis'
+import { BOOSTER_ROLL_VERSION, decodeBoosterRoll, decodeBoosterVerification, type BoosterPlan, type BoosterTarget,
+  type BoosterReceipt, type BoosterRollResult, type BoosterVerification } from './booster-plan-roll'
 
 /** Everything the UI asks of the engine. Views depend on this interface, never on a transport. */
 export interface EngineClient {
@@ -15,6 +17,8 @@ export interface EngineClient {
   turretApplication?(input: FitInput, modulePath: string, target: TurretTarget): Promise<TurretApplication>
   missileApplication?(input: FitInput, modulePath: string, target: MissileTarget): Promise<MissileApplication>
   analyzePlan?(input: PlanAnalysisRequest): Promise<PlanAnalysis>
+  rollBoosters?(plan: BoosterPlan, target?: BoosterTarget): Promise<BoosterRollResult>
+  verifyBoosterReceipt?(receipt: BoosterReceipt, currentPlan?: BoosterPlan): Promise<BoosterVerification>
 }
 
 /** Development-only unavailable fixture; never a live calculation. */
@@ -56,6 +60,21 @@ export class HostEngineClient implements EngineClient {
       this.analysisIdentity = { engineVersion, dataBuild, dataSourceSha256 }
     }
     return decodePlanAnalysis(unwrapHost(await this.bridge.analyzePlan(params)), params, this.analysisIdentity)
+  }
+  async rollBoosters(plan: BoosterPlan, target?: BoosterTarget) {
+    if (!this.bridge.rollBoosters) throw this.unavailable()
+    const captured = structuredClone({ plan, target: target ?? null })
+    assertContract('pilot-plan-v2', 'request', captured.plan)
+    const { dataBuild, dataSourceSha256 } = await this.info()
+    const params = { schemaVersion: BOOSTER_ROLL_VERSION, ...captured, expectedData: { dataBuild, dataSourceSha256 } }
+    assertContract(BOOSTER_ROLL_VERSION, 'rollRequest', params)
+    return decodeBoosterRoll(unwrapHost(await this.bridge.rollBoosters(params)), params)
+  }
+  async verifyBoosterReceipt(receipt: BoosterReceipt, currentPlan?: BoosterPlan) {
+    if (!this.bridge.verifyBoosterReceipt) throw this.unavailable()
+    const params = structuredClone({ schemaVersion: BOOSTER_ROLL_VERSION, receipt, currentPlan: currentPlan ?? null })
+    assertContract(BOOSTER_ROLL_VERSION, 'verifyRequest', params)
+    return decodeBoosterVerification(unwrapHost(await this.bridge.verifyBoosterReceipt(params)), params)
   }
   private fit(input: FitInput) { return { ...structuredClone(input), schemaVersion: HOST_SCHEMA } }
   async capacitorUsage(input: FitInput) {

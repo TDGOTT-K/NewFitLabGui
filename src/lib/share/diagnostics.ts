@@ -11,5 +11,6 @@ export class ShareError extends Error {
 }
 
 export function shareDiagnostic(error: unknown, fallback: Message): Message {
-  return error instanceof ShareError ? error.diagnostic : fallback
+  if (error instanceof ShareError) return error.diagnostic
+  return fallback
 }

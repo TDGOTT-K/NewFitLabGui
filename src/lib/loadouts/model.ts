@@ -1,5 +1,6 @@
 import type { CatalogClient, LoadoutSlot } from '../catalog/types'
 import type { FitInput, SkillProfile } from '../engine/types'
+import { validBoosterReceipt, type BoosterReceipt } from '../engine/booster-plan-roll'
 import type { DraftStorage } from '../workbench/drafts'
 import { FittingUnavailable, type FittingState } from '../workbench/fitting'
 import type { Message } from '../i18n/keyed/messages'
@@ -10,7 +11,7 @@ export interface LoadoutItem extends LoadoutSlot { typeId: number; enabledSideEf
 /** GUI-owned calculation input, not a roster reference or an engine admission. */
 export interface PlanPilotSnapshot { name: string; profile: SkillProfile; untrained?: true }
 /** Items and independent calculation inputs owned by the plan. */
-export interface LoadoutPlan extends PlanItems { pilot?: PlanPilotSnapshot }
+export interface LoadoutPlan extends PlanItems { pilot?: PlanPilotSnapshot; boosterReceipt?: BoosterReceipt }
 interface PlanItems { id: string; name: string; items: LoadoutItem[] }
 export interface PlanVersion { created: number; changed: number }
 export interface AppliedPlan {
@@ -36,8 +37,9 @@ export function validPlanPilot(v: unknown): v is PlanPilotSnapshot {
     (!('untrained' in v) || (v.untrained === true && v.profile.defaultLevel === 0 && !Object.keys(v.profile.levels).length))
 }
 export function validPlan(v: unknown): v is LoadoutPlan {
-  if (!object(v) || !keys(v, ['id', 'name', 'items', 'pilot']) || !text(v.id) || !text(v.name) || !Array.isArray(v.items) || v.items.length > 1000 ||
-    ('pilot' in v && !validPlanPilot(v.pilot))) return false
+  if (!object(v) || !keys(v, ['id', 'name', 'items', 'pilot', 'boosterReceipt']) || !text(v.id) || !text(v.name) ||
+    !Array.isArray(v.items) || v.items.length > 1000 || ('pilot' in v && !validPlanPilot(v.pilot)) ||
+    ('boosterReceipt' in v && !validBoosterReceipt(v.boosterReceipt))) return false
   return v.items.every(i => object(i) && keys(i, ['typeId', 'kind', 'slot', 'enabledSideEffects']) && id(i.typeId) &&
     (i.kind === 'implant' || i.kind === 'booster') && id(i.slot) && i.slot <= 1000 &&
     (!('enabledSideEffects' in i) || i.kind === 'booster' && Array.isArray(i.enabledSideEffects) &&
@@ -113,7 +115,7 @@ export function writePlans(storage: DraftStorage, current: LoadoutLibrary, plans
     const old = previous.get(plan.id)
     if (!old) return [[plan.id, { created: data.revision, changed: data.revision }] as const]
     const version = planVersion(latest.data, plan.id)
-    if (!samePlanItems(old, plan) || !sameDraftValue(old.pilot, plan.pilot)) {
+    if (!samePlanItems(old, plan) || !sameDraftValue(old.pilot, plan.pilot) || !sameDraftValue(old.boosterReceipt, plan.boosterReceipt)) {
       return [[plan.id, { ...version, changed: data.revision }] as const]
     }
     return version.changed ? [[plan.id, version] as const] : []

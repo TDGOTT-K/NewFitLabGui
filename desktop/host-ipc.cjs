@@ -7,6 +7,8 @@ const OPERATIONS = Object.freeze({
   projectSkillPoints: 'skills.projectPoints',
   adjustSkillPrerequisites: 'skills.adjustPrerequisites',
   analyzePlan: 'plan.analyze',
+  rollBoosters: 'plan.rollBoosters',
+  verifyBoosterReceipt: 'plan.verifyBoosterReceipt',
 })
 
 const FAILURE_MESSAGES = Object.freeze({

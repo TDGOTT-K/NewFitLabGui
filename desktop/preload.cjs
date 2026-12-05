@@ -77,4 +77,6 @@ contextBridge.exposeInMainWorld('fitlabEngine', {
   projectSkillPoints: params => ipcRenderer.invoke('fitlab:engine', 'projectSkillPoints', params),
   adjustSkillPrerequisites: params => ipcRenderer.invoke('fitlab:engine', 'adjustSkillPrerequisites', params),
   analyzePlan: params => ipcRenderer.invoke('fitlab:engine', 'analyzePlan', params),
+  rollBoosters: params => ipcRenderer.invoke('fitlab:engine', 'rollBoosters', params),
+  verifyBoosterReceipt: params => ipcRenderer.invoke('fitlab:engine', 'verifyBoosterReceipt', params),
 })

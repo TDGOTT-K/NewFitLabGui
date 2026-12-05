@@ -11,11 +11,15 @@ const { HostTransport } = require('../../desktop/host-transport.cjs')
 const request = HostTransport.prototype.request
 globalThis.pilotExchanges = []
 globalThis.planAnalysisExchanges = []
+globalThis.boosterRollExchanges = []
 HostTransport.prototype.request = async function (method, params) {
   const input = structuredClone(params)
   const response = await request.call(this, method, params)
   if (method === 'fit.evaluate') globalThis.pilotExchanges.push({ request: input, response: structuredClone(response) })
   if (method === 'plan.analyze') globalThis.planAnalysisExchanges.push({ request: input, response: structuredClone(response) })
+  if (method === 'plan.rollBoosters' || method === 'plan.verifyBoosterReceipt') {
+    globalThis.boosterRollExchanges.push({ method, request: input, response: structuredClone(response) })
+  }
   return response
 }
 const QuietWindow = new Proxy(electron.BrowserWindow, {

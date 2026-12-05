@@ -1,17 +1,18 @@
-import fit from './contracts/fit-eval-v1.schema.json'
-import usage from './contracts/capacitor-usage-v1.schema.json'
-import average from './contracts/capacitor-average-v1.schema.json'
-import discrete from './contracts/capacitor-discrete-v1.schema.json'
-import turret from './contracts/turret-application-v1.schema.json'
-import missile from './contracts/missile-application-v1.schema.json'
-import description from './contracts/type-description-v1.schema.json'
-import traits from './contracts/type-traits-v1.schema.json'
-import effects from './contracts/type-effects-v1.schema.json'
-import points from './contracts/skill-points-v1.schema.json'
-import prerequisites from './contracts/skill-prerequisites-v1.schema.json'
-import pilotPlan from './contracts/pilot-plan-v1.schema.json'
-import pilotPlanEffects from './contracts/pilot-plan-v2.schema.json'
-import { HostClientError } from './host-contract'
+import fit from './contracts/fit-eval-v1.schema.json' with { type: 'json' }
+import usage from './contracts/capacitor-usage-v1.schema.json' with { type: 'json' }
+import average from './contracts/capacitor-average-v1.schema.json' with { type: 'json' }
+import discrete from './contracts/capacitor-discrete-v1.schema.json' with { type: 'json' }
+import turret from './contracts/turret-application-v1.schema.json' with { type: 'json' }
+import missile from './contracts/missile-application-v1.schema.json' with { type: 'json' }
+import description from './contracts/type-description-v1.schema.json' with { type: 'json' }
+import traits from './contracts/type-traits-v1.schema.json' with { type: 'json' }
+import effects from './contracts/type-effects-v1.schema.json' with { type: 'json' }
+import points from './contracts/skill-points-v1.schema.json' with { type: 'json' }
+import prerequisites from './contracts/skill-prerequisites-v1.schema.json' with { type: 'json' }
+import pilotPlan from './contracts/pilot-plan-v1.schema.json' with { type: 'json' }
+import pilotPlanEffects from './contracts/pilot-plan-v2.schema.json' with { type: 'json' }
+import boosterPlanRoll from './contracts/booster-plan-roll-v1.schema.json' with { type: 'json' }
+import { HostClientError } from './host-error'
 
 /** Exact public schemas byte-bound to the reviewed immutable artifact.
  * No remote resolution, coercion, defaults or value mutation. This intentionally supports
@@ -25,7 +26,7 @@ interface Schema {
   exclusiveMinimum?: number; exclusiveMaximum?: number
   allOf?: Schema[]; oneOf?: Schema[]; not?: Schema; if?: Schema; then?: Schema; else?: Schema
 }
-const documents = [fit, usage, average, discrete, turret, missile, description, traits, effects, points, prerequisites, pilotPlan, pilotPlanEffects] as Schema[]
+const documents = [fit, usage, average, discrete, turret, missile, description, traits, effects, points, prerequisites, pilotPlan, pilotPlanEffects, boosterPlanRoll] as Schema[]
 const registry = new Map(documents.map(schema => [schema.$id!, schema]))
 const equal = (a: unknown, b: unknown): boolean => a === b // contract enums/consts are scalar
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)

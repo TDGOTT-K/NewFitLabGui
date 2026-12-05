@@ -112,8 +112,11 @@ export class WorkbenchStore {
         selection === JSON.stringify({ filter: this.catalogFilter, selected: this.selectedTarget }) })
   }
   startComputation() {
-    const stopFit = this.computation.start(() => ({ input: this.input, client: this.engineClient,
-      unavailable: this.fitting.share ? evaluationLimit(this.fitting.share) : undefined }))
+    const stopFit = this.computation.start(() => {
+      let unavailable: Message | undefined
+      if (this.fitting.share) unavailable = evaluationLimit(this.fitting.share)
+      return { input: this.input, client: this.engineClient, unavailable }
+    })
     const request = () => ({ input: this.input, client: this.engineClient,
       blocked: !!(this.fitting.share && evaluationLimit(this.fitting.share)) })
     const stopDerived = this.derived.start(request, () => {

@@ -1,12 +1,12 @@
 {
-  "commit": "585e45cf5d11824d7719e2ae23327080e2c91fea",
-  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea",
+  "commit": "b540f1e9833974a1fa96597bfd090957dca5c70b",
+  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-b540f1e9833974a1fa96597bfd090957dca5c70b",
   "schemaVersion": "fit-eval-v1",
   "engineVersion": "0.1.0",
   "sdk": "10.0.401",
   "dotnetVersion": "10.0.12",
   "dotnetArchiveSha512": "844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297",
-  "cliSha256": "0cca0cf23bd3cb749507322f179806bf752b20ba5eae19055b8fb64e1dd3b151",
+  "cliSha256": "4217f1bbca3f67931079fa737f6aa0e4b94a4f8e37b7bdfceb76fe3083e61ee5",
   "dataBuild": 3503375,
   "dataSourceBytes": 99102935,
   "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
@@ -17,6 +17,11 @@
       "path": "attribute-info-v1.schema.json",
       "bytes": 3471,
       "sha256": "74db8d64b085ffa57fa57c3a3220d90019ac0baa1b7e33dee9802b5a0e784d12"
+    },
+    {
+      "path": "booster-plan-roll-v1.schema.json",
+      "bytes": 6771,
+      "sha256": "9ccaf1025a5d24d465edb1066e18b0d21940ab225e996098ea181885e721c183"
     },
     {
       "path": "capacitor-average-v1.schema.json",
@@ -124,5 +129,5 @@
       "sha256": "f854976f53e3d6e09a2e71b7987d4886d3f5b2e57d4687ef12e3926dd908d5d8"
     }
   ],
-  "manifestSha256": "ac0df2c3e804111fe460594d4c4806b2a469a2f12eda845a9b91a5557e004c59"
+  "manifestSha256": "19024b1bc673e3d8d6965bdc0e2d2ff38cd7890fca98723bc5c469ba8cbb6b37"
 }

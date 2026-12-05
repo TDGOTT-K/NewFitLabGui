@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:newfitlab:booster-plan-roll-v1",
+  "title": "Independent booster plan roll and receipt replay",
+  "$defs": {
+    "version": { "const": "booster-plan-roll-v1" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "positiveInt": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "plan": {
+      "description": "Captured pilot-plan-v2 draft. Optional selected is analysis focus and has no effect on the roll or receipt identity.",
+      "$ref": "urn:newfitlab:pilot-plan-v2#/$defs/request"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "slot", "typeId"],
+      "properties": {
+        "kind": { "const": "booster" },
+        "slot": { "$ref": "#/$defs/positiveInt" },
+        "typeId": { "$ref": "#/$defs/positiveInt" }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataBuild", "dataSourceSha256"],
+      "properties": {
+        "dataBuild": { "$ref": "#/$defs/positiveInt" },
+        "dataSourceSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "effectRoll": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effectId", "probability", "sample", "applied"],
+      "properties": {
+        "effectId": { "$ref": "#/$defs/positiveInt" },
+        "probability": { "type": "number", "minimum": 0, "maximum": 1 },
+        "sample": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+        "applied": { "type": "boolean", "description": "True when sample is strictly below probability." }
+      }
+    },
+    "dose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "durationSeconds", "rolls"],
+      "properties": {
+        "item": { "$ref": "#/$defs/target" },
+        "durationSeconds": { "type": "number", "exclusiveMinimum": 0 },
+        "rolls": {
+          "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/effectRoll" },
+          "description": "Ordered by effect ID. An empty array means the booster has no stochastic effects."
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["payload", "receiptHash"],
+      "properties": {
+        "receiptHash": {
+          "$ref": "#/$defs/sha256",
+          "description": "Host SHA-256 identity of the canonical payload. Replay checks consistency."
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "data", "ruleVersion", "randomVersion", "plan", "target", "seed", "inputPlanHash", "resultPlanHash",
+            "profileHash", "doses"
+          ],
+          "properties": {
+            "data": { "$ref": "#/$defs/data" },
+            "ruleVersion": { "type": "string", "minLength": 1 },
+            "randomVersion": { "type": "string", "minLength": 1 },
+            "plan": { "$ref": "#/$defs/plan" },
+            "target": { "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "null" }] },
+            "seed": { "$ref": "#/$defs/seed" },
+            "inputPlanHash": { "$ref": "#/$defs/sha256" },
+            "resultPlanHash": { "$ref": "#/$defs/sha256" },
+            "profileHash": { "$ref": "#/$defs/sha256" },
+            "doses": {
+              "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/dose" },
+              "description": "Ordered by booster slot."
+            }
+          }
+        }
+      }
+    },
+    "rollRequest": {
+      "description": "plan.rollBoosters. The Host generates a seed when omitted or null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "plan", "expectedData"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "plan": { "$ref": "#/$defs/plan" },
+        "expectedData": { "$ref": "#/$defs/data" },
+        "target": {
+          "description": "An exact booster tuple in plan.items. Omit or use null for all boosters.",
+          "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "null" }]
+        },
+        "seed": { "oneOf": [{ "$ref": "#/$defs/seed" }, { "type": "null" }] }
+      }
+    },
+    "verifyRequest": {
+      "description": "plan.verifyBoosterReceipt. Replay compares frozen planning inputs and outcomes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "receipt"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "receipt": { "$ref": "#/$defs/receipt" },
+        "currentPlan": { "oneOf": [{ "$ref": "#/$defs/plan" }, { "type": "null" }] }
+      }
+    },
+    "rollResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion", "status", "receipt", "resultPlan", "prerequisiteStatus"],
+          "properties": {
+            "schemaVersion": { "$ref": "#/$defs/version" },
+            "status": { "const": "rolled" },
+            "receipt": { "$ref": "#/$defs/receipt" },
+            "resultPlan": { "$ref": "#/$defs/plan" },
+            "prerequisiteStatus": { "enum": ["satisfied", "unsatisfied", "unknown"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion", "status", "reason", "loadedData"],
+          "properties": {
+            "schemaVersion": { "$ref": "#/$defs/version" },
+            "status": { "enum": ["stale", "unsupported"] },
+            "reason": { "enum": ["dataMismatch", "noBooster", "planNotAdmitted", "projectionUnavailable"] },
+            "loadedData": { "$ref": "#/$defs/data" }
+          }
+        }
+      ]
+    },
+    "verifyResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "status", "reason", "receiptHash", "currentPlanMatch", "loadedData"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/version" },
+        "status": { "enum": ["verified", "stale", "invalid", "unsupported"] },
+        "reason": {
+          "enum": [null, "dataMismatch", "ruleMismatch", "receiptMismatch", "noBooster", "planNotAdmitted",
+            "projectionUnavailable"]
+        },
+        "receiptHash": { "$ref": "#/$defs/sha256" },
+        "currentPlanMatch": {
+          "description": "Compares replayed result plan and pilot identity to the current draft. Fit admission is separate.",
+          "enum": ["matches", "differs", "notProvided", "notChecked"]
+        },
+        "loadedData": { "$ref": "#/$defs/data" }
+      }
+    }
+  }
+}
