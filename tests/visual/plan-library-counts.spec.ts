@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { t } from '../../src/lib/i18n/keyed/messages'
+import { observeLibrarySetup } from '../helpers/plan-library-setup'
 import { renamePlan } from '../helpers/plan-name'
 import { PLAN_LAYOUT_KEY } from '../../src/lib/loadouts/layout'
 
@@ -24,8 +25,22 @@ const expected = [{ implants: 0, boosters: 0 }, { implants: 1, boosters: 0 },
 const library = JSON.stringify({ version: 1, revision: 3, plans })
 const folder = 'Fleet/Support'
 const layout = JSON.stringify({ version: 1, revision: 2, folders: [folder], assignments: [{ planId: 'count-mixed', path: folder }] })
+const librarySetups = new WeakMap<Page, ReturnType<typeof observeLibrarySetup>>()
+
+test.afterEach(async ({ page }, info) => {
+  const setup = librarySetups.get(page)
+  if (!setup) return
+  librarySetups.delete(page)
+  try {
+    await setup.retain(info.status !== info.expectedStatus, () => info.outputPath('plan-library-counts-setup.json'))
+  } catch {
+    console.warn('Plan library counts setup diagnostic could not be retained')
+  }
+})
 
 async function prepare(page: Page, surface: Surface, locale: Language, theme: string) {
+  const setup = observeLibrarySetup(page, test.info().project.use.baseURL, 'planLibraryCountsInitComplete')
+  librarySetups.set(page, setup)
   await page.addInitScript(({ key, library, layoutKey, layout, locale, theme }) => {
     localStorage.setItem(key, library)
     localStorage.setItem(layoutKey, layout)
@@ -38,9 +53,14 @@ async function prepare(page: Page, surface: Surface, locale: Language, theme: st
       if (this === localStorage && (name === key || name === layoutKey)) effects.writes++
       original.call(this, name, value)
     }
+    Object.assign(window, { planLibraryCountsInitComplete: true })
   }, { key, library, layoutKey: PLAN_LAYOUT_KEY, layout, locale, theme })
-  await page.goto('/#library')
+  setup.startNavigation()
+  const navigation = await page.goto('/#library')
+  setup.waitForFirstRow(navigation?.status() ?? null)
   await page.locator('.library-row').first().click()
+  setup.stop()
+  librarySetups.delete(page)
   await page.evaluate(async knownIds => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)

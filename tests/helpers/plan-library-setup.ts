@@ -4,6 +4,7 @@ import type { ConsoleMessage, Page, Request, Response } from '@playwright/test'
 type Resource = { kind: 'document' | 'script'; path: string }
 type ResponseSample = Resource & { status: number }
 type DiagnosticWriter = (path: string, contents: string, options: { flag: 'wx'; signal: AbortSignal }) => Promise<void>
+type FixtureInitFlag = 'planNameInitComplete' | 'officialCatalogInitComplete' | 'planLibraryCountsInitComplete'
 const LIMIT = 24
 const CAPTURE_MS = 1_000
 
@@ -26,8 +27,23 @@ function rendererKind(message: string) {
 }
 
 // Serialized into the isolated browser. Never capture DOM text, saved data, or a raw URL.
-function readDocument() {
+function readDocument(fixtureInitFlag: FixtureInitFlag) {
   const library = document.querySelector<HTMLElement>('#library-page')
+  const firstRow = library?.querySelector<HTMLButtonElement>('.library-row')
+  const rowVisible = firstRow?.checkVisibility({ checkVisibilityCSS: true }) ?? null
+  let hitTest: 'offscreen' | 'hit' | 'miss' | null = null
+  if (firstRow && rowVisible) {
+    const rect = firstRow.getBoundingClientRect()
+    const left = Math.max(0, rect.left), right = Math.min(window.innerWidth, rect.right)
+    const top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom)
+    // Sample only: Playwright can scroll and retry, and this snapshot cannot
+    // establish stability or what intercepted the original click.
+    if (right <= left || bottom <= top) hitTest = 'offscreen'
+    else {
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+      hitTest = firstRow.contains(hit) ? 'hit' : 'miss'
+    }
+  }
   const hash = location.hash
   return {
     readyState: document.readyState,
@@ -37,24 +53,29 @@ function readDocument() {
     libraryPresent: library !== null,
     libraryVisible: library?.checkVisibility({ checkVisibilityCSS: true }) ?? null,
     rowCount: library?.querySelectorAll('.library-row').length ?? null,
-    fixtureInit: (window as Window & { planNameInitComplete?: boolean }).planNameInitComplete === true,
+    fixtureRowPresent: library ? !!library.querySelector('.library-row[data-fit-id="visual-rifter"]') : null,
+    firstRow: firstRow ? {
+      visible: rowVisible, disabled: firstRow.matches(':disabled') || !!firstRow.closest('[aria-disabled="true"]'),
+      hitTest,
+    } : null,
+    fixtureInit: (window as Window & Partial<Record<FixtureInitFlag, boolean>>)[fixtureInitFlag] === true,
   }
 }
 
-async function captureDocument(page: Page) {
+async function captureDocument(page: Page, fixtureInitFlag: FixtureInitFlag) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const expired = new Promise<{ state: 'capture-timeout' }>(resolve => {
       timer = setTimeout(() => resolve({ state: 'capture-timeout' }), CAPTURE_MS)
     })
-    return await Promise.race([page.evaluate(readDocument).then(value => ({ state: 'captured', ...value })), expired])
+    return await Promise.race([page.evaluate(readDocument, fixtureInitFlag).then(value => ({ state: 'captured', ...value })), expired])
   } catch { return { state: 'capture-unavailable' } }
   finally { clearTimeout(timer) }
 }
 
 /** Observe only the synthetic test's first Library navigation/click. Attach
  * after failure, in an afterEach, so test timeout cannot skip observation. */
-export function observePlanLibrarySetup(page: Page, baseURL: string | undefined) {
+export function observeLibrarySetup(page: Page, baseURL: string | undefined, fixtureInitFlag: FixtureInitFlag = 'planNameInitComplete') {
   const origin = baseURL && URL.canParse(baseURL) ? new URL(baseURL).origin : ''
   const responses: ResponseSample[] = []
   const httpErrors: ResponseSample[] = []
@@ -106,17 +127,25 @@ export function observePlanLibrarySetup(page: Page, baseURL: string | undefined)
   }
   let phase: 'fixture-init' | 'navigate' | 'first-row' = 'fixture-init'
   let navigationStatus: number | null = null
+  let navigationStarted: number | null = null
+  let navigationElapsedMs: number | null = null
   return {
-    startNavigation() { phase = 'navigate' },
-    waitForFirstRow(status: number | null) { phase = 'first-row'; navigationStatus = status },
+    startNavigation() { phase = 'navigate'; navigationStarted = performance.now() },
+    waitForFirstRow(status: number | null) {
+      phase = 'first-row'
+      navigationStatus = status
+      if (navigationStarted !== null) navigationElapsedMs = Math.round(performance.now() - navigationStarted)
+    },
     stop,
     async retain(failed: boolean, outputPath: () => string, write: DiagnosticWriter = writeFile) {
       stop()
       if (!failed) return
-      const document = await captureDocument(page)
-      await write(outputPath(), JSON.stringify({ phase, navigationStatus, document, totals,
+      const document = await captureDocument(page, fixtureInitFlag)
+      await write(outputPath(), JSON.stringify({ phase, navigationStatus, navigationElapsedMs, document, totals,
         responses, httpErrors, requestFailures, renderer }, null, 2) + '\n',
       { flag: 'wx', signal: AbortSignal.timeout(CAPTURE_MS) })
     },
   }
 }
+
+export { observeLibrarySetup as observePlanLibrarySetup }
