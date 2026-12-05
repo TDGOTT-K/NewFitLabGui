@@ -617,7 +617,7 @@
   "settings.storage.open": "Im Dateiexplorer öffnen",
   "settings.storage.migrate": "In dieses Verzeichnis migrieren",
   "settings.updates.title": "Anwendungsupdates",
-  "settings.updates.versionUnavailable": "Version nicht verfügbar",
+  "settings.updates.currentVersion": "Aktuelle App-Version: {version}",
   "settings.updates.unavailable": "Das Update-Backend ist nicht angebunden. Updates können weder geprüft noch heruntergeladen oder installiert werden.",
   "settings.updates.check": "Nach Updates suchen",
   "settings.updates.download": "Zum Download-Center",

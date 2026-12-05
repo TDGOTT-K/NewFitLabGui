@@ -1,0 +1,5 @@
+{
+  "reviewLimit": 3000000000,
+  "reviewReserve": 300000000,
+  "diagnosticsReserve": 32000000
+}

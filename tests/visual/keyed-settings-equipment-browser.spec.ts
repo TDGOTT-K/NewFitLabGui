@@ -3,6 +3,7 @@ import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
 import { officialName } from '../../src/lib/catalog/localization'
 import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
+import { waitForCatalogIdle } from '../helpers/catalog-search'
 
 async function setLocale(page: Page, value: Language) {
   await page.evaluate(async value => {
@@ -200,6 +201,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     }, { locale, theme })
     await page.route('https://images.evetech.net/**', route => route.abort())
     await page.goto('/#library'); await page.locator('.library-row').first().click()
+    await waitForCatalogIdle(page)
     const copy = catalogs[locale], search = page.locator('#search'), tree = page.locator('#tree')
     const alternate: Language = locale === 'en' ? 'ru' : 'en'
     const stable = async (check: () => Promise<void>) => {
@@ -226,6 +228,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await review(page, info, 'fixture')
     await harness(page)
     await search.fill('ready')
+    await waitForCatalogIdle(page)
     const row = tree.locator('[data-id="587"]'), root = tree.locator('> details > summary').first()
     await expect(row).toBeVisible()
     await expect(row).toContainText(officialName(official.items[0]!.type.names, locale)!)
@@ -261,6 +264,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await row.click({ button: 'right' }); await page.getByRole('menuitem', { name: copy['catalog.filterCategory'], exact: true }).click()
     await expect(page.locator('#filter')).toContainText(officialName(official.items[0]!.type.categoryNames, locale)!)
     await expect(search).toBeFocused()
+    await waitForCatalogIdle(page)
     await expect(tree).toHaveAttribute('aria-busy', 'false')
     await stable(async () => { await expect(page.locator('#filter')).toContainText(officialName(official.items[0]!.type.categoryNames, alternate)!) })
     await review(page, info, 'path-filter')
@@ -271,6 +275,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         const { workbench } = await import(/* @vite-ignore */ path)
         workbench.catalogFilter = filter
       }, filter)
+      await waitForCatalogIdle(page)
       await expect(tree).toHaveAttribute('aria-busy', 'false')
       const label = 'rack' in filter ? t(locale, 'catalog.rackFilter', { rack: copy['slots.high'], index: 1 })
         : 'moduleTypeId' in filter ? t(locale, 'catalog.chargeFilter', { typeId: String(filter.moduleTypeId) })
@@ -279,13 +284,15 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await review(page, info, 'filter-' + Object.keys(filter)[0] + ('bay' in filter ? filter.bay : ''))
       if ('rack' in filter) await stable(async () => { await expect(page.locator('#filter button')).toHaveAttribute('aria-label', catalogs[alternate]['catalog.clearFilter']) })
       await page.getByRole('button', { name: copy['catalog.clearFilter'], exact: true }).click()
+      await waitForCatalogIdle(page)
       await expect(tree).toHaveAttribute('aria-busy', 'false')
     }
     for (const mode of ['english', 'missing'] as const) {
       await search.fill(mode)
+      await waitForCatalogIdle(page)
       await expect(root).toHaveText(mode === 'english' ? official.items[0]!.type.categoryNames.en : copy['catalog.metadataUnavailable'])
     }
-    await search.fill('ready'); await expect(row).toBeVisible()
+    await search.fill('ready'); await waitForCatalogIdle(page); await expect(row).toBeVisible()
     await page.evaluate(() => { (window as unknown as { browserFailPage: boolean }).browserFailPage = true })
     await page.locator('.load-more').click()
     await expect(tree.locator('[role="status"]')).toHaveText(t(locale, 'catalog.engineTimeout', { code: 'ENGINE_TIMEOUT' }))
@@ -296,13 +303,14 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(tree.locator('[role="status"]')).toHaveCount(0)
     const offsets = await page.evaluate(() => (window as unknown as { browserCalls: { search: { query: string; offset?: number }[] } }).browserCalls.search.filter(call => call.query === 'ready').slice(-3).map(call => call.offset ?? 0))
     expect(offsets).toEqual([0, 1, 1])
-    await search.fill('partial'); await expect(tree.locator('[role="status"]')).toHaveText(copy['catalog.noLoadedMatches'])
+    await search.fill('partial'); await waitForCatalogIdle(page); await expect(tree.locator('[role="status"]')).toHaveText(copy['catalog.noLoadedMatches'])
     await expect(page.locator('#count')).toHaveText(t(locale, 'catalog.loadedItemCount', { count: 0 }))
     await review(page, info, 'partial-empty-page')
     await page.locator('.load-more').click(); await expect(tree.locator('.item')).toHaveCount(1)
     await expect(page.locator('#count')).toHaveText(t(locale, 'catalog.itemCount', { count: 1 }))
     for (const mode of ['unknown', 'safe', 'unavailable', 'empty'] as const) {
       await search.fill(mode)
+      await waitForCatalogIdle(page)
       const key = mode === 'unknown' ? 'catalog.searchFailed' : mode === 'safe' ? 'catalog.engineTimeout'
         : mode === 'unavailable' ? 'catalog.unavailable' : 'catalog.noMatches'
       await expect(tree.locator('[role="status"]')).toHaveText(mode === 'safe' ? t(locale, key, { code: 'ENGINE_TIMEOUT' }) : copy[key])

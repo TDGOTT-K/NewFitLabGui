@@ -617,7 +617,7 @@
   "settings.storage.open": "エクスプローラーで開く",
   "settings.storage.migrate": "このフォルダーに移行",
   "settings.updates.title": "アプリの更新",
-  "settings.updates.versionUnavailable": "バージョンは取得できません",
+  "settings.updates.currentVersion": "現在のアプリバージョン：{version}",
   "settings.updates.unavailable": "更新バックエンドは未接続です。更新の確認、ダウンロード、インストールはできません。",
   "settings.updates.check": "更新を確認",
   "settings.updates.download": "ダウンロードセンターへ",

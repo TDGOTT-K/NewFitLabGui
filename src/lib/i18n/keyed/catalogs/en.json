@@ -617,7 +617,7 @@
   "settings.storage.open": "Open in file explorer",
   "settings.storage.migrate": "Migrate to this directory",
   "settings.updates.title": "Application updates",
-  "settings.updates.versionUnavailable": "Version unavailable",
+  "settings.updates.currentVersion": "Current app version: {version}",
   "settings.updates.unavailable": "Update backend disconnected; updates cannot be checked, downloaded or installed.",
   "settings.updates.check": "Check for updates",
   "settings.updates.download": "Go to download center",

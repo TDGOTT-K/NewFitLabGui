@@ -617,7 +617,7 @@
   "settings.storage.open": "在檔案總管中開啟",
   "settings.storage.migrate": "移轉到此目錄",
   "settings.updates.title": "應用更新",
-  "settings.updates.versionUnavailable": "版本暫不可用",
+  "settings.updates.currentVersion": "當前應用版本：{version}",
   "settings.updates.unavailable": "更新後端尚未接入，暫不能檢查、下載或安裝更新。",
   "settings.updates.check": "檢查更新",
   "settings.updates.download": "前往下載中心",

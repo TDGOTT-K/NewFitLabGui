@@ -617,7 +617,7 @@
   "settings.storage.open": "在文件浏览器中打开",
   "settings.storage.migrate": "迁移到此目录",
   "settings.updates.title": "应用更新",
-  "settings.updates.versionUnavailable": "版本暂不可用",
+  "settings.updates.currentVersion": "当前应用版本：{version}",
   "settings.updates.unavailable": "更新后端尚未接入，暂不能检查、下载或安装更新。",
   "settings.updates.check": "检查更新",
   "settings.updates.download": "前往下载中心",
