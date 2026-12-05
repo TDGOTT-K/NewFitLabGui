@@ -61,19 +61,19 @@ function staging() {
 }
 
 function buildStaging(timing: PreflightTiming) {
-  const source = mkdtempSync(join(parent, 'staging-inputs-'))
-  const pin: Candidate = { ...structuredClone(reviewedLock), commit: '1'.repeat(40), schemaFiles: [] }
+  const source = timing.operation('mkdtemp', () => mkdtempSync(join(parent, 'staging-inputs-')))
+  const pin: Candidate = { ...timing.operation('clone', () => structuredClone(reviewedLock)), commit: '1'.repeat(40), schemaFiles: [] }
   pin.root = `D:/AI/ar-gui/host-runtimes/newfitlab-${pin.commit}`
   const directories = new Set([source])
   const put = (path: string, value: string | object) => {
-    const bytes = typeof value === 'string' ? value : JSON.stringify(value)
+    const bytes = typeof value === 'string' ? value : timing.operation('serialize', () => JSON.stringify(value))
     const file = join(source, path), directory = dirname(file)
     if (!directories.has(directory)) {
-      mkdirSync(directory, { recursive: true })
+      timing.operation('mkdir', () => mkdirSync(directory, { recursive: true }))
       directories.add(directory)
     }
-    writeFileSync(file, bytes)
-    return { path, bytes: Buffer.byteLength(bytes), sha256: hash(bytes) }
+    timing.operation('write', () => writeFileSync(file, bytes))
+    return { path, bytes: Buffer.byteLength(bytes), sha256: timing.operation('hash', () => hash(bytes)) }
   }
   put('global.json', { sdk: { version: pin.sdk } })
   put('data/source-lock.json', { buildNumber: pin.dataBuild, sha256: pin.dataSourceSha256, bytes: pin.dataSourceBytes })

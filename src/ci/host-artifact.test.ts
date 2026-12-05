@@ -35,16 +35,18 @@ function artifact(omit: string[] = []) {
 }
 
 function buildArtifact(omit: string[], timing: PreflightTiming) {
-  const root = mkdtempSync(join(fixtureParent, 'artifact-')), pin: Pin = structuredClone(reviewedLock)
+  const root = timing.operation('mkdtemp', () => mkdtempSync(join(fixtureParent, 'artifact-')))
+  const pin: Pin = timing.operation('clone', () => structuredClone(reviewedLock))
   const directories = new Set([root])
   const put = (path: string, value: unknown) => {
     if (omit.includes(path)) return
     const file = join(root, path), directory = dirname(file)
     if (!directories.has(directory)) {
-      mkdirSync(directory, { recursive: true })
+      timing.operation('mkdir', () => mkdirSync(directory, { recursive: true }))
       directories.add(directory)
     }
-    writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
+    const bytes = typeof value === 'string' ? value : timing.operation('serialize', () => JSON.stringify(value))
+    timing.operation('write', () => writeFileSync(file, bytes))
   }
   // Write each file's final initial bytes once, in the same required-file order.
   // This map is setup-only: later negative-control put calls still write immediately.
@@ -71,23 +73,24 @@ function buildArtifact(omit: string[], timing: PreflightTiming) {
   // Bind the synthetic pin to its own inert schema bytes, never to real candidate hashes.
   const reviewFixtureSchemas = () => {
     if (pin.schemaFiles) pin.schemaFiles = pin.schemaFiles.map(file => {
-      const bytes = readFileSync(join(root, 'schema', file.path))
-      return { path: file.path, bytes: bytes.length, sha256: digest(bytes) }
+      const bytes = timing.operation('schema-read', () => readFileSync(join(root, 'schema', file.path)))
+      return { path: file.path, bytes: bytes.length, sha256: timing.operation('schema-hash', () => digest(bytes)) }
     })
   }
   reviewFixtureSchemas()
   const seal = () => timing.sync('seal.manifest', () => {
-    const files = (prefix = ''): { path: string; bytes: number; sha256: string }[] => readdirSync(join(root, prefix), { withFileTypes: true })
+    const files = (prefix = ''): { path: string; bytes: number; sha256: string }[] => timing.operation('seal-list',
+      () => readdirSync(join(root, prefix), { withFileTypes: true }))
       .flatMap(entry => {
         const path = prefix + entry.name
         if (path === 'manifest.json') return []
         if (entry.isDirectory()) return files(path + '/')
-        const bytes = readFileSync(join(root, path))
-        return [{ path, bytes: bytes.length, sha256: digest(bytes) }]
+        const bytes = timing.operation('seal-read', () => readFileSync(join(root, path)))
+        return [{ path, bytes: bytes.length, sha256: timing.operation('seal-hash', () => digest(bytes)) }]
       })
     const manifest = { format: 1, files: files() }
     put('manifest.json', manifest)
-    pin.manifestSha256 = digest(JSON.stringify(manifest))
+    pin.manifestSha256 = timing.operation('seal-hash', () => digest(JSON.stringify(manifest)))
     return manifest
   })
   seal()

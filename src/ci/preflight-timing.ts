@@ -14,6 +14,8 @@ type Phase = {
   state: 'pending' | 'returned' | 'threw' | 'fulfilled' | 'rejected'
 }
 const phaseLimit = 24
+const operationLimit = 16
+type Operation = { count: number; threw: number; totalMs: number; maxMs: number }
 const rounded = (value: number) => Math.round(value * 1000) / 1000
 
 function realTimingSource(): TimingSource {
@@ -53,6 +55,8 @@ export class PreflightTiming {
   private readonly startedAt: string
   private readonly phases: Phase[] = []
   private readonly active: number[] = []
+  private readonly operations = new Map<string, Operation>()
+  private droppedOperations = 0
   private dropped = 0
   private report: ReturnType<PreflightTiming['capture']> | undefined
   private emitted = false
@@ -93,6 +97,33 @@ export class PreflightTiming {
     }
   }
 
+  // Aggregate synchronous calls instead of storing one phase per file. Callers
+  // use fixed operation labels, never paths/payloads; no success output or I/O.
+  // Nested totals are inclusive, not a non-overlapping setup-time partition.
+  operation<T>(name: string, operation: () => T): T {
+    if (this.report) return operation()
+    const label = name.slice(0, 80)
+    let entry = this.operations.get(label)
+    if (!entry) {
+      if (this.operations.size === operationLimit) { this.droppedOperations++; return operation() }
+      entry = { count: 0, threw: 0, totalMs: 0, maxMs: 0 }
+      this.operations.set(label, entry)
+    }
+    const start = this.source.sample().wallMs
+    let threw = true
+    try {
+      const result = operation()
+      threw = false
+      return result
+    } finally {
+      if (!this.report) {
+        const duration = this.source.sample().wallMs - start
+        entry.count++; entry.threw += Number(threw)
+        entry.totalMs += duration; entry.maxMs = Math.max(entry.maxMs, duration)
+      }
+    }
+  }
+
   verifier<Args extends unknown[], Result>(name: string, operation: (...args: Args) => Promise<Result>) {
     return async (...args: Args): Promise<Result> => {
       const index = this.begin('verifier.' + name)
@@ -112,6 +143,10 @@ export class PreflightTiming {
     return { version: 1, test: this.test.slice(0, 240), startedAt: this.startedAt,
       capturedAt: this.source.timestamp(), measurementScope: 'Vitest worker process; inclusive nested phases',
       ...elapsed(this.start, end), loopDelay: this.source.delay(), droppedPhases: this.dropped,
+      operationScope: 'Synchronous calls; inclusive totals, not a setup-time partition',
+      droppedOperations: this.droppedOperations,
+      operations: [...this.operations].map(([name, entry]) => ({ name, count: entry.count, threw: entry.threw,
+        totalMs: rounded(entry.totalMs), maxMs: rounded(entry.maxMs) })),
       phases: this.phases.map((phase, id) => ({ id, name: phase.name, parent: phase.parent, state: phase.state,
         offsetMs: rounded(phase.start.wallMs - this.start.wallMs), ...elapsed(phase.start, phase.end ?? end) })) }
   }
