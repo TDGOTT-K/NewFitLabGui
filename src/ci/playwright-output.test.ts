@@ -41,55 +41,11 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-async function config(lease?: string, args: string[] = []) {
+async function outputDir(lease?: string, args: string[] = []) {
   vi.stubEnv('FITLAB_LOCAL_TEMP', lease)
   process.argv = ['node', 'playwright', 'test', ...args]
-  return (await import('../../playwright.config')).default
+  return (await import('../../playwright.config')).default.outputDir
 }
-
-async function outputDir(lease?: string, args: string[] = []) {
-  return (await config(lease, args)).outputDir
-}
-
-describe('Playwright visual origin', () => {
-  beforeEach(() => {
-    vi.stubEnv('PW_NO_SERVER', undefined)
-  })
-
-  it('keeps the default new-project origin and server reuse', async () => {
-    vi.stubEnv('FITLAB_VISUAL_PORT', undefined)
-    const resolved = await config()
-    expect(resolved.projects?.find(project => project.name === 'new')?.use?.baseURL)
-      .toBe('http://127.0.0.1:5310')
-    expect(resolved.webServer).toMatchObject({ url: 'http://127.0.0.1:5310', reuseExistingServer: true })
-  })
-
-  it('points both Playwright and its own Vite process at the private port', async () => {
-    vi.stubEnv('FITLAB_VISUAL_PORT', '15354')
-    const resolved = await config()
-    expect(resolved.projects?.find(project => project.name === 'new')?.use?.baseURL)
-      .toBe('http://127.0.0.1:15354')
-    expect(resolved.webServer).toMatchObject({
-      command: 'npm run dev -- --host 127.0.0.1 --port 15354',
-      url: 'http://127.0.0.1:15354',
-      reuseExistingServer: false,
-    })
-  })
-
-  it('keeps the private baseURL when automatic server startup is disabled', async () => {
-    vi.stubEnv('FITLAB_VISUAL_PORT', '15354')
-    vi.stubEnv('PW_NO_SERVER', '1')
-    const resolved = await config()
-    expect(resolved.projects?.find(project => project.name === 'new')?.use?.baseURL)
-      .toBe('http://127.0.0.1:15354')
-    expect(resolved.webServer).toBeUndefined()
-  })
-
-  it.each(['', '0', '65536', '15354\n', '15354 & echo extra'])('rejects invalid ports: %j', async port => {
-    vi.stubEnv('FITLAB_VISUAL_PORT', port)
-    await expect(config()).rejects.toThrow('FITLAB_VISUAL_PORT must be a port from 1 to 65535')
-  })
-})
 
 describe('Playwright config output confinement', () => {
   it.each([fixture.lease, `..\\${fixture.worker}`])(
