@@ -287,6 +287,61 @@ for (const action of ['Escape', 'Cancel', 'Close', 'Apply'] as const) {
   })
 }
 
+for (const { theme, width, height } of [
+  { theme: 'dark', width: 1440, height: 900 },
+  { theme: 'light', width: 1024, height: 560 },
+] as const) {
+  test(`Notes body keeps its inset and scrolls resized notes within the dialog (${theme}, ${width}x${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(async light => {
+      const path = '/src/lib/theme.svelte.ts'
+      const { theme } = await import(/* @vite-ignore */ path)
+      theme.setLight(light)
+    }, theme === 'light')
+    const before = await state(page)
+    const storage = await page.evaluate(() => ({ ...localStorage }))
+    const trigger = page.locator('#edit-fit-notes')
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: 'Fit notes' })
+    const body = dialog.locator('#fit-notes-form'), textarea = dialog.getByRole('textbox', { name: 'Fit notes' })
+    const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
+    await expect(textarea).toBeFocused()
+    await expect(textarea).toHaveAttribute('maxlength', '4000')
+    await expect(textarea).toHaveAttribute('rows', '7')
+    await expect(textarea).toHaveCSS('resize', 'vertical')
+    await expect(body).toHaveCSS('padding', '16px')
+    await expect(body).toHaveCSS('max-height', `${height * 0.65}px`)
+    await expect(body).toHaveCSS('overflow', 'auto')
+    await expect(body).toHaveCSS('scrollbar-width', 'thin')
+
+    const notes = 'Synthetic <b>{notes}</b> $&\n'.repeat(140).trimEnd()
+    await textarea.fill(notes)
+    await expect(textarea).toHaveValue(notes)
+    // Emulate a tall vertical resize without relying on a platform-specific drag handle.
+    await textarea.evaluate(el => { el.style.height = '75vh' })
+    const scroll = await body.evaluate(el => {
+      const { clientHeight, scrollHeight, clientWidth, scrollWidth } = el
+      el.scrollTop = 0
+      const start = el.scrollTop
+      el.scrollTop = scrollHeight
+      return { clientHeight, scrollHeight, clientWidth, scrollWidth, start, end: el.scrollTop }
+    })
+    expect(scroll.clientHeight).toBe(height * 0.65)
+    expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight)
+    expect(scroll.scrollWidth).toBe(scroll.clientWidth)
+    expect(scroll.start).toBe(0)
+    expect(scroll.end).toBeGreaterThan(0)
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await expect(textarea).toHaveValue(notes)
+    expect(await state(page)).toBe(before)
+    await cancel.click()
+    await expect(dialog).not.toBeVisible()
+    await expect(trigger).toBeFocused()
+    expect(await state(page)).toBe(before)
+    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(storage)
+  })
+}
+
 test('pilot picker reads shared folders, searches names and keeps viewport bounds/scroll without changing snapshots', async ({ page }) => {
   await page.evaluate(({ key, person }) => localStorage.setItem(key, JSON.stringify({
     folders: [{ id: 'synthetic-folder', name: 'Synthetic folder' }],
