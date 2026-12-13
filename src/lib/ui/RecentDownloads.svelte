@@ -31,6 +31,10 @@
     popup.style.top = rect.bottom + 12 + 'px'
   }
 
+  const dateOptions = {
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  } as const
+
   function sizeText(size?: number) {
     if (size == null || !Number.isFinite(size) || size < 0) return t('header.downloads.unknownSize')
     const mb = size >= 1048576
@@ -93,9 +97,7 @@
                 <progress max="100" aria-label={row.name}></progress>
               {/if}
             {/if}
-            <small>{language.date(row.time, {
-              year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
-            })}</small>
+            <small>{language.date(row.time, dateOptions)}</small>
           </div>
         </article>
       {/each}
