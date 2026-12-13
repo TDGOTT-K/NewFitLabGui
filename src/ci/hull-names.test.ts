@@ -37,8 +37,9 @@ const legacyFilter = (fits: readonly LibraryFit[], filter: LibraryFilter, tags: 
   return fits.filter(fit => {
     if (!matchesScope(fit,filter) || !tags.every(tag => tag === UNTAGGED ? !fit.tags.length : fit.tags.includes(tag))) return false
     const hull = hullIndex.get(fit.shipId)
-    return [fit.name,hull?.name,hull?.en,fit.notes,...fit.tags].join(' ').toLocaleLowerCase().includes(q) ||
-      !!hull && translator.matchesName(hull.name,hull.en,q)
+    const text = fit.name + ' ' + (hull?.name ?? '') + ' ' + fit.tags.join(' ') + ' ' + fit.notes
+    return text.toLocaleLowerCase().includes(q) ||
+      !!hull && (String(hull.id).includes(q) || translator.matchesName(hull.name,hull.en,q))
   })
 }
 const unique = (values: string[]) => [...new Set(values)].sort()
@@ -153,10 +154,11 @@ describe('exact bounded DEV Library hull projection', () => {
     }
   })
 
-  it('preserves raw joined search, scope/all-tags, query normalization and order with no new ID/path/prefix semantics', () => {
+  it('preserves literal phrases, hull ID substrings, scope/all-tags, query normalization and order without path aliases', () => {
     const fits = [fit(582),fit(670),fit(22448),fit(91174),{ ...fit(587),tags:[] },fit(999999)]
     for (const query of ['', '   ','OPAQUE','{name} <b>$& 矮脚鸡级','级 Bantam','Bantam Opaque notes',
-      '{notes} tag-one','tag-one tag-two','<b>$&  Opaque',' バンタム ','裂谷級','582','护卫舰','Standard Frigate']) {
+      '{notes} tag-one','tag-one tag-two','<b>$&  Opaque',' バンタム ','裂谷級','582','护卫舰','Standard Frigate',
+      '矮脚鸡级 tag-one','tag-two Opaque notes','裂谷级  Opaque','58','448','999999','public-582']) {
       for (const scope of [null,{ hullId:582 },{ path:['舰船','护卫舰'] },{ path:['unmatched'] }]) {
         for (const tags of [[],['tag-one'],['tag-one','missing'],[UNTAGGED]]) {
           expect(filterFits(fits,scope,tags,query)).toEqual(legacyFilter(fits,scope,tags,query))
@@ -164,7 +166,7 @@ describe('exact bounded DEV Library hull projection', () => {
       }
     }
     expect(filterFits([fit(582)],null,[],'ンタム')).toEqual([fit(582)])
-    expect(filterFits([fit(582)],null,[],'582')).toEqual([])
+    expect(filterFits([fit(582)],null,[],'582')).toEqual([fit(582)])
     expect(filterFits([fit(582)],null,[],'护卫舰')).toEqual([])
   })
 

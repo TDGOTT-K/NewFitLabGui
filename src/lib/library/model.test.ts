@@ -6,13 +6,14 @@ import official from '../catalog/official-test-fixture.json'
 import type { CatalogItem } from '../catalog/types'
 
 describe('fixed example library', () => {
+  const entry = official.items[0]!.type
+  const item: CatalogItem = { typeId: entry.typeId, name: entry.name, englishName: entry.name,
+    names: entry.names, groupId: entry.groupId, path: ['Category 6', 'Frigate'] }
+
   it('keeps canonical root, faction identities, keys, ordering and filters independent of presentation', () => {
     expect(SHIP_ROOT).toBe('舰船')
     expect(FACTION_LOGOS).toEqual({ '艾玛': 500003, '加达里': 500001, '盖伦特': 500004, '米玛塔尔': 500002 })
     const before = JSON.stringify({ exampleFits, exampleCatalog, libraryTree, FACTION_LOGOS })
-    const entry = official.items[0]!.type
-    const item: CatalogItem = { typeId: entry.typeId, name: entry.name, englishName: entry.name,
-      names: entry.names, groupId: entry.groupId, path: ['Category 6', 'Frigate'] }
     const fit = exampleFits[0]!, scope = { path: [SHIP_ROOT, '护卫舰'] }, tags = ['参考']
     for (const locale of Object.keys(languages) as Language[]) {
       expect(t(locale, 'library.fitCount', { visible: 1, count: 1 })).toContain('1')
@@ -59,6 +60,59 @@ describe('fixed example library', () => {
     }
     expect(filterFits(exampleFits, null, [], 'unmatched')).toEqual([])
     expect(filterFits(exampleFits, { path: ['舰船', '巡洋舰'] }, ['参考'], 'rifter')).toEqual([])
+  })
+
+  describe.each([
+    { source: 'local', items: undefined, hull: '裂谷级' },
+    { source: 'Host', items: { 587: item }, hull: 'Rifter' },
+  ])('$source Library search', ({ items, hull }) => {
+    it('matches hull ID substrings within the current scope and all selected tags', () => {
+      for (const query of [' 587 ', '58', '87']) {
+        expect(filterFits(exampleFits, { hullId: 587 }, ['参考'], query, items)).toEqual(exampleFits)
+      }
+      for (const query of ['588', 'visual-rifter', '护卫舰', '587 参考']) {
+        expect(filterFits(exampleFits, null, [], query, items)).toEqual([])
+      }
+      expect(filterFits(exampleFits, { hullId: 582 }, [], '587', items)).toEqual([])
+      expect(filterFits(exampleFits, null, ['参考', 'missing'], '58', items)).toEqual([])
+    })
+
+    it('joins only the raw hull name, ordered tags and notes after the fitting name', () => {
+      for (const query of ['参考 固定视觉', '装配 ' + hull, hull + ' 参考']) {
+        expect(filterFits(exampleFits, null, [], query, items)).toEqual(exampleFits)
+      }
+      for (const query of ['个人存档 参考', '参考  固定视觉', '裂谷级 Rifter', 'リフター 参考']) {
+        expect(filterFits(exampleFits, null, [], query, items)).toEqual([])
+      }
+      const fit = { ...exampleFits[0]!, name: 'Opaque {name}', tags: ['One', '$&'], notes: 'Two  words' }
+      const search = (query: string) => filterFits([fit], null, ['$&', 'One'], query, items)
+      expect(search('  {NAME} ' + hull + ' ONE $& two  WORDS  ')).toEqual([fit])
+      expect(search('$& One Two')).toEqual([])
+      expect(search('$& Two words')).toEqual([])
+    })
+
+    it('retains the empty tag slot and searches through the last tag with no notes', () => {
+      const untagged = { ...exampleFits[0]!, tags: [], notes: 'Only notes' }
+      const noNotes = { ...exampleFits[0]!, tags: ['One', 'Two'], notes: '' }
+      expect(filterFits([untagged], null, [UNTAGGED], hull + '  Only', items)).toEqual([untagged])
+      expect(filterFits([untagged], null, [], hull + ' Only', items)).toEqual([])
+      expect(filterFits([noNotes], null, [], hull + ' One Two', items)).toEqual([noNotes])
+    })
+  })
+
+  it('does not infer hull identity from an unavailable Host entry, unknown ID or non-ship item', () => {
+    const fit = { ...exampleFits[0]!, name: 'Opaque' }
+    for (const query of ['587', 'Opaque 裂谷级', 'Rifter', 'undefined']) {
+      expect(filterFits([fit], null, [], query, {})).toEqual([])
+    }
+    expect(filterFits([fit], null, [], '参考 固定视觉', {})).toEqual([fit])
+    const unknown = { ...fit, shipId: 999999 }
+    expect(filterFits([unknown], null, [], '999999')).toEqual([])
+    const other = official.items[1]!.type
+    const nonShip = { ...fit, shipId: other.typeId }
+    const items = { [other.typeId]: { ...other, englishName: other.name, path: ['Category 7'] } }
+    expect(filterFits([nonShip], null, [], String(other.typeId), items)).toEqual([])
+    expect(filterFits([nonShip], null, [], 'Opaque ' + other.name, items)).toEqual([])
   })
 
   it('combines scope, search and all selected tags without changing examples', () => {

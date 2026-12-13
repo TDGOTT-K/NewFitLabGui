@@ -70,12 +70,19 @@ export function filterFits(fits: readonly LibraryFit[], filter: LibraryFilter, t
   return fits.filter(fit => {
     if (!matchesScope(fit, filter)) return false
     if (!tags.every(tag => tag === UNTAGGED ? !fit.tags.length : fit.tags.includes(tag))) return false
+    if (!q) return true
     const hull = hullIndex.get(fit.shipId)
-    if (official) return [fit.name, fit.notes, ...fit.tags].join(' ').toLocaleLowerCase().includes(q) ||
-      !!official[fit.shipId] && matchesOfficialName(official[fit.shipId]!.names, official[fit.shipId]!.englishName, q)
+    const item = official?.[fit.shipId]
+    // The Library admits hulls; when connected, only the Host supplies their identity.
+    const identity = hull && (official ? item : hull)
+    if (identity && String(fit.shipId).includes(q)) return true
+    // Keep the empty tag slot and literal spaces. Aliases never join the phrase.
+    const text = [fit.name, identity?.name, fit.tags.join(' '), fit.notes].join(' ')
+    if (text.toLocaleLowerCase().includes(q)) return true
+    if (official) return !!item && matchesOfficialName(item.names, item.englishName, q)
+    if (!hull) return false
     const names = libraryHullNames(fit.shipId)
-    return [fit.name, hull?.name, hull?.en, fit.notes, ...fit.tags].join(' ').toLocaleLowerCase().includes(q) ||
-      !!hull && (names ? matchesOfficialName(names, hull.en, q) : matchesName(hull.name, hull.en, q))
+    return names ? matchesOfficialName(names, hull.en, q) : matchesName(hull.name, hull.en, q)
   })
 }
 
