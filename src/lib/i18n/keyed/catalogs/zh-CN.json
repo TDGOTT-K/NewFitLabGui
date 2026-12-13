@@ -758,6 +758,8 @@
 "slots.ammoHint": "弹药槽 · 点击筛选 / 拖入装填",
 "slots.droneInventory": "无人机库存",
 "slots.cargoInventory": "货舱库存",
+"slots.fighters": "铁骑舰载机",
+"slots.fighterCatalogUnavailable": "舰载机目录暂不可用",
 "slots.droneBay": "无人机库",
 "slots.cargoBay": "货舱",
 "slots.bandwidthUnavailable": "带宽 — / — Mbit/s",

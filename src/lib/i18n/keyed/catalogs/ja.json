@@ -758,6 +758,8 @@
 "slots.ammoHint": "弾薬スロット · クリックで絞込 / ドラッグで装填",
 "slots.droneInventory": "ドローン在庫",
 "slots.cargoInventory": "カーゴ在庫",
+"slots.fighters": "戦闘機",
+"slots.fighterCatalogUnavailable": "艦載戦闘機カタログを利用できません",
 "slots.droneBay": "ドローンベイ",
 "slots.cargoBay": "カーゴホールド",
 "slots.bandwidthUnavailable": "帯域幅 — / — Mbit/s",

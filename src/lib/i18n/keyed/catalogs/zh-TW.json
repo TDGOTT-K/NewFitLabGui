@@ -758,6 +758,8 @@
   "slots.ammoHint": "彈藥槽 · 點擊篩選 / 拖入裝填",
   "slots.droneInventory": "無人機庫存",
   "slots.cargoInventory": "貨艙庫存",
+  "slots.fighters": "鐵騎艦載機",
+  "slots.fighterCatalogUnavailable": "艦載機目錄暫不可用",
   "slots.droneBay": "無人機庫",
   "slots.cargoBay": "貨艙",
   "slots.bandwidthUnavailable": "帶寬 — / — Mbit/s",

@@ -758,6 +758,8 @@
 "slots.ammoHint": "Боеприпасы · Нажмите для фильтра / перетащите для зарядки",
 "slots.droneInventory": "Инвентарь дронов",
 "slots.cargoInventory": "Инвентарь грузового отсека",
+"slots.fighters": "Истребители",
+"slots.fighterCatalogUnavailable": "Каталог истребителей временно недоступен",
 "slots.droneBay": "Отсек дронов",
 "slots.cargoBay": "Грузовой отсек",
 "slots.bandwidthUnavailable": "Канал связи — / — Mbit/s",

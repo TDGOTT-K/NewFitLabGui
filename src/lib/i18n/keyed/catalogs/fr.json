@@ -758,6 +758,8 @@
 "slots.ammoHint": "Munitions · Cliquez pour filtrer / glissez pour charger",
 "slots.droneInventory": "Inventaire de drones",
 "slots.cargoInventory": "Inventaire de soute",
+"slots.fighters": "Chasseurs lourds",
+"slots.fighterCatalogUnavailable": "Catalogue des chasseurs temporairement indisponible",
 "slots.droneBay": "Baie de drones",
 "slots.cargoBay": "Soute",
 "slots.bandwidthUnavailable": "Bande passante — / — Mbit/s",

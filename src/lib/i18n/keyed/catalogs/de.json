@@ -758,6 +758,8 @@
 "slots.ammoHint": "Munitionsplatz · Klicken zum Filtern / Ziehen zum Laden",
 "slots.droneInventory": "Drohneninventar",
 "slots.cargoInventory": "Frachtinventar",
+"slots.fighters": "Jäger",
+"slots.fighterCatalogUnavailable": "Jägerkatalog vorübergehend nicht verfügbar",
 "slots.droneBay": "Drohnenhangar",
 "slots.cargoBay": "Frachtraum",
 "slots.bandwidthUnavailable": "Bandbreite — / — Mbit/s",

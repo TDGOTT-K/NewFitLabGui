@@ -882,6 +882,8 @@ export interface MessageParams {
   'slots.droneCapacityUnavailable': Record<string, never>
   'slots.droneInventory': Record<string, never>
   'slots.empty': Record<string, never>
+  'slots.fighterCatalogUnavailable': Record<string, never>
+  'slots.fighters': Record<string, never>
   'slots.filterAmmo': Record<string, never>
   'slots.filterModule': Record<string, never>
   'slots.fixtureHardpoints': Record<string, never>

@@ -233,6 +233,12 @@
   {/each}
 </div>
 <div id="bay-config">
+  {#if workbench.fitting.share?.fighters}
+    <section id="fighter-config">
+      <div class="slot-heading">{t('slots.fighters')}</div>
+      <p class="profile-note" role="status">{t('slots.fighterCatalogUnavailable')}</p>
+    </section>
+  {/if}
   {#each ['drone', 'cargo'] as kind}
     {@const bay = kind as 'drone' | 'cargo'}
     {@const entries = bay === 'drone' ? workbench.fitting.drones : workbench.fitting.cargo}
@@ -342,6 +348,7 @@
   .ammo img { height: 22px; width: 22px; flex-shrink: 0; }
   .ammo > span { min-width: 0; overflow-wrap: anywhere; }
   #bay-config { padding: 0 18px 16px; }
+  #fighter-config .profile-note { color: var(--muted); font-size: 10px; padding: 3px 0 9px; }
   .bay-config-section { margin-top: 16px; }
   .bay-config-section .slot-heading { padding-left: 0; padding-right: 0; flex-wrap: wrap; gap: 8px; }
   .bay-filter { border: 0; padding: 0; font-size: 13px; }

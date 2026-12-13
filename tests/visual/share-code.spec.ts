@@ -97,6 +97,18 @@ test('extended import retains portable inputs, blocks partial engine evaluation 
   await expect(page.locator('#editor-page h1')).toHaveText('导入名称编辑')
   await page.locator('#undo').click()
   expect((await state(page)).fitting.share).toEqual(before.fitting.share)
+
+  // Undo the import itself, then restore the same portable loadout, including empty positions.
+  const panel = page.locator('#bay-config > #fighter-config')
+  await expect(panel).toBeVisible()
+  expect(before.fitting.share.fighters.tubes[0]).toBeNull()
+  expect(before.fitting.share.fighters.reserve[1]).toBeNull()
+  expect(before.input).not.toHaveProperty('fighters')
+  await page.locator('#undo').click()
+  await expect(panel).toHaveCount(0)
+  await page.locator('#redo').click()
+  await expect(panel.getByRole('status')).toHaveText(catalogs['zh-CN']['slots.fighterCatalogUnavailable'])
+  expect((await state(page)).fitting.share).toEqual(before.fitting.share)
 })
 test('explicit EVF2 export reimports in both themes and clipboard is not required', async ({ page }) => {
   await page.getByRole('button', { name: '☼ 日间', exact: true }).click()

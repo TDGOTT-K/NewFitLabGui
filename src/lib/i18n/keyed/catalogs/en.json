@@ -758,6 +758,8 @@
 "slots.ammoHint": "Charge slot · Click to filter / drag to load",
 "slots.droneInventory": "Drone inventory",
 "slots.cargoInventory": "Cargo inventory",
+"slots.fighters": "Fighters",
+"slots.fighterCatalogUnavailable": "Fighter catalog temporarily unavailable",
 "slots.droneBay": "Drone bay",
 "slots.cargoBay": "Cargo bay",
 "slots.bandwidthUnavailable": "Bandwidth — / — Mbit/s",
