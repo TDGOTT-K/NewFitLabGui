@@ -106,5 +106,8 @@
   .browser { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--line); }
   .inspector { border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; scrollbar-gutter: stable; overflow-anchor: none; }
   @media (max-width: 1100px) { .workspace { grid-template-columns: 260px minmax(300px, 1fr) 220px; } }
-  @media (max-width: 820px) { .workspace { grid-template-columns: 240px minmax(0, 1fr); } .inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: start; } }
+  @media (max-width: 820px) {
+    .workspace { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: repeat(2, minmax(240px, 1fr)); }
+    .inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: start; }
+  }
 </style>

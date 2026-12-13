@@ -71,9 +71,46 @@ async function expectCatalog(page: Page) {
   await expect(page.locator('#tree > details').first()).toBeVisible()
 }
 
-async function startFixture(page: Page, theme: 'dark' | 'light', controlled = false) {
+async function expectWorkspaceRows(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height })
+  const { available, rows, browser, fitting, inspector } = await page.locator('#editor-page .workspace').evaluate(grid => {
+    const pane = (selector: string) => {
+      const { top, bottom, left, right, height } = grid.querySelector(selector)!.getBoundingClientRect()
+      return { top, bottom, left, right, height }
+    }
+    return {
+      available: grid.getBoundingClientRect().height - 2 * grid.clientTop,
+      rows: getComputedStyle(grid).gridTemplateRows.split(' ').map(parseFloat),
+      browser: pane('.browser'), fitting: pane('.fitting'), inspector: pane('.inspector'),
+    }
+  })
+  expect(fitting.top).toBe(browser.top)
+  expect(fitting.height).toBe(browser.height)
+  if (width > 820) {
+    expect(rows).toHaveLength(1)
+    expect(inspector.top).toBe(browser.top)
+    expect(inspector.height).toBe(browser.height)
+    return
+  }
+
+  // Frozen style.css:335,806 bounds the flex item, not the combined height of its two tracks.
+  if (height === 600) expect(available).toBeLessThan(480)
+  else expect(available).toBeGreaterThan(480)
+  const rowHeight = Math.max(240, available / 2)
+  expect(rows).toHaveLength(2)
+  for (const size of [...rows, browser.height, inspector.height]) expect(size).toBeCloseTo(rowHeight, 1)
+  expect(inspector.top).toBe(browser.bottom)
+  expect(inspector.left).toBe(browser.left)
+  expect(inspector.right).toBe(fitting.right)
+}
+
+async function openLibrary(page: Page, theme: 'dark' | 'light') {
   await page.addInitScript(theme => { localStorage.setItem('fitlab.theme', theme) }, theme)
   await page.goto('/#library', { waitUntil: 'domcontentloaded' })
+}
+
+async function startFixture(page: Page, theme: 'dark' | 'light', controlled = false) {
+  await openLibrary(page, theme)
   if (controlled) await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)
@@ -92,12 +129,60 @@ async function startFixture(page: Page, theme: 'dark' | 'light', controlled = fa
     }
   })
   await forceOverflow(page)
+  await openEditor(page)
+}
+
+async function openEditor(page: Page) {
   await page.locator('.library-row').click()
   await expectEditor(page)
   await expectCatalog(page)
 }
 
 for (const theme of ['dark', 'light'] as const) {
+  test(`narrow workbench shares space equally and keeps two 240px minimum rows in ${theme}`, async ({ page }) => {
+    // Use real short and long unavailable notices without forcing overflow on any pane.
+    if (theme === 'light') await page.addInitScript(() => localStorage.setItem('fitlab-language', 'de'))
+    await openLibrary(page, theme)
+    await openEditor(page)
+    await page.locator('#rename-fit').click()
+    await page.locator('.fit-name-input').fill('Draft {name} <b>$&')
+    await page.locator('.fit-name-input').press('Enter')
+    await expect(page.locator('#undo')).toBeEnabled()
+    await expect(page.locator('#ship-stats .profile-note')).toBeVisible()
+
+    const slot = page.locator('#slots .slot').first()
+    await slot.locator('.module').press('Enter')
+    await expect(slot).toHaveClass(/selected/)
+    const state = async () => ({
+      draft: await readDraft(page),
+      computation: await page.evaluate(async () => {
+        const path = '/src/lib/workbench/store.svelte.ts'
+        const { workbench } = await import(/* @vite-ignore */ path)
+        return { dirty: workbench.dirty, inputVersion: workbench.computation.inputVersion }
+      }),
+    })
+    const before = await state()
+    expect(before.computation.dirty).toBe(true)
+    await slot.locator('.module').focus()
+    for (const height of [900, 600]) {
+      for (const width of [821, 820, 800]) {
+        await expectWorkspaceRows(page, width, height)
+        await expect(slot.locator('.module')).toBeFocused()
+      }
+    }
+    await expect(slot).toHaveClass(/selected/)
+    expect(await state()).toEqual(before)
+
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#filter button')).toHaveCount(0)
+    await expectCatalog(page)
+    await page.locator('#tree > details > summary').first().press('Enter')
+    await setScroll(page, [[31, 0], [23, 0], [12, 0]])
+    await page.locator('#undo').click()
+    await expect(page.locator('#editor-page h1')).toHaveText(fixture.fits[0]!.name)
+    await expect(page.locator('#redo')).toBeEnabled()
+  })
+
   test(`same workbench recovers independent pane offsets through route history in ${theme}`, async ({ page }) => {
     await startFixture(page, theme)
     await page.locator('#rename-fit').click()
