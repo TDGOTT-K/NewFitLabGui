@@ -15,7 +15,9 @@ test('workbench evaluates without Inspector mounted and rejects stale results ac
     workbench.engineClient = { evaluateFit: async (input: import('../../src/lib/engine/types').FitInput) => {
       control.computeInputs.push(input)
       return new Promise(resolve => control.releaseCompute.push(() => resolve({ items: {},
-        stats: { 'dps.total': input.modules.length ? 222 : 111 },
+        dataBuild: input.modules.length ? 222 : 111,
+        stats: { 'dps.total': input.modules.length ? 222 : 111,
+          'calibration.used': input.modules.length ? 2 : 1, 'calibration.total': 1 },
         issues: [{ severity: 'warning', code: 'SYNTHETIC', path: 'high:0', message: 'owned result' }] })))
     } }
   })
@@ -35,10 +37,16 @@ test('workbench evaluates without Inspector mounted and rejects stale results ac
   await page.evaluate(() => (window as unknown as { releaseCompute: (() => void)[] }).releaseCompute[0]!())
   await page.evaluate(() => { location.hash = '#fitting' })
   await expect(page.locator('[data-stat="dps.total"]')).toHaveText('222 HP/s')
+  const source = page.locator('footer.status .source')
+  await expect(source).toContainText('222')
+  await expect(source).not.toContainText('111')
+  await expect(page.locator('.resource.over #resource-calibration')).toBeVisible()
   await expect(page.locator('.fitting')).toContainText('owned result')
   await page.evaluate(() => { location.hash = '#library' })
   await expect(page.locator('.inspector')).toHaveCount(0)
   await page.evaluate(() => { location.hash = '#fitting' })
   await expect(page.locator('[data-stat="dps.total"]')).toHaveText('222 HP/s')
+  await expect(source).toContainText('222')
+  await expect(page.locator('.resource.over #resource-calibration')).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { computeInputs: unknown[] }).computeInputs.length)).toBe(2)
 })

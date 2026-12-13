@@ -91,7 +91,8 @@ test('input changes evaluate through EngineClient; stale successes cannot replac
       state.inputs.push(input)
       if (input.modules.length) throw new Error('private transport detail')
       return new Promise<import('../../src/lib/engine/types').FitResult>(resolve => {
-        state.releaseOld = () => resolve({ items: { hull: { 48: 123 } }, stats: {}, issues: [] })
+        state.releaseOld = () => resolve({ items: { hull: { 48: 123 } }, engineVersion: 'stale-source',
+          stats: { 'calibration.used': 2, 'calibration.total': 1 }, issues: [] })
       })
     } }
   })
@@ -109,6 +110,9 @@ test('input changes evaluate through EngineClient; stale successes cannot replac
   })
   await expect(page.locator('#engine-status')).toHaveText('计算不可用 · 当前数据不可用')
   await expect(page.locator('.inspector')).not.toContainText(/private transport|123|尚未验收/)
+  await expect(page.locator('#resources')).toBeEmpty()
+  await expect(page.locator('.fit-summary')).toHaveCount(0)
+  await expect(page.locator('footer.status .source')).not.toContainText('stale-source')
   const inputs = await page.evaluate(() => (window as unknown as { inputs: import('../../src/lib/engine/types').FitInput[] }).inputs)
   expect(inputs).toHaveLength(2)
   expect(inputs[0]!.modules).toEqual([])
@@ -123,7 +127,7 @@ test('renders only supplied stats; synthetic display checks do not substitute fo
     const { workbench } = await import(/* @vite-ignore */ path)
     workbench.engineClient = { evaluateFit: async () => ({ items: { hull: { 48: 0 } }, stats: { 'dps.total': 0 }, issues: [] }) }
   })
-  await expect(page.locator('#engine-status')).toHaveText('引擎实时结果')
+  await expect(page.locator('#engine-status')).toHaveText('已收到结果')
   await expect(page.locator('[data-stat="dps.total"]')).toHaveText('0 HP/s')
   await expect(page.locator('[data-stat="hp.shield"]')).toHaveText('暂不可用')
   await expect(page.locator('[data-stat="cpu.used"]')).toHaveText('暂不可用')

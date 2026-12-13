@@ -42,7 +42,9 @@ export async function evaluateInspector(client: EngineClient, input: FitInput): 
     const disconnected = result.issues.some(issue => issue.code === 'ENGINE_UNAVAILABLE')
     const unavailable = disconnected ||
       (!Object.keys(result.stats).length && !Object.values(result.items).some(item => Object.keys(item).length))
-    return { status: unavailable ? 'unavailable' : 'received', result: disconnected || unavailable && !result.issues.length ? null : result }
+    // An unavailable reading can still carry current diagnostics or source identity.
+    const hasDetails = result.issues.length || result.unsupported?.length || result.engineVersion || result.dataBuild !== undefined
+    return { status: unavailable ? 'unavailable' : 'received', result: disconnected || unavailable && !hasDetails ? null : result }
   } catch (cause) {
     return { status: 'unavailable', result: null, error: inspectorFailure(cause) }
   }

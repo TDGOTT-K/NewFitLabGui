@@ -62,11 +62,14 @@ export function maximumSpeedUnit(hull: CatalogItem | null | undefined, hullTypeI
   return attribute?.name === 'maxVelocity' && attribute.unitId === 11
     ? attribute.unit?.displayName : undefined
 }
+const resourceAttributes = {
+  cpu: { id: 48, name: 'cpuOutput', unitId: 106, scale: 'tf' },
+  pg: { id: 11, name: 'powerOutput', unitId: 107, scale: 'MW' },
+} as const
 /** Same unscaled resource units for used/total; values remain exclusively computed results. */
 export function resourceUnit(hull: CatalogItem | null | undefined, hullTypeId: number, resource: 'cpu' | 'pg'): HostNames | undefined {
   if (hull?.typeId !== hullTypeId) return undefined
-  const identity = resource === 'cpu' ? { id: 48, name: 'cpuOutput', unitId: 106 }
-    : { id: 11, name: 'powerOutput', unitId: 107 }
+  const identity = resourceAttributes[resource]
   const attribute = hull.attributeInfo?.[identity.id]
   return attribute?.name === identity.name && attribute.unitId === identity.unitId
     ? attribute.unit?.displayName : undefined
@@ -82,4 +85,34 @@ export function outputStatUnit(result: FitResult | null | undefined, key: string
   const metadata = result?.statInfo?.[key]
   if (!metadata || stat(result, key) === undefined) return legacy
   return official(metadata.unit?.displayName) ?? (['count', 'fraction'].includes(metadata.scale) ? '' : metadata.scale)
+}
+
+type ResourceKey = typeof resources[number]['key']
+export type CapacityState = 'below' | 'full' | 'over' | 'unknown'
+
+/** Compare final readings only. Localized unit strings are labels, not evidence of equal scales. */
+export function resourceReading(result: FitResult | null | undefined, key: ResourceKey,
+  official: (names: HostNames | undefined) => string | undefined, hullUnit?: string) {
+  const usedKey = key + '.used', totalKey = key + '.total'
+  const used = stat(result, usedKey), total = stat(result, totalKey)
+  const legacy = key === 'calibration' ? '' : hullUnit
+  const usedUnit = outputStatUnit(result, usedKey, official, legacy)
+  const totalUnit = outputStatUnit(result, totalKey, official, legacy)
+  const usedInfo = result?.statInfo?.[usedKey], totalInfo = result?.statInfo?.[totalKey]
+  const compatible = [usedInfo, totalInfo].every(info => {
+    if (!info) return true
+    if (key === 'calibration') {
+      // The legacy fallback is unitless; it cannot confirm an explicit output unit.
+      return (info.scale === 'count' || info.scale === 'points') &&
+        (info.unitId === null || !!(usedInfo && totalInfo))
+    }
+    const identity = resourceAttributes[key]
+    return info.scale === identity.scale && (info.unitId === null || info.unitId === identity.unitId)
+  })
+  const matched = !usedInfo || !totalInfo || (usedInfo.scale === totalInfo.scale && usedInfo.unitId === totalInfo.unitId)
+  const unit = compatible && matched && usedUnit !== undefined && totalUnit !== undefined
+    ? (usedInfo ? usedUnit : totalUnit) : undefined
+  const state: CapacityState = used === undefined || total === undefined || unit === undefined || total <= 0 || used < 0
+    ? 'unknown' : used > total ? 'over' : used === total ? 'full' : 'below'
+  return { used, total, usedUnit, totalUnit, unit, state }
 }

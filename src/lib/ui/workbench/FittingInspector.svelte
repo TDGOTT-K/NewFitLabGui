@@ -11,7 +11,7 @@
   import { workbench } from '../../workbench/store.svelte'
   import { formatFitIssue } from '../../workbench/inspector'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, outputStatUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
+  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, resourceReading, type CapacityState, outputStatUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
   import type { FitResult } from '../../engine/types'
   import CapacitorPanel from './CapacitorPanel.svelte'
   import ApplicationPanel from './ApplicationPanel.svelte'
@@ -19,7 +19,8 @@
   const input = $derived(workbench.input)
   const client = $derived(workbench.engineClient)
   const evaluation = $derived(workbench.displayEvaluation)
-  const previous = $derived(workbench.computation.result)
+  const committed = $derived(workbench.computation.evaluation)
+  const previous = $derived(committed?.result)
   const unavailable = $derived(workbench.computation.unavailable)
   let dialog: HTMLDialogElement
   let origin: HTMLElement | null = null
@@ -50,7 +51,7 @@
     }).catch(() => {})
     return () => { active = false }
   })
-  const status = $derived(!evaluation ? t('inspector.calculating') : evaluation.status === 'received'
+  const status = $derived(!committed ? t('inspector.calculating') : committed.status === 'received'
     ? t('fit.available') : t('inspector.unavailable'))
   const result = $derived(evaluation?.result)
   const changed = (key: string) => !!workbench.equipmentPreview.result && stat(previous, key) !== stat(result, key)
@@ -66,17 +67,15 @@
     if (label === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
     return t('fit.value', { value: formatted, unit: label })
   }
-  const meterValue = (source: FitResult | null | undefined, key: string, unit: string | undefined) => {
-    const used = stat(source, key + '.used'), total = stat(source, key + '.total')
-    const label = outputStatUnit(source, key + '.used', officialUnit, unit)
-    return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
-      : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: label })
+  const capacityLabel = (state: CapacityState) => state === 'over' ? t('fit.capacityOver')
+    : state === 'full' ? t('fit.capacityFull') : state === 'below' ? t('fit.capacityBelow') : t('fit.capacityUnknown')
+  const amount = (number: number, unit?: string) => {
+    const formatted = language.number(number, { maximumFractionDigits: 2 })
+    return unit ? t('fit.value', { value: formatted, unit }) : formatted
   }
-  const meterBefore = (key: string, unit: string | undefined) => {
-    const used = stat(previous, key + '.used'), total = stat(previous, key + '.total')
-    const label = outputStatUnit(previous, key + '.used', officialUnit, unit)
-    return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
-      : language.number(used, { maximumFractionDigits: 2 })
+  const meterValue = ({ used, total, unit }: ReturnType<typeof resourceReading>, before = false) => {
+    if (used === undefined || total === undefined || unit === undefined) return t('fit.unavailable')
+    return before ? amount(used) : t('fit.meter', { used: amount(used), total: amount(total), unit })
   }
   $effect(() => { workbench.computation.inputVersion; imageFailed = false })
 
@@ -158,22 +157,44 @@
 <div id="resources" class:has-results={evaluation?.status === 'received'} aria-label={evaluation?.status === 'received' ? t('inspector.resources') : t('inspector.resourcesUnavailable')}>
   {#if evaluation?.status === 'received'}
     {#each resources as resource}
-      {@const used = stat(result, resource.key + '.used')}
-      {@const total = stat(result, resource.key + '.total')}
-      {@const unit = resource.key === 'calibration' ? resource.unit
-        : outputStatUnit(result, resource.key + '.used', officialUnit, language.official(resourceUnit(officialHull, input.hullTypeId, resource.key)))}
-      <div class="resource" class:preview-changed={changed(resource.key + '.used') || changed(resource.key + '.total')}><span>{renderMessage(resource.label)}</span>
-        <output data-stat={resource.key + '.used'} data-value={used}>{#if changed(resource.key + '.used') || changed(resource.key + '.total')}<small class="preview-old">{meterBefore(resource.key, unit)}{' → '}</small>{/if}{meterValue(result, resource.key, unit)}</output>
-        {#if used !== undefined && total !== undefined && total > 0}
-          <meter min="0" max={total} value={used} aria-label={renderMessage(resource.label)}></meter>
+      {@const key = resource.key}
+      {@const hullUnit = key === 'calibration' ? undefined : officialUnit(resourceUnit(officialHull, input.hullTypeId, key))}
+      {@const reading = resourceReading(result, key, officialUnit, hullUnit)}
+      {@const { used, total, state, unit } = reading}
+      {@const preview = changed(key + '.used') || changed(key + '.total')}
+      {@const label = 'resource-' + key}
+      {@const pair = meterValue(reading)}
+      <div class="resource" class:over={state === 'over'} class:preview-changed={preview} data-capacity={state}>
+        <span class="resource-label" id={label}>{renderMessage(resource.label)} <small>{capacityLabel(state)}</small></span>
+        <output aria-labelledby={label} data-stat={key + '.used'} data-value={used} data-unit={unit}>
+          {#if preview}<small class="preview-old">{meterValue(resourceReading(previous, key, officialUnit, hullUnit), true)}{' → '}</small>{/if}{pair}
+        </output>
+        {#if state !== 'unknown' && used !== undefined && total !== undefined}
+          <meter min="0" max={total} value={Math.min(used, total)} aria-labelledby={label} aria-valuetext={pair}></meter>
+        {:else if (used !== undefined || total !== undefined) && (unit === undefined || used === undefined || total === undefined)}
+          <div class="partial">
+            {#if used !== undefined}<span>{t('fit.resourceUsed', { value: amount(used, reading.usedUnit) })}</span>{/if}
+            {#if total !== undefined}<span>{t('fit.resourceTotal', { value: amount(total, reading.totalUnit) })}</span>{/if}
+          </div>
         {/if}
       </div>
     {/each}
   {/if}
 </div>
-  <div class="notice">{unavailable ? renderMessage(unavailable) : evaluation?.error ? renderMessage(evaluation.error) : (evaluation?.status === 'received' ? t('fit.available') : client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
-  ? t('inspector.fixtureNotice')
-  : t('inspector.disconnectedNotice'))}</div>
+<div class="notice">
+  {#if unavailable}{renderMessage(unavailable)}
+  {:else if committed?.error}{renderMessage(committed.error)}
+  {:else if previous}
+    <!-- fit-eval-v1 supplies diagnostics but neither whole-fit classification. -->
+    <div class="fit-summary" role="status">
+      <span>{t('fit.legalityUnknown')}</span>
+      <span>{t('fit.completenessUnknown')}</span>
+    </div>
+  {:else if committed}
+    {client === defaultEngineClient && import.meta.env.DEV && !desktopHost()
+      ? t('inspector.fixtureNotice') : t('inspector.disconnectedNotice')}
+  {/if}
+</div>
 <div id="ship-stats" class:live={!!desktopHost()}>
   {#if desktopHost() && evaluation?.status === 'received'}<CapacitorPanel />{/if}
   {#if evaluation?.status === 'received'}
@@ -238,9 +259,16 @@
   .panel-title small { font-size: 10px; letter-spacing: 0; color: var(--muted); font-weight: 400; min-height: 2.8em; }
   #resources { padding: 16px; height: 79px; }
   #resources.has-results { height: auto; }
-  .resource { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin-bottom: 10px; font-size: 11px; }
-  .resource output { text-align: right; }
-  .resource meter { width: 100%; grid-column: 1 / -1; accent-color: var(--accent); }
+  .resource { --fill: var(--accent); display: grid; grid-template-columns: minmax(0, 1fr) fit-content(65%); align-items: baseline; gap: 4px 8px; margin-bottom: 12px; font-size: 11px; overflow-wrap: anywhere; }
+  .resource-label, .partial, .fit-summary { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  .resource-label small, .partial { font-size: 10px; color: var(--muted); }
+  .partial { grid-column: 1 / -1; justify-content: space-between; }
+  .resource output { text-align: right; font: 14px var(--font-brand); }
+  .resource.over { --fill: var(--danger); color: var(--danger); }
+  .resource.over small:not(.preview-old) { color: inherit; }
+  .resource meter { grid-column: 1 / -1; appearance: none; width: 100%; height: 4px; accent-color: var(--fill); }
+  .resource meter::-webkit-meter-bar { height: 100%; background: var(--line); border: 0; border-radius: 0; }
+  .resource meter::-webkit-meter-optimum-value { background: var(--fill); }
   .stat-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; margin: 7px 0; }
   .stat-line span { min-width: 0; overflow-wrap: anywhere; }
   .stat-line output { text-align: right; flex-shrink: 0; }
