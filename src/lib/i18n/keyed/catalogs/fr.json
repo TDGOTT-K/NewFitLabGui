@@ -777,6 +777,7 @@
 "slots.keyboardHint": "Esc ferme le menu · Ctrl / ⌘ + Z annule la dernière action",
 "slots.menu": "Actions de l’emplacement",
   "slots.rackState": "{state}",
+  "slots.selectedTitle": "Emplacements sélectionnés : {count}",
   "slots.rackTitle": "Groupe {rack}",
   "slots.rackEnable": "Activer",
   "slots.rackDisable": "Désactiver",

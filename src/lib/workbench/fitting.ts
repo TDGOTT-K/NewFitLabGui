@@ -1,5 +1,5 @@
 import type { CatalogClient, CatalogFilter } from '../catalog/types'
-import type { FitDrone, FitInput, FitModule, ModuleState, Rack } from '../engine/types'
+import { modulePath, type FitDrone, type FitInput, type FitModule, type ModuleState, type Rack } from '../engine/types'
 import type { PortableFit } from '../share/types'
 import type { Message } from '../i18n/keyed/messages'
 import type { AppliedPlan } from '../loadouts/model'
@@ -103,14 +103,24 @@ export async function changeState(state: FittingState, client: CatalogClient, mo
   if (current) current.state = value
   return next
 }
-/** Rack actions use declared presentation capabilities, not the potentially
- * broader wire admission. Prepare the whole eligible subset before committing. */
-export async function changeRackState(state: FittingState, client: CatalogClient, rack: Rack, value: ModuleState): Promise<FittingState> {
+export type BatchScope = Rack | ReadonlySet<string>
+export const inBatch = (module: FitModule, scope: BatchScope) =>
+  typeof scope === 'string' ? module.rack === scope : scope.has(modulePath(module))
+export const stateCandidate = (module: FitModule, value: ModuleState) =>
+  ['high', 'med', 'low'].includes(module.rack) && module.state !== value
+
+export function changeRackState(state: FittingState, client: CatalogClient, rack: Rack, value: ModuleState) {
+  return changeBatchState(state, client, rack, value)
+}
+
+/** Use declared presentation capabilities, not the potentially broader wire
+ * admission. Prepare the whole eligible subset before committing. */
+export async function changeBatchState(state: FittingState, client: CatalogClient, scope: BatchScope, value: ModuleState): Promise<FittingState> {
   let next = structuredClone(state)
-  if (!['high', 'med', 'low'].includes(rack)) return next
   const capabilities = new Map<number, ModuleState[]>()
   const affected: FitModule[] = []
-  for (const module of state.input.modules.filter(module => module.rack === rack && module.state !== value)) {
+  for (const module of state.input.modules) {
+    if (!inBatch(module, scope) || !stateCandidate(module, value)) continue
     if (!capabilities.has(module.typeId)) {
       const declared = await client.states?.(module.typeId)
       // An unknown capability is not an explicit declaration of ineligibility.

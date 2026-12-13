@@ -167,6 +167,83 @@ describe('complete personal saves and edit ordering', () => {
     vi.spyOn(personalLibrary, 'select').mockResolvedValue(true)
     return vi.spyOn(personalLibrary, 'save').mockResolvedValue(true)
   }
+  it('batches only captured positions, keeps unrelated fields, and persists only the explicit save', async () => {
+    const save = desktop(), store = new WorkbenchStore()
+    await store.newPersonal(587, 'Subset')
+    store.fitting.input.modules = [
+      { rack: 'high', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'high', index: 1, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'high', index: 2, typeId: 43, state: 'online', chargeTypeId: null },
+      { rack: 'med', index: 0, typeId: 44, state: 'online', chargeTypeId: 99 },
+      { rack: 'rig', index: 0, typeId: 45, state: 'online' },
+    ]
+    store.fitting.input.skills = { defaultLevel: 0, levels: { 3300: 4 } }
+    store.fitting.cargo = [{ typeId: 99, count: 2 }, { typeId: 99, count: 5 }]
+    store.fitting.drones = [{ typeId: 123, index: 0, count: 2, active: 1 }]
+    store.fitting.appliedPlan = { plan: { id: 'plan', name: 'Synthetic', items: [] }, customized: true }
+    const before = structuredClone(store.snapshot()), expected = structuredClone(before)
+    const keys = new Set(['high:0', 'high:2', 'med:0', 'med:1', 'rig:0'])
+    store.selectedSlots = keys
+    const reply = deferred<Availability<ModuleState[]>>()
+    const accepted = vi.fn((id: number) => id === 42 ? reply.promise : Promise.resolve(available<ModuleState[]>(['active'])))
+    store.catalogClient = { ...catalog, states: async id => available<ModuleState[]>(id === 43 ? ['online'] : ['active']), acceptedStates: accepted }
+    const pending = store.setBatchState(keys, 'active')
+    await vi.waitFor(() => expect(accepted).toHaveBeenCalledWith(42))
+    store.removeBatch(keys, true)
+    keys.clear(); keys.add('high:1')
+    store.clearSelectedSlots()
+    expect(store.snapshot()).toEqual(before)
+    reply.resolve(available(['active']))
+    await pending
+    await vi.waitFor(() => expect(store.past).toHaveLength(2))
+    expect(accepted.mock.calls.map(([id]) => id)).toEqual([42, 44])
+    for (const i of [0, 3]) expected.fitting.input.modules[i]!.state = 'active'
+    store.undo(); expect(store.snapshot()).toEqual(expected)
+    store.undo(); expect(store.snapshot()).toEqual(before)
+    store.redo(); store.redo()
+    for (const i of [0, 3]) delete expected.fitting.input.modules[i]!.chargeTypeId
+    expect(store.snapshot()).toEqual(expected)
+    const selected = new Set(['high:0', 'high:2', 'med:1', 'rig:0'])
+    store.removeBatch(selected, false)
+    expected.fitting.input.modules = expected.fitting.input.modules.filter((_, i) => i === 1 || i === 3)
+    expect(store.snapshot()).toEqual(expected)
+    expect(store.past).toHaveLength(3)
+    expect(save).not.toHaveBeenCalled()
+    expect(await store.savePersonal()).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+    store.selectedSlots = selected; store.selectionAnchor = 'med:1'
+    expect(await store.openPersonal(save.mock.calls[0]![0])).toBe(true)
+    expect(store.snapshot()).toEqual(expected)
+    expect(store.selectedSlots.size).toBe(0)
+    expect(store.selectionAnchor).toBeNull()
+    expect(store.dirty).toBe(false)
+  })
+
+  it('resolves the current occupant after an earlier queued install and cancels on editor deletion', async () => {
+    desktop()
+    const store = new WorkbenchStore()
+    await store.newPersonal(587)
+    const { first } = delayedCatalog(store)
+    const install = store.requestEquipmentEdit(moduleRequest())
+    const keys = new Set(['med:0', 'med:2'])
+    const batch = store.setBatchState(keys, 'active')
+    first.resolve(item(42))
+    await Promise.all([install, batch])
+    expect(store.input.modules[0]?.state).toBe('active')
+    expect(store.past).toHaveLength(2)
+    const reply = deferred<Availability<ModuleState[]>>(), lookup = vi.fn(() => reply.promise)
+    store.catalogClient = { ...catalog, states: lookup }
+    const pending = store.setBatchState(keys, 'online')
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled())
+    store.removeBatch(keys, false)
+    expect(await store.deletePersonal(store.fit.id)).toBe(true)
+    reply.resolve(available(['online']))
+    await pending
+    expect(store.input.modules[0]?.state).toBe('active')
+    expect(store.past).toHaveLength(2)
+    expect(store.editorDeleted).toBe(true)
+  })
+
   it('waits for pending equipment edits and captures a concurrent rename in the full saved request', async () => {
     const save = desktop(), store = new WorkbenchStore()
     store.newPersonal(587)
@@ -479,6 +556,88 @@ describe('ordered workbench edits', () => {
     expect(store.past).toHaveLength(1)
     expect(store.catalogFilter).toEqual(target)
     expect(store.selectedTarget).toEqual(target)
+  })
+
+  it('prunes absent keys, recovers a missing anchor, and keeps surviving selection across same-draft history', () => {
+    const store = new WorkbenchStore(), order = ['high:0', 'high:1', 'med:0']
+    store.selectedSlots = new Set(['high:0', 'low:1']); store.selectionAnchor = 'low:1'
+    store.reconcileSlots(order)
+    expect([...store.selectedSlots]).toEqual(['high:0'])
+    expect(store.selectionAnchor).toBeNull()
+    const shift = { shiftKey: true, ctrlKey: true, metaKey: false }
+    store.selectSlot('med:0', order, shift)
+    expect([...store.selectedSlots]).toEqual(['high:0', 'med:0'])
+    expect(store.selectionAnchor).toBe('med:0')
+    store.selectSlot('high:1', order, shift)
+    expect(store.selectedSlots).toEqual(new Set(order))
+    expect(store.selectionAnchor).toBe('med:0')
+    expect(store.dirty).toBe(false)
+    store.catalogFilter = { rack: 'high', index: 0 }
+    store.edit({ ...metadata(store.fit), name: 'Renamed' }, { key: 'workbenchTitle.nameChanged', params: {} })
+    store.undo()
+    expect(store.catalogFilter).toBeNull()
+    expect(store.selectedSlots).toEqual(new Set(order))
+    expect(store.selectionAnchor).toBe('med:0')
+  })
+
+  it('rejects unknown or refused cohort metadata atomically and leaves inert choices out of history', async () => {
+    const store = new WorkbenchStore(), keys = new Set(['med:0', 'med:2', 'high:0'])
+    store.fitting.input.modules = [0, 1, 2].map(index => ({ rack: 'med', index, state: 'online', typeId: 42 + index }))
+    const before = structuredClone(store.snapshot()), version = store.computation.inputVersion
+    const unavailable = { status: 'unavailable' as const, reason: 'Synthetic missing metadata' }
+    store.catalogClient = { ...catalog, states: async id => id === 44 ? unavailable : available<ModuleState[]>(['active']) }
+    await store.setBatchState(keys, 'active')
+    expect(store.message).toEqual({ key: 'fitting.catalogUnavailable', params: {} })
+    store.catalogClient = { ...catalog, acceptedStates: async id => available<ModuleState[]>(id === 44 ? ['online'] : ['active']) }
+    await store.setBatchState(keys, 'active')
+    expect(store.message).toEqual({ key: 'fitting.unsupportedState', params: {} })
+    store.catalogClient = { ...catalog, acceptedStates: async id => {
+      if (id === 44) throw new Error('Synthetic failed admission')
+      return available<ModuleState[]>(['active'])
+    } }
+    await store.setBatchState(keys, 'active')
+    expect(store.message).toEqual({ key: 'fitting.queryFailed', params: {} })
+    const lookup = vi.fn(async () => available<ModuleState[]>(['online']))
+    store.catalogClient = { ...catalog, states: lookup }
+    await store.setBatchState(keys, 'online')
+    await store.setBatchState(new Set(['high:0', 'low:0']), 'active')
+    expect(lookup).not.toHaveBeenCalled()
+    await store.setBatchState(keys, 'active')
+    store.removeBatch(keys, true)
+    store.removeBatch(new Set(['high:0', 'low:0']), false)
+    expect(store.snapshot()).toEqual(before)
+    expect(store.past).toHaveLength(0)
+    expect(store.computation.inputVersion).toBe(version)
+  })
+
+  it.each(['catalog', 'replace'] as const)('retires queued selection actions on %s before a late reply', async action => {
+    const store = new WorkbenchStore(), keys = new Set(['med:0', 'med:1'])
+    store.catalogClient = catalog
+    await store.requestEquipmentEdit(moduleRequest())
+    const reply = deferred<Availability<ModuleState[]>>(), lookup = vi.fn(() => reply.promise)
+    store.catalogClient = { ...catalog, acceptedStates: lookup }
+    store.selectedSlots = keys; store.selectionAnchor = 'med:0'
+    const pending = store.setBatchState(keys, 'active')
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled())
+    store.removeBatch(keys, false)
+    if (action === 'catalog') {
+      store.catalogClient = catalog
+      expect(store.message).toMatchObject({ kind: 'cancelled' })
+    } else {
+      const imported = store.importShare(await decodeFitCodes(codes.evf2))
+      await store.resolveTransition('discard')
+      expect(await imported).toBe(true)
+      expect(store.selectedSlots.size).toBe(0)
+      expect(store.selectionAnchor).toBeNull()
+      await store.setBatchState(keys, 'active')
+      store.removeBatch(keys, false); store.removeBatch(keys, true)
+      expect(store.message).toEqual({ key: 'fitting.importImmutable', params: {} })
+    }
+    const after = structuredClone({ snapshot: store.snapshot(), past: store.past, message: store.message })
+    reply.resolve(available(['active']))
+    await pending
+    await Promise.resolve(); await Promise.resolve()
+    expect({ snapshot: store.snapshot(), past: store.past, message: store.message }).toEqual(after)
   })
 
   it.each(['undo', 'open', 'catalog'] as const)('retires a pending rack subset on %s and ignores late metadata', async action => {

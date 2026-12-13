@@ -777,6 +777,7 @@
 "slots.keyboardHint": "按 Esc 关闭菜单 · Ctrl / ⌘ + Z 撤销最近一次操作",
 "slots.menu": "槽位操作",
   "slots.rackState": "{state}",
+  "slots.selectedTitle": "已选 {count} 个槽位",
   "slots.rackTitle": "{rack}整组",
   "slots.rackEnable": "启用",
   "slots.rackDisable": "关闭",

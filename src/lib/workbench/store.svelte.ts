@@ -2,7 +2,8 @@ import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
-import { changeRackState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
+import { changeBatchState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable,
+  inBatch, install, remove, stateCandidate, type BatchScope, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
 import { evaluationLimit, fittingFromShare } from '../share/codec'
@@ -131,6 +132,40 @@ export class WorkbenchStore {
   editorDeleted = $state(false)
   personalStatus = $state<Message | null>(null)
   selectedTarget = $state<EditTarget | null>(null)
+  // Slot membership is view state, independent of the catalog/install target.
+  selectedSlots = $state.raw<ReadonlySet<string>>(new Set())
+  selectionAnchor: string | null = null
+
+  selectSlot(key: string, order: readonly string[], modifiers: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>) {
+    const end = order.indexOf(key)
+    if (end < 0) return
+    const next = new Set(this.selectedSlots)
+    if (modifiers.shiftKey) {
+      const start = this.selectionAnchor === null ? -1 : order.indexOf(this.selectionAnchor)
+      if (start < 0) {
+        next.add(key)
+        this.selectionAnchor = key
+      } else {
+        for (const member of order.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(member)
+      }
+    } else {
+      this.selectionAnchor = key
+      if (modifiers.ctrlKey || modifiers.metaKey) {
+        if (!next.delete(key)) next.add(key)
+      } else {
+        next.clear()
+        next.add(key)
+      }
+    }
+    this.selectedSlots = next
+  }
+  clearSelectedSlots() {
+    this.selectedSlots = new Set()
+  }
+  reconcileSlots(order: readonly string[]) {
+    if (this.selectionAnchor !== null && !order.includes(this.selectionAnchor)) this.selectionAnchor = null
+    this.selectedSlots = new Set(order.filter(key => this.selectedSlots.has(key)))
+  }
   revision = $state(0)
   transition = $state<{ kind: DraftIntent['kind']; name: string } | null>(null)
   transitionBusy = $state(false)
@@ -250,6 +285,7 @@ export class WorkbenchStore {
   private pendingEdits = new Set<{ cancel: () => void }>()
   private pendingCargoRows = new Set<{ index: number }>()
   cancelPending(reason: CancellationReason = 'leave') {
+    if (reason === 'switch' || reason === 'leave') this.reconcileSlots([])
     this.equipmentPreview.cancel()
     const cancelled = this.pendingEdits.size > 0
     for (const edit of this.pendingEdits) edit.cancel()
@@ -412,7 +448,10 @@ export class WorkbenchStore {
     this.restore(next); this.message = message; this.retain()
   }
   private restore(next: Snapshot) {
-    if (next.identity && next.identity.id !== this.fit.id) this.draftGeneration++
+    if (next.identity && next.identity.id !== this.fit.id) {
+      this.draftGeneration++
+      this.reconcileSlots([])
+    }
     this.revision++; this.quitApproved = false
     this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
     if (next.identity && next.identity.characterId === undefined) delete this.fit.characterId
@@ -429,29 +468,31 @@ export class WorkbenchStore {
     const selected = structuredClone($state.snapshot(target))
     this.editFitting(current => remove(current, selected), { key: 'fitting.removed', params: {} } satisfies Message)
   }
-  removeRack(rack: Rack) {
-    if (this.importedEquipment()) return
+  removeRack(rack: Rack) { this.removeBatch(rack, false) }
+  removeRackAmmo(rack: Rack) { this.removeBatch(rack, true) }
+  removeBatch(scope: BatchScope, ammoOnly: boolean) {
+    if (this.editorDeleted || this.importedEquipment()) return
+    const targets = typeof scope === 'string' ? scope : new Set(scope)
     this.editFitting(next => {
-      next.input.modules = next.input.modules.filter(m => m.rack !== rack)
+      if (ammoOnly) {
+        // An explicit null is an unloaded slot, not a charge to remove.
+        for (const module of next.input.modules) {
+          if (inBatch(module, targets) && module.chargeTypeId != null) delete module.chargeTypeId
+        }
+      } else next.input.modules = next.input.modules.filter(module => !inBatch(module, targets))
       return next
-    }, { key: 'fitting.rackRemoved', params: {} } satisfies Message)
+    }, !ammoOnly && typeof scope === 'string' ? { key: 'fitting.rackRemoved', params: {} } satisfies Message
+      : { key: 'fitting.removed', params: {} } satisfies Message)
   }
-  removeRackAmmo(rack: Rack) {
-    if (this.importedEquipment()) return
-    // Use the latest queued fitting and commit once, like single-slot removal.
-    // Unloaded members (including explicit null) and every non-ammo field stay intact.
-    this.editFitting(next => {
-      for (const module of next.input.modules) {
-        if (module.rack === rack && module.chargeTypeId != null) delete module.chargeTypeId
-      }
-      return next
-    }, { key: 'fitting.removed', params: {} } satisfies Message)
-  }
-  async setRackState(rack: Rack, state: ModuleState) {
-    if (this.importedEquipment()) return
-    const client = this.catalogClient
-    await this.enqueueEdit(current => changeRackState(current, client, rack, state),
-      { key: 'fitting.rackChanged', params: {} } satisfies Message, client)
+  setRackState(rack: Rack, state: ModuleState) { return this.setBatchState(rack, state) }
+  async setBatchState(scope: BatchScope, state: ModuleState) {
+    if (this.editorDeleted || this.importedEquipment()) return
+    // Capture positions now, resolve their occupants only after earlier edits.
+    const client = this.catalogClient, targets = typeof scope === 'string' ? scope : new Set(scope)
+    if (!this.pendingEdits.size && !this.fitting.input.modules.some(m => inBatch(m, targets) && stateCandidate(m, state))) return
+    await this.enqueueEdit(current => changeBatchState(current, client, targets, state),
+      typeof scope === 'string' ? { key: 'fitting.rackChanged', params: {} } satisfies Message
+        : { key: 'fitting.stateChanged', params: {} } satisfies Message, client)
   }
   async setModuleState(module: FitModule, state: ModuleState) {
     if (this.importedEquipment()) return
@@ -601,7 +642,10 @@ export class WorkbenchStore {
         const unchanged = sameDraftValue(this.snapshot(), snapshot)
         if (saved) {
           this.fit.id = id
-          if (id !== originalId) this.revision++
+          if (id !== originalId) {
+            this.revision++
+            this.reconcileSlots([])
+          }
           // Saving a sample copy or duplicate creates a new editable identity. Undo
           // must stay in that personal fit, not switch back into its read-only source.
           const reidentify = (entry: Snapshot): Snapshot => entry.identity?.id === originalId

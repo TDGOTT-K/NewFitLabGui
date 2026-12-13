@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { FitInput, ModuleState } from '../../src/lib/engine/types'
+import { languages, type Language } from '../../src/lib/i18n/languages'
+import { t } from '../../src/lib/i18n/keyed/messages'
 
 type PersonalFit = { id: string; name: string; notes: string; tags: string[]; characterName: string;
   request: FitInput & { schemaVersion: 'fit-eval-v1' } }
@@ -338,6 +340,222 @@ test('fixed layout, slot/bay selection, default unavailable capabilities and leg
   await page.reload()
   expect((await readState(page)).fitting.cargo).toEqual([])
   expect(await page.evaluate(() => localStorage.getItem('fitlab-working-draft'))).toContain('999')
+})
+
+const selectedKeys = (page: Page) => page.locator('.slot.multi-selected').evaluateAll(rows =>
+  rows.map(row => row.getAttribute('data-rack') + ':' + row.getAttribute('data-index')))
+
+test('pointer and native keyboard modifiers union rendered ranges without retargeting the catalog', async ({ page }) => {
+  await connectTestCatalog(page)
+  const high = (index: number) => slot(page, index).locator('.module')
+  const mid = page.locator('.slot[data-rack="med"][data-index="1"] .module')
+  const menu = page.getByRole('menu'), filter = page.locator('#filter button')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.stringify({ fit: workbench.snapshot(), dirty: workbench.dirty, past: workbench.past, future: workbench.future,
+      revision: workbench.revision, version: workbench.computation.inputVersion, local: { ...localStorage }, session: { ...sessionStorage } })
+  })
+  const before = await snapshot()
+  await high(2).press('Shift+Space')
+  expect(await selectedKeys(page)).toEqual(['high:2'])
+  await mid.click({ modifiers: ['Control', 'Shift'] })
+  expect(await selectedKeys(page)).toEqual(['high:2', 'med:0', 'med:1'])
+  await high(0).press('Meta+Shift+Enter')
+  expect(await selectedKeys(page)).toEqual(['high:0', 'high:1', 'high:2', 'med:0', 'med:1'])
+  await expect(filter).toHaveCount(0)
+  await high(1).press('ContextMenu')
+  await expect(menu.getByRole('menuitem', { disabled: true })).toHaveCount(6)
+  await page.keyboard.press('Escape'); await expect(high(1)).toBeFocused()
+
+  await high(0).click()
+  expect(await selectedKeys(page)).toEqual(['high:0'])
+  await expect(filter).toContainText('高槽 · 槽位 1')
+  await expect(page.locator('#tree [data-id="99"]')).toHaveCount(0)
+  const treeItem = await page.locator('#tree [data-id="42"]').elementHandle()
+  await high(2).click({ modifiers: ['Control'] })
+  await mid.press('Shift+Enter')
+  expect(await selectedKeys(page)).toEqual(['high:0', 'high:2', 'med:0', 'med:1'])
+  await high(0).click({ modifiers: ['Meta'] })
+  await expect(slot(page)).toHaveClass(/\bselected\b/)
+  await expect(high(0)).toHaveAttribute('aria-pressed', 'false')
+  await high(2).press('Control+Space')
+  await high(1).press('Meta+Enter')
+  expect(await selectedKeys(page)).toEqual(['high:1', 'med:0', 'med:1'])
+  await expect(filter).toContainText('高槽 · 槽位 1')
+  expect(await treeItem.evaluate(item => item.isConnected)).toBe(true)
+  await high(0).press('Space')
+  await expect(filter).toHaveCount(0)
+  expect(await selectedKeys(page)).toEqual([])
+  await high(2).press('Enter')
+  await high(0).click({ modifiers: ['Shift'] })
+  expect(await selectedKeys(page)).toEqual(['high:0', 'high:1', 'high:2'])
+  await filter.click()
+  expect(await selectedKeys(page)).toEqual([])
+  expect(await snapshot()).toEqual(before)
+})
+
+async function cohortFit(page: Page) {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.modules = [
+      { rack: 'high', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'high', index: 1, typeId: 42, state: 'offline', chargeTypeId: 99 },
+      { rack: 'high', index: 2, typeId: 42, state: 'active' },
+      { rack: 'med', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+    ]
+  })
+  const first = slot(page).locator('.module'), third = slot(page, 2).locator('.module')
+  const mid = page.locator('.slot[data-rack="med"][data-index="0"] .module')
+  await first.click(); await third.press('Control+Enter'); await mid.click({ modifiers: ['Shift'] })
+  return { first, third, mid, ammo: slot(page).locator('.ammo'), menu: page.getByRole('menu') }
+}
+
+test('only selected module members open the subset menu; ammo modifiers stay filter-only', async ({ page }) => {
+  const { first, third, mid, ammo, menu } = await cohortFit(page)
+  const before = await readState(page)
+  const keys = ['high:0', 'high:2', 'med:0']
+  await slot(page, 1).locator('.module').click({ button: 'right' })
+  await expect(menu.getByText('筛选槽位装备')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await ammo.press('Shift+F10')
+  await expect(menu.getByText('筛选兼容弹药')).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(await selectedKeys(page)).toEqual(keys)
+  await ammo.click({ modifiers: ['Shift', 'Control'] })
+  await expect(page.locator('#filter')).toContainText('兼容弹药 · 42')
+  expect(await selectedKeys(page)).toEqual(keys)
+  await mid.press('ContextMenu')
+  await expect(menu.locator('.menu-title')).toHaveText(t('zh-CN', 'slots.selectedTitle', { count: 3 }))
+  await page.keyboard.press('End'); await expect(menu.getByText('卸载弹药')).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(menu.getByText('启用')).toBeFocused()
+  await page.keyboard.press('Escape'); await expect(mid).toBeFocused()
+  for (const action of ['outside', 'wheel', 'resize']) {
+    await third.click({ button: 'right' })
+    await expect(menu.locator('.menu-title')).toBeVisible()
+    const search = page.locator('#search')
+    await search.focus()
+    if (action === 'outside') await search.click()
+    if (action === 'wheel') await search.dispatchEvent('wheel', { deltaY: 120 })
+    if (action === 'resize') await page.setViewportSize({ width: 1420, height: 900 })
+    await expect(menu).not.toBeVisible()
+    await expect(search).toBeFocused()
+  }
+  expect(await selectedKeys(page)).toEqual(keys)
+  await ammo.press('Meta+Space')
+  await expect(page.locator('#filter button')).toHaveCount(0)
+  expect(await selectedKeys(page)).toEqual([])
+  await first.press('Control+Enter'); await first.press('Shift+F10')
+  await expect(menu.getByText('筛选槽位装备')).toBeVisible()
+  expect(await readState(page)).toEqual(before)
+})
+
+test('batch actions use the shown keys once, independent of the rack and later selection', async ({ page }) => {
+  const { first, third, mid, menu } = await cohortFit(page)
+  const before = await readState(page), modules: FitInput['modules'] = before.input.modules
+  await first.press('Shift+F10')
+  await expect(menu.getByText('启用')).toBeEnabled()
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.selectedSlots = new Set(['high:1', 'high:2'])
+  })
+  await menu.getByText('启用').click()
+  await expect(menu).not.toBeVisible(); await expect(first).not.toBeFocused()
+  await expect(mid.locator('..')).toHaveClass(/state-active/)
+  const active = await readState(page)
+  expect(active.input.modules).toEqual(modules.map((m, i) => i === 1 ? m : { ...m, state: 'active' }))
+  expect(active.past).toBe(before.past + 1)
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+  await page.locator('#redo').click()
+  expect((await readState(page)).fitting).toEqual(active.fitting)
+
+  await first.click(); await third.click({ modifiers: ['Meta'] }); await mid.press('Shift+Space')
+  await third.click({ button: 'right' })
+  await expect(menu.getByText('启用')).toBeDisabled()
+  await menu.getByText('卸载弹药').click()
+  const unloaded = await readState(page)
+  expect(unloaded.input.modules).toEqual(active.input.modules.map((m: FitInput['modules'][number], i: number) => {
+    const { chargeTypeId: _charge, ...rest } = m
+    return i === 1 ? m : rest
+  }))
+  expect(unloaded.past).toBe(active.past + 1)
+  await first.press('ContextMenu')
+  await expect(menu.getByText('卸载弹药')).toBeDisabled()
+  await menu.getByText('卸载装备').click()
+  const removed = await readState(page)
+  expect(removed.input.modules).toEqual([modules[1]])
+  expect(removed.past).toBe(unloaded.past + 1)
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(unloaded.fitting)
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(active.fitting)
+})
+
+test('leaving the editor retires selection and a reopened menu, not a previously accepted batch', async ({ page }) => {
+  const { first, third, menu } = await cohortFit(page)
+  const gate = await page.evaluateHandle(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    workbench.catalogClient.acceptedStates = async () => {
+      await pending
+      return { status: 'available', value: ['active'] }
+    }
+    return { release }
+  })
+  await first.press('Shift+F10')
+  await menu.getByText('启用').click()
+  await third.press('ContextMenu')
+  await expect(menu.locator('.menu-title')).toBeVisible()
+  await page.evaluate(() => { location.hash = '#library' })
+  await expect(page.locator('#editor-page')).toHaveCount(0)
+  await expect(menu).not.toBeVisible()
+  await gate.evaluate(gate => gate.release())
+  await gate.dispose()
+  await expect.poll(async () => (await readState(page)).past).toBe(1)
+  await page.locator('.library-row').click()
+  await expect(first).toBeVisible()
+  expect(await selectedKeys(page)).toEqual([])
+  await expect(menu).not.toBeVisible()
+  expect((await readState(page)).input.modules.map((m: FitInput['modules'][number]) => m.state))
+    .toEqual(['active', 'offline', 'active', 'active'])
+})
+
+for (const theme of ['dark', 'light']) test(`selected slot and batch menu styles and localized count (${theme})`, async ({ page }) => {
+  const { third, menu } = await cohortFit(page)
+  // Compute the public style.css:2,256 declarations in the same browser so
+  // color-mix serialization does not depend on a hand-rounded RGB value.
+  const expected = await page.evaluate(async light => {
+    const path = '/src/lib/theme.svelte.ts', { theme } = await import(/* @vite-ignore */ path)
+    if (theme.light !== light) theme.toggle()
+    const probe = document.createElement('div')
+    const accent = light ? 'rgb(23, 109, 120)' : 'rgb(134, 203, 208)'
+    const panel = light ? 'rgb(241, 245, 246)' : 'rgb(17, 26, 34)'
+    probe.style.background = 'color-mix(in srgb, ' + accent + ' 8%, ' + panel + ')'
+    probe.style.boxShadow = 'inset 3px 0 ' + accent
+    document.body.append(probe)
+    const { backgroundColor, boxShadow } = getComputedStyle(probe)
+    probe.remove()
+    return { backgroundColor, boxShadow, panel }
+  }, theme === 'light')
+  await expect(slot(page, 2)).toHaveCSS('box-shadow', expected.boxShadow)
+  await expect(slot(page, 2)).toHaveCSS('background-color', expected.backgroundColor)
+  await third.press('Shift+F10')
+  await expect(menu).toHaveCSS('width', '250px')
+  await expect(menu).toHaveCSS('background-color', expected.panel)
+  await expect(menu.locator('.menu-title')).toHaveCSS('padding', '7px 9px 10px')
+  for (const locale of Object.keys(languages) as Language[]) {
+    await page.evaluate(async locale => {
+      const path = '/src/lib/settings/language.svelte.ts', { language } = await import(/* @vite-ignore */ path)
+      language.set(locale)
+    }, locale)
+    await expect(menu.locator('.menu-title')).toHaveText(t(locale, 'slots.selectedTitle', { count: 3 }))
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      t(locale, 'slots.rackEnable'), t(locale, 'slots.rackDisable'), t(locale, 'slots.offline'),
+      t(locale, 'slots.overload'), t(locale, 'slots.removeRack'), t(locale, 'slots.removeAmmo'),
+    ])
+  }
 })
 
 test('install by keyboard/drag, state changes, compatible ammo and module removal share GUI history', async ({ page }) => {

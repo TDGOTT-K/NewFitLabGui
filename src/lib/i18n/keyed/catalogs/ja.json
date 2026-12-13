@@ -777,6 +777,7 @@
 "slots.keyboardHint": "Escでメニューを閉じる · Ctrl / ⌘ + Zで直前の操作を取消",
 "slots.menu": "スロット操作",
   "slots.rackState": "{state}",
+  "slots.selectedTitle": "選択中のスロット：{count}",
   "slots.rackTitle": "{rack}一括",
   "slots.rackEnable": "起動",
   "slots.rackDisable": "停止",

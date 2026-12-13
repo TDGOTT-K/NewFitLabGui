@@ -777,6 +777,7 @@
 "slots.keyboardHint": "Esc closes menu · Ctrl / ⌘ + Z undoes last action",
 "slots.menu": "Slot actions",
   "slots.rackState": "{state}",
+  "slots.selectedTitle": "Selected slots: {count}",
   "slots.rackTitle": "{rack} group",
   "slots.rackEnable": "Enable",
   "slots.rackDisable": "Disable",

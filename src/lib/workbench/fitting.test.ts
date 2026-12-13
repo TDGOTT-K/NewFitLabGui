@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DisplayCatalogAdapter } from '../catalog/adapter'
 import type { Availability, CatalogClient, FittingLayout } from '../catalog/types'
 import type { ModuleState, Rack } from '../engine/types'
-import { changeRackState, changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
+import { changeBatchState, changeRackState, changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 // Intentionally synthetic: UI trusts supplied catalog metadata, not EVE IDs/names/rules.
@@ -83,6 +83,25 @@ describe('catalog-driven GUI fitting edits', () => {
     await expect(install(emptyFitting(587), { ...catalog, states: undefined }, 42, null)).rejects.toMatchObject({ diagnostic: { key: 'fitting.catalogUnavailable', params: {} } })
     await expect(install(emptyFitting(587), { ...catalog, layout: async () => available({ source: 'display-fixture', racks: { high: 1, med: 2, low: 0, rig: 0, sub: 0 } }) }, 42, null)).rejects.toMatchObject({ diagnostic: { key: 'fitting.catalogUnavailable', params: {} } })
   })
+  it('checks capabilities only for selected, differing high/mid/low occupants, not other copies of their type', async () => {
+    const state = emptyFitting(587), lookups: number[] = []
+    state.input.modules = [
+      { rack: 'high', index: 2, typeId: 42, state: 'online' },
+      { rack: 'high', index: 1, typeId: 42, state: 'online' },
+      { rack: 'low', index: 0, typeId: 42, state: 'online', chargeTypeId: 99 },
+      { rack: 'med', index: 0, typeId: 43, state: 'active' },
+      { rack: 'sub', index: 0, typeId: 44, state: 'online' },
+    ]
+    const before = structuredClone(state)
+    const next = await changeBatchState(state, { ...catalog,
+      states: async id => { lookups.push(id); return available<ModuleState[]>(['online', 'active']) },
+      acceptedStates: async () => available<ModuleState[]>(['active']),
+    }, new Set(['high:0', 'high:2', 'low:0', 'med:0', 'sub:0']), 'active')
+    expect(lookups).toEqual([42])
+    expect(next.input.modules).toEqual(before.input.modules.map((m, i) => i === 0 || i === 2 ? { ...m, state: 'active' } : m))
+    expect(state).toEqual(before)
+  })
+
   it('changes only declared, differing rack members even when wire admission is broader', async () => {
     const state = emptyFitting(587)
     state.input.modules = [

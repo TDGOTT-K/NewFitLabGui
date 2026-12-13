@@ -910,6 +910,7 @@ export interface MessageParams {
   'slots.removeModule': Record<string, never>
   'slots.removeRack': Record<string, never>
   'slots.rig': Record<string, never>
+  'slots.selectedTitle': { count: string | number }
   'slots.selectionHint': Record<string, never>
   'slots.showInfo': Record<string, never>
   'slots.slotLabel': { index: string | number; rack: string | number }

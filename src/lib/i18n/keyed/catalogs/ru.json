@@ -777,6 +777,7 @@
 "slots.keyboardHint": "Esc закрывает меню · Ctrl / ⌘ + Z отменяет последнее действие",
 "slots.menu": "Действия слота",
   "slots.rackState": "{state}",
+  "slots.selectedTitle": "Выбрано слотов: {count}",
   "slots.rackTitle": "Группа: {rack}",
   "slots.rackEnable": "Включить",
   "slots.rackDisable": "Выключить",

@@ -355,7 +355,7 @@
     <small id="count" title={results.source === 'display-fixture' ? t('catalog.fixtureCountHint') : results.source === 'engine' ? t('catalog.engineCountHint') : t('catalog.disconnectedHint')}>{loading ? t('catalog.loading') : searchError || results.unavailable ? t('catalog.unavailableLabel') : results.total === undefined && results.nextOffset !== undefined ? t('catalog.loadedItemCount', { count: results.items.length }) : t('catalog.itemCount', { count: results.total ?? results.items.length })}</small>
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder={t('catalog.searchPlaceholder')} aria-label={t('catalog.searchLabel')} /></div>
-  <div id="filter">{#if filter}<button aria-label={t('catalog.clearFilter')} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{t('catalog.filterButton', { filter: filterLabel })}</button>{/if}</div>
+  <div id="filter">{#if filter}<button aria-label={t('catalog.clearFilter')} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; workbench.clearSelectedSlots(); searchInput.focus() }}>{t('catalog.filterButton', { filter: filterLabel })}</button>{/if}</div>
   <div id="tree" bind:this={treeElement} aria-busy={loading || loadingMore} onscroll={treeScroll.cancel} onwheel={treeScroll.cancel}>
     {#if loading}<div class="hint" role="status">{t('catalog.loading')}</div>
     {:else if searchError}<div class="hint" role="status">{renderMessage(searchError)}</div>
