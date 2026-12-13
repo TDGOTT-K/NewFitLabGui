@@ -59,7 +59,10 @@
     pendingLocation = request; locateVersion++
   })
   onDestroy(() => { removeLocator(); mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
-  const tree = $derived(buildCatalogTree(results.items))
+  // Keep raw pages and totals for continuation checks. Even a page without a
+  // single ship or skill cannot guarantee that later pages contain none.
+  const equipment = $derived(results.items.filter(item => item.categoryId !== 6 && item.categoryId !== 16))
+  const tree = $derived(buildCatalogTree(equipment))
   const q = $derived(query.trim().toLocaleLowerCase())
   const filter = $derived(workbench.catalogFilter)
   const filterLabel = $derived(!filter ? '' : 'path' in filter ? filter.path.map((key, index) => {
@@ -74,7 +77,7 @@
   const tierBadge = (item: CatalogItem) => item.englishName.endsWith(' II') ? item.englishName.slice(-2) : ''
   $effect(() => {
     const names: Record<string, HostNames> = {}
-    for (const item of results.items) item.pathNames?.forEach((map, index) => {
+    for (const item of equipment) item.pathNames?.forEach((map, index) => {
       names[JSON.stringify(item.path.slice(0, index + 1))] = map
     })
     // Retain previous official maps without subscribing this merge to its own output.
@@ -116,7 +119,7 @@
           }
         }
         if (!location || !locationCurrent()) return
-        const item = response.items.find(item => item.typeId === location.typeId)
+        const item = equipment.find(item => item.typeId === location.typeId)
         if (!item) { workbench.message = { key: 'catalog.itemUnavailable', params: { typeId: location.typeId } }; return }
         const next = new Set(expanded)
         item.path.forEach((_, index) => next.add(JSON.stringify(item.path.slice(0, index + 1))))
@@ -352,7 +355,11 @@
     <button class="equipment-browser-switch" aria-label={t('catalog.abyssEntry')} data-availability="unavailable" title={t('catalog.abyssHint')} onclick={() => explain(abyssNotice)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m12 2 7 5 2 7-7 8-9-5-2-7Z" opacity=".5" /><path d="m12 4-4 6 5 2-3 8 7-9-5-2 2-5Z" fill="currentColor" stroke="none" /></svg><span>{t('catalog.abyssEntry')}</span>
     </button>
-    <small id="count" title={results.source === 'display-fixture' ? t('catalog.fixtureCountHint') : results.source === 'engine' ? t('catalog.engineCountHint') : t('catalog.disconnectedHint')}>{loading ? t('catalog.loading') : searchError || results.unavailable ? t('catalog.unavailableLabel') : results.total === undefined && results.nextOffset !== undefined ? t('catalog.loadedItemCount', { count: results.items.length }) : t('catalog.itemCount', { count: results.total ?? results.items.length })}</small>
+    <small id="count" title={results.source === 'display-fixture' ? t('catalog.fixtureCountHint') : results.source === 'engine' ? t('catalog.engineCountHint') : t('catalog.disconnectedHint')}>
+      {loading ? t('catalog.loading') : searchError || results.unavailable ? t('catalog.unavailableLabel')
+        : results.nextOffset !== undefined ? t('catalog.loadedItemCount', { count: equipment.length })
+        : t('catalog.itemCount', { count: equipment.length })}
+    </small>
   </div>
   <div class="search"><input id="search" bind:this={searchInput} bind:value={query} placeholder={t('catalog.searchPlaceholder')} aria-label={t('catalog.searchLabel')} /></div>
   <div id="filter">{#if filter}<button aria-label={t('catalog.clearFilter')} onclick={() => { workbench.catalogFilter = null; workbench.selectedTarget = null; searchInput.focus() }}>{t('catalog.filterButton', { filter: filterLabel })}</button>{/if}</div>
@@ -360,7 +367,7 @@
     {#if loading}<div class="hint" role="status">{t('catalog.loading')}</div>
     {:else if searchError}<div class="hint" role="status">{renderMessage(searchError)}</div>
     {:else if results.unavailable}<div class="hint" role="status">{t('catalog.unavailable')}</div>
-    {:else if !results.items.length}<div class="hint" role="status">{results.nextOffset !== undefined ? t('catalog.noLoadedMatches') : t('catalog.noMatches')}</div>
+    {:else if !equipment.length}<div class="hint" role="status">{results.nextOffset !== undefined ? t('catalog.noLoadedMatches') : t('catalog.noMatches')}</div>
     {:else}{@render branch(tree)}{/if}
     {#if !loading && results.nextOffset !== undefined}
       {#if pageError !== null}<div class="hint" role="status">{renderMessage(pageError)}</div>{/if}

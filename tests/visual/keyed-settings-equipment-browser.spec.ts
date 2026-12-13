@@ -5,6 +5,10 @@ import { officialName } from '../../src/lib/catalog/localization'
 import official from '../../src/lib/catalog/official-test-fixture.json' with { type: 'json' }
 import { waitForCatalogIdle } from '../helpers/catalog-search'
 
+// Two distinct admitted categories, with official names in every tested locale.
+const material = official.items.find(entry => entry.type.typeId === 34)!
+const moduleItem = official.items.find(entry => entry.type.typeId === 2889)!
+
 async function setLocale(page: Page, value: Language) {
   await page.evaluate(async value => {
     const path = '/src/lib/settings/language.svelte.ts'
@@ -99,7 +103,7 @@ async function harness(page: Page) {
       const names = request.query === 'english' ? { en: item.type.categoryNames.en }
         : request.query === 'missing' ? {} : entry.type.categoryNames
       const normalized = { typeId: entry.type.typeId + (request.query === 'accumulated' ? 0 : offset), name: entry.type.name, englishName: entry.type.name,
-        groupId: entry.type.groupId, names: entry.type.names,
+        categoryId: entry.type.categoryId, groupId: entry.type.groupId, names: entry.type.names,
         path: [`Category ${entry.type.categoryId}`, entry.groupName],
         get pathNames() { controls.browserPathReads++; return [names, entry.type.groupNames] } }
       if (request.query === 'partial') return { items: offset ? [normalized] : [], source: 'engine',
@@ -119,7 +123,7 @@ async function harness(page: Page) {
     workbench.requestEquipmentEdit = (...args: Parameters<typeof requestEdit>) => { controls.browserCalls.edit++; return requestEdit(...args) }
     workbench.engineClient = { async evaluateFit() { controls.browserCalls.evaluate++; return { items: {}, stats: {}, issues: [] } } }
     workbench.fit = { ...workbench.fit, name: '設定 {name} <b>$&', notes: 'opaque {notes}', tags: ['タグ {tag}'] }
-  }, { item: official.items[0]!, continuation: official.items[1]! })
+  }, { item: material, continuation: moduleItem })
 }
 
 test('accumulated official path maps survive paging and empty filters without effect churn', async ({ page }, info) => {
@@ -147,7 +151,7 @@ test('accumulated official path maps survive paging and empty filters without ef
     expect(reads.after).toBe(reads.before)
   }
   await page.locator('#search').fill('accumulated')
-  await expect(tree.locator('[data-id="587"]')).toBeVisible()
+  await expect(tree.locator('[data-id="34"]')).toBeVisible()
   await settles()
   const initialCalls = await page.evaluate(() => (window as unknown as {
     browserCalls: { edit: number; evaluate: number }
@@ -156,7 +160,7 @@ test('accumulated official path maps survive paging and empty filters without ef
   await expect(tree.locator('[data-id="2889"]')).toBeVisible()
   await expect(tree.locator('.item')).toHaveCount(2)
   await settles()
-  for (const entry of [official.items[0]!, official.items[1]!]) {
+  for (const entry of [material, moduleItem]) {
     const path = [`Category ${entry.type.categoryId}`, entry.groupName]
     await page.evaluate(async path => {
       const storePath = '/src/lib/workbench/store.svelte.ts'
@@ -185,7 +189,7 @@ test('accumulated official path maps survive paging and empty filters without ef
   expect(calls.search.map(call => ({ query: call.query, offset: call.offset ?? 0, filter: call.filter ?? null }))).toEqual([
     { query: 'accumulated', offset: 0, filter: null },
     { query: 'accumulated', offset: 1, filter: null },
-    ...[official.items[0]!, official.items[1]!].map(entry => ({ query: 'accumulated', offset: 0,
+    ...[material, moduleItem].map(entry => ({ query: 'accumulated', offset: 0,
       filter: { path: [`Category ${entry.type.categoryId}`, entry.groupName] } })),
   ])
   expect(initialCalls.edit).toBe(0)
@@ -229,17 +233,17 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await harness(page)
     await search.fill('ready')
     await waitForCatalogIdle(page)
-    const row = tree.locator('[data-id="587"]'), root = tree.locator('> details > summary').first()
+    const row = tree.locator('[data-id="34"]'), root = tree.locator('> details > summary').first()
     await expect(row).toBeVisible()
-    await expect(row).toContainText(officialName(official.items[0]!.type.names, locale)!)
-    await expect(root).toHaveText(officialName(official.items[0]!.type.categoryNames, locale)!)
+    await expect(row).toContainText(officialName(material.type.names, locale)!)
+    await expect(root).toHaveText(officialName(material.type.categoryNames, locale)!)
     await expect(page.locator('#catalog-source')).toHaveText(copy['catalog.engineSource'])
     await row.focus(); await row.press('Shift+F10')
     await expect(page.getByRole('menuitem', { name: copy['catalog.install'], exact: true })).toBeFocused()
     await review(page, info, 'menu')
     await stable(async () => {
       await expect(page.getByRole('menuitem', { name: catalogs[alternate]['catalog.install'], exact: true })).toBeVisible()
-      await expect(root).toHaveText(officialName(official.items[0]!.type.categoryNames, alternate)!)
+      await expect(root).toHaveText(officialName(material.type.categoryNames, alternate)!)
     })
     await page.keyboard.press('Escape'); await expect(row).toBeFocused()
     for (const kind of ['unavailable', 'safe', 'unknown', 'available'] as const) {
@@ -262,11 +266,11 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await page.keyboard.press('Escape'); await expect(row).toBeFocused()
     }
     await row.click({ button: 'right' }); await page.getByRole('menuitem', { name: copy['catalog.filterCategory'], exact: true }).click()
-    await expect(page.locator('#filter')).toContainText(officialName(official.items[0]!.type.categoryNames, locale)!)
+    await expect(page.locator('#filter')).toContainText(officialName(material.type.categoryNames, locale)!)
     await expect(search).toBeFocused()
     await waitForCatalogIdle(page)
     await expect(tree).toHaveAttribute('aria-busy', 'false')
-    await stable(async () => { await expect(page.locator('#filter')).toContainText(officialName(official.items[0]!.type.categoryNames, alternate)!) })
+    await stable(async () => { await expect(page.locator('#filter')).toContainText(officialName(material.type.categoryNames, alternate)!) })
     await review(page, info, 'path-filter')
     await page.getByRole('button', { name: copy['catalog.clearFilter'], exact: true }).click()
     for (const filter of [{ rack: 'high', index: 0 }, { moduleTypeId: 2889 }, { bay: 'drone' }, { bay: 'cargo' }]) {
@@ -290,13 +294,13 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     for (const mode of ['english', 'missing'] as const) {
       await search.fill(mode)
       await waitForCatalogIdle(page)
-      await expect(root).toHaveText(mode === 'english' ? official.items[0]!.type.categoryNames.en : copy['catalog.metadataUnavailable'])
+      await expect(root).toHaveText(mode === 'english' ? material.type.categoryNames.en : copy['catalog.metadataUnavailable'])
     }
     await search.fill('ready'); await waitForCatalogIdle(page); await expect(row).toBeVisible()
     await page.evaluate(() => { (window as unknown as { browserFailPage: boolean }).browserFailPage = true })
     await page.locator('.load-more').click()
     await expect(tree.locator('[role="status"]')).toHaveText(t(locale, 'catalog.engineTimeout', { code: 'ENGINE_TIMEOUT' }))
-    await expect(row).toBeVisible(); await expect(page.locator('#count')).toHaveText(t(locale, 'catalog.itemCount', { count: 2 }))
+    await expect(row).toBeVisible(); await expect(page.locator('#count')).toHaveText(t(locale, 'catalog.loadedItemCount', { count: 1 }))
     await review(page, info, 'page-error')
     await stable(async () => { await expect(tree.locator('[role="status"]')).toHaveText(t(alternate, 'catalog.engineTimeout', { code: 'ENGINE_TIMEOUT' })) })
     await page.locator('.load-more').click(); await expect(tree.locator('.item')).toHaveCount(2)

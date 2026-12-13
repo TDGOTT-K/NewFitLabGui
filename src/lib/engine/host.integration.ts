@@ -177,6 +177,7 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
   it('uses actual catalog identities, requirements, compatible charges and gun evaluation', async () => {
     const { bridge, starts } = connect(), catalog = new HostCatalogAdapter(bridge), client = new HostEngineClient(bridge)
     const hull = (await catalog.search({ query: 'Rifter', mode: 'prefix' })).items.find(type => type.typeId === 587)
+    expect(hull?.categoryId).toBe(6)
     expect(hull?.path).toEqual(['Category 6', 'Frigate'])
     expect(await catalog.rack(587)).toMatchObject({ status: 'unavailable' })
     expect(await catalog.requirements(587)).toMatchObject({ status: 'available', value: expect.arrayContaining([{ typeId: 3329, level: 1 }]) })
@@ -253,6 +254,20 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
       // Catalog input is debounced; choosing the live adapter is not page readiness.
       await page.locator('#count').filter({ hasText: /件$/ }).waitFor()
       expect(await page.locator('#count').textContent()).toMatch(/件$/)
+      // A hull remains discoverable through the shared catalog, but not as an installable row.
+      const raw = decodeCatalogPage(unwrapHost(await page.evaluate(() => window.fitlabEngine!.searchCatalog({
+        query: 'Rifter', prefix: false, offset: 0, limit: 500,
+      }))))
+      expect(raw.types).toContainEqual(expect.objectContaining({ typeId: 587, categoryId: 6 }))
+      await page.locator('#search').fill('Rifter')
+      await page.locator('#tree[aria-busy="false"]').waitFor()
+      const visible = raw.types.filter(type => type.categoryId !== 6 && type.categoryId !== 16)
+      const countKey = raw.types.length < raw.total ? 'catalog.loadedItemCount' : 'catalog.itemCount'
+      expect((await page.locator('#count').textContent())?.trim()).toBe(t('zh-CN', countKey, { count: visible.length }))
+      const ids = await page.locator('#tree .item').evaluateAll(rows => rows.map(row => Number(row.getAttribute('data-id'))))
+      expect(ids.sort()).toEqual(visible.map(type => type.typeId).sort())
+      await page.locator('#search').fill('200mm AutoCannon II')
+      await page.locator('#tree [data-id="2889"]').waitFor()
     }, { afterExit: () => rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) })
   })
 })

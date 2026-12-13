@@ -27,7 +27,7 @@ export class HostCatalogAdapter implements CatalogClient {
     const category = info.categories.find(category => category.categoryId === type.categoryId)
     const group = groupName ?? category?.groups.find(group => group.groupId === type.groupId)?.name
     if (group === undefined) throw new HostClientError('ENGINE_SCHEMA', 'NewFitlab catalog group is missing from engine.info.')
-    return { typeId: type.typeId, name: type.name, englishName: type.name, groupId: type.groupId,
+    return { typeId: type.typeId, name: type.name, englishName: type.name, groupId: type.groupId, categoryId: type.categoryId,
       path: [`Category ${type.categoryId}`, group],
       ...(type.names ? { names: type.names, pathNames: [type.categoryNames!, type.groupNames!] } : {}) }
   }
