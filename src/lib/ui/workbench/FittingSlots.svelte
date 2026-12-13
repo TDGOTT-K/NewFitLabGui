@@ -8,6 +8,9 @@
   import type { Message } from '../../i18n/keyed/messages'
   import { itemInfo } from '../../item-info/state.svelte'
   import { modulePath } from '../../engine/types'
+  import { capacity, limitClass } from '../../workbench/slot-metrics'
+  import { outputStatUnit, stat } from '../../workbench/stats'
+  import SlotReadings from './SlotReadings.svelte'
 
   let { onLayoutReady }: { onLayoutReady?: () => void } = $props()
 
@@ -43,14 +46,29 @@
   let menuOrigin: HTMLElement | null = null
   let menuLeft = $state(0), menuTop = $state(0)
   const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
-  const hardpoint = (point: string) => {
-    const value = layout?.hardpoints?.[point as 'turret' | 'launcher']
-    return value == null ? '—' : language.number(value)
-  }
   const hullTypeId = $derived(workbench.fitting.input.hullTypeId)
-  const unplaced = $derived(workbench.fitting.input.modules.filter((module, position, modules) => !layout ||
-    layout.racks[module.rack] === null || module.index < 0 || module.index >= layout.racks[module.rack]! ||
-    modules.findIndex(other => other.rack === module.rack && other.index === module.index) !== position))
+  const baseline = $derived(workbench.computation.evaluationFor(workbench.input, workbench.engineClient))
+  const preview = $derived(baseline?.status === 'received' && workbench.equipmentPreview.current?.phase === 'received'
+    ? workbench.equipmentPreview.current : null)
+  const before = $derived(preview ? baseline?.result ?? undefined : undefined)
+  const result = $derived(preview ? preview.evaluation?.result ?? null : baseline?.status === 'received' ? baseline.result : null)
+  const fitted = $derived(workbench.fitting.input.modules)
+  const displayed = $derived(preview?.modules ?? fitted)
+  const unplaced = $derived(fitted.filter((module, position, modules) => {
+    const count = capacity(layout?.racks[module.rack])
+    return count === undefined || !Number.isSafeInteger(module.index) || module.index < 0 || module.index >= count ||
+      modules.findIndex(other => other.rack === module.rack && other.index === module.index) !== position
+  }))
+
+  const points = ['turret', 'launcher'] as const
+  const countText = (value?: number) => value === undefined ? '—' : language.number(value)
+  const reading = (value?: number) => value === undefined ? '—' : language.number(value, { maximumFractionDigits: 2 })
+  const calibrationUsed = $derived(stat(result, 'calibration.used'))
+  const calibrationTotal = $derived(stat(result, 'calibration.total'))
+  const calibrationChanged = $derived(!!before && (stat(before, 'calibration.used') !== calibrationUsed ||
+    stat(before, 'calibration.total') !== calibrationTotal))
+  const calibrationUnit = $derived(outputStatUnit(result, calibrationUsed === undefined ? 'calibration.total' : 'calibration.used',
+    names => language.official(names), ''))
 
   $effect(() => {
     if (layoutNotice?.key !== 'slots.loading') untrack(() => onLayoutReady?.())
@@ -78,7 +96,7 @@
     items = {}; supportedStates = {}; supportedCharges = {}
     void Promise.all(ids.map(async id => {
       const item = await client.type(id)
-      if (current && item.status === 'available') items = { ...items, [id]: item.value }
+      if (current && item.status === 'available' && item.value.typeId === id) items = { ...items, [id]: item.value }
     })).catch(() => {})
     void Promise.all(moduleIds.map(async id => {
       const [s, c] = await Promise.all([client.states?.(id).catch(() => undefined), client.charges(id, controller.signal).catch(() => undefined)])
@@ -173,7 +191,18 @@
         <p class="hint">{layout ? t('fit.nativeLayout') : t('catalog.fittedIdentities')}</p>
         {#each unplaced as module}
           <div class="module" data-fitted-type-id={module.typeId}>
-            <span class="name">{name(module.typeId)}<small>{t('slots.unplacedState', { path: modulePath(module), state: renderMessage(stateLabels[module.state]) })}</small></span>
+            <span class="name">
+              {#snippet unplacedName()}
+                {name(module.typeId)}<small>{t('slots.unplacedState', { path: modulePath(module), state: renderMessage(stateLabels[module.state]) })}</small>
+              {/snippet}
+              {#if displayed.filter(m => modulePath(m) === modulePath(module)).length === 1}
+                {#key [workbench.viewOwner, hullTypeId, modulePath(module), module.typeId].join(':')}
+                  <SlotReadings {module} item={items[module.typeId]} {result} {before}>{@render unplacedName()}</SlotReadings>
+                {/key}
+              {:else}
+                {@render unplacedName()}
+              {/if}
+            </span>
           </div>
           {#if module.chargeTypeId}<div class="ammo" data-fitted-type-id={module.chargeTypeId}><span>{name(module.chargeTypeId)}</span></div>{/if}
           {#each workbench.evaluation?.issues.filter(issue => issue.path === modulePath(module) || issue.path === modulePath(module) + '/charge') ?? [] as issue}
@@ -183,27 +212,49 @@
       </div>
     {/if}
   {#each racks as rack}
-    {#if layout && layout.racks[rack] !== null && layout.racks[rack]! > 0}
-      <div class="slot-heading">
+    {@const count = capacity(layout?.racks[rack])}
+    {@const used = displayed.filter(m => m.rack === rack).length}
+    {@const previousUsed = fitted.filter(m => m.rack === rack).length}
+    {#if layout && (count || used)}
+      <div class="slot-heading" data-rack-heading={rack}>
         <span>{renderMessage(labels[rack])}</span>
         {#if ['high', 'med', 'low'].includes(rack)}<button class="rack-operations" aria-label={t('slots.rackActions', { rack: renderMessage(labels[rack]) })}
           onclick={event => openMenu(event, null, rack)}>{t('slots.rackMenu')}</button>{/if}
         <span class="slot-limits">
           {#if rack === 'high' && layout.hardpoints}
-            {#each ['turret', 'launcher'] as point}
-              <span class="hardpoint" title={layout.source === 'engine' ? t('fit.nativeLayout') : t('slots.fixtureHardpoints')}><img src={`${point}.png`} alt="" width="26" height="26" />
-                {#if layout.source === 'display-fixture' && !workbench.fitting.input.modules.length}<b class="limit-free">{language.number(0)}</b>{:else}—{/if} / {hardpoint(point)}</span>
+            {#each points as point}
+              {@const total = capacity(layout.hardpoints[point])}
+              {@const example = layout.source === 'display-fixture' && !displayed.length}
+              {@const params = { used: countText(example ? 0 : undefined), total: countText(total),
+                source: layout.source === 'engine' ? t('fit.nativeLayout') : t('slots.fixtureHardpoints') }}
+              {@const description = point === 'turret' ? t('slots.metricTurret', params) : t('slots.metricLauncher', params)}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex (read-only hardpoint tooltip is keyboard reachable) -->
+              <span class="hardpoint" tabindex="0" role="img" title={description} aria-label={description}><img src={`${point}.png`} alt="" width="26" height="26" />
+                {#if example}<b class={limitClass(0, total)}>{params.used}</b>{:else}—{/if} / {params.total}</span>
             {/each}
           {/if}
-          {#if rack === 'rig'}<span title={t('slots.calibrationUnavailable')}>{t('slots.calibration')}</span>{/if}
-          <span title={layout.source === 'display-fixture' ? t('slots.fixtureSlots') : t('slots.usedSlots')}><b
-            class:limit-free={workbench.fitting.input.modules.filter(m => m.rack === rack).length < layout.racks[rack]!}
-            class:limit-full={workbench.fitting.input.modules.filter(m => m.rack === rack).length === layout.racks[rack]}>{language.number(workbench.fitting.input.modules.filter(m => m.rack === rack).length)}</b> / {language.number(layout.racks[rack]!)}</span>
+          {#if rack === 'rig'}
+            <span class:preview-changed={calibrationChanged} title={calibrationUsed === undefined || calibrationTotal === undefined
+              ? t('slots.calibrationUnavailable') : t('fit.calibration')}>
+              {#if calibrationUsed === undefined && calibrationTotal === undefined && !calibrationChanged}
+                {t('slots.calibration')}
+              {:else}
+                {t('fit.calibration')} {#if calibrationChanged}<span class="preview-old">{reading(stat(before, 'calibration.used'))} → </span>{/if}<b
+                  class={limitClass(calibrationUsed, calibrationTotal)}>{reading(calibrationUsed)}</b> / {reading(calibrationTotal)}{#if calibrationUnit} {calibrationUnit}{/if}
+              {/if}
+            </span>
+          {/if}
+          <span class:preview-changed={used !== previousUsed} title={layout.source === 'display-fixture' ? t('slots.fixtureSlots') : t('slots.usedSlots')}>
+            {#if used !== previousUsed}<span class="preview-old">{countText(previousUsed)} → </span>{/if}<b
+              class={limitClass(used, count)}>{countText(used)}</b> / {countText(count)}</span>
         </span>
       </div>
-      {#each Array.from({ length: layout.racks[rack]! }, (_, index) => index) as index}
-        {@const module = workbench.fitting.input.modules.find(m => m.rack === rack && m.index === index)}
+      {#each Array.from({ length: count ?? 0 }, (_, index) => index) as index}
+        {@const module = fitted.find(m => m.rack === rack && m.index === index)}
         {@const target = { rack, index }}
+        {@const matches = displayed.filter(m => m.rack === rack && m.index === index)}
+        {@const shown = matches.length === 1 ? matches[0] : undefined}
+        {@const path = modulePath(target)}
         <div class="slot" class:selected={selected(target)} class:offline={module?.state === 'offline'}
           class:preview-target={workbench.equipmentPreview.current?.item && workbench.equipmentPreview.current.phase !== 'unavailable' && JSON.stringify(workbench.equipmentPreview.current.target) === JSON.stringify(target)}
           class:state-active={module?.state === 'active'} class:state-overload={module?.state === 'overload'} data-rack={rack} data-index={index}
@@ -211,9 +262,23 @@
           ondragleave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) workbench.equipmentPreview.cancel() }}
           ondrop={event => drop(event, target)} role="group" aria-label={t('slots.slotLabel', { rack: renderMessage(labels[rack]), index: index + 1 })}>
           <div class="module" role="button" tabindex="0" data-fitted-type-id={module?.typeId} aria-label={t('slots.moduleLabel', { rack: renderMessage(labels[rack]), index: index + 1, name: module ? name(module.typeId) : t('slots.empty') })}
+            aria-describedby={shown && result ? (rack === 'rig' ? 'details-' + path : 'resources-' + path + ' details-' + path) : undefined}
             onclick={() => select(target)} onkeydown={event => keySelect(event, target)} oncontextmenu={event => openMenu(event, target)}>
             {#if module}<img src={`https://images.evetech.net/types/${module.typeId}/icon?size=64`} alt="" />{:else}<span class="empty-symbol">＋</span>{/if}
-            <span class="name" class:empty-text={!module}>{#if module}{name(module.typeId)}<small>{renderMessage(stateLabels[module.state])}</small>{:else}{renderMessage(labels[rack])}{/if}</span>
+            <span class="name" class:empty-text={!module}>
+              {#snippet identity()}
+                {#if module}{name(module.typeId)}<small>{renderMessage(stateLabels[module.state])}</small>{:else}{renderMessage(labels[rack])}{/if}
+              {/snippet}
+              {#if shown}
+                {#key [workbench.viewOwner, hullTypeId, path, shown.typeId].join(':')}
+                  <SlotReadings module={shown} item={module ? items[shown.typeId] : preview?.item} {result} {before}>
+                    {@render identity()}
+                  </SlotReadings>
+                {/key}
+              {:else}
+                {@render identity()}
+              {/if}
+            </span>
           </div>
           {#if module && (supportedCharges[module.typeId]?.length || module.chargeTypeId)}
             {@const ammoTarget = { rack, index, ammo: true }}
@@ -330,11 +395,16 @@
   .state-active .name small { color: var(--state-active); }
   .state-overload { border-color: var(--state-overload-border); }
   .state-overload .name small { color: var(--state-overload-text); }
-  .slot-limits { display: flex; align-items: center; gap: 16px; letter-spacing: 0; }
+  .module > .name { container: module-details / inline-size; }
+  .slot-limits { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; letter-spacing: 0; overflow-wrap: anywhere; }
   .slot-limits > span:last-child { border-left: 1px solid var(--line); padding-left: 14px; }
   .slot-limits b { font-weight: 500; }
-  .limit-free { color: var(--limit-free); }
-  .limit-full { color: var(--limit-full); }
+  .slot-limits :global(.limit-free) { color: var(--limit-free); }
+  .slot-limits :global(.limit-full) { color: var(--limit-full); }
+  .slot-limits :global(.limit-over) { color: var(--limit-over); }
+  .preview-changed { color: var(--hot); background: color-mix(in srgb, var(--hot) 7%, transparent); }
+  .preview-old { font-size: 10px; color: var(--muted); }
+  .hardpoint:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
   .hardpoint { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
   .hardpoint img { object-fit: contain; }
   .rack-operations { font-size: 10px; padding: 2px 6px; margin-left: 6px; margin-right: auto; align-self: center; color: var(--muted); }

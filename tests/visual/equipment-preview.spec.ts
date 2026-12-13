@@ -41,6 +41,40 @@ async function draft(page: Page) {
   })
 }
 
+test('hover patches the owned slot and rack, Escape restores the same controls', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Synthetic slot preview')
+  await setup(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.modules = [{ rack: 'high', index: 0, typeId: 42, state: 'online' }]
+    workbench.engineClient = { evaluateFit: async (input: FitInput) => ({
+      items: input.modules.length === 2 ? { 'high:0': { 50: 12 }, 'high:1': { 50: 9 } } : { 'high:0': { 50: 0 } },
+      stats: { 'dps.total': 111 }, issues: [],
+    }) }
+  })
+  const first = page.locator('[data-rack="high"][data-index="0"] .module')
+  const cpu = first.locator('[data-metric="cpu"] b')
+  const candidate = page.locator('[data-rack="high"][data-index="1"] [data-metric="cpu"] b')
+  const rack = page.locator('[data-rack-heading="high"] .slot-limits > span:last-child')
+  await expect(cpu).toHaveText('0')
+  const original = await cpu.elementHandle()
+  const before = await draft(page)
+  await page.locator('#tree [data-id="42"]').hover()
+  await expect(cpu).toHaveText('0 → 12')
+  await expect(candidate).toHaveText('— → 9')
+  await expect(rack).toHaveText('1 → 2 / 2')
+  await expect(rack.locator('b')).toHaveClass(/limit-full/)
+  await expect(first.locator('.preview-changed')).toHaveCount(1)
+  expect(await draft(page)).toBe(before)
+  await page.keyboard.press('Escape')
+  await expect(cpu).toHaveText('0')
+  expect(await cpu.evaluate((node, old) => node === old, original)).toBe(true)
+  await expect(candidate).toHaveCount(0)
+  await expect(rack).toHaveText('1 / 2')
+  expect(await draft(page)).toBe(before)
+})
+
 test('quiet equipment preview: hover/focus displays detached values and restores without edits', async ({ page }, info) => {
   test.skip(info.project.name !== 'new', 'New GUI behavior regression only')
   await setup(page)

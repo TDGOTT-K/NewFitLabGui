@@ -1,6 +1,9 @@
 {
   "loadouts.resetBenefitPanelSize": "恢復預設面板大小",
   "loadouts.resizeBenefitPanel": "調整面板大小，使用方向鍵",
+  "slots.metricCycle": "週期",
+  "slots.metricLauncher": "飛彈發射器：{used} / {total}（{source}）",
+  "slots.metricTurret": "砲塔：{used} / {total}（{source}）",
   "header.settings": "設定",
   "settings.title": "設定",
   "settings.storage.open": "在檔案總管中開啟",

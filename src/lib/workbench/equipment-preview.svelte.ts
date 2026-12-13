@@ -21,6 +21,7 @@ interface PreviewState {
   target: EditTarget | null
   phase: 'queued' | 'waiting' | 'calculating' | 'received' | 'unavailable'
   evaluation?: InspectorEvaluation
+  modules?: FittingState['input']['modules']
   item?: CatalogItem
   previousTypeId?: number | null
   previousItem?: CatalogItem
@@ -92,7 +93,7 @@ export class EquipmentPreview {
           if (!valid()) return
           this.state = { ...prepared, phase: 'calculating' }
           const evaluation = await evaluateInspector(request.engine, engineInput(candidate))
-          if (valid()) this.state = { ...prepared, evaluation, phase: evaluation.status }
+          if (valid()) this.state = { ...prepared, evaluation, phase: evaluation.status, modules: candidate.input.modules }
         } catch {
           if (valid()) this.state = { ...state, phase: 'unavailable' }
         }

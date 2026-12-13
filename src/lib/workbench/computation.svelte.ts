@@ -6,6 +6,7 @@ import { evaluateInspector, type InspectorEvaluation } from './inspector'
 
 interface ComputationInput { input: FitInput; client: EngineClient; unavailable?: Message }
 interface ComputationState {
+  owner?: ComputationInput
   inputVersion: number
   evaluation: InspectorEvaluation | null
   unavailable?: Message
@@ -21,9 +22,16 @@ export class WorkbenchComputation {
   get result() { return this.current.evaluation?.result ?? null }
   get unavailable() { return this.current.unavailable }
 
-  async update({ input, client, unavailable }: ComputationInput) {
+  // A slot can be rebound during render, before the app observer's next effect.
+  evaluationFor(input: FitInput, client: EngineClient) {
+    const { owner, evaluation } = this.current
+    return owner?.input === input && owner.client === client ? evaluation : null
+  }
+
+  async update(owner: ComputationInput) {
+    const { input, client, unavailable } = owner
     const generation = ++this.generation
-    this.current = { inputVersion: this.current.inputVersion + 1, unavailable,
+    this.current = { owner, inputVersion: this.current.inputVersion + 1, unavailable,
       evaluation: unavailable ? { status: 'unavailable', result: null } : null }
     if (unavailable) return
     const evaluation = await evaluateInspector(client, structuredClone(input))

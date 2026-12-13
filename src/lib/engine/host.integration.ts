@@ -10,6 +10,7 @@ import { t } from '../i18n/keyed/messages'
 import { decodeCatalogPage, decodeTypeInfo, unwrapHost } from './host-contract'
 import { exportV2, decodeFitCodes } from '../share/codec'
 import { emptyFitting } from '../workbench/fitting'
+import { slotMetrics } from '../workbench/slot-metrics'
 import { HostEngineClient } from './client'
 import { HostCatalogAdapter } from '../catalog/host'
 import { HostCharacterSkillClient } from '../characters/adapter'
@@ -185,9 +186,22 @@ describe('real NewFitlab fit-eval-v1 stdio', () => {
     expect(await catalog.rack(gun.typeId)).toEqual({ status: 'available', value: 'high' })
     const charge = (await catalog.search({ query: 'Hail S', filter: { moduleTypeId: gun.typeId } })).items[0]!
     expect(charge.typeId).toBe(12608)
-    const loaded = await client.evaluateFit({ ...rifter(), modules: [{ rack: 'high', index: 0,
-      typeId: gun.typeId, state: 'active', chargeTypeId: charge.typeId }] })
+    const module = { rack: 'high', index: 0, typeId: gun.typeId, state: 'active', chargeTypeId: charge.typeId } as const
+    const loaded = await client.evaluateFit({ ...rifter(), modules: [module] })
     expect(loaded.items['high:0']).toBeDefined(); expect(loaded.items['high:0/charge']).toBeDefined()
+    const metadata = await catalog.type(module.typeId)
+    if (metadata.status !== 'available') throw new Error('Missing fitted module metadata')
+    const readings = slotMetrics(module, metadata.value, loaded)
+    for (const [id, name, unitId] of [[50, 'cpu', 106], [30, 'power', 107], [54, 'maxRange', 1], [158, 'falloff', 1]] as const) {
+      const info = metadata.value.attributeInfo?.[id]
+      expect(info).toMatchObject({ name, unitId })
+      const final = loaded.items['high:0']![id]
+      expect(Number.isFinite(final)).toBe(true)
+      const field = readings.find(field => field.id === id)
+      expect(field?.value).toBe(final)
+      expect(field?.unit).toEqual(info?.unit?.displayName)
+      expect(officialName(field?.unit, 'en')).toBeTruthy()
+    }
     expect(loaded.stats['dps.total']).toBeGreaterThan(0)
     expect(loaded.issues).toEqual([])
     expect(starts()).toBe(1)
