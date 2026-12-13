@@ -541,8 +541,14 @@ records the exact PR head (or push commit), group/directory counts and byte tota
 SHA-256 and the archive's SHA-256. CI independently reopens each archive and verifies the
 union against the complete original screenshot inventory and declarations before uploading.
 
+Visual CI samples capacity once before launch. With at least four logical CPUs and 3 GiB
+of free physical memory, it may overlap a second group of independent browser specs.
+All desktop, clipboard and screenshot work stays on the original worker. New files default
+to that group. Under memory pressure the original single-worker schedule applies.
+Both modes run the entire new suite and preserve the old capture project.
+
 Use the complete directory from a downloaded/unzipped artifact **or** local evidence
-produced at the exact reviewed head by the same `npm run test:visual -- --workers=1`,
+produced at the exact reviewed head by the same `npm run test:visual -- --reporter=list`,
 reviewed `npm run test:host` and `node tools/review-evidence.cjs pack test-results output/review-evidence <head>`
 capture/pack commands. A quota rejection or intentional non-UI upload skip is not a reason
 to recreate images, omit locales/themes/states or accept an unverified subset. Record the

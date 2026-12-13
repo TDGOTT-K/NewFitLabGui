@@ -77,7 +77,13 @@ jobs:
       - run: npm run ci
       - name: Check active storage before visual tests
         run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
-      - run: npm.cmd run test:visual -- --workers=1 --reporter=list
+      - name: Select visual workers once for this run
+        run: |
+          $freeKiB = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+          $workers = if ([Environment]::ProcessorCount -ge 4 -and $freeKiB -ge 3145728) { 2 } else { 1 }
+          Write-Output "Visual workers: $workers (free memory: $freeKiB KiB)"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "FITLAB_VISUAL_WORKERS=$workers"
+      - run: npm.cmd run test:visual -- --reporter=list
       - name: Check active storage before Host tests
         run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Test reviewed real Host artifact and sandboxed Electron
