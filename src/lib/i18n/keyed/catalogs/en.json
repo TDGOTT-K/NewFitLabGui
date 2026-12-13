@@ -54,6 +54,8 @@
   "planPicker.search": "Search plans",
   "planPicker.clear": "No Plan",
   "planPicker.saved": "Saved plans",
+  "planPicker.hoverToLock": "Hover to lock",
+  "planPicker.locked": "Locked",
   "planPicker.manage": "Manage plans…",
   "planPicker.customized": "Customized",
   "planPicker.updated": "Saved update",

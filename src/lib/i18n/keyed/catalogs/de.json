@@ -54,6 +54,8 @@
   "planPicker.search": "Pläne suchen",
   "planPicker.clear": "Kein Plan",
   "planPicker.saved": "Gespeicherte Pläne",
+  "planPicker.hoverToLock": "Zum Fixieren den Mauszeiger hier lassen",
+  "planPicker.locked": "Fixiert",
   "planPicker.manage": "Pläne verwalten…",
   "planPicker.customized": "Angepasst",
   "planPicker.updated": "Gespeicherte Aktualisierung",

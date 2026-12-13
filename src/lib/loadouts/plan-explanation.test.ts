@@ -61,6 +61,22 @@ it('does not let a retired owner\'s pending close dismiss a same-ID replacement'
   expect(current?.mode).toBe('locked')
 })
 
+it('gives a keyboard lock the same crossing grace without extending it on stray pointer events', () => {
+  explanation.enter(a)
+  vi.advanceTimersByTime(750)
+  explanation.focus(a)
+  explanation.leave(a)
+  vi.advanceTimersByTime(119)
+  explanation.cross()
+  vi.advanceTimersByTime(800)
+  expect(current?.mode).toBe('focus')
+  explanation.leave(a)
+  vi.advanceTimersByTime(60)
+  explanation.leave(a)
+  vi.advanceTimersByTime(60)
+  expect(current).toBeNull()
+})
+
 it('locks keyboard focus immediately and retires only the exact published owner', () => {
   explanation.enter(a)
   vi.advanceTimersByTime(799)

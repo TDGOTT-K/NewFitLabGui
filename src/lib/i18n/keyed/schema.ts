@@ -681,6 +681,8 @@ export interface MessageParams {
   'planPicker.loading': Record<string, never>
   'planPicker.manage': Record<string, never>
   'planPicker.saved': Record<string, never>
+  'planPicker.hoverToLock': Record<string, never>
+  'planPicker.locked': Record<string, never>
   'planPicker.search': Record<string, never>
   'planPicker.searchLabel': Record<string, never>
   'planPicker.updated': Record<string, never>

@@ -23,10 +23,11 @@
   let owner: (() => boolean) | null = null
   let action: AbortController | null = null
   const reads = new PlanPickerRead()
-  type ExplanationOwner = { button: HTMLButtonElement; plan: LoadoutPlan; inputVersion: number }
+  type ExplanationOwner = { button: HTMLButtonElement; plan: LoadoutPlan; calculationVersion: number }
   let description = $state.raw<PlanExplanationView<ExplanationOwner> | null>(null)
   let explanationPanel = $state<HTMLDivElement>()
   let explanationLeft = $state(8), explanationTop = $state(8)
+  let bridge = $state.raw<{ left: number; top: number; width: number; height: number } | null>(null)
   const explanation = new PlanExplanation<ExplanationOwner>(value => { description = value })
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
   const blocked = $derived(!!workbench.transition || workbench.transitionBusy || workbench.saving || !!workbench.deletingId || workbench.editorDeleted || loadoutDrafts.fitting.busy)
@@ -39,12 +40,21 @@
     left = Math.max(8, Math.min(rect.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8))
     top = Math.max(8, Math.min(rect.bottom + 8, innerHeight - panel.offsetHeight - 8))
   }
-  function positionExplanation(button: HTMLButtonElement, tooltip: HTMLDivElement) {
-    const rect = button.getBoundingClientRect()
+  function positionExplanation(tooltip: HTMLDivElement) {
+    const rect = panel.getBoundingClientRect()
     const width = tooltip.offsetWidth, height = tooltip.offsetHeight
-    explanationLeft = Math.max(8, Math.min(rect.right + 8 + width <= innerWidth - 8
-      ? rect.right + 8 : rect.left - width - 8, innerWidth - width - 8))
-    explanationTop = Math.max(8, Math.min(rect.top, innerHeight - height - 8))
+    const x = rect.left - width - 10
+    const left = Math.max(8, Math.min(x >= 8 ? x : rect.right + 10, innerWidth - width - 8))
+    const top = Math.max(8, Math.min(rect.top, innerHeight - height - 8))
+    explanationLeft = left
+    explanationTop = top
+    // Keep the gap traversable on either side, without covering rows in narrow windows.
+    const start = Math.max(top, rect.top)
+    const end = Math.min(top + height, rect.bottom)
+    const gap = left < rect.left ? rect.left - left - width : left - rect.right
+    bridge = gap > 0 && end > start
+      ? { left: left < rect.left ? left + width : rect.right, top: start, width: gap, height: end - start }
+      : null
   }
   function close(focus = false) {
     open = false; owner = null; reads.cancel(); explanation.dismiss()
@@ -80,25 +90,44 @@
   $effect(() => {
     const target = description?.owner
     if (!target) return
-    if (!open || !target.button.isConnected || !loaded?.plans.includes(target.plan)
-      || !matchesPickerPlan(target.plan.name, folderPaths.get(target.plan.id) ?? '', search)
-      || target.inputVersion !== workbench.computation.inputVersion) {
+    const { button, plan } = target
+    if (!open || !loaded?.plans.includes(plan) || target.calculationVersion !== workbench.computation.calculationVersion) {
       explanation.dismiss()
       return
     }
-    if (explanationPanel) positionExplanation(target.button, explanationPanel)
+    const tooltip = explanationPanel
+    if (!tooltip) return
+    const place = () => {
+      if (description?.owner !== target || explanationPanel !== tooltip) return
+      if (!button.isConnected || !tooltip.isConnected || button.closest('[hidden]')) {
+        explanation.dismiss()
+        return
+      }
+      positionExplanation(tooltip)
+    }
+    // Watch only this option and its ancestry while its explanation is mounted.
+    const visibility = new MutationObserver(place)
+    for (let node: Element | null = button; node; node = node.parentElement) {
+      visibility.observe(node, { childList: true, attributeFilter: ['hidden'] })
+    }
+    const sizes = new ResizeObserver(place)
+    sizes.observe(panel)
+    sizes.observe(tooltip)
+    place()
+    return () => { visibility.disconnect(); sizes.disconnect() }
   })
+  let focusScroll: ExplanationOwner | null = null
   function explain(plan: LoadoutPlan, button: HTMLButtonElement, focus: boolean) {
-    if (!owner?.()) return
+    if (!owner?.() || !button.isConnected || button.closest('[hidden]')) return
     const current = description?.owner
     const target = current?.button === button && current.plan === plan ? current
-      : { button, plan, inputVersion: workbench.computation.inputVersion }
-    if (focus) explanation.focus(target)
-    else explanation.enter(target)
-  }
-  function exitOption(button: HTMLButtonElement) {
-    const target = description?.owner
-    if (target?.button === button) explanation.leave(target)
+      : { button, plan, calculationVersion: workbench.computation.calculationVersion }
+    if (focus) {
+      explanation.focus(target)
+      // The browser may scroll the newly focused option into view before the next paint.
+      focusScroll = target
+      requestAnimationFrame(() => { if (focusScroll === target) focusScroll = null })
+    } else explanation.enter(target)
   }
   async function choose(plan: LoadoutPlan | null) {
     if (busy || blocked || workbench.fitting.share || !loaded || !owner?.()) return
@@ -125,6 +154,14 @@
     if (busy || blocked || !owner?.()) return
     close(true); onmanage()
   }
+  function inExplanation(node: EventTarget | null) {
+    return node instanceof Node && (description?.owner.button.contains(node) || explanationPanel?.contains(node))
+  }
+  function trackPointer(node: EventTarget | null) {
+    if (!description) return
+    if (inExplanation(node)) explanation.cross()
+    else explanation.leave(description.owner)
+  }
   function key(event: KeyboardEvent) {
     if (event.isComposing) return
     if (event.key === 'Escape') {
@@ -142,21 +179,16 @@
     const resize = () => { explanation.dismiss(); position() }
     const scroll = (event: Event) => {
       if (event.target instanceof Node && explanationPanel?.contains(event.target)) return
-      const target = description?.owner.button
-      // Arrow keys and Tab can scroll the picker as the next option receives focus.
-      if (event.target === panel && description?.mode === 'focus' && target === document.activeElement) {
-        const row = target.getBoundingClientRect()
+      if (event.target === panel && description?.mode === 'focus' && description.owner === focusScroll &&
+          description.owner.button === document.activeElement) {
+        const row = description.owner.button.getBoundingClientRect()
         const viewportTop = panel.getBoundingClientRect().top + panel.clientTop
-        if (row.bottom > viewportTop && row.top < viewportTop + panel.clientHeight) {
-          if (explanationPanel) positionExplanation(target, explanationPanel)
-          return
-        }
+        if (row.bottom > viewportTop && row.top < viewportTop + panel.clientHeight) return
       }
       resize()
     }
     const pointer = (event: PointerEvent) => {
-      if (!(event.target instanceof Node) || description?.owner.button.contains(event.target) || explanationPanel?.contains(event.target)) return
-      explanation.dismiss()
+      if (description && !inExplanation(event.target)) explanation.dismiss()
     }
     window.addEventListener('hashchange', route)
     window.addEventListener('resize', resize)
@@ -172,6 +204,8 @@
 
 <div id="plan-picker" class="loadout-quick" bind:this={panel} popover="auto" role="menu" tabindex="-1" aria-label={t('workbenchTitle.implantPlan')}
   style:left={pixels(left)} style:top={pixels(top)} onkeydown={key}
+  onpointerover={event => trackPointer(event.target)}
+  onpointerout={event => trackPointer(event.relatedTarget)}
   ontoggle={event => { if (event.newState === 'closed' && !panel.matches(':popover-open')) close() }}
   onfocusout={event => { if (event.relatedTarget instanceof Node && !panel.contains(event.relatedTarget) && event.relatedTarget !== anchor) close() }}>
   {#if problem}<div class="plan-picker-error" role="alert">{problem === 'corrupt' ? t('loadouts.libraryCorrupt') : t('loadouts.libraryUnavailable')}</div>
@@ -191,9 +225,7 @@
       <button class="loadout-plan-option" data-plan-id={plan.id} hidden={!matchesPickerPlan(plan.name, folderPaths.get(plan.id) ?? '', search)} role="menuitemradio" aria-checked={status !== undefined}
         aria-describedby={description?.owner.plan === plan ? 'plan-affix-explanation' : undefined}
         onpointerenter={event => explain(plan, event.currentTarget, false)}
-        onpointerleave={event => exitOption(event.currentTarget)}
         onfocus={event => explain(plan, event.currentTarget, true)}
-        onblur={event => { if (description?.mode === 'focus' && description.owner.button === event.currentTarget) explanation.dismiss() }}
         disabled={busy || blocked || !!workbench.fitting.share || selectedEffects} onclick={() => choose(plan)}>
         <span translate="no">{plan.name}</span>
         {#if selectedEffects}<span class="plan-status"> · {t('loadouts.effectsFittingUnsupported')}</span>
@@ -208,12 +240,18 @@
     </button>
   {/if}
   {#if description}
-    <div id="plan-affix-explanation" role="tooltip" data-mode={description.mode} bind:this={explanationPanel}
-      style:left={pixels(explanationLeft)} style:top={pixels(explanationTop)}
-      onpointerenter={() => explanation.cross()}
-      onpointerleave={() => { if (description) explanation.leave(description.owner) }}>
-      <strong translate="no">{description.owner.plan.name}</strong>
-      <div>{t('loadouts.benefitsUnavailable')}</div>
+    {@const locked = description.mode !== 'preview'}
+    <div id="plan-affix-explanation" class="plan-affix-preview" class:locked role="tooltip"
+      data-mode={description.mode} bind:this={explanationPanel}
+      style:left={pixels(explanationLeft)} style:top={pixels(explanationTop)}>
+      {#if locked && bridge}
+        <div class="explain-bridge" aria-hidden="true" style:left={pixels(bridge.left)}
+          style:width={pixels(bridge.width)} style:top={pixels(bridge.top)} style:height={pixels(bridge.height)}></div>
+      {/if}
+      <strong class="explain-heading" translate="no">{description.owner.plan.name}</strong>
+      <div class="explain-lock">{locked ? t('planPicker.locked') : t('planPicker.hoverToLock')}</div>
+      <!-- pilot-plan-v1/v2 have no affix summary, including for a plan with no items. -->
+      <div class="plan-affix-preview-content">{t('loadouts.benefitsUnavailable')}</div>
     </div>
   {/if}
 </div>
@@ -229,7 +267,39 @@
   .loadout-quick > button[aria-checked=true] { color: var(--accent); background: var(--row); }
   .loadout-list-label { padding: 8px 8px 4px; font-weight: 600; color: var(--muted); }
   .loadout-quick > button.loadout-manage { margin-top: 6px; border: 1px solid var(--line); color: var(--accent); text-align: center; }
-  #plan-affix-explanation { position: fixed; z-index: 1; box-sizing: border-box; width: 320px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; overflow-wrap: anywhere; padding: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 14px 38px var(--shadow); }
-  #plan-affix-explanation[data-mode=preview] { pointer-events: none; }
-  #plan-affix-explanation strong { display: block; margin-bottom: 5px; }
+  .plan-affix-preview {
+    position: fixed; z-index: 1; box-sizing: border-box; margin: 0; width: 320px;
+    max-width: calc(100vw - 16px); max-height: min(440px, calc(100vh - 16px));
+    display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere;
+    font-size: 12px; line-height: 1.85; color: var(--text); background: var(--panel);
+    border: 1px solid var(--plan-preview-border); box-shadow: 0 8px 32px var(--shadow);
+    pointer-events: none;
+  }
+  .plan-affix-preview.locked { pointer-events: auto; border-color: var(--plan-preview-locked); }
+  .explain-bridge { position: fixed; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .explain-heading {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-shrink: 0; padding: 11px 14px; font-weight: 600; background: var(--row);
+    border-bottom: 1px solid var(--line); max-height: 40vh; overflow: auto;
+  }
+  .explain-lock {
+    flex-shrink: 0; padding: 3px 14px 5px; color: var(--muted); font-size: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .locked .explain-lock { color: var(--plan-preview-gold); }
+  .plan-affix-preview-content {
+    min-height: 0; overflow: auto; padding: 10px 14px; overscroll-behavior: contain; scrollbar-width: thin;
+  }
+  .plan-affix-preview::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    box-shadow: inset 0 0 0 1px var(--plan-preview-gold), inset 0 0 4px var(--plan-preview-glow);
+  }
+  .plan-affix-preview:not(.locked)::after { animation: dwell 800ms linear both; }
+  @keyframes dwell {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .plan-affix-preview:not(.locked)::after { animation: none; opacity: .35; }
+  }
 </style>

@@ -14,7 +14,9 @@ interface ComputationState {
 /** One publisher for the editable draft, independent of any fitting view.
  * Versions suppress late replies, not transport work; only EngineClient computes. */
 export class WorkbenchComputation {
-  private generation = 0
+  private generation = $state(0)
+  // Includes explicit invalidation even when the next input has not arrived.
+  get calculationVersion() { return this.generation }
   private current = $state.raw<ComputationState>({ inputVersion: 0, evaluation: null })
   get inputVersion() { return this.current.inputVersion }
   get evaluation() { return this.current.evaluation }

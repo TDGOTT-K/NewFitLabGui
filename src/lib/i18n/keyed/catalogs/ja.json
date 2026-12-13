@@ -54,6 +54,8 @@
   "planPicker.search": "プランを検索",
   "planPicker.clear": "プランなし",
   "planPicker.saved": "保存済みプラン",
+  "planPicker.hoverToLock": "カーソルを合わせたままにすると固定",
+  "planPicker.locked": "固定中",
   "planPicker.manage": "プランを管理…",
   "planPicker.customized": "カスタマイズ済み",
   "planPicker.updated": "保存済みの更新あり",

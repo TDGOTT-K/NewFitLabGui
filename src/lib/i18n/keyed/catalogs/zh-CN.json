@@ -54,6 +54,8 @@
   "planPicker.search": "搜索方案",
   "planPicker.clear": "不使用方案",
   "planPicker.saved": "已保存方案",
+  "planPicker.hoverToLock": "停留以锁定",
+  "planPicker.locked": "已锁定",
   "planPicker.manage": "管理方案…",
   "planPicker.customized": "已自定义",
   "planPicker.updated": "有已保存的更新",

@@ -54,6 +54,8 @@
   "planPicker.search": "Поиск планов",
   "planPicker.clear": "Без плана",
   "planPicker.saved": "Сохранённые планы",
+  "planPicker.hoverToLock": "Задержите указатель, чтобы закрепить",
+  "planPicker.locked": "Закреплено",
   "planPicker.manage": "Управление планами…",
   "planPicker.customized": "Изменено",
   "planPicker.updated": "Есть сохранённое обновление",

@@ -34,16 +34,16 @@ export class PlanExplanation<T> {
 
   leave(owner: T) {
     const view = this.current
-    if (!view || view.owner !== owner || view.mode === 'focus') return
+    if (!view || view.owner !== owner) return
     if (view.mode === 'preview') { this.dismiss(); return }
-    this.stopTimer()
+    if (this.timer !== undefined) return
     this.timer = setTimeout(() => {
       if (this.current === view) this.dismiss()
     }, 120)
   }
 
   cross() {
-    if (this.current?.mode === 'locked') this.stopTimer()
+    if (this.current?.mode !== 'preview') this.stopTimer()
   }
 
   dismiss() {
