@@ -3,7 +3,7 @@
   import { tick, untrack } from 'svelte'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
-  import type { ModuleState, Rack } from '../../engine/types'
+  import type { FitModule, ModuleState, Rack } from '../../engine/types'
   import type { EditTarget } from '../../workbench/fitting'
   import type { Message } from '../../i18n/keyed/messages'
   import { itemInfo } from '../../item-info/state.svelte'
@@ -37,6 +37,10 @@
   let items = $state<Record<number, CatalogItem>>({})
   let supportedStates = $state<Record<number, ModuleState[]>>({})
   let supportedCharges = $state<Record<number, number[]>>({})
+  // Portable records are immutable. Use the record itself for row identity, never the type ID.
+  const spares = $derived(workbench.fitting.share?.crystals?.filter(c => !c.module) ?? [])
+  type Spare = (typeof spares)[number]
+  let stockMenu = $state.raw<{ crystal: Spare; current: () => boolean } | null>(null)
   let menuTarget = $state<EditTarget | null>(null)
   let menuRack = $state<Rack | null>(null)
   let menu = $state<HTMLElement>()
@@ -51,6 +55,22 @@
   const unplaced = $derived(workbench.fitting.input.modules.filter((module, position, modules) => !layout ||
     layout.racks[module.rack] === null || module.index < 0 || module.index >= layout.racks[module.rack]! ||
     modules.findIndex(other => other.rack === module.rack && other.index === module.index) !== position))
+
+  function ammoReading(module: FitModule) {
+    const share = workbench.fitting.share
+    const slot = share?.slots.find(s => s.rack === module.rack && s.index === module.index)
+    if (slot && slot.typeId === module.typeId && slot.chargeTypeId === module.chargeTypeId) {
+      if (slot.loadedCharges !== undefined) return language.number(slot.loadedCharges)
+      if (share?.crystals?.some(c => c.module?.rack === module.rack && c.module.index === module.index)) {
+        return t('slots.crystalDamagePending')
+      }
+    }
+    return '—'
+  }
+
+  $effect(() => {
+    if (stockMenu && !stockMenu.current()) closeMenu(false)
+  })
 
   $effect(() => {
     if (layoutNotice?.key !== 'slots.loading') untrack(() => onLayoutReady?.())
@@ -73,7 +93,8 @@
     const controller = new AbortController()
     let current = true
     const ids = [...new Set([...fit.input.modules.flatMap(m => [m.typeId, ...(m.chargeTypeId ? [m.chargeTypeId] : [])]),
-      ...fit.drones.map(e => e.typeId), ...fit.cargo.map(e => e.typeId)])]
+      ...fit.drones.map(e => e.typeId), ...fit.cargo.map(e => e.typeId),
+      ...spares.map(c => c.typeId)])]
     const moduleIds = [...new Set(fit.input.modules.map(m => m.typeId))]
     items = {}; supportedStates = {}; supportedCharges = {}
     void Promise.all(ids.map(async id => {
@@ -107,27 +128,42 @@
     if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, target)
     if (event.key === 'Delete') { event.preventDefault(); workbench.removeEquipment(target) }
   }
-  async function openMenu(event: MouseEvent | KeyboardEvent, target: EditTarget | null, rack: Rack | null = null) {
+  function spareMenu(crystal: Spare) {
+    const owner = workbench.viewOwner, catalog = workbench.catalogClient, engine = workbench.engineClient
+    return { crystal, current: () => owner === workbench.viewOwner && !workbench.editorDeleted &&
+      catalog === workbench.catalogClient && engine === workbench.engineClient && spares.includes(crystal) }
+  }
+  async function openMenu(event: MouseEvent | KeyboardEvent, target: EditTarget | null, rack: Rack | null = null, crystal?: Spare) {
     event.preventDefault(); event.stopPropagation()
-    menuOrigin = event.currentTarget as HTMLElement
-    const bounds = menuOrigin.getBoundingClientRect()
+    const trigger = event.currentTarget as HTMLElement
+    const origin = crystal ? trigger.querySelector('button') ?? trigger : trigger
+    menuOrigin = origin
+    const bounds = origin.getBoundingClientRect()
+    stockMenu = crystal ? spareMenu(crystal) : null
     menuLeft = rack ? (event instanceof MouseEvent && event.clientX || bounds.left) :
       Math.max(0, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - 210))
     menuTop = rack ? (event instanceof MouseEvent && event.clientY || bounds.bottom) :
       Math.max(0, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - 250))
     menuTarget = target; menuRack = rack
     await tick()
-    if (menu) {
-      const inset = rack ? 8 : 0
+    if (menu && origin === menuOrigin && origin.isConnected && (!stockMenu || stockMenu.current())) {
+      const inset = rack || crystal ? 8 : 0
       menuLeft = Math.max(inset, Math.min(menuLeft, innerWidth - menu.offsetWidth - inset))
       menuTop = Math.max(inset, Math.min(menuTop, innerHeight - menu.offsetHeight - inset))
       menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
     }
   }
   function closeMenu(focus = true) {
-    if (!menuTarget && !menuRack) return
-    menuTarget = null; menuRack = null
+    if (!menuTarget && !menuRack && !stockMenu) return
+    menuTarget = null; menuRack = null; stockMenu = null
     if (focus) menuOrigin?.focus()
+  }
+  function stockAction(details = false) {
+    const selected = stockMenu
+    closeMenu()
+    if (!selected?.current() || !menuOrigin?.isConnected) return
+    if (details) itemInfo.open(selected.crystal.typeId, workbench.catalogClient, menuOrigin)
+    else workbench.reportAmmoEditUnavailable()
   }
   function menuKeys(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.preventDefault(); closeMenu(); return }
@@ -175,7 +211,12 @@
           <div class="module" data-fitted-type-id={module.typeId}>
             <span class="name">{name(module.typeId)}<small>{t('slots.unplacedState', { path: modulePath(module), state: renderMessage(stateLabels[module.state]) })}</small></span>
           </div>
-          {#if module.chargeTypeId}<div class="ammo" data-fitted-type-id={module.chargeTypeId}><span>{name(module.chargeTypeId)}</span></div>{/if}
+          {#if module.chargeTypeId}
+            <div class="ammo" data-fitted-type-id={module.chargeTypeId}>
+              <span>{name(module.chargeTypeId)}</span>
+              {#if workbench.fitting.share}<span class="ammo-reading">{ammoReading(module)}</span>{/if}
+            </div>
+          {/if}
           {#each workbench.evaluation?.issues.filter(issue => issue.path === modulePath(module) || issue.path === modulePath(module) + '/charge') ?? [] as issue}
             <div class="slot-issue" data-issue-path={issue.path} role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path!, code: issue.code, message: issue.message })}</div>
           {/each}
@@ -217,11 +258,22 @@
           </div>
           {#if module && (supportedCharges[module.typeId]?.length || module.chargeTypeId)}
             {@const ammoTarget = { rack, index, ammo: true }}
-            <div class="ammo" class:selected={selected(ammoTarget)} data-fitted-type-id={module.chargeTypeId} tabindex="0" role="button" aria-label={t('slots.ammoLabel', { name: name(module.typeId) })}
-              onclick={() => select(ammoTarget)} onkeydown={event => keySelect(event, ammoTarget)} oncontextmenu={event => openMenu(event, ammoTarget)}
-              ondragover={event => previewDrop(event, ammoTarget)} ondrop={event => drop(event, ammoTarget)}>
-              {#if module.chargeTypeId}<img src={`https://images.evetech.net/types/${module.chargeTypeId}/icon?size=64`} alt="" /><span>{name(module.chargeTypeId)}</span>
-              {:else}<span>↳</span><span>{t('slots.ammoHint')}</span>{/if}
+            <div class="ammo-line" class:selected={selected(ammoTarget)}>
+              <div class="ammo" class:selected={selected(ammoTarget)} data-fitted-type-id={module.chargeTypeId} tabindex="0" role="button" aria-label={t('slots.ammoLabel', { name: name(module.typeId) })}
+                onclick={() => select(ammoTarget)} onkeydown={event => keySelect(event, ammoTarget)} oncontextmenu={event => openMenu(event, ammoTarget)}
+                ondragover={event => previewDrop(event, ammoTarget)} ondrop={event => drop(event, ammoTarget)}>
+                {#if module.chargeTypeId}<img src={`https://images.evetech.net/types/${module.chargeTypeId}/icon?size=64`} alt="" /><span>{name(module.chargeTypeId)}</span>
+                {:else}<span>↳</span><span>{t('slots.ammoHint')}</span>{/if}
+              </div>
+              {#if module.chargeTypeId}
+                <button class="ammo-count" type="button" title={t('slots.ammoEdit')}
+                  aria-label={t('slots.ammoEdit')} aria-describedby={`ammo-reading-${rack}-${index}`}
+                  onclick={() => workbench.reportAmmoEditUnavailable()}
+                  oncontextmenu={event => openMenu(event, ammoTarget)}
+                  ondragover={event => previewDrop(event, ammoTarget)} ondrop={event => drop(event, ammoTarget)}>
+                  <span id={`ammo-reading-${rack}-${index}`}>{ammoReading(module)}</span>
+                </button>
+              {/if}
             </div>
           {/if}
           {#each workbench.evaluation?.issues.filter(issue => issue.path === modulePath(target) || issue.path === modulePath(target) + '/charge') ?? [] as issue}
@@ -262,6 +314,22 @@
           }}>×</button>
         </div>
       {/each}
+      {#if bay === 'cargo'}
+        {#each spares as crystal (crystal)}
+          <div class="bay-config-item crystal-stock" role="group" data-type-id={crystal.typeId}
+            oncontextmenu={event => openMenu(event, null, null, crystal)}
+            ondblclick={() => workbench.reportAmmoEditUnavailable()}>
+            <img src={`https://images.evetech.net/types/${crystal.typeId}/icon?size=64`} alt="" />
+            <span>{name(crystal.typeId)}<small>{t('slots.crystalDamagePending')}</small></span>
+            <button type="button" aria-haspopup="menu" aria-expanded={stockMenu?.crystal === crystal}
+              aria-label={t('slots.crystalManage')} title={t('slots.crystalManage')}
+              onclick={event => openMenu(event, null, null, crystal)}
+              onkeydown={event => {
+                if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, null, null, crystal)
+              }}>…</button>
+          </div>
+        {/each}
+      {/if}
       <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> {bay === 'drone' ? t('slots.addDrone') : t('slots.addCargo')}</button>
     </section>
   {/each}
@@ -276,9 +344,21 @@
     {:else}<path d="M10 5H5v14h5M9 12h12m-4-4 4 4-4 4" />{/if}
   </svg>
 {/snippet}
-{#if menuTarget || menuRack}
-  <div class="fitting-menu" class:rack-menu={menuRack !== null} role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
-    {#if menuRack}
+{#if menuTarget || menuRack || stockMenu}
+  <div class="fitting-menu" class:rack-menu={menuRack !== null} class:stock-menu={!!stockMenu} role="menu" tabindex="-1"
+    aria-label={stockMenu ? t('slots.crystalManage') : t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
+    {#if stockMenu}
+      {@const crystal = stockMenu.crystal}
+      <button role="menuitem" onclick={() => stockAction()}>{t('slots.crystalEdit')}</button>
+      <button role="menuitem" onclick={() => stockAction(true)}>{t('slots.showInfo')}</button>
+      {#each workbench.fitting.input.modules as module}
+        {#if supportedCharges[module.typeId]?.includes(crystal.typeId)}
+          <button role="menuitem" onclick={() => stockAction()}>{t('slots.crystalLoad', { module: t('slots.moduleLabel', {
+            rack: renderMessage(labels[module.rack]), index: module.index + 1, name: name(module.typeId) }) })}</button>
+        {/if}
+      {/each}
+      <button role="menuitem" onclick={() => stockAction()}>{t('slots.crystalRemove')}</button>
+    {:else if menuRack}
       {@const rack = menuRack}
       <div class="menu-title">{t('slots.rackTitle', { rack: renderMessage(labels[rack]) })}</div>
       {#each batchStates as state}<button role="menuitem" class:rack-overload={state === 'overload'} aria-label={t('slots.rackState', { state: renderMessage(batchLabels[state]) })} disabled={
@@ -318,7 +398,7 @@
   #slots { padding: 5px 17px; }
   .slot-heading { display: flex; justify-content: space-between; flex-wrap: wrap; color: var(--muted); font-size: 11px; letter-spacing: 2px; padding: 15px 0 7px; }
   .slot { background: var(--row); margin-bottom: 6px; border: 1px solid var(--line); position: relative; transition: border-color .12s, background .12s; }
-  .slot.selected, .ammo.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+  .slot.selected, .ammo-line.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
   .slot.preview-target { outline: 1px dashed var(--hot); outline-offset: 2px; }
   .module { display: flex; align-items: center; gap: 10px; min-height: 53px; padding: 6px 9px; cursor: pointer; }
   .module img { width: 36px; height: 36px; flex-shrink: 0; }
@@ -338,7 +418,17 @@
   .hardpoint { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
   .hardpoint img { object-fit: contain; }
   .rack-operations { font-size: 10px; padding: 2px 6px; margin-left: 6px; margin-right: auto; align-self: center; color: var(--muted); }
-  .ammo { border: 1px solid var(--line); border-width: 1px 0 0; display: flex; align-items: center; gap: 9px; padding: 5px 9px; font-size: 11px; min-height: 35px; cursor: pointer; background: var(--bg); }
+  .ammo-line, .ammo { display: flex; align-items: center; font-size: 11px; min-height: 35px; border-top: 1px solid var(--line); background: var(--bg); }
+  .ammo { gap: 9px; padding: 5px 9px; cursor: pointer; }
+  .ammo-line > .ammo { flex: 1; min-width: 0; min-height: 34px; align-self: stretch; border: 0; background: none; }
+  .ammo-reading, .ammo-count { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); font-size: 11px; font-weight: 400; }
+  .ammo-count { margin-right: 9px; border: 0; background: none; padding: 0 2px; cursor: text; box-shadow: none; }
+  .ammo-count:hover { color: var(--text); }
+  .ammo-count:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+  .crystal-stock small { display: block; margin-top: 3px; color: var(--muted); }
+  .crystal-stock > button { margin-left: auto; }
+  .fitting-menu.stock-menu { max-height: calc(100vh - 16px); overflow: auto; }
+  .stock-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
   .ammo img { height: 22px; width: 22px; flex-shrink: 0; }
   .ammo > span { min-width: 0; overflow-wrap: anywhere; }
   #bay-config { padding: 0 18px 16px; }

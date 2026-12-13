@@ -862,6 +862,8 @@ export interface MessageParams {
   'slots.active': Record<string, never>
   'slots.addCargo': Record<string, never>
   'slots.addDrone': Record<string, never>
+  'slots.ammoEdit': Record<string, never>
+  'slots.ammoEditUnavailable': Record<string, never>
   'slots.ammoHint': Record<string, never>
   'slots.ammoLabel': { name: string | number }
   'slots.bandwidthUnavailable': Record<string, never>
@@ -874,6 +876,11 @@ export interface MessageParams {
   'slots.carried': Record<string, never>
   'slots.carriedLabel': { name: string | number }
   'slots.contextHint': Record<string, never>
+  'slots.crystalDamagePending': Record<string, never>
+  'slots.crystalEdit': Record<string, never>
+  'slots.crystalLoad': { module: string | number }
+  'slots.crystalManage': Record<string, never>
+  'slots.crystalRemove': Record<string, never>
   'slots.deployed': Record<string, never>
   'slots.deployedHint': Record<string, never>
   'slots.deployedLabel': { name: string | number }

@@ -609,6 +609,81 @@ test('quick cargo adds retain requested order with deferred catalog replies and 
   expect((await readState(page)).fitting.cargo).toEqual([])
 })
 
+for (const light of [false, true]) test(`missing ammo projection reports unavailable without selecting or editing (${light ? 'light' : 'dark'})`, async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async light => {
+    const path = '/src/lib/theme.svelte.ts', { theme } = await import(/* @vite-ignore */ path)
+    if (theme.light !== light) theme.toggle()
+  }, light)
+  await page.locator('#tree [data-id="42"]').press('Enter')
+  const ammo = slot(page).locator('.ammo'), reading = slot(page).getByRole('button', { name: '编辑弹药数量或晶体耐久' })
+  await expect(reading).toHaveCount(0)
+  await ammo.click()
+  await page.locator('#tree [data-id="99"]').press('Enter')
+  await expect(reading).toHaveText('—')
+  const snapshot = () => page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    return JSON.parse(JSON.stringify({ fit: workbench.snapshot(), past: workbench.past, future: workbench.future,
+      selected: workbench.selectedTarget, filter: workbench.catalogFilter, version: workbench.computation.inputVersion,
+      dirty: workbench.dirty, saved: Object.entries(localStorage) }))
+  })
+  await ammo.focus()
+  await page.keyboard.press('Tab')
+  await expect(reading).toBeFocused()
+  await expect(reading).toHaveCSS('outline-offset', '3px')
+  await expect(reading).toHaveCSS('font-size', '11px')
+  await expect(reading).toHaveCSS('font-variant-numeric', 'tabular-nums')
+  await expect(reading).toHaveCSS('cursor', 'text')
+  const before = await snapshot()
+  for (const trigger of ['Enter', 'Space', 'click']) {
+    if (trigger === 'click') await reading.click()
+    else await reading.press(trigger)
+    await expect(page.locator('#message')).toHaveText('引擎未提供可编辑的容量或耐久')
+    await expect(reading).toBeFocused()
+    await expect(slot(page).locator('input')).toHaveCount(0)
+    expect(await snapshot()).toEqual(before)
+  }
+  await page.locator('#undo').click()
+  await expect(reading).toHaveCount(0)
+  await page.locator('#redo').click()
+  await expect(reading).toHaveText('—')
+})
+
+test('portable counts keep explicit zero and independent spares without creating editable stock', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const codec = '/src/lib/share/codec.ts', { fittingFromShare } = await import(/* @vite-ignore */ codec)
+    const module = { rack: 'high', typeId: 42, state: 'online', chargeTypeId: 99 }
+    workbench.fitting = fittingFromShare({
+      format: 'EVF3', hullTypeId: workbench.input.hullTypeId, name: workbench.fit.name, notes: '', tags: [], pilot: '',
+      slots: [{ ...module, index: 0, loadedCharges: 0 }, { ...module, index: 1, loadedCharges: 7 }, { ...module, index: 2 }],
+      drones: [], cargo: [], crystals: [{ typeId: 99, damage: 0.125, module: { rack: 'high', index: 2 } },
+        { typeId: 99, damage: 0 }, { typeId: 99, damage: 0.125 }],
+    })
+  })
+  const readings = page.locator('.slot .ammo-count')
+  await expect(readings).toHaveText(['0', '7', '损伤待计算'])
+  const spares = page.locator('.crystal-stock')
+  await expect(spares).toHaveCount(2)
+  const before = await readState(page)
+  await readings.first().press('Enter')
+  await expect(page.locator('#message')).toContainText('便携字段未修改')
+  await spares.last().getByRole('button').click()
+  const menu = page.getByRole('menu', { name: '管理备用晶体' })
+  await expect(menu.getByRole('menuitem', { name: /^装入/ })).toHaveCount(3)
+  await menu.getByRole('menuitem', { name: /^装入/ }).first().click()
+  expect(await readState(page)).toEqual(before)
+  await spares.first().getByRole('button').press('Shift+F10')
+  await expect(menu).toBeVisible()
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.engineClient = { evaluateFit: async () => { throw new Error('Unexpected partial evaluation') } }
+  })
+  await expect(menu).toBeHidden()
+  expect(await readState(page)).toEqual(before)
+})
+
 test('ammo menu outside wheel and resize cancel without edits or stealing focus', async ({ page }) => {
   await connectTestCatalog(page)
   await page.locator('#tree [data-id="42"]').press('Enter')

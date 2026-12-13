@@ -313,6 +313,11 @@ export class WorkbenchStore {
     else this.commit({ metadata: metadata(this.fit), fitting: apply($state.snapshot(this.fitting)) }, personalLibrary.bridge
       ? { key: 'personal.edited', params: {} } satisfies Message : message)
   }
+  reportAmmoEditUnavailable() {
+    if (this.editorDeleted || this.importedEquipment()) return
+    // fit-eval-v1 accepts a charge type, but has no policy, magazine or wear projection.
+    this.message = { key: 'slots.ammoEditUnavailable', params: {} } satisfies Message
+  }
   private importedEquipment(): boolean {
     if (!this.fitting.share) return false
     this.message = personalLibrary.bridge ? { key: 'personal.importImmutable', params: {} } satisfies Message
