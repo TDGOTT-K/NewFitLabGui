@@ -254,7 +254,7 @@
   dialog::backdrop { background: var(--shadow); }
   .dialog-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: var(--row); border-bottom: 1px solid var(--line); }
   .dialog-heading button { padding: 0 6px; font-size: 22px; border-color: transparent; }
-  form { padding: 20px; }
+  #fit-notes-form { padding: 16px; max-height: 65vh; overflow: auto; scrollbar-width: thin; }
   textarea { display: block; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 10px; font: inherit; margin: 8px 0 12px; }
   form > button + button { margin-left: 8px; }
   @media (max-width: 900px) { .title { grid-template-columns: minmax(240px, 1fr) 360px; } .fit-notes { grid-column: 1; grid-row: 2; max-height: 90px; } .fit-actions { grid-column: 2; grid-row: 1 / 3; } }
