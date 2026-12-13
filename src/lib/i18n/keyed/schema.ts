@@ -940,6 +940,9 @@ export interface MessageParams {
   'window.minimize': Record<string, never>
   'workbench.fixtureLabel': Record<string, never>
   'workbench.inspectorLabel': Record<string, never>
+  'workbench.resizeBrowser': Record<string, never>
+  'workbench.resizeHint': Record<string, never>
+  'workbench.resizeInspector': Record<string, never>
   'workbenchTitle.addTag': Record<string, never>
   'workbenchTitle.apply': Record<string, never>
   'workbenchTitle.cancel': Record<string, never>
