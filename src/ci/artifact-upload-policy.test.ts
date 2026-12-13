@@ -153,13 +153,20 @@ describe('actual workflow failure policy', () => {
     // visual confines output cleanup to its designated directory. Neither gate may silently drift.
     for (const [file, sha256] of [
       ['vitest.host.config.ts', '72ecb734f047688ca08da49d6347ea0a843efd100e0d10020a6d8cacfcf3461f'],
-      ['playwright.config.ts', '92cdd667dbd11bc78431cfd5ed3e3ea2ab48293f7d74c2a2edd964fabf1e6837'],
+      ['playwright.config.ts', '345566427bd54501b80fcf4c8048077d000993dc4e58c2b0d18e0ddbcc04e97e'],
     ] as const) {
       expect(createHash('sha256').update(readFileSync(resolve(file), 'utf8').replaceAll('\r\n', '\n')).digest('hex'), file).toBe(sha256)
     }
     expect(workflow).toContain('    timeout-minutes: 75\n')
     expect(workflow).not.toMatch(/VITEST_(?:MIN|MAX)_FORKS/)
-    for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --workers=1 --reporter=list']) {
+    const selector = steps.findIndex(step => step.startsWith('name: Select visual workers once'))
+    const visual = steps.findIndex(step => step.startsWith('run: npm.cmd run test:visual'))
+    expect(selector).toBeGreaterThan(0)
+    expect(selector).toBe(visual - 1)
+    expect(steps[selector]).toContain('[Environment]::ProcessorCount -ge 4 -and $freeKiB -ge 3145728')
+    expect(steps[selector]).toContain('{ 2 } else { 1 }')
+    expect(steps[selector]).toContain('FITLAB_VISUAL_WORKERS=$workers')
+    for (const command of ['npm ci', 'npx playwright install chromium', 'npm run ci', 'npm.cmd run test:visual -- --reporter=list']) {
       expect(steps.find(step => step.startsWith(`run: ${command}\n`))).toBeDefined()
     }
     const host = steps.find(step => step.startsWith('name: Test reviewed real Host'))!
