@@ -37,7 +37,11 @@
   let items = $state<Record<number, CatalogItem>>({})
   let supportedStates = $state<Record<number, ModuleState[]>>({})
   let supportedCharges = $state<Record<number, number[]>>({})
-  let menuTarget = $state<EditTarget | null>(null)
+  type MenuTarget = EditTarget | { drone: (typeof workbench.fitting.drones)[number] }
+  let menuTarget = $state.raw<MenuTarget | null>(null)
+  $effect(() => {
+    if (menuTarget && 'drone' in menuTarget && !workbench.fitting.drones.includes(menuTarget.drone)) closeMenu(false)
+  })
   let menuRack = $state<Rack | null>(null)
   let menu = $state<HTMLElement>()
   let menuOrigin: HTMLElement | null = null
@@ -107,7 +111,7 @@
     if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, target)
     if (event.key === 'Delete') { event.preventDefault(); workbench.removeEquipment(target) }
   }
-  async function openMenu(event: MouseEvent | KeyboardEvent, target: EditTarget | null, rack: Rack | null = null) {
+  async function openMenu(event: MouseEvent | KeyboardEvent, target: MenuTarget | null, rack: Rack | null = null) {
     event.preventDefault(); event.stopPropagation()
     menuOrigin = event.currentTarget as HTMLElement
     const bounds = menuOrigin.getBoundingClientRect()
@@ -247,12 +251,14 @@
           {/each}
           <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" />
           {#if 'active' in entry}
-            <span role="button" tabindex="0" title={t('slots.showInfo')}
-              onclick={event => itemInfo.openFitted(entry.typeId, workbench, event.currentTarget, { drone: entry.index })}
+            <span role="button" tabindex="0" aria-haspopup="menu" title={t('slots.menu')}
+              aria-expanded={!!menuTarget && 'drone' in menuTarget && menuTarget.drone === entry}
+              onclick={event => openMenu(event, { drone: entry })}
               onkeydown={event => {
-                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click() }
+                if (!event.isComposing && (event.key === 'Enter' || event.key === ' ' || event.key === 'ContextMenu' ||
+                  event.shiftKey && event.key === 'F10')) void openMenu(event, { drone: entry })
               }}
-              oncontextmenu={event => { event.preventDefault(); event.currentTarget.click() }}>{name(entry.typeId)}</span>
+              oncontextmenu={event => openMenu(event, { drone: entry })}>{name(entry.typeId)}</span>
           {:else}<span>{name(entry.typeId)}</span>{/if}
           <label>{bay === 'drone' ? t('slots.quantity') : t('slots.carried')}<input type="number" min="1" max="100000" value={entry.count}
             aria-label={t('slots.carriedLabel', { name: name(entry.typeId) })} onchange={event => {
@@ -295,6 +301,17 @@
       <button role="menuitem" aria-label={t('slots.removeRack')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{@render rackIcon('remove')}<span>{t('slots.removeRack')}</span></button>
       <button role="menuitem" aria-label={t('slots.removeAmmo')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack && m.chargeTypeId != null)}
         onclick={() => { workbench.removeRackAmmo(rack); closeMenu() }}>{@render rackIcon('remove')}<span>{t('slots.removeAmmo')}</span></button>
+    {:else if menuTarget && 'drone' in menuTarget}
+      {@const drone = menuTarget.drone}
+      <button role="menuitem" onclick={() => {
+        itemInfo.locateItem(drone.typeId, workbench.catalogClient); closeMenu()
+      }}>{t('catalog.locateItem')}</button>
+      <button role="menuitem" onclick={() => {
+        itemInfo.openFitted(drone.typeId, workbench, menuOrigin, { drone: drone.index }); closeMenu()
+      }}>{t('slots.showInfo')}</button>
+      <button role="menuitem" onclick={() => {
+        workbench.editInventory('drone', drone.typeId, 0); closeMenu()
+      }}>{t('slots.removeItem', { name: name(drone.typeId) })}</button>
     {:else if menuTarget && 'rack' in menuTarget}
       {@const target = menuTarget}
       {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}

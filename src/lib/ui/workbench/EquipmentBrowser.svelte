@@ -45,18 +45,18 @@
   let activeSearch: { adapter: CatalogClient; request: CatalogQuery; controller: AbortController; current: number } | undefined
   let mounted = true
   let locateVersion = $state(0)
-  let pendingLocation: ItemInfoRequest | null = null
+  let pendingLocation: { typeId: number; owner: ItemInfoRequest | null } | null = null
   let located = $state<number | null>(null)
   let locatingFocus = false
-  const removeLocator = itemInfo.registerLocator(request => {
-    if (request.client !== client || request !== itemInfo.request) return
+  const removeLocator = itemInfo.registerLocator((typeId, source) => {
+    if (source !== client) return
     closeMenu(false); workbench.equipmentPreview.cancel()
     query = ''; workbench.catalogFilter = null
     // Old locateItem clears filter, not selectedSlots. Preserve an independent
     // rack selection; bay/charge targets exist only as the cleared filter.
     const target = workbench.selectedTarget
     if (target && ('bay' in target || target.ammo)) workbench.selectedTarget = null
-    pendingLocation = request; locateVersion++
+    pendingLocation = { typeId, owner: itemInfo.request }; locateVersion++
   })
   onDestroy(() => { removeLocator(); mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
   const tree = $derived(buildCatalogTree(results.items))
@@ -102,7 +102,7 @@
     results = { items: [], source: adapter.source ?? 'unavailable' }
     selected = null; located = null; menuItem = null; menuPath = null
     const isCurrent = () => mounted && !controller.signal.aborted && current === sequence
-    const locationCurrent = () => isCurrent() && itemInfo.request === location
+    const locationCurrent = () => isCurrent() && itemInfo.request === location?.owner
     // Abort superseded work immediately; only sending the replacement is debounced (200 ms).
     const timer = setTimeout(() => {
       void (location ? catalogLocation(adapter, request, location.typeId, locationCurrent) : adapter.search(request)).then(async response => {

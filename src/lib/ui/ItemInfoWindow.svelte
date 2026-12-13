@@ -307,7 +307,8 @@
   .info-identity > div { min-width: 0; overflow-wrap: anywhere; }
   .attribute-metadata { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
   .attribute-metadata th, .attribute-metadata td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
-  .item-attribute { display: flex; justify-content: space-between; gap: 18px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .item-attribute { display: flex; justify-content: space-between; gap: 18px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .item-attribute dt { color: var(--muted); }
   .item-attribute dt, .item-attribute dd, .ship-info-group h3 { min-width: 0; overflow-wrap: anywhere; }
   .item-attribute dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .ship-info-group h3, .info-requirements h3 { font-size: 12px; font-weight: 500; color: var(--accent); margin: 16px 0 8px; }

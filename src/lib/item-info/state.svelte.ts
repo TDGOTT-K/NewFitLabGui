@@ -9,13 +9,16 @@ export interface ItemInfoRequest { typeId: number; ship: boolean; client: Catalo
 
 class ItemInfoState {
   request = $state.raw<ItemInfoRequest | null>(null)
-  private locator: ((request: ItemInfoRequest) => void) | null = null
-  registerLocator(locator: (request: ItemInfoRequest) => void) {
+  private locator: ((typeId: number, client: CatalogClient) => void) | null = null
+  registerLocator(locator: (typeId: number, client: CatalogClient) => void) {
     this.locator = locator
     return () => { if (this.locator === locator) this.locator = null }
   }
+  locateItem(typeId: number, client: CatalogClient) {
+    this.locator?.(typeId, client)
+  }
   locate() {
-    if (this.request && !this.request.ship && this.request.context?.kind !== 'plan') this.locator?.(this.request)
+    if (this.request && !this.request.ship && this.request.context?.kind !== 'plan') this.locateItem(this.request.typeId, this.request.client)
   }
   open(typeId: number, client: CatalogClient, origin: HTMLElement | null, ship = false) {
     this.request = { typeId, client, origin, ship }

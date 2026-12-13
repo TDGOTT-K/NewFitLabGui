@@ -70,6 +70,7 @@
     if (!target) return
     workbench.catalogClient
     return () => {
+      if (installedContext) closeRowMenu(false)
       const context = itemInfo.request?.context
       if (context?.kind === 'plan' && context.workspace === workspaceId) itemInfo.close(false)
     }
@@ -148,6 +149,7 @@
   let rowMenu: HTMLDivElement
   type RowContext = { id: string; source: string; version: string | undefined; origin: HTMLButtonElement; route: string }
   let rowContext = $state.raw<RowContext | null>(null)
+  let installedContext = $state.raw<{ item: LoadoutItem; origin: HTMLElement } | null>(null)
   let rowOpen = $state(false)
   let rowX = $state(8), rowY = $state(8)
   const rowPosition = $derived({ left: `${rowX}px`, top: `${rowY}px` })
@@ -637,18 +639,38 @@
     }
   }
   function closeRowMenu(restoreFocus = true) {
-    const target = rowContext
+    const target = rowContext, installed = installedContext
     rowContext = null
+    installedContext = null
     if (rowMenu?.matches(':popover-open')) rowMenu.hidePopover()
     if (restoreFocus && target) focusRow(target)
+    if (restoreFocus && installed) installed.origin.focus({ preventScroll: true })
+  }
+  function removeInstalled(item: LoadoutItem) {
+    if (!editor.busy && editor.plan?.items.includes(item)) editor.plan.items = editor.plan.items.filter(i => i !== item)
+  }
+  function openInstalledMenu(event: MouseEvent | KeyboardEvent, item: LoadoutItem) {
+    event.preventDefault(); event.stopPropagation()
+    if (!active || editor.busy || !editor.plan?.items.includes(item)) return
+    const origin = event.currentTarget as HTMLElement
+    installedContext = { item, origin }
+    rowContext = null
+    void showRowMenu(event, origin)
   }
   function openRowMenu(event: MouseEvent | KeyboardEvent, plan: LoadoutPlan) {
     event.preventDefault(); event.stopPropagation()
     if (!clipboardScope(event.target) || blocked) return
-    closeActions(false)
-    const origin = event.currentTarget as HTMLButtonElement, bounds = origin.getBoundingClientRect()
+    const origin = event.currentTarget as HTMLButtonElement
+    installedContext = null
     rowContext = { id: plan.id, source: JSON.stringify(plan),
       version: JSON.stringify(planVersion(library, plan.id)), origin, route: location.hash }
+    void showRowMenu(event, origin)
+  }
+  async function showRowMenu(event: MouseEvent | KeyboardEvent, origin: HTMLElement) {
+    closeActions(false)
+    await tick()
+    if ((installedContext ?? rowContext)?.origin !== origin) return
+    const bounds = origin.getBoundingClientRect()
     rowMenu.showPopover()
     const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
     const x = pointer ? event.clientX : bounds.left
@@ -1189,16 +1211,19 @@
       <div class="installed-list" data-plan-item-content>{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId} data-plan-item-slot={item.kind + ':' + item.slot}
           class:drop-compatible={matchingDropSlot(item.kind, item.slot)}>
-          <span role="button" tabindex="0" title={t('slots.showInfo')}
-            onclick={event => showItem(item, event.currentTarget)}
+          <span role="button" tabindex="0" aria-haspopup="menu" aria-expanded={rowOpen && installedContext?.item === item}
+            aria-pressed={navigation.kind === item.kind && navigation.slot === item.slot}
+            onclick={() => browse(item.kind, item.slot)}
             onkeydown={event => {
+              if (event.isComposing) return
               if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click() }
+              if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') openInstalledMenu(event, item)
             }}
-            oncontextmenu={event => { event.preventDefault(); showItem(item, event.currentTarget) }}>
+            oncontextmenu={event => openInstalledMenu(event, item)}>
             <small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
             {#if names[item.typeId]}{language.official(names[item.typeId]!.names, names[item.typeId]!.englishName)}{/if}
             <small>{language.number(item.typeId, { useGrouping: false })}</small></span>
-          <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => { if (editor.plan) editor.plan.items = editor.plan.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
+          <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => removeInstalled(item)}>×</button>
         </div>
         {#if item.kind === 'booster' && active}
           {#key item.typeId}
@@ -1261,12 +1286,18 @@
   {/if}
 </div>
 <div class="plan-row-menu" bind:this={rowMenu} popover="auto" role="menu" tabindex="-1"
-  aria-label={t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
-  ontoggle={() => { rowOpen = rowMenu.matches(':popover-open'); if (!rowOpen) rowContext = null }}
+  aria-label={installedContext ? t('slots.menu') : t('loadouts.savedActions')} style:left={rowPosition.left} style:top={rowPosition.top}
+  ontoggle={() => { rowOpen = rowMenu.matches(':popover-open'); if (!rowOpen) closeRowMenu(false) }}
   onkeydown={rowKeys} onkeyup={rowKeyUp}>
-  <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={createCopy}>{t('loadouts.createCopy')}</button>
-  <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>
-  <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
+  {#if installedContext}
+    {@const target = installedContext}
+    <button role="menuitem" onclick={() => { showItem(target.item, target.origin); closeRowMenu() }}>{t('slots.showInfo')}</button>
+    <button role="menuitem" disabled={editor.busy} onclick={() => { removeInstalled(target.item); closeRowMenu() }}>{t('loadouts.remove', { typeId: target.item.typeId })}</button>
+  {:else}
+    <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={createCopy}>{t('loadouts.createCopy')}</button>
+    <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={copySaved}>{t('loadouts.clipboardCopy')}</button>
+    <button role="menuitem" disabled={editor.busy || clipboardBusy || !!blocked || !active} onclick={pasteSaved}>{t('loadouts.clipboardPaste')}</button>
+  {/if}
 </div>
 <div class="plan-actions-menu" bind:this={actionsMenu} popover="auto" role="menu" tabindex="-1"
   aria-label={t('loadouts.moreActions')} style:left={actionsPosition.left} style:top={actionsPosition.top}
