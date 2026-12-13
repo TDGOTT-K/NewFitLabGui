@@ -98,7 +98,8 @@ test('main bridge quote states retain source/time/cache and never change fit tot
   }
 })
 
-test('real Electron main/preload keeps providers disconnected and the GUI profile isolated', async () => {
+test('real Electron main/preload keeps providers disconnected and the GUI profile isolated', async ({ baseURL }) => {
+  if (!baseURL) throw new Error('The Electron test requires a configured Playwright baseURL')
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'newfitlab-provider-fixture-'))
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
   delete env.ELECTRON_RUN_AS_NODE
@@ -106,13 +107,13 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
   delete env.FITLAB_ENGINE_DLL
   env.FITLAB_GUI_DATA_ROOT = fixtureRoot
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_provider_test_engine__'
-  env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
+  env.FITLAB_DEV_URL = baseURL
   let app = await _electron.launch({ args: ['.'], env })
   try {
     expect(await app.evaluate(({ app }) => ({ userData: app.getPath('userData'), sessionData: app.getPath('sessionData') })))
       .toEqual({ userData: join(fixtureRoot, 'newfitlab-gui'), sessionData: join(fixtureRoot, 'newfitlab-gui') })
     const page = await app.firstWindow()
-    await waitForDesktopApplication(page, env.FITLAB_DEV_URL)
+    await waitForDesktopApplication(page, baseURL)
     const result = await page.evaluate(async () => ({
       keys: Object.keys(window.fitlabProviders!), sso: await window.fitlabProviders!.ssoStatus(),
       quote: await window.fitlabProviders!.marketQuote(587),
@@ -142,7 +143,7 @@ test('real Electron main/preload keeps providers disconnected and the GUI profil
     await app.close()
     app = await _electron.launch({ args: ['.'], env })
     const reopened = await app.firstWindow()
-    await waitForDesktopApplication(reopened, env.FITLAB_DEV_URL)
+    await waitForDesktopApplication(reopened, baseURL)
     expect(await reopened.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(saved))).toEqual(saved)
     expect(await reopened.evaluate(() => window.fitlabAccounts!.status())).toMatchObject({ marketEnabled: true })
     await reopened.evaluate(() => window.fitlabAccounts!.market(false))

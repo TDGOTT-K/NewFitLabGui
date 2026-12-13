@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fixtureElectron as _electron } from '../helpers/fixture-electron'
+import { desktopDevEntry, waitForDesktopApplication } from '../helpers/desktop-startup'
 import { readFileSync } from 'node:fs'
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
@@ -286,14 +287,15 @@ test('about and the unavailable game entry leave an unsaved character and storag
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before)
 })
 
-test('real sandboxed Electron preload opens only fixed shell links without renderer navigation', async () => {
+test('real sandboxed Electron preload opens only fixed shell links without renderer navigation', async ({ baseURL }) => {
+  if (!baseURL) throw new Error('The Electron test requires a configured Playwright baseURL')
   const { mkdtempSync, rmSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'newfitlab-about-fixture-'))
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
   delete env.ELECTRON_RUN_AS_NODE
-  env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
+  env.FITLAB_DEV_URL = baseURL
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_about_test_engine__'
   delete env.FITLAB_ENGINE_DLL
   delete env.FITLAB_MARKET_CONSENT
@@ -306,7 +308,7 @@ test('real sandboxed Electron preload opens only fixed shell links without rende
       shell.openExternal = async url => { urls.push(url) }
     })
     const page = await app.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await waitForDesktopApplication(page, baseURL)
     await page.getByRole('link', { name: '开发者介绍', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '开发者介绍', exact: true })
     await dialog.getByRole('link', { name: /官网下载/ }).click()
@@ -314,7 +316,7 @@ test('real sandboxed Electron preload opens only fixed shell links without rende
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aboutShellUrls: string[] }).aboutShellUrls))
       .toEqual(['https://imfishman.com/', 'mailto:wzx2377951590@gmail.com'])
     expect(await page.evaluate(() => (window as unknown as DesktopWindow).fitlabExternal.open('file:///C:/private' as 'website'))).toBe(false)
-    await expect(page).toHaveURL('http://127.0.0.1:5310/desktop.html')
+    await expect(page).toHaveURL(desktopDevEntry(baseURL))
     expect(app.windows()).toHaveLength(1)
     expect(await page.evaluate(() => ({ node: typeof (globalThis as Record<string, unknown>).require,
       process: typeof (globalThis as Record<string, unknown>).process }))).toEqual({ node: 'undefined', process: 'undefined' })

@@ -499,6 +499,10 @@ defaults to `D:/AI/GPT6/EVE-FitLab`; override `FITLAB_OLD_ROOT` if necessary.
 Reference generation is a deliberate operator action, never a CI repair.
 `npm run test:visual` compares implemented regions against committed old screenshots;
 pending regions are listed as skipped, not counted as completed work.
+Desktop launches and sandbox request checks use the Playwright project's configured
+`baseURL`. The managed Windows workflow still uses port `5310`. The installed local
+storage wrapper accepts one named spec and does not admit an alternate config or a
+full suite, so the managed workflow does not establish private-port full-suite coverage.
 The implemented inspector reference shows unavailable calculations: it validates geometry
 and that state only, not normal numeric results. Real Host numeric-state acceptance runs
 separately in `test:host`. New baseline capture requires operator review. The legacy source is never a

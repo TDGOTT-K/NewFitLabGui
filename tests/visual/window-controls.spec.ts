@@ -7,21 +7,22 @@ import { waitForDesktopApplication } from '../helpers/desktop-startup'
 
 type DesktopWindow = Window & { fitlabWindow: { minimize(): void; toggleMaximize(): void; close(): void } }
 
-test('real Electron window controls leave the drag region and change window state', async ({}, testInfo) => {
+test('real Electron window controls leave the drag region and change window state', async ({ baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== 'new', 'Desktop window controls target the new Electron shell')
+  if (!baseURL) throw new Error('The Electron test requires a configured Playwright baseURL')
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'newfitlab-window-controls-'))
   const env = Object.fromEntries(Object.entries(process.env)
     .filter((entry): entry is [string, string] => entry[1] !== undefined))
   delete env.ELECTRON_RUN_AS_NODE
   delete env.FITLAB_ENGINE_DLL
   delete env.FITLAB_MARKET_CONSENT
-  env.FITLAB_DEV_URL = 'http://127.0.0.1:5310'
+  env.FITLAB_DEV_URL = baseURL
   env.FITLAB_ENGINE_EXECUTABLE = '__unavailable_window_controls_test_engine__'
   env.FITLAB_GUI_DATA_ROOT = fixtureRoot
   const app = await _electron.launch({ args: ['.'], env })
   try {
     const page = await app.firstWindow()
-    await waitForDesktopApplication(page, env.FITLAB_DEV_URL)
+    await waitForDesktopApplication(page, baseURL)
 
     const controls = page.locator('.web-window-controls')
     await expect(controls).toBeVisible()
