@@ -118,10 +118,7 @@
       {/if}
     </div>
     <div id="fit-tags" class="fit-tags-row" aria-label={t('workbenchTitle.tags')}>
-      {#each workbench.fit.tags as label, index}
-        {#if tagIndex !== index}<button class="fit-tag" title={t('workbenchTitle.editTag')} onclick={() => editTag(index)}>{label}</button>{/if}
-      {/each}
-      {#if tagIndex !== null}
+      {#snippet tagEditor()}
         <input class="fit-tag-input" aria-label={t('workbenchTitle.tags')} maxlength="40" bind:value={tag} bind:this={tagInput}
           onblur={() => finishTag(true)} onkeydown={event => {
             if (event.isComposing) return
@@ -130,6 +127,16 @@
               tick().then(() => addTagButton.focus())
             }
           }} />
+      {/snippet}
+      {#each workbench.fit.tags as label, index}
+        {#if tagIndex === index}
+          {@render tagEditor()}
+        {:else}
+          <button class="fit-tag" title={t('workbenchTitle.editTag')} onclick={() => editTag(index)}>{label}</button>
+        {/if}
+      {/each}
+      {#if tagIndex === workbench.fit.tags.length}
+        {@render tagEditor()}
       {/if}
       <button class="add-fit-tag" aria-label={t('workbenchTitle.addTag')} title={t('workbenchTitle.addTag')} bind:this={addTagButton}
         disabled={workbench.fit.tags.length >= 30} onclick={() => editTag(workbench.fit.tags.length)}>＋</button>

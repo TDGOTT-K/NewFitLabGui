@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import fixture from '../../reference/fixture.json' with { type: 'json' }
 
 const KEY = 'newfitlab.gui.fixture-drafts.v1'
 async function openFixture(page: Page) {
@@ -130,6 +131,118 @@ test('notes apply/cancel, tags add/edit/remove and local undo/redo', async ({ pa
   await edit.click(); await notes.fill(''); await dialog.getByRole('button', { name: '应用', exact: true }).click()
   await expect(page.locator('#fit-notes-text')).toHaveText('暂无备注')
 })
+
+async function openTaggedFixture(page: Page, tags: string[], theme = 'dark') {
+  const { id: fitId, name, notes } = fixture.fits[0]!
+  const draft = { fitId, name, notes, tags }
+  await page.evaluate(({ key, draft, theme }) => {
+    localStorage.setItem(key, JSON.stringify(draft))
+    localStorage.setItem('fitlab-language', 'de')
+    localStorage.setItem('fitlab.theme', theme)
+  }, { key: KEY, draft, theme })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('#fit-tags .fit-tag')).toHaveText(tags)
+  return draft
+}
+
+async function expectTagLayout(page: Page, tags: string[], index: number, wrapped: boolean) {
+  const { left, right, items } = await page.locator('#fit-tags').evaluate(row => {
+    const { left, right } = row.getBoundingClientRect()
+    const items = Array.from(row.children, child => {
+      const { left, right, top, bottom, width } = child.getBoundingClientRect()
+      const label = child instanceof HTMLInputElement ? 'input' : child.textContent
+      return { label, left, right, top, bottom, width }
+    })
+    return { left, right, items }
+  })
+  const expected = [...tags]
+  expected.splice(index, 1, 'input')
+  expect(items.map(item => item.label)).toEqual([...expected, '＋'])
+  expect(items[index]!.width).toBe(170)
+  expect(items.at(-1)!.top > items[0]!.bottom).toBe(wrapped)
+
+  // The old row packs controls in source order with a 5px gap, wrapping at its edge.
+  for (const [i, item] of items.entries()) {
+    const prev = items[i - 1]
+    expect(item.right).toBeLessThanOrEqual(right)
+    if (prev && prev.right + 5 + item.width <= right) {
+      expect(item.left).toBe(prev.right + 5)
+      expect(item.top).toBeLessThan(prev.bottom)
+    } else {
+      expect(item.left).toBe(left)
+      if (prev) expect(item.top).toBeGreaterThanOrEqual(prev.bottom + 5)
+    }
+  }
+}
+
+for (const theme of ['dark', 'light']) {
+  test(`title tag editor occupies the selected chip or the new slot before Add (${theme})`, async ({ page }) => {
+    const tags = ['Schildabwehr', 'Flottenhilfe', 'Antriebssystem']
+    await openTaggedFixture(page, tags, theme)
+    const row = page.locator('#fit-tags')
+    const chips = row.locator('.fit-tag')
+    const input = row.locator('.fit-tag-input')
+    const add = row.locator('.add-fit-tag')
+    for (const width of [1440, 960]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const [index, value] of [...tags, ''].entries()) {
+        const trigger = value ? chips.nth(index) : add
+        if (index === 1) await trigger.press('Enter')
+        else await trigger.click()
+        await expect(input).toBeFocused()
+        await expect(input).toHaveValue(value)
+        const selection = await input.evaluate(el => el instanceof HTMLInputElement && [el.selectionStart, el.selectionEnd])
+        expect(selection).toEqual([0, value.length])
+        await expectTagLayout(page, tags, index, width === 960)
+        if (!value) await input.fill('   ')
+        await input.press(value ? 'Escape' : 'Enter')
+        await expect(add).toBeFocused()
+        await expect(chips).toHaveText(tags)
+      }
+    }
+    await expect(page.locator('#undo')).toBeDisabled()
+  })
+}
+
+test('editing a middle title tag retains only the committed value and one undo step', async ({ page }) => {
+  const tags = ['Alpha', 'Beta', 'Gamma']
+  const draft = await openTaggedFixture(page, tags)
+  const stored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), KEY)
+  const row = page.locator('#fit-tags')
+  const chips = row.locator('.fit-tag')
+  const input = row.locator('.fit-tag-input')
+  const add = row.locator('.add-fit-tag')
+
+  await chips.first().click()
+  await input.press('Enter')
+  await expect(add).toBeFocused()
+  await chips.nth(1).click()
+  await input.fill('編集中')
+  for (const key of ['Enter', 'Escape']) {
+    await input.dispatchEvent('keydown', { key, isComposing: true })
+    await expect(input).toHaveValue('編集中')
+  }
+  await input.press('Escape')
+  await expect(add).toBeFocused()
+  await expect(chips).toHaveText(tags)
+  await expect(page.locator('#undo')).toBeDisabled()
+
+  await chips.nth(1).click()
+  await input.fill('  Zwei  二  ')
+  expect(await stored()).toEqual(draft)
+  await input.press('Tab')
+  await expect(chips.nth(2)).toBeFocused()
+  const renamed = ['Alpha', 'Zwei  二', 'Gamma']
+  expect(await stored()).toEqual({ ...draft, tags: renamed })
+  await page.locator('#undo').click()
+  await expect(chips).toHaveText(tags)
+  await expect(page.locator('#undo')).toBeDisabled()
+  await page.locator('#redo').click()
+  await expect(chips).toHaveText(renamed)
+  await page.locator('#save-fit').click()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(row.locator('.fit-tag')).toHaveText(renamed)
+}
 
 test('IME composition does not commit or cancel a metadata edit', async ({ page }) => {
   const editor = page.locator('#editor-page')
