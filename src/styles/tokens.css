@@ -23,7 +23,12 @@
   --plan-float-open-shadow: #0007;
   --plan-preview-border: #76613b;
   --plan-preview-locked: #be9a50;
-  --plan-preview-gold: #e3bf71;
+  --plan-preview-orbit: #c9a45a;
+  --plan-preview-orbit-locked: #e3bf71;
+  --plan-preview-gold: var(--plan-preview-orbit-locked);
+  --plan-preview-tail: #e9b84d;
+  --plan-preview-head: #fff1b2;
+  --plan-preview-head-glow: #f6c55c99;
   --plan-preview-glow: #bb90374d;
   --skill-inspector-shadow: #0007;
   --dialog-shadow: #000b;

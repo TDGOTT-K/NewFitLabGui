@@ -7,6 +7,7 @@
   import { readPlanLayout, type PlanLayoutRead } from '../../loadouts/layout'
   import { matchesPickerPlan, pickerButtonIndex, PlanPickerRead } from '../../loadouts/picker'
   import { PlanExplanation, type PlanExplanationView } from '../../loadouts/plan-explanation'
+  import PlanLockAura from './PlanLockAura.svelte'
 
   let { anchor, open = $bindable(false), busy = $bindable(false), onmanage }: {
     anchor?: HTMLButtonElement; open?: boolean; busy?: boolean; onmanage: () => void
@@ -26,7 +27,7 @@
   type ExplanationOwner = { button: HTMLButtonElement; plan: LoadoutPlan; calculationVersion: number }
   let description = $state.raw<PlanExplanationView<ExplanationOwner> | null>(null)
   let explanationPanel = $state<HTMLDivElement>()
-  let explanationLeft = $state(8), explanationTop = $state(8)
+  let explanationBounds = $state.raw({ left: 8, top: 8, width: 0, height: 0 })
   let bridge = $state.raw<{ left: number; top: number; width: number; height: number } | null>(null)
   const explanation = new PlanExplanation<ExplanationOwner>(value => { description = value })
   const storage = { getItem: (key: string) => localStorage.getItem(key), setItem: (key: string, value: string) => localStorage.setItem(key, value) }
@@ -46,8 +47,8 @@
     const x = rect.left - width - 10
     const left = Math.max(8, Math.min(x >= 8 ? x : rect.right + 10, innerWidth - width - 8))
     const top = Math.max(8, Math.min(rect.top, innerHeight - height - 8))
-    explanationLeft = left
-    explanationTop = top
+    const bounds = tooltip.getBoundingClientRect()
+    explanationBounds = { left, top, width: bounds.width, height: bounds.height }
     // Keep the gap traversable on either side, without covering rows in narrow windows.
     const start = Math.max(top, rect.top)
     const end = Math.min(top + height, rect.bottom)
@@ -243,7 +244,7 @@
     {@const locked = description.mode !== 'preview'}
     <div id="plan-affix-explanation" class="plan-affix-preview" class:locked role="tooltip"
       data-mode={description.mode} bind:this={explanationPanel}
-      style:left={pixels(explanationLeft)} style:top={pixels(explanationTop)}>
+      style:left={pixels(explanationBounds.left)} style:top={pixels(explanationBounds.top)}>
       {#if locked && bridge}
         <div class="explain-bridge" aria-hidden="true" style:left={pixels(bridge.left)}
           style:width={pixels(bridge.width)} style:top={pixels(bridge.top)} style:height={pixels(bridge.height)}></div>
@@ -253,6 +254,9 @@
       <!-- pilot-plan-v1/v2 have no affix summary, including for a plan with no items. -->
       <div class="plan-affix-preview-content">{t('loadouts.benefitsUnavailable')}</div>
     </div>
+    {#key description.owner}
+      <PlanLockAura {...explanationBounds} {locked} />
+    {/key}
   {/if}
 </div>
 
@@ -289,17 +293,5 @@
   .locked .explain-lock { color: var(--plan-preview-gold); }
   .plan-affix-preview-content {
     min-height: 0; overflow: auto; padding: 10px 14px; overscroll-behavior: contain; scrollbar-width: thin;
-  }
-  .plan-affix-preview::after {
-    content: ''; position: absolute; inset: 0; pointer-events: none;
-    box-shadow: inset 0 0 0 1px var(--plan-preview-gold), inset 0 0 4px var(--plan-preview-glow);
-  }
-  .plan-affix-preview:not(.locked)::after { animation: dwell 800ms linear both; }
-  @keyframes dwell {
-    from { clip-path: inset(0 100% 0 0); }
-    to { clip-path: inset(0); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .plan-affix-preview:not(.locked)::after { animation: none; opacity: .35; }
   }
 </style>

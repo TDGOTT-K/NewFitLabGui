@@ -61,7 +61,7 @@ it('does not let a retired owner\'s pending close dismiss a same-ID replacement'
   expect(current?.mode).toBe('locked')
 })
 
-it('gives a keyboard lock the same crossing grace without extending it on stray pointer events', () => {
+it('restarts the 120ms crossing grace on each outside transition after keyboard lock', () => {
   explanation.enter(a)
   vi.advanceTimersByTime(750)
   explanation.focus(a)
@@ -73,7 +73,9 @@ it('gives a keyboard lock the same crossing grace without extending it on stray 
   explanation.leave(a)
   vi.advanceTimersByTime(60)
   explanation.leave(a)
-  vi.advanceTimersByTime(60)
+  vi.advanceTimersByTime(119)
+  expect(current?.mode).toBe('focus')
+  vi.advanceTimersByTime(1)
   expect(current).toBeNull()
 })
 

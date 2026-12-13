@@ -1,3 +1,4 @@
+export const PLAN_LOCK_MS = 800
 export type PlanExplanationView<T> = { owner: T; mode: 'preview' | 'locked' | 'focus' }
 
 /** Owns the transient view only. There is intentionally no summary request or cache
@@ -27,7 +28,7 @@ export class PlanExplanation<T> {
     const view = this.show(owner, 'preview')
     this.timer = setTimeout(() => {
       if (this.current === view) this.show(owner, 'locked')
-    }, 800)
+    }, PLAN_LOCK_MS)
   }
 
   focus(owner: T) { this.show(owner, 'focus') }
@@ -36,7 +37,7 @@ export class PlanExplanation<T> {
     const view = this.current
     if (!view || view.owner !== owner) return
     if (view.mode === 'preview') { this.dismiss(); return }
-    if (this.timer !== undefined) return
+    this.stopTimer()
     this.timer = setTimeout(() => {
       if (this.current === view) this.dismiss()
     }, 120)
