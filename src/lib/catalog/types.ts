@@ -16,6 +16,8 @@ export interface CatalogItem {
   name: string
   englishName: string
   groupId: number
+  /** Host category identity. The equipment-only display fixture has no category IDs. */
+  categoryId?: number
   path: string[]
   names?: HostNames
   /** Stable path keys are independent of these display-only official maps. */
