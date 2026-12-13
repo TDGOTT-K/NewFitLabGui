@@ -242,7 +242,7 @@ test('editing a middle title tag retains only the committed value and one undo s
   await page.locator('#save-fit').click()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(row.locator('.fit-tag')).toHaveText(renamed)
-}
+})
 
 test('IME composition does not commit or cancel a metadata edit', async ({ page }) => {
   const editor = page.locator('#editor-page')
