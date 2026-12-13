@@ -253,20 +253,50 @@ test('all language options are selectable, localize headings and survive reopen/
   await expect(page.locator('#settings-title')).toHaveAttribute('lang', 'en')
 })
 
-test('system locale applies to the shell and switching uses the existing language font tokens', async ({ page }) => {
+test('browser locale, live switching and saved Japanese apply the ordered UI fonts to the body and library', async ({ page }) => {
+  const fonts = {
+    ja: ['Segoe UI', 'Yu Gothic UI', 'Meiryo', 'sans-serif'],
+    en: ['Segoe UI', 'sans-serif'],
+    'zh-TW': ['Segoe UI', 'Microsoft JhengHei', 'sans-serif'],
+  }
+  async function expectFonts(locale: keyof typeof fonts, target = page) {
+    await expect(target.locator('html')).toHaveAttribute('lang', locale)
+    for (const selector of ['body', '#library-page']) {
+      const families = await target.locator(selector).evaluate(element =>
+        getComputedStyle(element).fontFamily.split(',').map(name => name.trim().replace(/^['"]|['"]$/g, '')))
+      expect(families).toEqual(fonts[locale])
+    }
+  }
+
   await page.addInitScript(() => Object.defineProperty(navigator, 'language', { value: 'ja-JP' }))
   await page.reload()
-  await page.getByRole('link', { name: '設定', exact: true }).click()
-  await expect(page.locator('#settings-language')).toHaveValue('ja')
+  await expectFonts('ja')
+  const query = '設定 · 日本語 {count}'
+  await page.locator('#library-search').fill(query)
+  const settings = page.getByRole('link', { name: '設定', exact: true })
+  await settings.click()
+  const language = page.locator('#settings-language')
+  await expect(language).toHaveValue('ja')
   await expect(page.locator('#settings-title')).toHaveAttribute('lang', 'ja')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
-  for (const [locale, font] of [['en', 'Segoe UI'], ['ja', 'Yu Gothic UI'], ['zh-TW', 'Microsoft JhengHei']]) {
-    await page.locator('#settings-language').selectOption(locale)
-    await expect(page.locator('html')).toHaveAttribute('lang', locale)
-    expect(await page.locator('#library-page').evaluate(element => getComputedStyle(element).fontFamily)).toContain(font)
+  await expect(page.locator('#settings-theme')).toHaveValue('dark')
+  await page.locator('#settings-theme').selectOption('light')
+  await language.focus()
+  for (const locale of ['en', 'zh-TW', 'ja'] as const) {
+    await language.selectOption(locale)
+    await expectFonts(locale)
+    await expect(language).toBeFocused()
+    await expect(page.locator('html')).toHaveClass(/light/)
     await expect(page.locator('#storage-open')).toBeDisabled()
     await expect(page.locator('#storage-status')).not.toBeEmpty()
   }
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeFocused()
+  await expect(page.locator('#library-search')).toHaveValue(query)
+
+  // A fresh page shares preferences but not the ja-JP browser override.
+  const restored = await page.context().newPage()
+  await restored.goto('/#library')
+  await expectFonts('ja', restored)
 })
 
 test('backend actions remain disabled without network, private reads or storage writes', async ({ page }) => {

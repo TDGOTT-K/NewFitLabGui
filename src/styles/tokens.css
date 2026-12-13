@@ -209,5 +209,5 @@
 }
 
 :root:lang(en) { --font-ui: 'Segoe UI', sans-serif; }
-:root:lang(ja) { --font-ui: 'Yu Gothic UI', 'Meiryo', sans-serif; }
+:root:lang(ja) { --font-ui: 'Segoe UI', 'Yu Gothic UI', 'Meiryo', sans-serif; }
 :root:lang(zh-TW) { --font-ui: 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
