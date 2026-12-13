@@ -40,8 +40,10 @@
     // Old scheduleAnalysis retires details when the editable calculation is
     // invalidated, not when a reply arrives. Preview reads and view-only actions
     // do not advance this store-owned input lifetime.
-    infoInputVersion
-    untrack(() => itemInfo.close())
+    infoInputVersion; workbench.catalogClient; workbench.viewOwner
+    untrack(() => {
+      if (itemInfo.request?.context?.kind !== 'plan') itemInfo.close()
+    })
   })
 </script>
 

@@ -464,12 +464,18 @@ export interface MessageParams {
   'itemInfo.requirementsEmpty': Record<string, never>
   'itemInfo.requirementsLoading': Record<string, never>
   'itemInfo.requirementsUnavailable': Record<string, never>
+  'itemInfo.skillPerLevel': { skill: string | number }
+  'itemInfo.snapshotDiagnostic': Record<string, never>
+  'itemInfo.snapshotFitted': { path: string | number }
+  'itemInfo.snapshotPlanUnavailable': Record<string, never>
+  'itemInfo.snapshotUnavailable': Record<string, never>
   'itemInfo.sourceFixture': Record<string, never>
   'itemInfo.sourceHost': Record<string, never>
   'itemInfo.sourceQuote': { provider: string | number }
   'itemInfo.sourceUnavailable': Record<string, never>
   'itemInfo.tabBase': Record<string, never>
   'itemInfo.tabEffects': Record<string, never>
+  'itemInfo.tabFitted': Record<string, never>
   'itemInfo.tabRequirements': Record<string, never>
   'itemInfo.tabTraits': Record<string, never>
   'itemInfo.tabs': Record<string, never>

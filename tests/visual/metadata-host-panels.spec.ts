@@ -26,12 +26,21 @@ async function prepare(page: Page, theme: string) {
           return available(value)
         }
         const client = { source: 'engine',
-          type: async () => available({ typeId: id, name: `SYNTHETIC ${id}`, englishName: `SYNTHETIC ${id}`, groupId: 1, path: ['SYNTHETIC'] }),
+          rack: async () => available(id === 6 ? 'sub' : 'high'),
+          type: async (typeId: number) => {
+            if (typeId === 3330) throw new Error('No skill name')
+            return available({ typeId, name: `SYNTHETIC ${typeId}`, englishName: `SYNTHETIC ${typeId}`,
+              names: typeId === 3329 ? { zh: '示例技能 <b>名称</b>', en: 'Sample skill' } : undefined, groupId: 1, path: ['SYNTHETIC'] })
+          },
           description: () => receive('description', { ...identity, schemaVersion: 'type-description-v1', source: 'official-sde:types.description', textFormat: 'eve-markup',
             description: id === 2 ? null : id === 3 ? { en: '' } : { en: 'SYNTHETIC <b>not HTML</b> & literal source' } }),
           traits: () => receive('traits', { ...identity, schemaVersion: 'type-traits-v1', source: 'official-sde:typeBonus', semantics: 'display-declarations', textFormat: 'eve-markup',
             traits: { iconId: null, roleBonuses: [{ declarationIndex: 0, importance: null, bonus: 0, unitId: null, unit: null, isPositive: false,
-              bonusText: { en: 'SYNTHETIC <img src=x onerror=alert(1)>' } }], types: [], miscBonuses: null } }),
+              bonusText: { en: 'SYNTHETIC <img src=x onerror=alert(1)>' } }], types: id === 6 || id === 587 ? [
+                { declarationIndex: 0, skillTypeId: 3329, bonuses: [{ declarationIndex: 0, importance: null, bonus: 0,
+                  unitId: null, unit: null, isPositive: null, bonusText: { en: 'Per level' } }] },
+                { declarationIndex: 1, skillTypeId: 3330, bonuses: [] },
+              ] : [], miscBonuses: null } }),
           effects: () => receive('effects', { ...identity, schemaVersion: 'type-effects-v1', source: 'official-sde:typeDogma.dogmaEffects+dogmaEffects', semantics: 'static-declarations',
             effects: id === 2 ? [] : [{ effectId: 1, name: 'SYNTHETIC <b>static effect</b>', isDefault: false, category: 0, isOffensive: false, isAssistance: false,
               durationAttribute: { attributeId: 9999, info: null }, dischargeAttribute: null, rangeAttribute: null, falloffAttribute: null, trackingSpeedAttribute: null,
@@ -73,6 +82,20 @@ for (const theme of ['dark', 'light']) test(`catalog metadata stays lazy, litera
   await expect(panel.locator('.trait-bonus img')).toHaveCount(0)
   await expect(panel.locator('.trait-bonus span')).toHaveText('SYNTHETIC <img src=x onerror=alert(1)>')
   await panel.screenshot({ path: info.outputPath(`settings-derived-${theme}-traits.png`) })
+  for (const id of [587, 6]) {
+    await open(page, id, id === 587)
+    await expect(panel.locator('h2')).toHaveText(`SYNTHETIC ${id}`)
+    const groups = panel.locator('.ship-info-group')
+    await expect(groups).toHaveCount(4)
+    const skill = groups.nth(1)
+    await expect(skill.locator('h3')).toHaveText('示例技能 <b>名称</b> · 每级收益')
+    await expect(skill.locator('h3 b')).toHaveCount(0)
+    await expect(skill.locator('ul li > b:first-child')).toContainText('0')
+    await expect(skill.locator('ul li > b + span')).toHaveText('Per level')
+    await expect(groups.nth(2).locator('h3')).toContainText('3330')
+    await expect(groups.nth(2)).toContainText('源数据无声明')
+    await expect(panel.locator('[data-info-tab="computed"]')).toHaveCount(0)
+  }
   // Late responses cannot repopulate a replacement item or reopen a closed window.
   await open(page, 99, true, true)
   await open(page, 2)

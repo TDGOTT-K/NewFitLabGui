@@ -245,7 +245,15 @@
           {#each workbench.evaluation?.issues.filter(issue => bay === 'drone' && 'index' in entry && issue.path === 'drone:' + entry.index) ?? [] as issue}
             <div class="slot-issue" data-issue-path={issue.path} role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path!, code: issue.code, message: issue.message })}</div>
           {/each}
-          <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
+          <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" />
+          {#if 'active' in entry}
+            <span role="button" tabindex="0" title={t('slots.showInfo')}
+              onclick={event => itemInfo.openFitted(entry.typeId, workbench, event.currentTarget, { drone: entry.index })}
+              onkeydown={event => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click() }
+              }}
+              oncontextmenu={event => { event.preventDefault(); event.currentTarget.click() }}>{name(entry.typeId)}</span>
+          {:else}<span>{name(entry.typeId)}</span>{/if}
           <label>{bay === 'drone' ? t('slots.quantity') : t('slots.carried')}<input type="number" min="1" max="100000" value={entry.count}
             aria-label={t('slots.carriedLabel', { name: name(entry.typeId) })} onchange={event => {
               if (bay === 'cargo') workbench.editInventory('cargo', { index }, Number(event.currentTarget.value))
@@ -302,7 +310,7 @@
         {#if !target.ammo || module.chargeTypeId}
           <button role="menuitem" onclick={() => {
             const typeId = target.ammo ? module.chargeTypeId! : module.typeId
-            closeMenu(); itemInfo.open(typeId, workbench.catalogClient, menuOrigin)
+            closeMenu(); itemInfo.openFitted(typeId, workbench, menuOrigin, target)
           }}>{t('slots.showInfo')}</button>
         {/if}
       {/if}
@@ -350,6 +358,8 @@
   .bay-selected { border-left: 2px solid var(--accent); padding-left: 8px; }
   .bay-config-item { display: flex; width: 100%; align-items: center; flex-wrap: wrap; gap: 10px; text-align: left; padding: 10px; margin-bottom: 5px; background: var(--row); border: 1px solid var(--line); }
   .bay-config-item img { width: 32px; height: 32px; }
+  .bay-config-item [role="button"] { cursor: pointer; }
+  .bay-config-item [role="button"]:hover { color: var(--accent); }
   .bay-config-item > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .bay-config-item label { font-size: 10px; color: var(--muted); }
   .bay-config-item input { display: block; width: 58px; padding: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--text); margin-top: 3px; }

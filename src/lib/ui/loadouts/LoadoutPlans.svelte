@@ -35,6 +35,8 @@
   import { clampWorkspaceSize, DEFAULT_PLAN_WORKSPACE_SIZE, readWorkspaceSize, workspaceSizeBounds, writeWorkspaceSize,
     type WorkspaceAxis, type WorkspaceSize } from '../../loadouts/workspace-size'
   import PlanBenefitFloat from './PlanBenefitFloat.svelte'
+  import ItemInfoWindow from '../ItemInfoWindow.svelte'
+  import { itemInfo } from '../../item-info/state.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const workspaceId = $props.id()
@@ -53,6 +55,24 @@
       : null
     const key = JSON.stringify([items.map(({ kind, slot, typeId }) => [kind, slot, typeId]), pilot])
     return { owner, engine, input, key }
+  })
+  // The whole-draft producer has selected: null. Retain the selected slot for
+  // Details, but never substitute that analysis (or the ship) for item values.
+  function showItem(item: LoadoutItem, origin: HTMLElement) {
+    const target = analysisTarget
+    if (!target || !target.owner.items.includes(item)) return
+    itemInfo.openPlan(item.typeId, workbench.catalogClient, origin, {
+      kind: 'plan', workspace: workspaceId, planId: target.owner.id, item: { kind: item.kind, slot: item.slot },
+    })
+  }
+  $effect(() => {
+    const target = analysisTarget
+    if (!target) return
+    workbench.catalogClient
+    return () => {
+      const context = itemInfo.request?.context
+      if (context?.kind === 'plan' && context.workspace === workspaceId) itemInfo.close(false)
+    }
   })
   type AnalysisTarget = NonNullable<typeof analysisTarget>
   let observed = $state.raw<{ target: AnalysisTarget; state: PlanAnalysisObservation } | null>(null)
@@ -1169,7 +1189,13 @@
       <div class="installed-list" data-plan-item-content>{#each editor.plan.items as item (`${item.kind}:${item.slot}`)}
         <div class="installed" data-installed-type={item.typeId} data-plan-item-slot={item.kind + ':' + item.slot}
           class:drop-compatible={matchingDropSlot(item.kind, item.slot)}>
-          <span><small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
+          <span role="button" tabindex="0" title={t('slots.showInfo')}
+            onclick={event => showItem(item, event.currentTarget)}
+            onkeydown={event => {
+              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click() }
+            }}
+            oncontextmenu={event => { event.preventDefault(); showItem(item, event.currentTarget) }}>
+            <small>{item.kind === 'implant' ? t('loadouts.implant') : t('loadouts.booster')} · {t('loadouts.slot', { slot: item.slot })}</small>
             {#if names[item.typeId]}{language.official(names[item.typeId]!.names, names[item.typeId]!.englishName)}{/if}
             <small>{language.number(item.typeId, { useGrouping: false })}</small></span>
           <button aria-label={t('loadouts.remove', { typeId: item.typeId })} disabled={editor.busy} onclick={() => { if (editor.plan) editor.plan.items = editor.plan.items.filter(i => i.kind !== item.kind || i.slot !== item.slot) }}>×</button>
@@ -1253,6 +1279,7 @@
 </dialog>
 <!-- Keep the floating entry after the menus so reverse tabbing returns to the More button. -->
 <PlanBenefitFloat visible={active && !!editor.plan} />
+{#if active}<ItemInfoWindow planWorkspace={workspaceId} />{/if}
 
 <style>
   /* The active plan manager places the library above the two working panes (old style.css:542–559, 566–567). */
@@ -1328,7 +1355,8 @@
     border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   }
   .installed.drop-compatible { outline: 1px solid var(--accent); outline-offset: -1px; }
-  .installed span { min-width: 0; overflow-wrap: anywhere; }
+  .installed span { min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+  .installed span:hover { color: var(--accent); }
   .plan-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
   /* Active old style.css:89-95,536,564; no toolbar/placement changes here. */
   .plan-name-row { display: flex; align-items: center; gap: 7px; min-height: 32px; min-width: 0; }

@@ -87,7 +87,7 @@
     void tick().then(() => { if (dialog.open) dialog.querySelector<HTMLButtonElement>('button')?.focus() })
   }
   function shipAction() {
-    if (desktopHost()) itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
+    if (desktopHost()) itemInfo.openFitted(input.hullTypeId, workbench, shipElement, 'ship')
     else explain({ key: 'inspector.equipmentDialog', params: {} } satisfies Message)
   }
   function scenarioAction(calculation = false) {
@@ -148,7 +148,7 @@
     <div class="menu-title">{hullName}</div>
     <button role="menuitem" disabled title={t('inspector.ammoUnavailable')}>{t('inspector.unloadAmmo')}</button>
     <button role="menuitem" onclick={() => {
-      closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
+      closeShipMenu(); itemInfo.openFitted(input.hullTypeId, workbench, shipElement, 'ship')
     }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>{t('inspector.showInfo')}</span></button>
   </div>
 {/if}

@@ -7,17 +7,20 @@
 {#if bonuses === null}<p class="profile-note">{t('catalog.metadataUnavailable')}</p>
 {:else if !bonuses.length}<p class="profile-note">{t('catalog.noDeclarations')}</p>
 {:else}
-  {#each bonuses as bonus}
-    <div class="trait-bonus" data-declaration-index={bonus.declarationIndex} data-positive={bonus.isPositive}>
-      <span>{bonus.bonusText === null ? t('catalog.metadataUnavailable') : language.official(bonus.bonusText as HostNames) ?? t('catalog.metadataUnavailable')}</span>
-      {#if bonus.bonus !== null}<b>{t('fit.value', { value: language.number(bonus.bonus, { maximumSignificantDigits: 21 }),
-        unit: language.official(bonus.unit?.displayName) ?? t('catalog.metadataUnavailable') })}</b>{/if}
-    </div>
-  {/each}
+  <ul>
+    {#each bonuses as bonus}
+      <li class="trait-bonus" data-declaration-index={bonus.declarationIndex} data-positive={bonus.isPositive}>
+        {#if bonus.bonus !== null}<b>{t('fit.value', { value: language.number(bonus.bonus, { maximumSignificantDigits: 21 }),
+          unit: language.official(bonus.unit?.displayName) ?? t('catalog.metadataUnavailable') })}</b> {/if}
+        <span>{bonus.bonusText === null ? t('catalog.metadataUnavailable') : language.official(bonus.bonusText as HostNames) ?? t('catalog.metadataUnavailable')}</span>
+      </li>
+    {/each}
+  </ul>
 {/if}
 <style>
-  .trait-bonus { display: flex; justify-content: space-between; gap: 18px; padding: 10px 4px; border-bottom: 1px solid var(--line); font-size: 12px; }
-  .trait-bonus span { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
-  .trait-bonus b { min-width: 0; overflow-wrap: anywhere; font-weight: 500; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  .trait-bonus { padding: 7px 10px; margin: 4px 0; background: var(--row); line-height: 1.65; font-size: 12px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+  .trait-bonus span { white-space: pre-line; }
+  .trait-bonus b { color: var(--accent); font-variant-numeric: tabular-nums; }
   .profile-note { color: var(--muted); font-size: 10px; padding: 3px 0 9px; }
 </style>

@@ -46,6 +46,8 @@ export interface CatalogResults {
 }
 export interface CatalogClient {
   readonly source?: CatalogResults['source']
+  /** Host catalog identity, cached by the adapter alongside type metadata. */
+  info?(): Promise<{ engineVersion: string; dataBuild: number }>
   search(query: CatalogQuery): Promise<CatalogResults>
   type(typeId: number): Promise<Availability<CatalogItem>>
   charges(typeId: number, signal?: AbortSignal): Promise<Availability<number[]>>

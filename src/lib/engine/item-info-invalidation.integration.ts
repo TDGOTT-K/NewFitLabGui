@@ -73,7 +73,25 @@ it('real Host successful Item Info retires on edit/undo/redo without extra mutat
       await ui(page.locator('#save')).toHaveText(t('zh-CN', 'personal.saved'))
       const beforeDisk = await readFile(file, 'utf8'), beforeFits = await fits(app)
       const beforeStorage = await page.evaluate(() => ({ ...localStorage }))
+      // Check raw final values against this exact committed Host reply, including
+      // cycle time in attribute units rather than a derived seconds statistic.
+      const committed = beforeFits.at(-1)!.result as import('./types').FitResult
+      const checkFinal = async (path: string, id: number) => {
+        const value = committed.items[path]![id]!
+        expect(Number.isFinite(value)).toBe(true)
+        const reading = page.locator(`#info-window [data-item-path="${path}"] [data-attribute-id="${id}"] dd`)
+        await ui(reading).toContainText(value.toLocaleString('zh-CN', { maximumSignificantDigits: 21 }))
+      }
+      const gun = page.locator('.slot[data-rack="high"][data-index="0"] .module')
+      await gun.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: t('zh-CN', 'slots.showInfo'), exact: true }).click()
+      await checkFinal('high:0', 51)
+      await page.keyboard.press('Escape')
+      await ui(gun).toBeFocused()
       await showRequirements(page)
+      await page.locator('#info-window [data-info-tab="computed"]').click()
+      await checkFinal('ship', 37)
+      await page.locator('#info-window [data-info-tab="requirements"]').click()
       await page.screenshot({ path: join(directory, 'native-success-dark.png') })
       // A foreground menu cancellation does not invalidate details or the fit.
       await page.locator('#ship').click({ button: 'right' }); await page.keyboard.press('Escape')

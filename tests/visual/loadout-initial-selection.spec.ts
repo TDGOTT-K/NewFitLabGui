@@ -100,6 +100,41 @@ async function drafts(page: Page) {
     }))
   })
 }
+test('installed plan Details owns the slot, not the ship or a replacement draft', async ({ page }, info) => {
+  test.skip(info.project.name !== 'new', 'Current GUI only')
+  await setup(page, 'dark')
+  // Metadata only; no selected-item parameter response exists in this fixture.
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogClient = { ...workbench.catalogClient, type: async (typeId: number) => ({
+      status: 'available', value: { typeId, name: 'Sample', englishName: 'Sample', groupId: 1, path: [] },
+    }) }
+  })
+  const dialog = await fitting(page)
+  const origin = dialog.locator('[data-installed-type="19540"] [role="button"]')
+  const before = await state(page), previous = await drafts(page)
+  await origin.click()
+  const panel = dialog.locator('#info-window')
+  await expect(page.locator('#info-window')).toHaveCount(1)
+  await expect(panel.locator('[data-plan-slot="implant:1"]')).toContainText(t('en', 'itemInfo.snapshotPlanUnavailable'))
+  await expect(panel.locator('[data-info-tab="computed"]')).toHaveCount(0)
+  await expect(panel.locator('#info-title')).not.toHaveAttribute('href')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(origin).toBeFocused()
+  expect(await drafts(page)).toEqual(previous)
+  expect(await state(page)).toEqual(before)
+  await origin.press('Enter')
+  await expect(panel).toBeVisible()
+  await dialog.locator('.plan-list button').filter({ hasText: 'Beta' }).click()
+  await expect(panel).toHaveCount(0)
+  await dialog.locator('[data-installed-type="9950"] [role="button"]').click()
+  await expect(panel.locator('[data-plan-slot="booster:1"]')).toBeVisible()
+  await panel.locator('#info-close').click()
+  expect(await state(page)).toEqual(before)
+})
+
 for (const theme of ['dark', 'light']) {
   test(`${theme}: first saved plan is cloned and pressed in both entry surfaces, without applying or saving`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Current GUI only, not reference capture')
