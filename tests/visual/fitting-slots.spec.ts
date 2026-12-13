@@ -596,7 +596,7 @@ test('install by keyboard/drag, state changes, compatible ammo and module remova
   await page.locator('#undo').click()
   expect((await readState(page)).input.modules[0]?.chargeTypeId).toBe(99)
   await expect(chip).toHaveCount(0)
-  await expect(slot(page, 1)).toHaveClass(/selected/)
+  await expect(slot(page, 1)).toHaveClass(/(?:^|\s)selected(?:\s|$)/)
   await slot(page).locator('.ammo').click()
   await expect(chip).toContainText('兼容弹药 · 42')
   await expect(page.locator('#tree [data-id="99"]')).toBeVisible()

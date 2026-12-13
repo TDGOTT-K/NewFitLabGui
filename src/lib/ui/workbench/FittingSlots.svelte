@@ -4,7 +4,7 @@
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { CatalogClient, FittingLayout, CatalogItem } from '../../catalog/types'
   import type { ModuleState, Rack } from '../../engine/types'
-  import { inBatch, stateCandidate, type BatchScope, type EditTarget } from '../../workbench/fitting'
+  import { filterTarget, inBatch, stateCandidate, type BatchScope, type EditTarget } from '../../workbench/fitting'
   import type { Message } from '../../i18n/keyed/messages'
   import { itemInfo } from '../../item-info/state.svelte'
   import { modulePath } from '../../engine/types'
@@ -103,17 +103,17 @@
   })
 
   const name = (id: number) => items[id] ? language.item(items[id]!) : t('catalog.itemUnavailable', { typeId: id })
-  function selected(target: EditTarget) {
-    const filter = workbench.catalogFilter
-    if (!filter) return false
-    if ('bay' in target) return 'bay' in filter && target.bay === filter.bay
-    return 'rack' in filter && target.rack === filter.rack && target.index === filter.index &&
-      !!target.ammo === ('moduleTypeId' in filter)
+  function matchesTarget(target: EditTarget, current: EditTarget | null) {
+    if (!current) return false
+    if ('bay' in target) return 'bay' in current && target.bay === current.bay
+    return 'rack' in current && target.rack === current.rack && target.index === current.index &&
+      !!target.ammo === !!current.ammo
   }
+  const selected = (target: EditTarget) => matchesTarget(target, workbench.selectedTarget)
   function select(target: EditTarget, toggle = true) {
     workbench.equipmentPreview.cancel()
     closeMenu(false)
-    const next = toggle && selected(target) ? null : target
+    const next = toggle && matchesTarget(target, filterTarget(workbench.catalogFilter, null)) ? null : target
     if (!next) workbench.clearSelectedSlots()
     workbench.selectedTarget = next
     if (next && 'rack' in next && next.ammo) {
