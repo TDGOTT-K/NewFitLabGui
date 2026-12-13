@@ -37,6 +37,14 @@ describe('inspector evaluation boundary', () => {
     expect(await evaluateInspector(client, inspectorFixtureInput())).toEqual({ status: 'unavailable', result: null })
   })
 
+  it('retains source and unsupported details without treating them as available readings', async () => {
+    for (const details of [{ engineVersion: 'synthetic' }, { dataBuild: 0 }, { unsupported: ['cap.stability'] }]) {
+      const result = { items: {}, stats: {}, issues: [], ...details }
+      expect(await evaluateInspector({ evaluateFit: async () => result }, inspectorFixtureInput()))
+        .toEqual({ status: 'unavailable', result })
+    }
+  })
+
   it('does not leak transport errors, but preserves physical fitting diagnostics and partial results', async () => {
     const client: EngineClient = { evaluateFit: async () => { throw new Error('private transport detail') } }
     expect(await evaluateInspector(client, inspectorFixtureInput())).toEqual({ status: 'unavailable', result: null,

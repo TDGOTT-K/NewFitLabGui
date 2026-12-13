@@ -316,25 +316,36 @@ export interface MessageParams {
   'fit.bay': Record<string, never>
   'fit.calibration': Record<string, never>
   'fit.cap': Record<string, never>
+  'fit.capacityBelow': Record<string, never>
+  'fit.capacityFull': Record<string, never>
+  'fit.capacityOver': Record<string, never>
+  'fit.capacityUnknown': Record<string, never>
+  'fit.completenessUnknown': Record<string, never>
   'fit.cpu': Record<string, never>
+  'fit.dataBuild': { build: string | number }
   'fit.dps': Record<string, never>
   'fit.em': Record<string, never>
+  'fit.engineVersion': { version: string | number }
   'fit.equipmentHint': Record<string, never>
   'fit.error': Record<string, never>
   'fit.explosive': Record<string, never>
   'fit.hull': Record<string, never>
   'fit.issue': { code: string | number; message: string | number; path: string | number; severity: string | number }
   'fit.kinetic': Record<string, never>
+  'fit.legalityUnknown': Record<string, never>
   'fit.meter': { total: string | number; unit: string | number; used: string | number }
   'fit.nativeLayout': Record<string, never>
   'fit.pg': Record<string, never>
   'fit.range': Record<string, never>
   'fit.recharge': Record<string, never>
+  'fit.resourceTotal': { value: string | number }
+  'fit.resourceUsed': { value: string | number }
   'fit.scan': Record<string, never>
   'fit.scenarioControls': Record<string, never>
   'fit.scenarioUnavailable': Record<string, never>
   'fit.shield': Record<string, never>
   'fit.signature': Record<string, never>
+  'fit.sourceUnknown': Record<string, never>
   'fit.speed': Record<string, never>
   'fit.stability': Record<string, never>
   'fit.thermal': Record<string, never>

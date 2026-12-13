@@ -222,7 +222,7 @@ async function realDevInspectorNames(page: Page, locale: Language) {
   expect(await state(page)).toBe(before)
 }
 
-type Mode = 'partial' | 'received' | 'zero-speed' | 'unsupported-speed' | 'safe-error' | 'unknown-error' | 'pending'
+type Mode = 'full' | 'over' | 'partial' | 'received' | 'zero-speed' | 'unsupported-speed' | 'safe-error' | 'unknown-error' | 'pending'
 async function engine(page: Page, mode: Mode) {
   await page.evaluate(async mode => {
     const storePath = '/src/lib/workbench/store.svelte.ts', contractPath = '/src/lib/engine/host-contract.ts'
@@ -237,6 +237,12 @@ async function engine(page: Page, mode: Mode) {
       if (mode === 'safe-error') throw new HostClientError('ENGINE_EXIT', 'private path/stderr', { token: 'private' })
       if (mode === 'unknown-error') throw new Error('private provider text {name}')
       if (mode === 'pending') return new Promise(resolve => { harness.releaseInspector = () => resolve(partial) })
+      if (mode === 'full' || mode === 'over') return {
+        schemaVersion: 'fit-eval-v1', engineVersion: 'presentation-' + mode, dataBuild: 0, items: {},
+        stats: { 'cpu.used': mode === 'full' ? 130 : 131, 'cpu.total': 130, 'pg.used': 42, 'pg.total': 41,
+          'calibration.used': 1, 'calibration.total': 0 }, unsupported: ['cap.stability'],
+        issues: [{ severity: 'error', path: null, code: 'SYNTHETIC', message: 'presentation diagnostic' }],
+      }
       if (mode === 'received' || mode === 'zero-speed' || mode === 'unsupported-speed') return { items: { hull: { 48: 130 } }, stats: { 'cpu.used': 12.5, 'cpu.total': 130,
         'pg.used': 0, 'pg.total': 41, 'calibration.used': 0, 'calibration.total': 400, 'hp.shield': 350,
         'hp.armor': 450, 'hp.hull': 350, 'cap.capacity': 250, signature: 35, 'lock.range': 22500,
@@ -321,6 +327,9 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
 
     await engine(page, 'pending')
     await expect(page.locator('#engine-status')).toHaveText(catalog['inspector.calculating'])
+    const source = page.locator('footer.status .source'), summary = inspector.locator('.fit-summary')
+    await expect(source).toHaveText(catalog['inspector.calculating'])
+    await expect(summary).toHaveCount(0)
     const pending = await state(page)
     await setLocale(page, alternate); await expect(page.locator('#engine-status')).toHaveText(catalogs[alternate]['inspector.calculating'])
     expect(await state(page)).toBe(pending); await setLocale(page, locale)
@@ -334,6 +343,8 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await page.evaluate(() => (window as unknown as { releaseInspector: () => void }).releaseInspector())
     await expect(page.locator('#engine-status')).toHaveText(catalog['inspector.unavailable'])
     await expect(page.locator('#resources')).toBeEmpty()
+    await expect(source).toHaveText(catalog['fitting.sourceUnavailable'])
+    await expect(summary).toHaveCount(0)
     await expect(inspector).not.toContainText(/private|stderr|123/)
     await review(page, inspector, info, locale + '-' + theme + '-safe-error')
     await engine(page, 'unknown-error')
@@ -348,7 +359,13 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       await expect(page.locator('[data-stat="dps.total"]')).toHaveText(t(locale, 'fit.value', { value: new Intl.NumberFormat(locale).format(0), unit: 'HP/s' }))
       await expect(page.locator('[data-stat="cap.stability"]')).toHaveText(catalog['fit.unavailable'])
       await expect(page.locator('[data-stat="speed.max"]')).toHaveText(catalog['fit.unavailable'])
+      await expect(source).toHaveText(catalog['inspector.localFixture'])
+      await expect(summary.locator('span')).toHaveText([catalog['fit.legalityUnknown'], catalog['fit.completenessUnknown']])
+      const cpu = inspector.locator('.resource').filter({ has: page.locator('[data-stat="cpu.used"]') })
+      await expect(cpu.locator('meter')).toHaveCount(0)
+      await expect(cpu.locator('output')).toHaveAccessibleName(catalog['fit.cpu'] + ' ' + catalog['fit.capacityUnknown'])
       if (mode === 'partial') {
+        await expect(cpu.locator('.partial')).toHaveText(t(locale, 'fit.resourceUsed', { value: '0' }))
         await expect(page.locator('[data-stat="cpu.used"]')).toHaveText(catalog['fit.unavailable'])
         await expect(page.locator('[data-stat="hp.shield"]')).toHaveText(catalog['fit.unavailable'])
         await expect(page.locator('#ship-stats .notice')).toHaveText(t(locale, 'fit.issue', {
@@ -400,6 +417,64 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(speed).toHaveText(speedText(locale))
     for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`)).toHaveText(resourceText(locale, sample))
     await review(page, inspector, info, locale + '-' + theme + '-official')
+    const cpu = inspector.locator('.resource').filter({ has: page.locator('#resource-cpu') })
+    const meter = cpu.getByRole('meter')
+    await expect(meter).toHaveAccessibleName(catalog['fit.cpu'] + ' ' + catalog['fit.capacityBelow'])
+    const normal = page.viewportSize()!
+    for (const mode of ['full', 'over'] as const) {
+      await engine(page, mode)
+      const capacity = mode === 'full' ? catalog['fit.capacityFull'] : catalog['fit.capacityOver']
+      const pair = t(locale, 'fit.meter', { used: mode === 'full' ? '130' : '131', total: '130',
+        unit: officialName(hull.attributeInfo![48]!.unit!.displayName, locale)! })
+      await expect(meter).toHaveAccessibleName(catalog['fit.cpu'] + ' ' + capacity)
+      await expect(meter).toHaveAttribute('aria-valuetext', pair)
+      await expect(cpu.locator('output')).toHaveText(pair)
+      await expect(cpu).toHaveAttribute('data-capacity', mode)
+      await expect(meter).toHaveCSS('height', '4px')
+      const colors = await cpu.evaluate(row => {
+        const style = getComputedStyle(row)
+        return { text: style.color, fill: style.getPropertyValue('--fill'), danger: style.getPropertyValue('--danger'),
+          accent: style.getPropertyValue('--accent'), meter: getComputedStyle(row.querySelector('meter')!).accentColor }
+      })
+      expect(colors.fill.trim()).toBe((mode === 'over' ? colors.danger : colors.accent).trim())
+      if (mode === 'over') {
+        await expect(cpu).toHaveClass(/\bover\b/)
+        expect(colors.meter).toBe(colors.text)
+      } else await expect(cpu).not.toHaveClass(/\bover\b/)
+      await expect(inspector.locator('.resource.over #resource-pg')).toContainText(catalog['fit.capacityOver'])
+      await expect(inspector.locator('[data-stat="calibration.used"]')).toHaveText(t(locale, 'fit.meter', { used: '1', total: '0', unit: '' }))
+      await expect(inspector.locator('#resources meter')).toHaveCount(2)
+      await expect(inspector.locator('#ship-stats .notice')).toContainText('presentation diagnostic')
+      await expect(summary.locator('span')).toHaveText([catalog['fit.legalityUnknown'], catalog['fit.completenessUnknown']])
+      await expect(source.locator('span')).toHaveText([catalog['inspector.localFixture'],
+        t(locale, 'fit.engineVersion', { version: 'presentation-' + mode }), t(locale, 'fit.dataBuild', { build: '0' })])
+      const before = await state(page)
+      await page.locator('#ship').focus()
+      for (const width of [normal.width, 800]) {
+        await page.setViewportSize({ ...normal, width })
+        await expect(source).toBeVisible()
+        await noOverflow(page.locator('footer.status'))
+        await noOverflow(inspector)
+        await info.attach('resources-' + mode + '-' + width, {
+          body: await inspector.locator('#resources').screenshot(), contentType: 'image/png',
+        })
+      }
+      await setLocale(page, alternate)
+      await expect(summary.locator('span')).toHaveText([catalogs[alternate]['fit.legalityUnknown'], catalogs[alternate]['fit.completenessUnknown']])
+      await expect(source).toContainText(t(alternate, 'fit.dataBuild', { build: '0' }))
+      await expect(page.locator('#ship')).toBeFocused()
+      await setLocale(page, locale)
+      await page.setViewportSize(normal)
+      expect(await state(page)).toBe(before)
+    }
+    await engine(page, 'pending')
+    await expect(source).toHaveText(catalog['inspector.calculating'])
+    await expect(inspector.locator('#resources')).toBeEmpty()
+    await expect(summary).toHaveCount(0)
+    await engine(page, 'received')
+    await page.evaluate(() => (window as unknown as { releaseInspector: () => void }).releaseInspector())
+    await expect(meter).toHaveAccessibleName(catalog['fit.cpu'] + ' ' + catalog['fit.capacityBelow'])
+    await expect(source).toHaveText(catalog['inspector.localFixture'])
     // A missing selected entry must fall back only to the declared English name.
     await page.evaluate(async () => {
       const path = '/src/lib/workbench/store.svelte.ts'
@@ -562,8 +637,12 @@ test('official units: late hull and client metadata never label a different draf
   let draftId = 587
   const expectResources = async (available: boolean, name = available ? officialName(hull.names, 'ru', hull.englishName)!
     : t('ru', 'catalog.itemUnavailable', { typeId: draftId }), english = available ? hull.englishName : '') => {
-    for (const sample of resourceSamples) await expect(page.locator(`[data-stat="${sample.key}.used"]`))
-      .toHaveText(available ? resourceText('ru', sample) : unavailable)
+    for (const sample of resourceSamples) {
+      const row = page.locator('.resource').filter({ has: page.locator('#resource-' + sample.key) })
+      await expect(row.locator('output')).toHaveText(available ? resourceText('ru', sample) : unavailable)
+      await expect(row).toHaveAttribute('data-capacity', available ? 'below' : 'unknown')
+      await expect(row.locator('meter')).toHaveCount(available ? 1 : 0)
+    }
     await shipNames(page, 'ru', name, english)
   }
   await speedMetadata(page, hull)

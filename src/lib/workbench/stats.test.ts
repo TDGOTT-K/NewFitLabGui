@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { stat, resources, defenses, shipStats, maximumSpeedUnit, resourceUnit } from './stats'
-import type { FitResult } from '../engine/types'
+import { stat, resources, defenses, shipStats, maximumSpeedUnit, resourceUnit, resourceReading } from './stats'
+import type { FitResult, FitStatInfo } from '../engine/types'
 import type { CatalogItem } from '../catalog/types'
 import type { HostNames } from '../catalog/metadata'
 import { officialName } from '../catalog/localization'
@@ -64,6 +64,36 @@ describe('Host display stats', () => {
     expect(stat({ ...computed, unsupported: ['speed.max'] }, 'speed.max')).toBeUndefined()
     expect(stat({ ...computed, unsupported: ['speed'] }, 'speed.max')).toBeUndefined()
     for (const value of [NaN, Infinity, -Infinity]) expect(stat({ ...computed, stats: { 'speed.max': value } }, 'speed.max')).toBeUndefined()
+  })
+})
+
+describe('synthetic resource presentation (no fitting verdict)', () => {
+  const label = (names: HostNames | undefined) => officialName(names, 'en')
+  const cpu: FitStatInfo = { scale: 'tf', unitId: 106, unit: { displayName: { en: 'output' } },
+    provenance: { traits: [], sourceAttributes: [] } }
+  const pair: FitResult = { items: {}, issues: [], stats: { 'cpu.used': 12, 'cpu.total': 10 } }
+  it('compares output quantities, not translated labels or a hull base value', () => {
+    const read = (total: FitStatInfo) => resourceReading({ ...pair,
+      statInfo: { 'cpu.used': cpu, 'cpu.total': total } }, 'cpu', label, 'hull')
+    expect(read(cpu)).toMatchObject({ unit: 'output', state: 'over' })
+    for (const mismatch of [{ ...cpu, scale: 'MW' as const }, { ...cpu, unitId: 107 }]) {
+      expect(read(mismatch)).toMatchObject({ used: 12, total: 10, unit: undefined, state: 'unknown' })
+    }
+    expect(resourceReading(pair, 'cpu', label)).toMatchObject({ used: 12, total: 10, state: 'unknown' })
+    expect(resourceReading(pair, 'cpu', label, '')).toMatchObject({ unit: '', state: 'over' })
+    expect(resourceReading({ ...pair, statInfo: { 'cpu.used': cpu } }, 'cpu', label).state).toBe('unknown')
+  })
+  it('keeps each supported amount even when no comparison is possible', () => {
+    const read = (used: number, total: number, unsupported: string[] = []) =>
+      resourceReading({ ...pair, stats: { 'pg.used': used, 'pg.total': total }, unsupported }, 'pg', label, 'MW')
+    expect(read(0, 1)).toMatchObject({ state: 'below', used: 0 })
+    expect(read(1, 1).state).toBe('full')
+    expect(read(1.001, 1).state).toBe('over')
+    for (const total of [0, -1]) expect(read(1, total)).toMatchObject({ state: 'unknown', used: 1, total })
+    expect(read(0, Infinity)).toMatchObject({ state: 'unknown', used: 0, total: undefined })
+    expect(read(NaN, 1)).toMatchObject({ state: 'unknown', used: undefined, total: 1 })
+    expect(read(1, 1, ['pg.used'])).toMatchObject({ state: 'unknown', used: undefined, total: 1 })
+    expect(read(1, 1, ['pg'])).toMatchObject({ state: 'unknown', used: undefined, total: undefined })
   })
 })
 

@@ -22,7 +22,7 @@ async function setup(page: Page) {
     }
     workbench.engineClient = { evaluateFit: async (input: FitInput) => {
       control.previewCalls.push(structuredClone(input))
-      return { items: {}, stats: { 'dps.total': input.modules.length ? 222 : 111, 'hp.shield': 0,
+      return { engineVersion: input.modules.length ? 'candidate-only' : 'committed-only', items: {}, stats: { 'dps.total': input.modules.length ? 222 : 111, 'hp.shield': 0,
         'calibration.used': input.modules.length ? 40 : 0, 'calibration.total': 100 }, issues: [] }
     } }
   })
@@ -45,6 +45,8 @@ test('quiet equipment preview: hover/focus displays detached values and restores
   test.skip(info.project.name !== 'new', 'New GUI behavior regression only')
   await setup(page)
   const item = page.locator('#tree [data-id="42"]'), output = page.locator('[data-stat="dps.total"]')
+  const source = page.locator('footer.status .source')
+  await expect(source).toContainText('committed-only')
   const before = await draft(page)
   // Keep the original output/scenario nodes, handlers and scrollable container.
   await output.evaluate(el => { (window as unknown as { previewOutput: Element }).previewOutput = el })
@@ -52,6 +54,8 @@ test('quiet equipment preview: hover/focus displays detached values and restores
   await expect(output).toContainText('111 HP/s → 222 HP/s')
   // Old app.js:798 shows only the old used amount before the complete new meter.
   await expect(page.locator('[data-stat="calibration.used"]')).toContainText('0 → 40 / 100')
+  await expect(source).toContainText('committed-only')
+  await expect(source).not.toContainText('candidate-only')
   await expect(page.locator('[data-stat="hp.shield"]')).toHaveText('0')
   await expect(page.locator('.fit-install-preview')).toBeVisible()
   await expect(page.locator('.fit-install-preview b')).toContainText('高槽 1 · 空槽 → 合成预览装备')
@@ -59,6 +63,7 @@ test('quiet equipment preview: hover/focus displays detached values and restores
   await page.locator('#search').hover()
   await expect(output).toHaveText('111 HP/s')
   await expect(page.locator('[data-stat="calibration.used"]')).toHaveAttribute('data-value', '0')
+  await expect(source).toContainText('committed-only')
   await expect(page.locator('.fit-install-preview')).toHaveCount(0)
   await item.focus()
   await expect(output).toContainText('111 HP/s → 222 HP/s')
