@@ -37,7 +37,7 @@ describe('published Host catalog adapter', () => {
     const result = await client.search({ query: ' 200mm ', mode: 'prefix' })
     expect(api.searchCatalog).toHaveBeenCalledWith({ query: '200mm', prefix: true, limit: 500, offset: 0 })
     expect(result).toEqual({ source: 'engine', total: 1, items: [{ typeId: gun.typeId, name: gun.name, englishName: gun.name,
-      groupId: 55, path: ['Category 7', 'Projectile Weapon'] }] })
+      groupId: 55, categoryId: 7, path: ['Category 7', 'Projectile Weapon'] }] })
     expect(await client.type(gun.typeId)).toEqual({ status: 'available', value: result.items[0] })
     expect(await client.rack(gun.typeId)).toEqual({ status: 'available', value: 'high' })
     expect(await client.requirements(gun.typeId)).toEqual({ status: 'available', value: [{ typeId: 3300, level: 1 }] })
