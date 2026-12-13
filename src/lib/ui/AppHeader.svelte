@@ -6,6 +6,7 @@
   import { route, type Route } from '../router.svelte'
   import { workbench } from '../workbench/store.svelte'
   import { theme } from '../theme.svelte'
+  import RecentDownloads from './RecentDownloads.svelte'
   import WindowControls from './WindowControls.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
   import AboutDialog from './AboutDialog.svelte'
@@ -55,9 +56,7 @@
     {/each}
   </nav>
   <nav class="main-navigation utility-navigation" aria-label={t('header.utilities')}>
-    <button class="download-entry" type="button" aria-label={t('header.downloadCenter')} title={t('header.downloadCenter')}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
-    </button>
+    <RecentDownloads />
     <!-- A modal is not navigation: keep the fallback URL on the current page, including unsaved characters. -->
     <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openSettings() }}>{t('header.settings')}</a>
     <a href="#{route.current}" aria-haspopup="dialog" onclick={event => { event.preventDefault(); void openAbout(event.currentTarget) }}>{t('header.about')}</a>
@@ -164,8 +163,6 @@
   .main-navigation a:focus-visible { outline: 1px solid var(--accent); outline-offset: 5px; }
 
   .utility-navigation { margin: 0 12px 0 auto; flex-shrink: 0; }
-  .download-entry { display: block; height: 34px; padding: 7px; border-color: transparent; line-height: 0; }
-  .download-entry svg { width: 20px; height: 20px; }
   .utility-navigation a { font-size: 12px; padding: 0 12px; }
 
   .head-actions { display: flex; align-items: center; gap: 6px; }

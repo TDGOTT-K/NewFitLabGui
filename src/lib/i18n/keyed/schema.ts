@@ -384,6 +384,31 @@ export interface MessageParams {
   'header.dark': Record<string, never>
   'header.download': Record<string, never>
   'header.downloadCenter': Record<string, never>
+  'header.downloads.active': { count: string | number }
+  'header.downloads.available': Record<string, never>
+  'header.downloads.blocked': Record<string, never>
+  'header.downloads.cancelled': Record<string, never>
+  'header.downloads.checking': Record<string, never>
+  'header.downloads.completed': Record<string, never>
+  'header.downloads.downloaded': Record<string, never>
+  'header.downloads.downloading': Record<string, never>
+  'header.downloads.empty': Record<string, never>
+  'header.downloads.error': Record<string, never>
+  'header.downloads.handed': Record<string, never>
+  'header.downloads.heading': Record<string, never>
+  'header.downloads.installing': Record<string, never>
+  'header.downloads.interrupted': Record<string, never>
+  'header.downloads.kilobytes': { size: string | number }
+  'header.downloads.loadError': Record<string, never>
+  'header.downloads.loading': Record<string, never>
+  'header.downloads.megabytes': { size: string | number }
+  'header.downloads.notes': Record<string, never>
+  'header.downloads.paused': Record<string, never>
+  'header.downloads.preparing': Record<string, never>
+  'header.downloads.recent': Record<string, never>
+  'header.downloads.subtitle': Record<string, never>
+  'header.downloads.unavailable': Record<string, never>
+  'header.downloads.unknownSize': Record<string, never>
   'header.light': Record<string, never>
   'header.navigation': Record<string, never>
   'header.settings': Record<string, never>
