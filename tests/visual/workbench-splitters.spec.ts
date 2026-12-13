@@ -61,10 +61,40 @@ async function drag(page: Page, handle: Locator, delta: number) {
   await page.mouse.move(box.x + 4.5, box.y + 50)
   await page.mouse.down()
   await page.mouse.move(box.x + 4.5 + delta, box.y + 50, { steps: 3 })
-  await expect(handle).toBeFocused()
+  await expect(handle).toHaveAttribute('tabindex', '0')
   await expect(page.locator('body')).toHaveCSS('user-select', 'none')
   expect(await handle.evaluate(el => getComputedStyle(el, '::before').boxShadow)).toContain('5px')
 }
+
+test('drag preserves unfinished title and tag edits until confirmed or cancelled', async ({ page }) => {
+  const { left, right } = await open(page)
+  const before = await draft(page)
+  await page.locator('#rename-fit').click()
+  const name = page.locator('.fit-name-input')
+  await name.fill('Unconfirmed')
+  await drag(page, left, 20)
+  await page.mouse.up()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Unconfirmed')
+  expect(await draft(page)).toBe(before)
+  await name.press('Escape')
+
+  const tags = page.locator('#editor-page #fit-tags')
+  await tags.locator('.add-fit-tag').click()
+  const tag = tags.locator('.fit-tag-input')
+  await tag.fill('Keep')
+  await tag.press('Enter')
+  await tags.locator('button.fit-tag').click()
+  await tag.fill('')
+  const tagged = await draft(page)
+  await drag(page, right, -15)
+  await page.mouse.up()
+  await expect(tag).toBeFocused()
+  await expect(tag).toHaveValue('')
+  expect(await draft(page)).toBe(tagged)
+  await tag.press('Escape')
+  await expect(tags.locator('button.fit-tag')).toHaveText('Keep')
+})
 
 for (const theme of ['dark', 'light'] as const) {
   test(`both fitting splitters resize without editing the draft in ${theme}`, async ({ page }) => {
@@ -84,6 +114,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.mouse.up()
     await expect(right).toHaveAttribute('aria-valuemax', String(total - 300 - 340))
     await left.press('Shift+ArrowLeft')
+    await expect(left).toBeFocused()
     await sizes(page, 310, 260)
     await right.evaluate(handle => handle.addEventListener('pointerdown', event => {
       handle.dataset.testPointer = String((event as PointerEvent).pointerId)

@@ -87,7 +87,7 @@ export class WorkbenchColumns {
     if (!this.widths || this.drag || event.button !== 0 || !event.isPrimary) return
     const handle = event.currentTarget
     event.preventDefault()
-    handle.focus({ preventScroll: true })
+    // Capturing the pointer must not blur an unfinished title or tag edit.
     handle.setPointerCapture(event.pointerId)
     this.drag = { side, handle, id: event.pointerId, x: event.clientX, width: this.widths[side] }
   }
