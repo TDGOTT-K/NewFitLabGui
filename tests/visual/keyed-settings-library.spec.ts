@@ -179,8 +179,8 @@ async function realDevHullNames(page: Page, locale: Language) {
   for (const id of [670,22448,91174]) expect(seen.some(item => item.englishName === hullCatalog.find(hull => hull.id === id)!.en && item.mapped)).toBe(false)
   const calls = await page.evaluate(() => window.libraryNameProbe.calls)
   const search = page.locator('#library-search')
-  for (const alias of [...Object.values(hullNames[582]!),officialName(hullNames[582],'zh-TW')!]) {
-    await search.fill(alias)
+  for (const query of ['582', '<b>$& 矮脚鸡级', ...Object.values(hullNames[582]!),officialName(hullNames[582],'zh-TW')!]) {
+    await search.fill(query)
     await expect(page.locator('.library-row')).toHaveCount(1)
     await expect(page.locator('[data-fit-id="hull-projection-582"]')).toBeVisible()
   }
@@ -377,12 +377,21 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
     await expect(page.locator('.library-fit-identity')).toContainText(t(locale, 'catalog.loading'))
     await review(page, info, 'loading')
     await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(t(alternate, 'catalog.loading')) })
+    await search.fill('587')
+    await expect(page.locator('.library-row')).toHaveCount(0)
     await page.evaluate(() => { (window as unknown as { releaseLibrary: () => void }).releaseLibrary() })
     await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, locale)!)
+    await search.press('Escape')
     await stable(async () => { await expect(page.locator('.library-fit-identity')).toContainText(officialName(official.items[0]!.type.names, alternate)!) })
     // Search the actual displayed official name, without remote query expansion.
     // Restore the complete baseline before continuing the existing capture matrix.
     const beforeSearch = await retained(page)
+    await search.fill('个人存档 参考')
+    await expect(page.locator('.library-row')).toHaveCount(0)
+    for (const query of ['58', '装配 Rifter 参考', '参考 固定视觉']) {
+      await search.fill(query)
+      await expect(page.locator('.library-row')).toHaveCount(1)
+    }
     const displayedTraditional = officialName(official.items[0]!.type.names, 'zh-TW')!
     expect(displayedTraditional).not.toBe(official.items[0]!.type.names.zh)
     await setLocale(page, 'zh-TW')

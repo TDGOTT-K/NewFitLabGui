@@ -18,18 +18,21 @@ test('fixed fitting, unavailable valuation and import boundary', async ({ page }
   await expect(dialog).not.toBeVisible()
 })
 
-test('searches fitting, hull aliases, tags and notes and recovers from empty results', async ({ page }) => {
+test('searches fitting text, hull IDs, aliases and literal phrases and recovers from empty results', async ({ page }) => {
   const search = page.getByRole('textbox', { name: '搜索装配库', exact: true })
-  for (const query of ['参考装配', '裂谷级', ' RIFTER ', '参考', '不含个人存档']) {
+  for (const query of ['参考装配', '裂谷级', ' RIFTER ', '参考', '不含个人存档', ' 587 ', '58', '参考 固定视觉']) {
     await search.fill(query)
     await expect(page.locator('.library-row')).toHaveCount(1)
   }
-  await search.fill('no match')
-  await expect(page.locator('#library-count')).toHaveText('0 / 1 份装配')
-  await expect(page.locator('.library-empty')).toHaveText('此分类下没有匹配装配，可调整分类或搜索条件。')
-  await expect(page.locator('.library-row')).toHaveCount(0)
+  for (const query of ['no match', '588', '个人存档 参考']) {
+    await search.fill(query)
+    await expect(page.locator('#library-count')).toHaveText('0 / 1 份装配')
+    await expect(page.locator('.library-empty')).toHaveText('此分类下没有匹配装配，可调整分类或搜索条件。')
+    await expect(page.locator('.library-row')).toHaveCount(0)
+  }
   await search.press('Escape')
   await expect(search).toHaveValue('')
+  await expect(page.locator('#library-count')).toHaveText('1 / 1 份装配')
   await expect(page.locator('.library-row')).toHaveCount(1)
 })
 
