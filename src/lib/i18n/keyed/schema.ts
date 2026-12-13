@@ -420,6 +420,37 @@ export interface MessageParams {
   'inspector.shipLabel': Record<string, never>
   'inspector.showInfo': Record<string, never>
   'inspector.statsUnavailable': Record<string, never>
+  'inspector.summary.activeShieldRepair': Record<string, never>
+  'inspector.summary.armorRepair': Record<string, never>
+  'inspector.summary.controlRange': Record<string, never>
+  'inspector.summary.dash': Record<string, never>
+  'inspector.summary.defense': Record<string, never>
+  'inspector.summary.dps': Record<string, never>
+  'inspector.summary.dpsIncludingReloads': Record<string, never>
+  'inspector.summary.droneDps': Record<string, never>
+  'inspector.summary.drones': Record<string, never>
+  'inspector.summary.gravityStrength': Record<string, never>
+  'inspector.summary.hullRepair': Record<string, never>
+  'inspector.summary.inertiaModifier': Record<string, never>
+  'inspector.summary.ladarSensorStrength': Record<string, never>
+  'inspector.summary.lock': Record<string, never>
+  'inspector.summary.magnetometricSensorStrength': Record<string, never>
+  'inspector.summary.mass': Record<string, never>
+  'inspector.summary.maximumControlled': Record<string, never>
+  'inspector.summary.maximumLockedTargets': Record<string, never>
+  'inspector.summary.missing': Record<string, never>
+  'inspector.summary.mobility': Record<string, never>
+  'inspector.summary.offense': Record<string, never>
+  'inspector.summary.passiveShieldRechargePeak': Record<string, never>
+  'inspector.summary.radarSensorStrength': Record<string, never>
+  'inspector.summary.reloadMissing': Record<string, never>
+  'inspector.summary.sensorSystems': Record<string, never>
+  'inspector.summary.skillsAndEquipmentApplied': Record<string, never>
+  'inspector.summary.totalHp': Record<string, never>
+  'inspector.summary.volleyDamageDph': Record<string, never>
+  'inspector.summary.volleyMissing': Record<string, never>
+  'inspector.summary.warpSpeed': Record<string, never>
+  'inspector.summary.weaponDps': Record<string, never>
   'inspector.unavailable': Record<string, never>
   'inspector.unloadAmmo': Record<string, never>
   'itemInfo.attributesUnavailable': Record<string, never>

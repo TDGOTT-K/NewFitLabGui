@@ -22,7 +22,10 @@ async function setup(page: Page) {
     }
     workbench.engineClient = { evaluateFit: async (input: FitInput) => {
       control.previewCalls.push(structuredClone(input))
-      return { items: {}, stats: { 'dps.total': input.modules.length ? 222 : 111, 'hp.shield': 0,
+      const installed = input.modules.length > 0
+      return { items: { ship: { 70: installed ? 0.875 : 1, 210: installed ? 9 : 0 } },
+        stats: { 'dps.total': input.modules.length ? 222 : 111, 'hp.shield': 0,
+        'resist.shield.em': installed ? 0.25 : 0, 'drone.bay_m3': installed ? 10 : 0,
         'calibration.used': input.modules.length ? 40 : 0, 'calibration.total': 100 }, issues: [] }
     } }
   })
@@ -60,10 +63,23 @@ test('quiet equipment preview: hover/focus displays detached values and restores
   await expect(output).toHaveText('111 HP/s')
   await expect(page.locator('[data-stat="calibration.used"]')).toHaveAttribute('data-value', '0')
   await expect(page.locator('.fit-install-preview')).toHaveCount(0)
+  const pane = page.locator('.inspector'), em = pane.locator('[data-stat="resist.shield.em"]')
+  const inertia = pane.locator('[data-ship-attribute="70"]')
+  const groups = pane.locator('.drone-stats, .sensor-stats')
+  const top = await pane.evaluate(el => { el.scrollTop = 420; return el.scrollTop })
+  expect(top).toBeGreaterThan(0)
   await item.focus()
   await expect(output).toContainText('111 HP/s → 222 HP/s')
+  await expect(em).toHaveText('0% → 25%')
+  await expect(inertia).toHaveText('1.00000 → 0.87500')
+  await expect(groups).toHaveCount(2)
+  expect(await pane.evaluate(el => el.scrollTop)).toBe(top)
   await page.locator('#search').focus()
   await expect(output).toHaveText('111 HP/s')
+  await expect(em).toHaveText('0%')
+  await expect(inertia).toHaveText('1.00000')
+  await expect(groups).toHaveCount(0)
+  expect(await pane.evaluate(el => el.scrollTop)).toBe(top)
   expect(await output.evaluate(el => el === (window as unknown as { previewOutput: Element }).previewOutput)).toBe(true)
   expect(await draft(page)).toBe(before)
   await expect(page.locator('#undo')).toBeDisabled()

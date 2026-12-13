@@ -20,20 +20,44 @@ export const channels = [
   { key: 'kinetic', label: { key: 'fit.kinetic', params: {} } satisfies Message },
   { key: 'explosive', label: { key: 'fit.explosive', params: {} } satisfies Message },
 ]
-export const shipStats = [
-  { key: 'cap.capacity', label: { key: 'fit.cap', params: {} } satisfies Message, unit: undefined },
-  { key: 'cap.recharge_s', label: { key: 'fit.recharge', params: {} } satisfies Message, unit: 's' },
-  { key: 'cap.stability', label: { key: 'fit.stability', params: {} } satisfies Message, unit: '' },
+export const readings = {
+  capacity: { key: 'cap.capacity', label: { key: 'fit.cap', params: {} } satisfies Message, unit: undefined },
+  recharge: { key: 'cap.recharge_s', label: { key: 'fit.recharge', params: {} } satisfies Message, unit: 's' },
+  stability: { key: 'cap.stability', label: { key: 'fit.stability', params: {} } satisfies Message, unit: '' },
   // Maximum speed uses the current hull's official attribute37/unit11 metadata.
-  { key: 'speed.max', label: { key: 'fit.speed', params: {} } satisfies Message, unit: undefined },
-  { key: 'align_s', label: { key: 'fit.align', params: {} } satisfies Message, unit: 's' },
-  { key: 'signature', label: { key: 'fit.signature', params: {} } satisfies Message, unit: undefined },
-  { key: 'lock.range', label: { key: 'fit.range', params: {} } satisfies Message, unit: undefined },
-  { key: 'lock.scanres', label: { key: 'fit.scan', params: {} } satisfies Message, unit: undefined },
-  { key: 'drone.bandwidth_total_mbit_s', label: { key: 'fit.bandwidth', params: {} } satisfies Message, unit: undefined },
-  { key: 'drone.bay_m3', label: { key: 'fit.bay', params: {} } satisfies Message, unit: undefined },
-  { key: 'dps.total', label: { key: 'fit.dps', params: {} } satisfies Message, unit: 'HP/s' },
-]
+  speed: { key: 'speed.max', label: { key: 'fit.speed', params: {} } satisfies Message, unit: undefined },
+  align: { key: 'align_s', label: { key: 'fit.align', params: {} } satisfies Message, unit: 's' },
+  signature: { key: 'signature', label: { key: 'fit.signature', params: {} } satisfies Message, unit: undefined },
+  range: { key: 'lock.range', label: { key: 'fit.range', params: {} } satisfies Message, unit: undefined },
+  scan: { key: 'lock.scanres', label: { key: 'fit.scan', params: {} } satisfies Message, unit: undefined },
+  bandwidth: { key: 'drone.bandwidth_total_mbit_s', label: { key: 'fit.bandwidth', params: {} } satisfies Message, unit: undefined },
+  bay: { key: 'drone.bay_m3', label: { key: 'fit.bay', params: {} } satisfies Message, unit: undefined },
+  dps: { key: 'dps.total', label: { key: 'fit.dps', params: {} } satisfies Message, unit: 'HP/s' },
+} as const
+export const shipStats = Object.values(readings)
+
+// nengine-view:66–74 reads these final ship attributes directly. These are
+// neither catalog defaults nor effective limits (e.g. max locked targets).
+export const sensors = [
+  { id: 208, label: 'inspector.summary.radarSensorStrength' },
+  { id: 210, label: 'inspector.summary.magnetometricSensorStrength' },
+  { id: 211, label: 'inspector.summary.gravityStrength' },
+  { id: 209, label: 'inspector.summary.ladarSensorStrength' },
+] as const
+export type ShipAttribute = 4 | 70 | 600 | (typeof sensors)[number]['id']
+
+export function shipAttribute(result: FitResult | null | undefined, id: ShipAttribute): number | undefined {
+  if (!result || result.unsupported?.some(path => path === 'items' || path === 'items.ship'
+    || path === `items.ship.${id}` || path === 'ship' || path === `ship.${id}`)) return undefined
+  const value = result.items.ship?.[id]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+export const shieldPeak = 'shield.recharge_peak_hp_s'
+export function passiveShield(result: FitResult | null | undefined): number | undefined {
+  // Require the Host's whole-output quantity. Never estimate it from HP/recharge time.
+  return result?.statInfo?.[shieldPeak]?.scale === 'HP/s' ? stat(result, shieldPeak) : undefined
+}
 /** fe828641 FitStats.cs reads these final ship attributes directly, without scaling.
  * This is unit identity only: final values ALWAYS come from FitResult.stats.
  * Not an authority for derived/scaled stats (or speed37's Acceleration metadata). */

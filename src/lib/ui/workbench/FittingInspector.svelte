@@ -11,7 +11,11 @@
   import { workbench } from '../../workbench/store.svelte'
   import { formatFitIssue } from '../../workbench/inspector'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, outputStatUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
+  import {
+    resources, defenses, channels, readings, sensors, shipAttribute, type ShipAttribute,
+    shieldPeak, passiveShield, stat, maximumSpeedUnit, resourceUnit, outputStatUnit,
+    directStatAttributes, directStatUnit,
+  } from '../../workbench/stats'
   import type { FitResult } from '../../engine/types'
   import CapacitorPanel from './CapacitorPanel.svelte'
   import ApplicationPanel from './ApplicationPanel.svelte'
@@ -53,18 +57,41 @@
   const status = $derived(!evaluation ? t('inspector.calculating') : evaluation.status === 'received'
     ? t('fit.available') : t('inspector.unavailable'))
   const result = $derived(evaluation?.result)
-  const changed = (key: string) => !!workbench.equipmentPreview.result && stat(previous, key) !== stat(result, key)
+  type Reading = (typeof readings)[keyof typeof readings]
+  const comparing = $derived(!!workbench.equipmentPreview.result)
+  const changed = (key: string) => comparing && stat(previous, key) !== stat(result, key)
   const officialUnit = (names: HostNames | undefined) => language.official(names)
-  const value = (key: string, unit: string | undefined, percent = false, source: FitResult | null | undefined = result) => {
+  const positive = (number: number | undefined) => number !== undefined && number > 0
+  const hasDroneBay = $derived(positive(stat(result, readings.bay.key)))
+  const activeSensors = $derived(sensors.filter(({ id }) => positive(shipAttribute(result, id))))
+  const hasDefense = $derived(defenses.some(layer => stat(result, 'hp.' + layer.key) !== undefined
+    || channels.some(channel => resistance(result, 'resist.' + layer.key + '.' + channel.key) !== undefined)))
+
+  const unitFor = (key: string, fallback?: string) => key === 'speed.max' ? speedUnit
+    : fallback ?? language.official(directStatUnit(officialHull, input.hullTypeId, key))
+  function value(source: FitResult | null | undefined, key: string, fallback?: string) {
     const number = stat(source, key)
     if (number === undefined) return t('fit.unavailable')
-    const percentage = source?.statInfo?.[key] ? source.statInfo[key].scale === 'fraction' : percent
-    const formatted = language.number(number, { maximumFractionDigits: percentage ? 1 : 2, ...(percentage ? { style: 'percent' } : {}) })
-    // Missing display metadata must not erase a real direct-stat number or invent a label.
-    // data-unit distinguishes absent metadata from an explicitly empty official unit.
-    const label = outputStatUnit(source, key, officialUnit, unit)
+    const formatted = language.number(number, { maximumFractionDigits: 2,
+      ...(source?.statInfo?.[key]?.scale === 'fraction' ? { style: 'percent' } : {}) })
+    // Resolve each side of a preview against its own whole-output metadata.
+    const label = outputStatUnit(source, key, officialUnit, unitFor(key, fallback))
     if (label === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
     return t('fit.value', { value: formatted, unit: label })
+  }
+  function resistance(source: FitResult | null | undefined, key: string) {
+    const info = source?.statInfo?.[key]
+    return info && info.scale !== 'fraction' ? undefined : stat(source, key)
+  }
+  const percent = (fraction: number | undefined) => fraction === undefined ? t('inspector.summary.dash')
+    : language.number(fraction, { style: 'percent', maximumFractionDigits: 0 })
+
+  function attributeText(id: ShipAttribute, number: number | undefined) {
+    if (number === undefined) return t('inspector.summary.dash')
+    if (id === 70) return language.number(number, { minimumFractionDigits: 5, maximumFractionDigits: 5 })
+    // The old motion panel formats final mass in tonnes. Keep data-value in kg.
+    const formatted = language.number(id === 4 ? number / 1000 : number, { maximumFractionDigits: 2 })
+    return id === 4 || id === 600 ? t('fit.value', { value: formatted, unit: id === 4 ? 't' : 'AU/s' }) : formatted
   }
   const meterValue = (source: FitResult | null | undefined, key: string, unit: string | undefined) => {
     const used = stat(source, key + '.used'), total = stat(source, key + '.total')
@@ -79,6 +106,31 @@
       : language.number(used, { maximumFractionDigits: 2 })
   }
   $effect(() => { workbench.computation.inputVersion; imageFailed = false })
+
+  // Pending removes current values, which can clamp the inspector to the top.
+  // Restore only that clamp, never a subsequent user scroll or a different fit.
+  let lastOwner: typeof workbench.viewOwner | undefined
+  let resumeScroll: (() => void) | undefined
+  $effect.pre(() => {
+    const owner = workbench.viewOwner, current = evaluation
+    if (owner !== lastOwner) resumeScroll = undefined
+    if (!current) {
+      const pane = shipElement?.closest<HTMLElement>('.inspector')
+      if (owner === lastOwner && pane?.scrollTop && !resumeScroll) {
+        const top = pane.scrollTop
+        resumeScroll = () => {
+          if (pane.scrollTop !== Math.min(top, pane.scrollHeight - pane.clientHeight)) return
+          void tick().then(() => {
+            if (pane.isConnected && owner === workbench.viewOwner && evaluation?.status === 'received') pane.scrollTop = top
+          })
+        }
+      }
+      return
+    }
+    if (current.status === 'received') resumeScroll?.()
+    resumeScroll = undefined
+    lastOwner = owner
+  })
 
   function explain(message: Message) {
     origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -117,8 +169,68 @@
   }
 </script>
 
-{#snippet previewValue(key: string, unit: string | undefined, percent = false)}
-  {#if changed(key)}<small class="preview-old">{value(key, unit, percent, previous)}{' → '}</small>{/if}{value(key, unit, percent)}
+{#snippet statOutput(key: string, label: string, fallback?: string)}
+  {@const unit = outputStatUnit(result, key, officialUnit, unitFor(key, fallback))}
+  <output data-stat={key} data-value={stat(result, key)} data-unit={unit} aria-label={label}>
+    {#if changed(key)}<small class="preview-old">{value(previous, key, fallback)}{' → '}</small>{/if}{value(result, key, fallback)}
+  </output>
+{/snippet}
+
+{#snippet statRow(entry: Reading)}
+  <div class="stat-row" class:preview-changed={changed(entry.key)}>
+    <span>{renderMessage(entry.label)}</span>
+    {@render statOutput(entry.key, renderMessage(entry.label), entry.unit)}
+  </div>
+{/snippet}
+
+{#snippet heading(label: string, entry: Reading)}
+  <div class="panel-title">
+    <span>{label}</span>
+    <div class="section-summary" class:preview-changed={changed(entry.key)}>
+      {#if entry === readings.bandwidth}<span title={t('inspector.summary.missing')}>{t('inspector.summary.dash')} / </span>{/if}{@render statOutput(entry.key, renderMessage(entry.label), entry.unit)}
+    </div>
+  </div>
+{/snippet}
+
+{#snippet attributeRow(label: string, id: ShipAttribute)}
+  {@const current = shipAttribute(result, id)}
+  {@const baseline = shipAttribute(previous, id)}
+  {@const different = comparing && current !== baseline}
+  <div class="stat-row" class:preview-changed={different}>
+    <span>{label}</span>
+    <output data-ship-attribute={id} data-value={current}>
+      {#if different}<small class="preview-old">{attributeText(id, baseline)}{' → '}</small>{/if}{attributeText(id, current)}
+    </output>
+  </div>
+{/snippet}
+
+{#snippet missingRow(label: string, reason = t('inspector.summary.missing'))}
+  <div class="stat-row" title={reason}><span>{label}</span><b>{t('inspector.summary.dash')}</b></div>
+{/snippet}
+
+{#snippet damageBars(layer?: string)}
+  <div class="damage-bars">
+    {#each channels as channel}
+      {@const key = layer ? 'resist.' + layer + '.' + channel.key : undefined}
+      {@const current = key ? resistance(result, key) : undefined}
+      {@const baseline = key ? resistance(previous, key) : undefined}
+      {@const different = comparing && current !== baseline}
+      <div class="damage-cell" class:preview-changed={different} title={current === undefined ? t('inspector.summary.missing') : undefined}>
+        <span class="damage-label">{renderMessage(channel.label)}</span>
+        <div class={'mini-bar damage-' + channel.key}>
+          {#if current !== undefined}
+            <i style:width={Math.min(100, Math.max(0, current * 100)) + '%'}></i>
+          {/if}
+          <output data-stat={layer ? key : undefined} data-value={current} aria-label={renderMessage(channel.label)}>
+            {#if different}<small class="preview-old">{percent(baseline)}{' → '}</small>{/if}{percent(current)}
+          </output>
+        </div>
+        {#if !layer}
+          <span class="damage-component"><b>{t('inspector.summary.dash')}</b><small>{t('inspector.summary.dps')}</small></span>
+        {/if}
+      </div>
+    {/each}
+  </div>
 {/snippet}
 
 <svelte:window onpointerdown={event => {
@@ -177,23 +289,98 @@
 <div id="ship-stats" class:live={!!desktopHost()}>
   {#if desktopHost() && evaluation?.status === 'received'}<CapacitorPanel />{/if}
   {#if evaluation?.status === 'received'}
-    {#each defenses as defense}
-      {@const hitpoints = 'hp.' + defense.key}
-      {@const hitpointUnit = outputStatUnit(result, hitpoints, officialUnit, language.official(directStatUnit(officialHull, input.hullTypeId, hitpoints)))}
-      <section class="stat-block defense"><div class="stat-line" class:preview-changed={changed(hitpoints)}><span>{renderMessage(defense.label)}</span>
-        <output data-stat={hitpoints} data-value={stat(result, hitpoints)} data-unit={hitpointUnit}>{@render previewValue(hitpoints, hitpointUnit)}</output></div>
-        <div class="resists">{#each channels as channel}
-          {@const resistance = `resist.${defense.key}.${channel.key}`}
-          <span class:preview-changed={changed(resistance)}>{renderMessage(channel.label)}<output data-stat={resistance}>{@render previewValue(resistance, '', true)}</output></span>
-        {/each}</div>
-      </section>
-    {/each}
-    <section class="stat-block">
-      {#each shipStats as entry}
-        {@const unit = outputStatUnit(result, entry.key, officialUnit, entry.key === 'speed.max' ? speedUnit : entry.unit ?? language.official(directStatUnit(officialHull, input.hullTypeId, entry.key)))}
-        <div class="stat-line" class:preview-changed={changed(entry.key)}><span>{renderMessage(entry.label)}</span>
-          <output data-stat={entry.key} data-value={stat(result, entry.key)} data-unit={unit}>{@render previewValue(entry.key, unit)}</output></div>{/each}
+    {@const peak = passiveShield(result)}
+    {@const oldPeak = passiveShield(previous)}
+    <div class="stat-block">
+      {@render statRow(readings.capacity)}
+      {@render statRow(readings.recharge)}
+      {@render statRow(readings.stability)}
+      {#if !hasDroneBay}
+        <!-- Keep the basic capacity readings (including real zeros) without
+             presenting a drone control group for a missing or empty bay. -->
+        {@render statRow(readings.bandwidth)}
+        {@render statRow(readings.bay)}
+      {/if}
+    </div>
+
+    <!-- fit-eval-v1 supplies a basic total, not selected contributions or a
+         scenario target. A selected module's application is never a subtotal. -->
+    <section aria-label={t('inspector.summary.offense')} class="offense">
+      <div class="panel-title">
+        <span>{t('inspector.summary.offense')}</span>
+        <span class="attack-total" class:preview-changed={changed(readings.dps.key)}>
+          {@render statOutput(readings.dps.key, renderMessage(readings.dps.label), readings.dps.unit)}
+        </span>
+      </div>
+      <div class="stat-block">
+        {@render missingRow(t('inspector.summary.weaponDps'))}
+        {@render missingRow(t('inspector.summary.droneDps'))}
+        {@render missingRow(t('inspector.summary.dpsIncludingReloads'), t('inspector.summary.reloadMissing'))}
+        {@render missingRow(t('inspector.summary.volleyDamageDph'), t('inspector.summary.volleyMissing'))}
+        {@render damageBars()}
+      </div>
     </section>
+
+    <section aria-label={t('inspector.summary.defense')} class="defense">
+      <div class="panel-title"><span>{t('inspector.summary.defense')}</span></div>
+      <div class="stat-block">
+        {#if hasDefense}<div class="profile-note">{t('inspector.summary.skillsAndEquipmentApplied')}</div>{/if}
+        {#each defenses as defense}
+          {@const hitpoints = 'hp.' + defense.key}
+          <div class="defense-layer">
+            <div class="stat-row" class:preview-changed={changed(hitpoints)}>
+              <span>{renderMessage(defense.label)}</span>
+              {@render statOutput(hitpoints, renderMessage(defense.label))}
+            </div>
+            {@render damageBars(defense.key)}
+          </div>
+        {/each}
+        {@render missingRow(t('inspector.summary.totalHp'))}
+        {@render missingRow(t('inspector.summary.activeShieldRepair'))}
+        {@render missingRow(t('inspector.summary.armorRepair'))}
+        {@render missingRow(t('inspector.summary.hullRepair'))}
+        <div class="stat-row" class:preview-changed={comparing && peak !== oldPeak}>
+          <span>{t('inspector.summary.passiveShieldRechargePeak')}</span>
+          <output data-stat={shieldPeak} data-value={peak} title={peak === undefined ? t('inspector.summary.missing') : undefined}>
+            {#if comparing && peak !== oldPeak}<small class="preview-old">{oldPeak === undefined ? t('inspector.summary.dash') : value(previous, shieldPeak)}{' → '}</small>{/if}{peak === undefined ? t('inspector.summary.dash') : value(result, shieldPeak)}
+          </output>
+        </div>
+      </div>
+    </section>
+
+    {@render heading(t('inspector.summary.mobility'), readings.speed)}
+    <div class="stat-block">
+      {@render attributeRow(t('inspector.summary.mass'), 4)}
+      {@render attributeRow(t('inspector.summary.inertiaModifier'), 70)}
+      {@render statRow(readings.align)}
+      {@render attributeRow(t('inspector.summary.warpSpeed'), 600)}
+      {@render statRow(readings.signature)}
+    </div>
+    {@render heading(t('inspector.summary.lock'), readings.range)}
+    <div class="stat-block">
+      {@render missingRow(t('inspector.summary.maximumLockedTargets'))}
+      {@render statRow(readings.scan)}
+    </div>
+    {#if hasDroneBay}
+      <section class="drone-stats" aria-label={t('inspector.summary.drones')}>
+        {@render heading(t('inspector.summary.drones'), readings.bandwidth)}
+        <div class="stat-block">
+          {@render missingRow(t('inspector.summary.controlRange'))}
+          {@render missingRow(t('inspector.summary.maximumControlled'))}
+          {@render statRow(readings.bay)}
+        </div>
+      </section>
+    {/if}
+    {#if activeSensors.length}
+      <section class="sensor-stats" aria-label={t('inspector.summary.sensorSystems')}>
+        <div class="panel-title"><span>{t('inspector.summary.sensorSystems')}</span>{#if result?.schemaVersion === 'fit-eval-v1'}<small translate="no">N</small>{/if}</div>
+        <div class="stat-block">
+          {#each activeSensors as sensor (sensor.id)}
+            {@render attributeRow(t(sensor.label), sensor.id)}
+          {/each}
+        </div>
+      </section>
+    {/if}
     {#if desktopHost()}<ApplicationPanel />{/if}
   {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
@@ -241,12 +428,28 @@
   .resource { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin-bottom: 10px; font-size: 11px; }
   .resource output { text-align: right; }
   .resource meter { width: 100%; grid-column: 1 / -1; accent-color: var(--accent); }
-  .stat-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; margin: 7px 0; }
-  .stat-line span { min-width: 0; overflow-wrap: anywhere; }
-  .stat-line output { text-align: right; flex-shrink: 0; }
-  .defense { border-bottom: 1px solid var(--line); }
-  .resists { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 10px; color: var(--muted); gap: 4px; }
-  .resists output { display: block; color: var(--text); overflow-wrap: anywhere; }
+  #ship-stats .panel-title { gap: 10px; overflow-wrap: anywhere; }
+  #ship-stats .panel-title small { min-height: 0; }
+  .section-summary, .attack-total { min-width: 0; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .section-summary { font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--accent); }
+  .attack-total { font-size: 14px; font-weight: 700; }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; gap: 10px; font-size: 11px; }
+  .stat-row > span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+  .stat-row > b, .stat-row > output { flex-shrink: 0; max-width: 65%; overflow-wrap: anywhere; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+  .defense-layer + .defense-layer { border-top: 1px solid var(--line); margin-top: 9px; padding-top: 4px; }
+  .damage-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 8px 0 12px; }
+  .damage-cell { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+  .damage-label { flex: 1; font-size: 10px; color: var(--muted); text-align: center; margin-bottom: 4px; }
+  .mini-bar { position: relative; display: grid; place-items: center; min-height: 23px; border: 1px solid var(--line); background: var(--bg); }
+  .mini-bar i { position: absolute; left: 0; top: 0; bottom: 0; opacity: .55; }
+  .damage-cell:nth-child(1) i { background: var(--damage-em); }
+  .damage-cell:nth-child(2) i { background: var(--damage-thermal); }
+  .damage-cell:nth-child(3) i { background: var(--damage-kinetic); }
+  .damage-cell:nth-child(4) i { background: var(--damage-explosive); }
+  .mini-bar output { position: relative; min-width: 0; text-align: center; font: 11px/1 'Segoe UI', sans-serif; color: var(--text); text-shadow: 0 1px 3px var(--bg); }
+  .damage-component { text-align: center; margin-top: 5px; font-variant-numeric: tabular-nums; line-height: 1.35; }
+  .damage-component b { display: block; font-size: 10px; font-weight: 500; }
+  .damage-component small { display: block; font-size: 9px; color: var(--muted); }
   .notice { font-size: 10px; color: var(--muted); padding: 0 16px 10px; line-height: 1.8; overflow-wrap: anywhere; }
   .stat-block { padding: 8px 16px 12px; }
   .profile-note { color: var(--muted); font-size: 10px; padding: 3px 0 9px; }

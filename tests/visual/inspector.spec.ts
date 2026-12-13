@@ -116,6 +116,70 @@ test('input changes evaluate through EngineClient; stale successes cannot replac
   expect(inputs[1]!.cargo).toEqual([])
 })
 
+// Layout and lifetime checks only. The fixed Host test compares the actual ship
+// attribute paths, resistance fractions and whole-fit output to the stdio reply.
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme} received inspector: native headings, channel bars and conditional final ship readings`, async ({ page }) => {
+    if (theme === 'light') await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
+    await expect(page.locator('#engine-status')).toContainText('计算不可用')
+    const pane = page.locator('.inspector')
+    await expect(pane.locator('.offense, .defense, .sensor-stats')).toHaveCount(0)
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      workbench.engineClient = { evaluateFit: async () => ({
+        items: { ship: { 4: 12500, 70: 0.125, 600: 4, 208: 0, 209: 7, 210: 8, 211: -1 }, 'high:0': { 208: 17 } },
+        stats: { 'dps.total': 0, 'speed.max': 0, 'lock.range': 8000, 'drone.bay_m3': 5, 'drone.bandwidth_total_mbit_s': 0,
+          'hp.shield': 0, 'hp.hull': 300, 'resist.shield.em': 0, 'resist.shield.thermal': 0.375,
+          'resist.shield.kinetic': 1, 'resist.shield.explosive': Infinity, 'shield.recharge_peak_hp_s': 0 },
+        statInfo: { 'shield.recharge_peak_hp_s': { scale: 'HP/s', unit: null, unitId: null,
+          provenance: { traits: [], sourceAttributes: [] } } }, issues: [],
+      }) }
+    })
+    await expect(pane.locator('.attack-total [data-stat="dps.total"]')).toHaveText('0 HP/s')
+    await expect(pane.locator('.offense .stat-row b')).toHaveText(['—', '—', '—', '—'])
+    await expect(pane.locator('.offense .damage-component b')).toHaveText(['—', '—', '—', '—'])
+    await expect(pane.locator('.offense .mini-bar i')).toHaveCount(0)
+    await expect(pane.locator('.defense-layer')).toHaveCount(3)
+    const bars = pane.locator('.defense-layer').first().locator('.damage-bars')
+    await expect(bars.locator('.damage-label')).toHaveText(['电磁', '热能', '动能', '爆炸'])
+    await expect(bars.locator('output')).toHaveText(['0%', '38%', '100%', '—'])
+    await expect(bars).toHaveCSS('column-gap', '5px')
+    await expect(bars.locator('.mini-bar').first()).toHaveCSS('height', '23px')
+    expect(await bars.locator('i').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).style.width)))
+      .toEqual(['0%', '37.5%', '100%'])
+    await expect(pane.locator('[data-stat="shield.recharge_peak_hp_s"]')).toHaveText('0 HP/s')
+    await expect(pane.locator('.section-summary output')).toHaveCount(3)
+    await expect(pane.locator('.section-summary [data-stat="lock.range"]')).toHaveAttribute('data-value', '8000')
+    await expect(pane.locator('[data-ship-attribute="4"]')).toHaveText('12.5 t')
+    await expect(pane.locator('[data-ship-attribute="70"]')).toHaveText('0.12500')
+    await expect(pane.locator('[data-ship-attribute="600"]')).toHaveText('4 AU/s')
+    await expect(pane.locator('.sensor-stats output')).toHaveText(['8', '7'])
+    await expect(pane.locator('.drone-stats [data-stat="drone.bay_m3"]')).toHaveAttribute('data-value', '5')
+
+    const top = await pane.evaluate(el => { el.scrollTop = 650; return el.scrollTop })
+    expect(top).toBeGreaterThan(0)
+    await page.evaluate(async () => {
+      const path = '/src/lib/workbench/store.svelte.ts'
+      const { workbench } = await import(/* @vite-ignore */ path)
+      workbench.engineClient = { evaluateFit: () => new Promise(resolve => {
+        (window as unknown as { releaseSummary: () => void }).releaseSummary = () => resolve({
+          items: { hull: { 208: 100 }, ship: { 209: NaN } },
+          stats: { 'dps.total': 8, 'drone.bay_m3': 10, 'hp.hull': 300, 'shield.recharge_peak_hp_s': 77 },
+          unsupported: ['dps', 'drone'], issues: [],
+        })
+      }) }
+    })
+    await expect(pane.locator('.offense, .defense, .sensor-stats')).toHaveCount(0)
+    await page.evaluate(() => (window as unknown as { releaseSummary: () => void }).releaseSummary())
+    await expect(pane.locator('[data-stat="dps.total"]')).toHaveText('暂不可用')
+    await expect(pane.locator('[data-stat="hp.hull"]')).toHaveText('300')
+    await expect(pane.locator('[data-stat="shield.recharge_peak_hp_s"]')).toHaveText('—')
+    await expect(pane.locator('.sensor-stats, .drone-stats')).toHaveCount(0)
+    await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(top)
+  })
+}
+
 test('renders only supplied stats; synthetic display checks do not substitute for real test:host acceptance', async ({ page }) => {
   await expect(page.locator('#engine-status')).toContainText('计算不可用')
   await page.evaluate(async () => {

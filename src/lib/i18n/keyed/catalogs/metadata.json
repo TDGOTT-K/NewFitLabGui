@@ -9,6 +9,11 @@
     "translations": "Machine-assisted repository-owned copy; native-language review pending. zh-TW uses the pinned generator.",
     "boundary": "Application loading is not Host availability or readiness. No engine requests or private errors originate from the splash."
   },
+  "fittingSummary": {
+    "scope": "Issue #309: whole-fit output, raw defense, motion, locking, drone and sensor readings.",
+    "translations": "Reuse the frozen UI labels from the existing translations under their original license notices. Additional missing-result copy and terminology corrections await native review. zh-TW uses the pinned OpenCC conversion.",
+    "boundary": "Stat units retain whole-output precedence. Unavailable component and repair rows do not imply a zero contribution or a supported scenario."
+  },
   "derivedHostIntegration": {
     "scope": "Issue #222: capacitor summaries, explicit selected-source target conditions and static catalog/skill-point availability labels.",
     "translations": "Machine-assisted repository-owned UI copy in en/ja/de/ru/fr; native-language review pending. zh-TW uses unchanged pinned OpenCC.",

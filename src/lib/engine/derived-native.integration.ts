@@ -88,7 +88,34 @@ it('real sandboxed Host panels preserve the exact saved fit across target edits,
       const usage = results.filter(record => record.method === 'fit.capacitorUsage').at(-1)!.response as CapacitorUsage
       await ui(page.locator('[data-derived=usage]')).toHaveAttribute('data-value', String(usage.totalOwnUsageGjPerSecond))
       const fit = results.filter(record => record.method === 'fit.evaluate').at(-1)!.response as HostFitResult
-      await ui(page.locator('[data-stat="dps.total"]')).toHaveAttribute('data-value', String(fit.stats['dps.total']))
+      // The chosen turret and its explicit target do not own any whole-ship reading.
+      const inspector = page.locator('.inspector')
+      await ui(inspector.locator('.attack-total [data-stat="dps.total"]')).toHaveAttribute('data-value', String(fit.stats['dps.total']))
+      await ui(inspector.locator('.offense .damage-component b')).toHaveText(['—', '—', '—', '—'])
+      const ship = fit.items.ship!
+      for (const id of [4, 70, 600]) {
+        const field = inspector.locator(`[data-ship-attribute="${id}"]`)
+        if (ship[id] === undefined) await ui(field).toHaveText('—')
+        else await ui(field).toHaveAttribute('data-value', String(ship[id]))
+      }
+      const positive = [208, 210, 211, 209].filter(id => ship[id] !== undefined && ship[id]! > 0)
+      await ui(inspector.locator('.sensor-stats output')).toHaveCount(positive.length)
+      for (const id of positive) {
+        await ui(inspector.locator(`.sensor-stats [data-ship-attribute="${id}"]`)).toHaveAttribute('data-value', String(ship[id]))
+      }
+      await ui(inspector.locator('.drone-stats')).toHaveCount(fit.stats['drone.bay_m3']! > 0 ? 1 : 0)
+      for (const layer of ['shield', 'armor', 'hull']) {
+        for (const channel of ['em', 'thermal', 'kinetic', 'explosive']) {
+          const key = `resist.${layer}.${channel}`
+          const output = inspector.locator(`.defense-layer [data-stat="${key}"]`)
+          if (fit.stats[key] === undefined) await ui(output).toHaveText('—')
+          else await ui(output).toHaveAttribute('data-value', String(fit.stats[key]))
+        }
+      }
+      const peak = 'shield.recharge_peak_hp_s'
+      if (fit.statInfo?.[peak]?.scale === 'HP/s') {
+        await ui(inspector.locator(`[data-stat="${peak}"]`)).toHaveAttribute('data-value', String(fit.stats[peak]))
+      } else await ui(inspector.locator(`[data-stat="${peak}"]`)).toHaveText('—')
       await ui(page.locator('[data-derived=curve-unavailable]')).toHaveText(t('zh-CN', 'derived.curvePending'))
       const fitRequests = results.filter(record => record.method === 'fit.evaluate')
       await page.locator('#damage-application input[name=rangeMeters]').fill('1001')
@@ -102,6 +129,9 @@ it('real sandboxed Host panels preserve the exact saved fit across target edits,
         if (theme === 'light') await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
         await page.locator('#capacitor-derived').screenshot({ path: join(directory, `settings-derived-native-${theme}-capacitor.png`) })
         await page.locator('#damage-application').screenshot({ path: join(directory, `settings-derived-native-${theme}-target.png`) })
+        for (const section of ['offense', 'defense']) {
+          await inspector.locator('.' + section).screenshot({ path: join(directory, `settings-derived-native-${theme}-${section}.png`) })
+        }
       }
       await page.locator('#fit-library').click()
       await page.locator(`.library-row[data-fit-id="${JSON.parse(saved).fits[0].id}"]`).click()
