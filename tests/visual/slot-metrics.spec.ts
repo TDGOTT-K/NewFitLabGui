@@ -138,6 +138,14 @@ test('pending, replacement, removal and navigation retire metric owners', async 
   const module = page.locator('[data-rack="high"][data-index="0"] .module')
   const cpu = module.locator('[data-metric="cpu"] b')
   await expect(module.locator('.slot-metric-unit').first()).toHaveText('tf')
+  const regular = page.locator('[data-rack="high"][data-index="1"] .module')
+  const regularHeight = await regular.evaluate(node => node.offsetHeight)
+  const resources = module.locator('.slot-resources')
+  const singleLine = await resources.evaluate(node => node.offsetHeight)
+  await module.locator('.name').evaluate(node => { node.style.flex = '0 0 96px' })
+  await cpu.scrollIntoViewIfNeeded()
+  const wrapped = await resources.evaluate(node => node.offsetHeight)
+  expect(wrapped).toBeGreaterThan(singleLine)
   const height = await module.evaluate(node => node.offsetHeight)
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
@@ -151,7 +159,9 @@ test('pending, replacement, removal and navigation retire metric owners', async 
   await expect.poll(count).toBe(1)
   await expect(cpu).toHaveCount(0)
   await expect(module.locator('.metric-layout-placeholder').first()).toHaveAttribute('aria-hidden', 'true')
+  expect(await resources.evaluate(node => node.offsetHeight)).toBe(wrapped)
   expect(await module.evaluate(node => node.offsetHeight)).toBe(height)
+  expect(await regular.evaluate(node => node.offsetHeight)).toBe(regularHeight)
   await page.evaluate(async () => {
     const path = '/src/lib/workbench/store.svelte.ts'
     const { workbench } = await import(/* @vite-ignore */ path)

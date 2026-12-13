@@ -19,8 +19,8 @@
   const fields: Field[] = $derived(slotMetrics(module, item, result, before))
   const number = (value?: number) => value === undefined ? '—' : language.number(value, { maximumFractionDigits: 2 })
 
-  // This component is keyed by draft, hull, slot and type. Keep only cell positions
-  // across invalidations, never a stale number, tooltip or preview as a fallback.
+  // Keep only baseline cell geometry across invalidations, including wrapped lines.
+  const sizes = $state<Record<string, DOMRectReadOnly>>({})
   let positions = $state.raw<string[]>([])
   $effect(() => {
     if (result && !before) positions = fields.map(field => field.name)
@@ -31,6 +31,7 @@
 {#snippet metric(field: Field)}
   {@const label = renderMessage(field.label)}
   <span class="slot-metric" class:preview-changed={field.changed} data-metric={field.name}
+    bind:contentRect={null, (rect: DOMRectReadOnly) => { if (!before && rect.height) sizes[field.name] = rect }}
     title={language.official(field.title) ?? label}>
     <span class="slot-metric-label">{label}</span>
     <b>{#if field.changed}<span class="preview-old">{number(field.previous)} → </span>{/if}{number(field.value)}</b>
@@ -44,7 +45,10 @@
     {#if cells.length}
       <span class="metric-layout-placeholder" aria-hidden="true">
         {#each cells as name}
-          <span class="slot-metric" data-metric={name}>&nbsp;</span>
+          {@const size = sizes[name]}
+          <span class="slot-metric" data-metric={name}
+            style:height={size && `${size.height}px`}
+            style:width={module.rack === 'rig' && size ? `${size.width}px` : undefined}></span>
         {/each}
       </span>
     {/if}

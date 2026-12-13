@@ -65,8 +65,10 @@
   const reading = (value?: number) => value === undefined ? '—' : language.number(value, { maximumFractionDigits: 2 })
   const calibrationUsed = $derived(stat(result, 'calibration.used'))
   const calibrationTotal = $derived(stat(result, 'calibration.total'))
-  const calibrationChanged = $derived(!!before && (stat(before, 'calibration.used') !== calibrationUsed ||
-    stat(before, 'calibration.total') !== calibrationTotal))
+  const previousUsedCalibration = $derived(stat(before, 'calibration.used'))
+  const previousTotalCalibration = $derived(stat(before, 'calibration.total'))
+  const calibrationChanged = $derived(!!before && (previousUsedCalibration !== calibrationUsed ||
+    previousTotalCalibration !== calibrationTotal))
   const calibrationUnit = $derived(outputStatUnit(result, calibrationUsed === undefined ? 'calibration.total' : 'calibration.used',
     names => language.official(names), ''))
 
@@ -239,7 +241,7 @@
               {#if calibrationUsed === undefined && calibrationTotal === undefined && !calibrationChanged}
                 {t('slots.calibration')}
               {:else}
-                {t('fit.calibration')} {#if calibrationChanged}<span class="preview-old">{reading(stat(before, 'calibration.used'))} → </span>{/if}<b
+                {t('fit.calibration')} {#if calibrationChanged}<span class="preview-old">{reading(previousUsedCalibration)}{#if previousTotalCalibration !== calibrationTotal} / {reading(previousTotalCalibration)}{/if}{' → '}</span>{/if}<b
                   class={limitClass(calibrationUsed, calibrationTotal)}>{reading(calibrationUsed)}</b> / {reading(calibrationTotal)}{#if calibrationUnit} {calibrationUnit}{/if}
               {/if}
             </span>

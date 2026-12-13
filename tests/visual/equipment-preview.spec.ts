@@ -18,7 +18,7 @@ async function setup(page: Page) {
       type: async (id: number) => available({ ...item, typeId: id }),
       rack: async () => available('high'), states: async () => available(['online']),
       charges: async () => available([99]), requirements: async () => available([]),
-      layout: async () => available({ source: 'engine', racks: { high: 2, med: 0, low: 0, rig: 0, sub: 0 } }),
+      layout: async () => available({ source: 'engine', racks: { high: 2, med: 0, low: 0, rig: 1, sub: 0 } }),
     }
     workbench.engineClient = { evaluateFit: async (input: FitInput) => {
       control.previewCalls.push(structuredClone(input))
@@ -50,9 +50,11 @@ test('hover patches the owned slot and rack, Escape restores the same controls',
     workbench.fitting.input.modules = [{ rack: 'high', index: 0, typeId: 42, state: 'online' }]
     workbench.engineClient = { evaluateFit: async (input: FitInput) => ({
       items: input.modules.length === 2 ? { 'high:0': { 50: 12 }, 'high:1': { 50: 9 } } : { 'high:0': { 50: 0 } },
-      stats: { 'dps.total': 111 }, issues: [],
+      stats: { 'dps.total': 111, 'calibration.used': 40, 'calibration.total': input.modules.length === 2 ? 120 : 100 }, issues: [],
     }) }
   })
+  const calibration = page.locator('[data-rack-heading="rig"] .slot-limits > span:first-child')
+  await expect(calibration).toContainText('40 / 100')
   const first = page.locator('[data-rack="high"][data-index="0"] .module')
   const cpu = first.locator('[data-metric="cpu"] b')
   const candidate = page.locator('[data-rack="high"][data-index="1"] [data-metric="cpu"] b')
@@ -64,6 +66,7 @@ test('hover patches the owned slot and rack, Escape restores the same controls',
   await expect(cpu).toHaveText('0 → 12')
   await expect(candidate).toHaveText('— → 9')
   await expect(rack).toHaveText('1 → 2 / 2')
+  await expect(calibration).toContainText('40 / 100 → 40 / 120')
   await expect(rack.locator('b')).toHaveClass(/limit-full/)
   await expect(first.locator('.preview-changed')).toHaveCount(1)
   expect(await draft(page)).toBe(before)
@@ -72,6 +75,8 @@ test('hover patches the owned slot and rack, Escape restores the same controls',
   expect(await cpu.evaluate((node, old) => node === old, original)).toBe(true)
   await expect(candidate).toHaveCount(0)
   await expect(rack).toHaveText('1 / 2')
+  await expect(calibration).toContainText('40 / 100')
+  await expect(calibration.locator('.preview-old')).toHaveCount(0)
   expect(await draft(page)).toBe(before)
 })
 
