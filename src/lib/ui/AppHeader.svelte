@@ -10,6 +10,11 @@
   import SettingsDialog from './SettingsDialog.svelte'
   import AboutDialog from './AboutDialog.svelte'
   import Announcements from './Announcements.svelte'
+  import DownloadCenter from './DownloadCenter.svelte'
+
+  let downloads = $state<DownloadCenter>()
+  let downloadEntry = $state<HTMLButtonElement>()
+  let recentOpen = $state(false)
 
   let { initialRouteReady }: { initialRouteReady: boolean } = $props()
   let settings = $state<SettingsDialog>()
@@ -55,7 +60,9 @@
     {/each}
   </nav>
   <nav class="main-navigation utility-navigation" aria-label={t('header.utilities')}>
-    <button class="download-entry" type="button" aria-label={t('header.downloadCenter')} title={t('header.downloadCenter')}>
+    <button bind:this={downloadEntry} id="download-entry" class="download-entry" type="button"
+      aria-label={t('header.downloadCenter')} title={t('header.downloadCenter')}
+      aria-haspopup="dialog" aria-expanded={recentOpen} popovertarget="download-popover">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
     </button>
     <!-- A modal is not navigation: keep the fallback URL on the current page, including unsaved characters. -->
@@ -67,10 +74,12 @@
   </div>
   <WindowControls />
 </header>
+<DownloadCenter bind:this={downloads} entry={downloadEntry} bind:expanded={recentOpen} />
 {#if showingAbout}
   <AboutDialog bind:this={about} />
 {:else}
   <SettingsDialog bind:this={settings} {announcementStatus} {announcementReadFailed}
+    viewDownloads={() => downloads?.open()}
     viewAnnouncements={(trigger, dialog, owns) => announcements?.view(trigger, dialog, owns)} />
 {/if}
 <Announcements bind:this={announcements} bind:status={announcementStatus} bind:readFailed={announcementReadFailed} {initialRouteReady} />

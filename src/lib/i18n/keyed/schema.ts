@@ -296,6 +296,40 @@ export interface MessageParams {
   'derived.targetInvalid': Record<string, never>
   'derived.turret': Record<string, never>
   'derived.usage': Record<string, never>
+  'downloads.active': Record<string, never>
+  'downloads.all': Record<string, never>
+  'downloads.available': Record<string, never>
+  'downloads.back': Record<string, never>
+  'downloads.blocked': Record<string, never>
+  'downloads.cancelled': Record<string, never>
+  'downloads.checking': Record<string, never>
+  'downloads.completed': Record<string, never>
+  'downloads.downloaded': Record<string, never>
+  'downloads.downloading': Record<string, never>
+  'downloads.empty': Record<string, never>
+  'downloads.error': Record<string, never>
+  'downloads.failed': Record<string, never>
+  'downloads.filter': Record<string, never>
+  'downloads.finished': Record<string, never>
+  'downloads.handed': Record<string, never>
+  'downloads.hint': Record<string, never>
+  'downloads.installing': Record<string, never>
+  'downloads.interrupted': Record<string, never>
+  'downloads.kicker': Record<string, never>
+  'downloads.kilobytes': { value: string | number }
+  'downloads.megabytes': { value: string | number }
+  'downloads.noMatch': Record<string, never>
+  'downloads.notes': Record<string, never>
+  'downloads.paused': Record<string, never>
+  'downloads.pending': Record<string, never>
+  'downloads.preparing': Record<string, never>
+  'downloads.recent': Record<string, never>
+  'downloads.recentHint': Record<string, never>
+  'downloads.search': Record<string, never>
+  'downloads.title': Record<string, never>
+  'downloads.total': { count: string | number }
+  'downloads.unavailable': Record<string, never>
+  'downloads.unknownSize': Record<string, never>
   'draftGuard.cancel': Record<string, never>
   'draftGuard.changedDuringSave': Record<string, never>
   'draftGuard.discard': Record<string, never>

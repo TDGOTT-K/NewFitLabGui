@@ -53,7 +53,8 @@ for (const locale of Object.keys(languages) as Language[]) {
       await expect(page.locator('#settings-language-summary')).toContainText(languages[locale])
       await expect(page.locator('#settings-language-summary')).toContainText(new Intl.NumberFormat(locale).format(7))
       await expect(page.locator('#settings-language-summary')).not.toContainText('{count')
-      for (const selector of ['#storage-directory', '#storage-open', '#storage-migrate', '[data-update-check]', '[data-update-center]', '.storage-settings:last-of-type button']) {
+      await expect(page.locator('[data-update-center]')).toBeEnabled()
+      for (const selector of ['#storage-directory', '#storage-open', '#storage-migrate', '[data-update-check]', '.storage-settings:last-of-type button']) {
         await expect(page.locator(selector)).toBeDisabled()
       }
       const overflow = await page.locator('#flow-dialog').evaluate(dialog => {

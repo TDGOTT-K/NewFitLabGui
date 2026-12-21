@@ -17,7 +17,11 @@ test('opens over the current page, traps focus and restores the opener on Escape
   await expect(page.locator('#settings-theme')).toHaveValue('dark')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('[data-update-center]')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
   await expect(page.locator('#settings-theme')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-update-center]')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
@@ -295,7 +299,8 @@ test('backend actions remain disabled without network, private reads or storage 
   const directory = page.locator('#storage-directory')
   await expect(directory).toBeDisabled()
   await expect(directory).toHaveValue('暂不可用')
-  for (const selector of ['#storage-choose', '#storage-open', '#storage-migrate', '[data-update-check]', '[data-update-center]']) {
+  await expect(page.locator('[data-update-center]')).toBeEnabled()
+  for (const selector of ['#storage-choose', '#storage-open', '#storage-migrate', '[data-update-check]']) {
     await expect(page.locator(selector)).toBeDisabled()
   }
   await expect(page.getByRole('button', { name: '查看公告', exact: true })).toBeDisabled()
@@ -307,7 +312,10 @@ test('backend actions remain disabled without network, private reads or storage 
   await page.locator('#flow-dialog').evaluate(dialog => {
     dialog.querySelectorAll<HTMLButtonElement>('.storage-actions button').forEach(button => button.click())
   })
-  await page.keyboard.press('Escape')
+  await expect(page.locator('#flow-dialog')).not.toBeVisible()
+  await expect(page.locator('#download-center input')).toBeFocused()
+  await expect(page.locator('#download-center [role=status]')).toHaveText('下载任务列表暂不可用')
+  await page.locator('#download-center button').click()
   expect(requests).toEqual([])
   const audit = await page.evaluate(() => (window as unknown as {
     settingsStorageAudit: { reads: string[]; writes: string[] }

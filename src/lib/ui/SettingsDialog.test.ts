@@ -29,6 +29,7 @@ it.each(Object.keys(languages) as Language[])('shows the build version without c
       announcementStatus: { key: 'settings.announcements.unavailable', params: {} },
       announcementReadFailed: false,
       viewAnnouncements: () => {},
+      viewDownloads: () => {},
     },
   })
   expect(body.match(/<p data-update-version[^>]*>([^<]*)<\/p>/)?.[1])
@@ -36,5 +37,5 @@ it.each(Object.keys(languages) as Language[])('shows the build version without c
   expect(body.match(/<p data-update-status[^>]*>([^<]*)<\/p>/)?.[1]).toBe(t(locale, 'settings.updates.unavailable'))
   expect(body).toMatch(/<ul data-update-notes[^>]*><\/ul>/)
   expect(body).toMatch(/<button[^>]*data-update-check[^>]*\bdisabled\b/)
-  expect(body).toMatch(/<button[^>]*data-update-center[^>]*\bdisabled\b/)
+  expect(body).toMatch(/<button(?![^>]*\bdisabled\b)[^>]*data-update-center[^>]*>/)
 })

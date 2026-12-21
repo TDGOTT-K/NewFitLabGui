@@ -1,4 +1,9 @@
 {
+  "downloads": {
+    "scope": "Issue #284: read-only Download Center, shared list states, search, filters and total.",
+    "translations": "Public download-center.js wording for zh-CN; machine-assisted translations pending native review.",
+    "boundary": "Names, paths, notes and task details are plain text. Browser handoff does not confirm a save. Only an admitted list has a count."
+  },
   "announcements": {
     "scope": "Issue #278: bounded public feed, Settings viewer, read receipts, and guarded startup presentation.",
     "translations": "Machine-assisted owned UI copy; native-language review pending. zh-TW uses the pinned OpenCC generator.",

@@ -6,8 +6,9 @@
   import type { AccountBridge } from '../providers/accounts'
   import { version } from '../../../package.json'
 
-  let { announcementStatus, announcementReadFailed, viewAnnouncements }: {
+  let { announcementStatus, announcementReadFailed, viewAnnouncements, viewDownloads }: {
     announcementStatus: Message; announcementReadFailed: boolean;
+    viewDownloads: () => void;
     viewAnnouncements: (trigger: HTMLButtonElement, dialog: HTMLDialogElement, owns: () => boolean) => void;
   } = $props()
   const accountBridge: AccountBridge | undefined = typeof window === 'undefined' ? undefined : window.fitlabAccounts
@@ -83,6 +84,12 @@
       : ({ key: 'settings.storage.openFailed', params: {} } satisfies Message)
   }
 
+  function openDownloads() {
+    if (!dialog?.isConnected || !dialog.open || providers || !dialog.contains(document.activeElement)) return
+    dismissOnNavigation()
+    viewDownloads()
+  }
+
   function viewPublicAnnouncements(trigger: HTMLButtonElement) {
     const owner = dialog, session = storageSession, hash = location.hash
     viewAnnouncements(trigger, owner, () => owner === dialog && owner.open && owner.isConnected &&
@@ -153,7 +160,7 @@
       <ul data-update-notes></ul>
       <div class="storage-actions">
         <button type="button" data-update-check disabled title={renderMessage(updatesUnavailable)}>{t('settings.updates.check')}</button>
-        <button type="button" data-update-center disabled title={renderMessage(updatesUnavailable)}>{t('settings.updates.download')}</button>
+        <button type="button" data-update-center onclick={openDownloads}>{t('settings.updates.download')}</button>
       </div>
       <p class="profile-note">{t('settings.updates.note')}</p>
     </section>
