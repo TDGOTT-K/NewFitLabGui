@@ -66,6 +66,7 @@ test('fixture identity, navigation and pending engine/component boundaries', asy
     await expect(notice).not.toBeVisible()
   }
   await page.locator('#export-fit').click()
+  await page.locator('#fit-export-menu [data-code]').click()
   const exported = page.getByRole('dialog', { name: '导出 EVF2 分享码' })
   await expect(exported).toContainText('明确导出 EVF2')
   await expect(exported.getByRole('textbox', { name: '分享码' })).toHaveValue(/^EVFB:/)

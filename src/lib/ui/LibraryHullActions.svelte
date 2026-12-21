@@ -6,9 +6,12 @@
   import { workbench } from '../workbench/store.svelte'
   import { itemInfo, type ItemInfoRequest } from '../item-info/state.svelte'
   import ItemInfoWindow from './ItemInfoWindow.svelte'
+  import EftDialog from './EftDialog.svelte'
+  import type { PersonalFit } from '../library/personal.svelte'
 
-  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport, oncreationchange = () => {} }: {
+  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport, onsaved, oncreationchange = () => {} }: {
     context: HullContext | null; request?: HullContext | null; hidden: boolean; hullName: (id: number) => string; onimport: () => void
+    onsaved: (record: PersonalFit) => void
     oncreationchange?: (typeId: number | null) => void
   } = $props()
   let menu = $state<HTMLDivElement>()
@@ -42,7 +45,7 @@
     })
     return () => { active = false; observer.disconnect() }
   })
-  $effect(() => { if (hidden) { closeMenu(false); closeCreation(false); closeInfo() } })
+  $effect(() => { if (hidden) { textImport = false; closeMenu(false); closeCreation(false); closeInfo() } })
   $effect(() => oncreationchange(creation?.typeId ?? null))
   $effect(() => {
     const current = request
@@ -129,7 +132,13 @@
     pending = null; busy = false
     if (approved) { closeCreation(false); location.hash = '#fitting' }
   }
+  let textImport = $state(false)
   function importFit() { closeCreation(); onimport() }
+  function importText() {
+    if (!creation || busy || hidden) return
+    closeCreation()
+    textImport = true
+  }
 </script>
 
 <svelte:window onkeydown={keyboard} onpointerdown={outside} onwheel={outside} onresize={() => closeMenu(false)}
@@ -178,6 +187,7 @@
       </div>
       <div class="create-fit-actions"><button type="submit" disabled={busy}>{t('libraryHull.create')}</button>
         <div class="create-fit-imports">
+          <button type="button" disabled={busy} onclick={importText}>{t('eft.fromText')}</button>
           <button type="button" disabled={busy} onclick={importFit}>{t('share.importTitle')}</button>
           <button type="button" disabled={busy} onclick={importFit}>{t('library.importImage')}</button>
         </div>
@@ -187,6 +197,7 @@
   <p id="create-fit-error" role={invalid ? 'alert' : undefined}>{invalid ? t('libraryHull.required') : ''}</p>
 </dialog>
 
+{#if textImport && !hidden}<EftDialog dismiss={() => { textImport = false }} saved={onsaved} />{/if}
 {#if !hidden}<ItemInfoWindow />{/if}
 
 <style>

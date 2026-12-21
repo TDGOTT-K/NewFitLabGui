@@ -64,6 +64,147 @@ async function snapshot(page: Page) {
   })
 }
 
+async function openEft(page: Page) {
+  await createForm(page)
+  await form(page).getByRole('button', { name: '从文本导入装配' }).click()
+  await expect(form(page)).not.toBeVisible()
+  const dialog = page.getByRole('dialog', { name: '导入游戏装配文本' })
+  await expect(dialog.locator('textarea')).toBeFocused()
+  return dialog
+}
+
+test('EFT creation owns file reads, pilot snapshots and a retryable independent write', async ({ page }) => {
+  await library(page, true)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const ship = { typeId: 587, englishName: 'Rifter' }
+    workbench.catalogClient = {
+      search: async () => ({ source: 'engine', items: [ship] }),
+      layout: async () => ({ status: 'available', value: { source: 'engine', racks: {} } }),
+      loadout: async () => ({ status: 'unavailable' }),
+    }
+    workbench.engineClient = { evaluateFit: async () => { throw new Error('Synthetic unavailable') } }
+    await workbench.newPersonal(587, 'Dirty owner')
+    ;(window as unknown as { hullContextTest: Harness }).hullContextTest.fail = true
+  })
+  const before = await snapshot(page)
+  const dialog = await openEft(page), input = dialog.locator('textarea'), file = dialog.locator('input[type=file]')
+  const parse = dialog.locator('[data-parse]'), save = dialog.locator('[data-save]')
+  await expect(input).toHaveAttribute('maxlength', '100000')
+  await expect(dialog.locator('select')).toHaveValue('all5')
+  await input.fill('[Rifter, Test]\n<img src=x>')
+  await parse.click()
+  await expect(dialog.locator('li')).toContainText('第 2 行')
+  await expect(dialog.locator('pre')).toHaveText('<img src=x>')
+  await expect(dialog.locator('img')).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await file.setInputFiles({ name: 'fit.eft', mimeType: 'text/plain', buffer: Buffer.from('[Rifter, From EFT]'.padEnd(400000)) })
+  await expect.poll(() => input.evaluate(el => (el as HTMLTextAreaElement).value.length)).toBe(400000)
+  await parse.click()
+  await expect(save).toBeEnabled()
+  await expect(dialog.getByRole('status')).toContainText('计算不可用')
+  await expect(dialog.locator('details')).toContainText('Synthetic unavailable')
+  await file.setInputFiles({ name: 'large.fit', mimeType: 'text/plain', buffer: Buffer.alloc(400001) })
+  await expect(dialog.getByRole('status')).toContainText('文件过大')
+  await expect(save).toBeDisabled()
+  await parse.click()
+  await expect(save).toBeEnabled()
+  await dialog.locator('select').selectOption('none')
+  await expect(save).toBeDisabled()
+  await parse.click()
+  expect((await harness(page)).writes).toBe(0)
+  await save.click()
+  await expect(save).toBeEnabled()
+  await expect(dialog.locator('h3')).toHaveText('From EFT')
+  await page.evaluate(() => { (window as unknown as { hullContextTest: Harness }).hullContextTest.fail = false })
+  await save.click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.locator('.library-row').first()).toContainText('From EFT')
+  expect((await harness(page)).writes).toBe(2)
+  expect(await snapshot(page)).toBe(before)
+  expect(await page.evaluate(async () => {
+    const path = '/src/lib/library/personal.svelte.ts', { personalLibrary } = await import(/* @vite-ignore */ path)
+    return { selected: personalLibrary.selectedId, ...personalLibrary.fits[0].request.skills }
+  })).toEqual({ selected: null, defaultLevel: 0, levels: {} })
+})
+
+test('late EFT file, calculation and acknowledged save cannot replace a later intent', async ({ page }) => {
+  await library(page, true)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const state = (window as unknown as { hullContextTest: Harness }).hullContextTest
+    workbench.catalogClient = {
+      search: async () => ({ source: 'engine', items: [{ typeId: 587, englishName: 'Rifter' }] }),
+      layout: async () => ({ status: 'available', value: { source: 'engine', racks: {} } }),
+    }
+    workbench.engineClient = { evaluateFit: async () => {
+      if (state.hold) await new Promise<void>(resolve => { state.release = resolve })
+      throw new Error('Synthetic offline')
+    } }
+    File.prototype.text = () => new Promise(resolve => { state.release = () => resolve('[Rifter, Delayed]') })
+  })
+  const dialog = await openEft(page), input = dialog.locator('textarea')
+  const release = () => page.evaluate(() => {
+    const state = (window as unknown as { hullContextTest: Harness }).hullContextTest
+    state.release!(); delete state.release
+    state.hold = true
+  })
+  await dialog.locator('input').setInputFiles({ name: 'a.fit', mimeType: 'text/plain', buffer: Buffer.from('abc') })
+  await input.fill('[Rifter, Current]')
+  await release()
+  await expect(input).toHaveValue('[Rifter, Current]')
+  await dialog.locator('[data-parse]').click()
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { hullContextTest: Harness }).hullContextTest.release)).toBe(true)
+  await input.fill('[Rifter, To save]')
+  await release()
+  await expect(dialog.locator('[data-save]')).toBeDisabled()
+  await page.evaluate(() => { (window as unknown as { hullContextTest: Harness }).hullContextTest.hold = false })
+  await dialog.locator('[data-parse]').click()
+  await expect(dialog.locator('h3')).toHaveText('To save')
+  await page.evaluate(() => { (window as unknown as { hullContextTest: Harness }).hullContextTest.hold = true })
+  await dialog.locator('[data-save]').click()
+  await page.keyboard.press('Escape')
+  await expect(hull(page)).toBeFocused()
+  await openEft(page)
+  await input.fill('[Rifter, New owner]')
+  await release()
+  await expect(page.locator('.library-row').filter({ hasText: 'To save' })).toHaveCount(1)
+  await expect(input).toHaveValue('[Rifter, New owner]')
+  await expect(dialog.locator('[data-save]')).toBeDisabled()
+  expect((await harness(page)).writes).toBe(1)
+})
+
+test('keyboard EFT export, manual copy and actual text download leave the fitting untouched', async ({ page }) => {
+  await library(page)
+  await page.locator('.library-row').first().click()
+  const trigger = page.locator('#export-fit')
+  await trigger.press('Enter')
+  await expect(page.locator('#fit-export-menu [data-text]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  const before = await snapshot(page)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied') } } })
+  })
+  await trigger.click()
+  await page.locator('#fit-export-menu [data-text]').click()
+  await expect(page.locator('#fit-export-menu')).not.toBeVisible()
+  const dialog = page.getByRole('dialog', { name: '导出装配文本' }), output = dialog.locator('textarea')
+  await expect(output).toHaveValue(/^\[Rifter, /)
+  await dialog.locator('[data-copy]').click()
+  await expect(dialog.getByRole('status')).toContainText('Ctrl+C')
+  expect(await output.evaluate(el => {
+    const box = el as HTMLTextAreaElement
+    return box.selectionStart === 0 && box.selectionEnd === box.value.length
+  })).toBe(true)
+  const pending = page.waitForEvent('download')
+  await dialog.locator('[data-download]').click()
+  expect((await pending).suggestedFilename()).toMatch(/\.txt$/)
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(await snapshot(page)).toBe(before)
+})
+
 test('explicit hull context offers old two actions without selecting or committing', async ({ page }) => {
   await library(page)
   const before = await page.evaluate(async () => {

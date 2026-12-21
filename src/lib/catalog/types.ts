@@ -55,7 +55,7 @@ export interface CatalogClient {
   layout?(hullTypeId: number): Promise<Availability<FittingLayout>>
   states?(typeId: number): Promise<Availability<ModuleState[]>>
   acceptedStates?(typeId: number): Promise<Availability<ModuleState[]>>
-  inventory?(typeId: number): Promise<Availability<'drone' | 'cargo'>>
+  inventory?(typeId: number, context?: 'eft'): Promise<Availability<'drone' | 'cargo'>>
   /** Explicit category/attribute metadata, never a name-based rule table. */
   loadout?(typeId: number): Promise<Availability<LoadoutSlot>>
   description?(typeId: number): Promise<Availability<TypeDescription>>

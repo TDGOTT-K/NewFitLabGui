@@ -167,9 +167,14 @@ export class HostCatalogAdapter implements CatalogClient {
     const info = await this.details(typeId)
     return info.acceptedStates ? available(info.acceptedStates) : missing(undeclared)
   }
-  async inventory(typeId: number): Promise<Availability<'drone' | 'cargo'>> {
+  async inventory(typeId: number, context?: 'eft'): Promise<Availability<'drone' | 'cargo'>> {
     const info = await this.details(typeId)
-    return available(info.type.categoryId === 18 ? 'drone' : 'cargo')
+    if (info.type.categoryId === 18) return available('drone')
+    // Unlike an explicit drop into cargo, an EFT stack has no destination.
+    // Only admit known modules, charges and implant/booster stacks. In
+    // particular, a possible fighter reserve must never become ordinary cargo.
+    if (context === 'eft' && !info.rack && ![7, 8, 20].includes(info.type.categoryId)) return missing(undeclared)
+    return available('cargo')
   }
   async loadout(typeId: number): Promise<Availability<LoadoutSlot>> {
     const info = await this.details(typeId)

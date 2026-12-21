@@ -105,6 +105,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       await expect(page.locator('#message')).toHaveText(t(locale, 'share.imported', { format: 'EVF2' }))
       expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(before)
       await page.locator('#export-fit').click()
+      await page.locator('#fit-export-menu [data-code]').click()
       await expect(dialog).toHaveAttribute('aria-label', catalog['share.exportTitle'])
       await expect(dialog.locator('p').first()).toHaveText(catalog['share.exportNote'])
       await expect(status).toHaveText(catalog['share.exportGenerated'])
@@ -121,6 +122,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       await page.locator('#draft-transition-dialog [data-draft-choice="discard"]').click()
       await expect(page.locator('.inspector .notice')).toHaveText(catalog['share.limitUnsupported'])
       await page.locator('#export-fit').click()
+      await page.locator('#fit-export-menu [data-code]').click()
       await expect(status).toHaveText(catalog['share.errorExportLoss'])
       await expect(input).toHaveValue('')
       await review(page, dialog, info, `refused-${tag}`)
@@ -163,6 +165,7 @@ test('share user-authored names, notes, tags and pilots are opaque across locale
   })
   expect(snapshot).toMatchObject({ name, notes, tags, pilot })
   await page.locator('#export-fit').click()
+  await page.locator('#fit-export-menu [data-code]').click()
   await expect(dialog.locator('textarea')).toHaveValue(portable.join('\n'))
 })
 

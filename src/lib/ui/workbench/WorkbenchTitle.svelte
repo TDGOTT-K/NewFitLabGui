@@ -5,6 +5,7 @@
   import { workbench } from '../../workbench/store.svelte'
   import { metadata } from '../../workbench/drafts'
   import ShareDialog from '../ShareDialog.svelte'
+  import EftDialog from '../EftDialog.svelte'
   import { personalLibrary } from '../../library/personal.svelte'
   import PersonalFitActions from '../PersonalFitActions.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
@@ -26,7 +27,33 @@
   let unavailableDialog: HTMLDialogElement
   type Feature = 'pilot' | 'implants' | 'scenario'
   let unavailable = $state<Feature>('pilot')
-  let shareOpen = $state(false)
+  let shareOpen = $state(false), textOpen = $state(false)
+  let exportButton: HTMLButtonElement
+  let exportMenu: HTMLDivElement
+  let menuOpen = $state(false)
+  function closeMenu(focus = false) {
+    if (!menuOpen) return
+    menuOpen = false
+    if (focus && exportButton?.isConnected) exportButton.focus({ preventScroll: true })
+  }
+  async function toggleExport() {
+    if (menuOpen) { closeMenu(true); return }
+    menuOpen = true
+    await tick()
+    if (!menuOpen || !exportButton?.isConnected) return
+    const rect = exportButton.getBoundingClientRect()
+    exportMenu.style.left = Math.max(8, Math.min(rect.left, innerWidth - exportMenu.offsetWidth - 8)) + 'px'
+    exportMenu.style.top = Math.max(8, Math.min(rect.bottom, innerHeight - exportMenu.offsetHeight - 8)) + 'px'
+    exportMenu.querySelector('button')?.focus({ preventScroll: true })
+  }
+  function outsideExport(event: Event) {
+    if (menuOpen && event.target instanceof Node && !exportMenu.contains(event.target) && !exportButton.contains(event.target)) closeMenu()
+  }
+  function chooseExport(text: boolean) {
+    closeMenu(true)
+    if (text) textOpen = true
+    else shareOpen = true
+  }
   let loadoutDialog: HTMLDialogElement
   let loadoutOpen = $state(false)
   let loadoutButton = $state<HTMLButtonElement>()
@@ -84,6 +111,19 @@
     unavailableDialog.showModal()
   }
   function shortcut(event: KeyboardEvent) {
+    if (textOpen) return
+    if (menuOpen && !event.isComposing) {
+      if (event.key === 'Tab') { closeMenu(true); return }
+      if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); return }
+      if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault()
+        const items = [...exportMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+        const index = items.indexOf(document.activeElement as HTMLButtonElement)
+        items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+          (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+      }
+      return
+    }
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
     if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], dialog')) return
     const key = event.key.toLowerCase()
@@ -93,7 +133,8 @@
   }
 </script>
 
-<svelte:window onkeydown={shortcut} />
+<svelte:window onkeydown={shortcut} onpointerdown={outsideExport} onwheel={outsideExport}
+  onhashchange={() => closeMenu()} onresize={() => closeMenu()} />
 
 {#snippet pencil()}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
@@ -163,7 +204,8 @@
         <button id="undo" disabled={!workbench.past.length} title={t('workbenchTitle.undoHint')} onclick={() => workbench.undo()}>{t('workbenchTitle.undo')}</button>
         <button id="redo" disabled={!workbench.future.length} title={t('workbenchTitle.redoHint')} onclick={() => workbench.redo()}>{t('workbenchTitle.redo')}</button>
         <button id="save-fit" disabled={workbench.saving} title={personalLibrary.bridge ? t('personal.save') : t('workbenchTitle.saveHint')} onclick={() => workbench.retain(true)}>{t('workbenchTitle.save')}</button>
-        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>{t('workbenchTitle.export')}</button>
+        <button id="export-fit" bind:this={exportButton} aria-haspopup="menu" aria-expanded={menuOpen}
+          aria-controls="fit-export-menu" onclick={toggleExport}>{t('workbenchTitle.export')}</button>
       </div>
       <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : t('workbenchTitle.scenarioHint')} onclick={() => explain('scenario')}>{personalLibrary.bridge ? t('fit.scenarioControls') : t('workbenchTitle.scenario')}</button>
     </div>
@@ -182,6 +224,12 @@
 </dialog>
 <dialog class="title-unavailable-dialog" bind:this={unavailableDialog} aria-label={t('workbenchTitle.unavailable')}><p>{personalLibrary.bridge ? unavailable === 'scenario' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable')
   : unavailable === 'pilot' ? t('workbenchTitle.pilotUnavailable') : unavailable === 'implants' ? t('workbenchTitle.implantsUnavailable') : t('workbenchTitle.scenarioUnavailable')}</p><button onclick={() => unavailableDialog.close()}>{t('workbenchTitle.close')}</button></dialog>
+<div id="fit-export-menu" class="fit-export-menu" role="menu" aria-labelledby="export-fit" bind:this={exportMenu} hidden={!menuOpen}>
+  <button role="menuitem" data-text onclick={() => chooseExport(true)}>{t('eft.text')}</button>
+  <button role="menuitem" disabled>{t('eft.image')}</button>
+  <button role="menuitem" data-code onclick={() => chooseExport(false)}>{t('share.exportTitle')}</button>
+</div>
+{#if textOpen}<EftDialog exporting dismiss={() => { textOpen = false }} />{/if}
 <ShareDialog bind:open={shareOpen} mode="export" />
 <dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={closeLoadouts}>
   <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
@@ -231,6 +279,8 @@
   #implant-config > svg { width: 28px; height: 28px; flex: 0 0 28px; }
   #implant-config .pilot-caption { letter-spacing: 1px; white-space: nowrap; }
   #fit-action-bottom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
+  .fit-export-menu { position: fixed; z-index: 120; margin: 0; padding: 4px; min-width: 90px; max-width: calc(100vw - 26px); max-height: calc(100vh - 26px); overflow: auto; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 8px 25px var(--shadow); color: var(--text); }
+  .fit-export-menu button { display: block; width: 100%; text-align: left; border: 0; padding: 9px 16px; white-space: normal; overflow-wrap: anywhere; }
   .fit-edit-tools { display: flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; }
   .fit-edit-tools button { white-space: nowrap; font-size: 11px; padding: 4px 6px; }
   .scenario-context { font-size: 11px; color: var(--accent); padding: 3px 8px; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }

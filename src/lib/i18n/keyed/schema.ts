@@ -304,6 +304,59 @@ export interface MessageParams {
   'draftGuard.saveFailed': Record<string, never>
   'draftGuard.saveUnavailable': Record<string, never>
   'draftGuard.title': Record<string, never>
+  'eft.ambiguous': Record<string, never>
+  'eft.bay': Record<string, never>
+  'eft.catalog': Record<string, never>
+  'eft.changed': Record<string, never>
+  'eft.checks': Record<string, never>
+  'eft.closeExport': Record<string, never>
+  'eft.closeImport': Record<string, never>
+  'eft.copy': Record<string, never>
+  'eft.counts': { cargo: string | number; drones: string | number; modules: string | number }
+  'eft.done': { result: string | number }
+  'eft.download': Record<string, never>
+  'eft.downloadFailed': Record<string, never>
+  'eft.errors': Record<string, never>
+  'eft.example': Record<string, never>
+  'eft.exportHint': Record<string, never>
+  'eft.exportTitle': Record<string, never>
+  'eft.extended': Record<string, never>
+  'eft.fallback': Record<string, never>
+  'eft.file': Record<string, never>
+  'eft.fromText': Record<string, never>
+  'eft.generating': Record<string, never>
+  'eft.handoff': Record<string, never>
+  'eft.image': Record<string, never>
+  'eft.importHint': Record<string, never>
+  'eft.importTitle': Record<string, never>
+  'eft.initial': Record<string, never>
+  'eft.input': Record<string, never>
+  'eft.line': { line: string | number; message: string | number }
+  'eft.lines': Record<string, never>
+  'eft.loss': Record<string, never>
+  'eft.manual': Record<string, never>
+  'eft.noErrors': Record<string, never>
+  'eft.noSave': Record<string, never>
+  'eft.open': Record<string, never>
+  'eft.output': Record<string, never>
+  'eft.parse': Record<string, never>
+  'eft.parsing': Record<string, never>
+  'eft.partial': Record<string, never>
+  'eft.pilot': Record<string, never>
+  'eft.privacy': Record<string, never>
+  'eft.quantity': Record<string, never>
+  'eft.readFailed': Record<string, never>
+  'eft.reading': Record<string, never>
+  'eft.rejected': Record<string, never>
+  'eft.save': Record<string, never>
+  'eft.saved': { name: string | number }
+  'eft.saving': Record<string, never>
+  'eft.syntax': Record<string, never>
+  'eft.text': Record<string, never>
+  'eft.tooBig': Record<string, never>
+  'eft.unavailable': Record<string, never>
+  'eft.unknown': Record<string, never>
+  'eft.unsupported': Record<string, never>
   'equipmentPreview.calculating': Record<string, never>
   'equipmentPreview.dragHint': Record<string, never>
   'equipmentPreview.hoverHint': Record<string, never>

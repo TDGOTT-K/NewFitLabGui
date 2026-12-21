@@ -33,10 +33,34 @@ export class PersonalLibraryStore {
   selectedId = $state<string | null>(null)
   error = $state<Message | null>(null)
   readonly bridge = typeof window === 'undefined' ? undefined : window.fitlabPersonalFits
+  private issued = 0
+  private acknowledged = 0
+
+  // The independent import owns its error, never the editor or the next dialog.
+  // A late receipt can acknowledge its row without reverting newer selection.
+  async saveImported(record: PersonalFit): Promise<Message | null> {
+    const order = ++this.issued
+    try {
+      if (!this.bridge || this.fits.some(row => row.id === record.id)) return { key: 'eft.noSave', params: {} }
+      const reply = await this.bridge.save(structuredClone(record))
+      if (!reply.ok) return { key: 'personal.failure', params: { code: reply.code } }
+      const row = reply.library.fits.find(fit => fit.id === record.id)
+      if (!row) return { key: 'eft.noSave', params: {} }
+      if (order > this.acknowledged) {
+        this.acknowledged = order
+        this.fits = reply.library.fits
+        this.selectedId = reply.library.selectedId
+      } else if (!this.fits.some(fit => fit.id === row.id)) this.fits.push(row)
+      return null
+    } catch { return { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } } }
+  }
+
   private async receive(call: Promise<LibraryReply>): Promise<boolean> {
+    const order = ++this.issued
     try {
       const reply = await call
       if (!reply.ok) { this.error = { key: 'personal.failure', params: { code: reply.code } } satisfies Message; return false }
+      this.acknowledged = Math.max(this.acknowledged, order)
       this.fits = reply.library.fits; this.selectedId = reply.library.selectedId; this.error = null
       return true
     } catch { this.error = { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } } satisfies Message; return false }

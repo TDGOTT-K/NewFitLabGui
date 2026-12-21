@@ -610,7 +610,16 @@
 </dialog>
 <ShareDialog bind:open={shareOpen} />
 <LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimport={() => { shareOpen = true }}
-  oncreationchange={id => { creationHull = id }} />
+  oncreationchange={id => { creationHull = id }}
+  onsaved={record => {
+    const version = ++viewVersion
+    acknowledgedFirstId = record.id
+    query = ''; tags = []; filter = null; notice = null
+    copyNotice = { key: 'eft.saved', params: { name: record.name } }
+    void tick().then(() => {
+      if (!hidden && version === viewVersion) document.getElementById('library-list')?.scrollTo({ top: 0 })
+    })
+  }} />
 
 <style>
   /* Layout and typography measured at 1440×900 in the isolated frozen UI. */
