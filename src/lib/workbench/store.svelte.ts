@@ -2,7 +2,9 @@ import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
-import { changeRackState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
+import { changeRackState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, moduleAt, remove, transferInstalled, type SlotTarget, type EditTarget, type FittingState } from './fitting'
+import { EquipmentDrag, type DropTarget } from './equipment-drag.svelte'
+import { evaluateInspector } from './inspector'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
 import { evaluationLimit, fittingFromShare } from '../share/codec'
@@ -77,7 +79,33 @@ export class WorkbenchStore {
   message = $state<WorkbenchNotice>({ key: 'fitting.initial', params: {} } satisfies Message)
   catalogFilter = $state<CatalogFilter>(null)
   equipmentRequest = $state<EquipmentEditRequest | null>(null)
-  equipmentDrag = $state<number | null>(null)
+  equipmentDrag = $state.raw<EquipmentDrag | null>(null)
+  get activeDrag() {
+    const drag = this.equipmentDrag
+    return !this.transition && drag?.current() ? drag : null
+  }
+  endEquipmentDrag() {
+    this.equipmentDrag = null
+    this.equipmentPreview.cancel()
+  }
+  startEquipmentDrag(event: DragEvent, origin: number | SlotTarget, client = this.catalogClient) {
+    this.endEquipmentDrag()
+    const data = event.dataTransfer
+    if (!data || client !== this.catalogClient || this.editorDeleted || this.transition || this.importedEquipment()) {
+      event.preventDefault()
+      return
+    }
+    const source = typeof origin === 'number' ? null : { ...origin }
+    const live = this.fitting, snapshot = $state.snapshot(live)
+    const module = source && moduleAt(live, source)
+    const typeId = typeof origin === 'number' ? origin : origin.ammo ? module?.chargeTypeId : module?.typeId
+    if (!typeId) { event.preventDefault(); return }
+    const owner = this.viewOwner, version = this.computation.inputVersion, engine = this.engineClient
+    const current = () => owner === this.viewOwner && client === this.catalogClient && engine === this.engineClient &&
+      !this.editorDeleted && version === this.computation.inputVersion &&
+      live === this.fitting && (!source || moduleAt(live, source) === module) && sameDraftValue(live, snapshot)
+    this.equipmentDrag = new EquipmentDrag(data, typeId, source, snapshot, client, current)
+  }
   private currentCatalogClient = $state.raw<CatalogClient>(defaultCatalogClient)
   get catalogClient() { return this.currentCatalogClient }
   set catalogClient(client: CatalogClient) {
@@ -268,7 +296,8 @@ export class WorkbenchStore {
   private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
     failure: (error: unknown) => WorkbenchNotice = fittingFailure,
-    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>, signal?: AbortSignal): Promise<boolean> {
+    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>, signal?: AbortSignal,
+    valid?: (current: FittingState) => boolean): Promise<boolean> {
     if (signal?.aborted) return Promise.resolve(false)
     this.equipmentPreview.cancel()
     if (client !== this.catalogClient) {
@@ -291,8 +320,14 @@ export class WorkbenchStore {
     const run = predecessor.then(async () => {
       if (!this.pendingEdits.has(edit)) return false
       try {
-        const next = await apply($state.snapshot(this.fitting))
+        const current = $state.snapshot(this.fitting)
+        const check = () => {
+          if (valid && !valid(current)) throw new FittingUnavailable({ key: 'fitting.staleTransfer', params: {} })
+        }
+        check()
+        const next = await apply(current)
         if (!this.pendingEdits.has(edit)) return false
+        check()
         this.commit({ metadata: metadata(this.fit), fitting: next,
           ...(identity ? { identity: identity(displayIdentity(this.fit)) } : {}) }, personalLibrary.bridge
           ? { key: 'personal.edited', params: {} } satisfies Message : message)
@@ -366,27 +401,72 @@ export class WorkbenchStore {
     this.selectedTarget = null; this.catalogFilter = null; this.equipmentRequest = null; this.equipmentDrag = null
   }
 
-  dropEquipment(event: DragEvent, target: EditTarget | null = this.selectedTarget) {
-    const typeId = this.equipmentDrag
-    if (typeId === null || event.dataTransfer?.getData('application/x-newfitlab-catalog-type') !== String(typeId)) return
+  dropEquipment(event: DragEvent, target: DropTarget = null) {
+    const drag = this.activeDrag
+    if (!drag || !drag.owns(event.dataTransfer, true)) return
     event.preventDefault()
     event.stopPropagation()
-    const filter: CatalogFilter = target && 'rack' in target && target.ammo
-      ? { moduleTypeId: this.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)?.typeId ?? -1, rack: target.rack, index: target.index }
-      : target
-    void this.requestEquipmentEdit({ typeId, gesture: 'drag', target: filter })
-    this.equipmentDrag = null
+    this.endEquipmentDrag()
+    if (this.transition || this.editorDeleted || this.importedEquipment()) return
+    const { source, typeId } = drag
+    if (source) {
+      if (target !== 'browser' && (!target || target === 'ship' || 'bay' in target ||
+        drag.sameSlot(target) || target.ammo && !source.ammo)) return
+      const destination = target === 'browser' ? target : { ...target }
+      // The accepted edit owns the source lifetime, not the view's gesture.
+      return this.enqueueEdit(current => transferInstalled(current, this.catalogClient, source, destination),
+        { key: target === 'browser' ? 'fitting.removed' : 'fitting.applied', params: {} }, this.catalogClient,
+        fittingFailure, undefined, undefined, current => drag.current() && sameDraftValue(current, drag.fitting))
+    }
+    if (target === 'browser') return
+    const ship = target === 'ship'
+    const slot = target === 'ship' ? null : target
+    const filter: CatalogFilter = slot && 'rack' in slot && slot.ammo
+      ? { moduleTypeId: moduleAt(this.fitting, slot)?.typeId ?? -1, rack: slot.rack, index: slot.index }
+      : slot
+    return this.requestEquipmentEdit({ typeId, gesture: 'drag', target: filter }, this.catalogClient, ship)
   }
 
-  async requestEquipmentEdit(request: EquipmentEditRequest, client = this.catalogClient) {
-    if (this.importedEquipment()) return
+  async requestEquipmentEdit(request: EquipmentEditRequest, client = this.catalogClient, ship = false) {
+    if (this.editorDeleted || this.importedEquipment()) return
+    const owner = this.viewOwner, engine = this.engineClient
     this.equipmentRequest = { ...request, target: request.target ? structuredClone($state.snapshot(request.target)) : null }
+    const previous = this.message
     this.message = { key: 'fitting.pending', params: { typeId: request.typeId } } satisfies Message
-    const typeId = request.typeId
-    const target = structuredClone($state.snapshot(filterTarget(this.equipmentRequest.target, this.selectedTarget)))
-    await this.enqueueEdit(current => install(current, client, typeId, target),
-      personalLibrary.bridge ? { key: 'personal.edited', params: {} } satisfies Message : { key: 'fitting.applied', params: {} } satisfies Message, client,
-      error => ({ kind: 'rejected', typeId, diagnostic: fittingFailure(error) }))
+    const pending = this.message, typeId = request.typeId
+    const target: EditTarget | 'ship' | null = ship ? 'ship' : structuredClone($state.snapshot(filterTarget(this.equipmentRequest.target, this.selectedTarget)))
+    // Catalog copies use the latest queued fitting. Once candidate work
+    // starts, the same input generation must still own the result at commit.
+    let version: number | undefined
+    const valid = (current: FittingState) => owner === this.viewOwner && client === this.catalogClient &&
+      engine === this.engineClient && !this.editorDeleted && !this.fitting.share &&
+      (version === undefined || version === this.computation.inputVersion) && sameDraftValue(this.fitting, current)
+    await this.enqueueEdit(async current => {
+      if (request.gesture === 'drag' || client.source === 'engine') version = this.computation.inputVersion
+      const preferSelection = request.gesture === 'keyboard' || request.gesture === 'double-click'
+      const next = await install(current, client, typeId, target, preferSelection)
+      if (client.source === 'engine' && (!target || target === 'ship' || 'rack' in target) && !sameDraftValue(next, current)) {
+        if (!valid(current)) throw new FittingUnavailable({ key: 'fitting.staleTransfer', params: {} })
+        // The Host owns installation rules. A preview result cannot authorize
+        // a write, and a disconnected/partial calculation is not admission.
+        const installing = next.input.modules.some(m => m.typeId === typeId && moduleAt(current, m)?.typeId !== typeId)
+        if (installing) {
+          const baseline = this.computation.evaluation ?? await evaluateInspector(engine, engineInput(current))
+          if (baseline.status !== 'received' || baseline.result?.schemaVersion !== HOST_SCHEMA) {
+            throw new FittingUnavailable(baseline.error ?? { key: 'fitting.installationFailed', params: {} })
+          }
+          if (!valid(current)) throw new FittingUnavailable({ key: 'fitting.staleTransfer', params: {} })
+        }
+        const candidate = await evaluateInspector(engine, engineInput(next))
+        if (candidate.status !== 'received' || candidate.result?.schemaVersion !== HOST_SCHEMA ||
+          candidate.result.issues.some(issue => issue.severity === 'error')) {
+          throw new FittingUnavailable(candidate.error ?? { key: 'fitting.installationFailed', params: {} })
+        }
+      }
+      return next
+    }, { key: 'fitting.applied', params: {} }, client,
+      error => ({ kind: 'rejected', typeId, diagnostic: fittingFailure(error) }), undefined, undefined, valid)
+    if (this.message === pending) this.message = previous
   }
 
   /** Copy a local/manual profile as one ordered, undoable draft edit; never follow later roster changes. */

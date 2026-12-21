@@ -183,13 +183,8 @@
     closeMenu()
   }
   function drag(event: DragEvent, item: CatalogItem) {
-    workbench.equipmentPreview.cancel()
-    if (!event.dataTransfer) return
-    selected = item.typeId
-    workbench.equipmentDrag = item.typeId
-    event.dataTransfer.setData('application/x-newfitlab-catalog-type', String(item.typeId))
-    event.dataTransfer.setData('text/plain', String(item.typeId))
-    event.dataTransfer.effectAllowed = 'copy'
+    workbench.startEquipmentDrag(event, item.typeId, client)
+    if (!event.defaultPrevented) selected = item.typeId
     closeMenu(false)
   }
   async function openMenu(event: MouseEvent | KeyboardEvent, item: CatalogItem | null, path: string[] | null = null) {
@@ -266,7 +261,7 @@
     if (event.key === 'Escape') {
       if (menuItem || menuPath) { event.preventDefault(); closeMenu(); return }
       if (itemInfo.request) return // The non-modal info window owns Escape until it closes.
-      workbench.equipmentDrag = null
+      if (workbench.equipmentDrag) { workbench.endEquipmentDrag(); return }
       if (target === searchInput) { query = ''; return }
       selected = null; searchInput.focus(); return
     }

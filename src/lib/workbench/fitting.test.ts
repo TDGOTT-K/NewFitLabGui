@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DisplayCatalogAdapter } from '../catalog/adapter'
 import type { Availability, CatalogClient, FittingLayout } from '../catalog/types'
 import type { ModuleState, Rack } from '../engine/types'
-import { changeRackState, changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
+import { changeRackState, changeState, emptyFitting, engineInput, filterTarget, install, remove, transferInstalled } from './fitting'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 // Intentionally synthetic: UI trusts supplied catalog metadata, not EVE IDs/names/rules.
@@ -16,6 +16,104 @@ const catalog: CatalogClient = {
   states: async () => available<ModuleState[]>(['offline', 'online', 'active']),
   inventory: async () => available('drone'),
 }
+
+describe('source-aware fitting destinations (synthetic declarations)', () => {
+  const left = { rack: 'med', index: 0 } as const, right = { ...left, index: 1 }, empty = { ...left, index: 2 }
+  const ammo = { ...left, ammo: true }
+  const client: CatalogClient = {
+    ...catalog,
+    layout: async () => available<FittingLayout>({ source: 'engine', racks: { high: 1, med: 3, low: 0, rig: 0, sub: 0 } }),
+    rack: async id => id >= 90 ? { status: 'unavailable', reason: 'no rack' } : available<Rack>('med'),
+    charges: async id => available(id === 44 ? [98] : [98, 99]),
+    states: async id => available<ModuleState[]>(id === 44 ? ['online'] : ['offline', 'online', 'active']),
+  }
+  function draft() {
+    const fit = emptyFitting(587)
+    fit.input.modules = [
+      { ...left, typeId: 42, state: 'active', chargeTypeId: 99 },
+      { ...right, typeId: 43, state: 'offline', chargeTypeId: 98 },
+    ]
+    fit.input.implants = [7]
+    fit.input.boosters = [8]
+    fit.input.skills.levels[5] = 3
+    fit.cargo = [{ typeId: 99, count: 4 }]
+    fit.drones = [{ typeId: 6, index: 0, count: 2, active: 1 }]
+    return fit
+  }
+
+  it('swaps complete modules at fixed keys, moves to a hole and unloads only the source', async () => {
+    const fit = draft(), [a, b] = fit.input.modules
+    const swapped = await transferInstalled(fit, client, left, right)
+    expect(swapped).toEqual({ ...fit, input: { ...fit.input, modules: [{ ...b, ...left }, { ...a, ...right }] } })
+    const moved = await transferInstalled(swapped, client, right, empty)
+    expect(moved.input.modules).toEqual([{ ...b, ...left }, { ...a, ...empty }])
+    const unloaded = await transferInstalled(moved, client, empty, 'browser')
+    expect(unloaded.input.modules).toEqual([{ ...b, ...left }])
+    expect(await transferInstalled(fit, client, left, left)).toEqual(fit)
+    await expect(transferInstalled(fit, { ...client, rack: async id => available<Rack>(id === 43 ? 'high' : 'med') },
+      left, right)).rejects.toMatchObject({ message: 'fitting.rackMismatch' })
+    await expect(transferInstalled(fit, client, left, { ...right, ammo: true })).rejects.toMatchObject({ message: 'fitting.incompatibleAmmo' })
+    expect(fit).toEqual(draft())
+  })
+
+  it('checks the return charge as well and preserves empty versus null', async () => {
+    const fit = draft()
+    const swapped = await transferInstalled(fit, client, ammo, right)
+    expect(swapped.input.modules).toEqual(fit.input.modules.map((m, i) => ({ ...m, chargeTypeId: i ? 99 : 98 })))
+    const unloaded = await transferInstalled(fit, client, ammo, 'browser')
+    expect(unloaded.input.modules[0]).toEqual({ ...left, typeId: 42, state: 'active' })
+    const back = await transferInstalled(unloaded, client, { ...right, ammo: true }, ammo)
+    expect(back.input.modules[0]?.chargeTypeId).toBe(98)
+    expect(back.input.modules[1]).not.toHaveProperty('chargeTypeId')
+    unloaded.input.modules[0]!.chargeTypeId = null
+    expect((await transferInstalled(unloaded, client, { ...right, ammo: true }, ammo)).input.modules[1]?.chargeTypeId).toBeNull()
+    for (const blocked of [42, 43]) {
+      const limited = { ...client, charges: async (id: number) => available(id === blocked ? [id === 42 ? 99 : 98] : [98, 99]) }
+      await expect(transferInstalled(fit, limited, ammo, right)).rejects.toMatchObject({ message: 'fitting.incompatibleAmmo' })
+    }
+    expect(fit).toEqual(draft())
+  })
+
+  it('distinguishes replacement, first empty, explicit charge and all compatible, atomically', async () => {
+    const fit = draft()
+    expect((await install(fit, client, 43, left)).input.modules[0]).toEqual({ ...fit.input.modules[0], typeId: 43 })
+    const replaced = await install(fit, client, 44, left)
+    expect(replaced.input.modules[0]).toEqual({ ...left, typeId: 44, state: 'online' })
+    const full = await install(replaced, client, 42, 'ship')
+    expect(full.input.modules).toEqual([...replaced.input.modules, { ...empty, typeId: 42, state: 'online' }])
+    await expect(install(full, client, 43, 'ship')).rejects.toMatchObject({ message: 'fitting.noEmptySlot' })
+    expect((await install(full, client, 99, right)).input.modules.map(m => m.chargeTypeId)).toEqual([undefined, 99, undefined])
+    expect((await install(full, client, 99, 'ship')).input.modules.map(m => m.chargeTypeId)).toEqual([undefined, 99, 99])
+    const before = structuredClone(full)
+    await expect(install(full, { ...client, charges: async id => id === 42 ?
+      { status: 'unavailable' as const, reason: 'missing' } : available([99]) }, 99, 'ship')).rejects.toMatchObject({ message: 'fitting.catalogUnavailable' })
+    expect(full).toEqual(before)
+    expect(fit).toEqual(draft())
+  })
+
+  it('treats the activation selection as a preference, never as a batch destination', async () => {
+    const fit = draft()
+    const selected = await install(fit, client, 98, ammo, true)
+    expect(selected.input.modules[0]?.chargeTypeId).toBe(98)
+    const otherRack = { rack: 'high', index: 0 } as const
+    const added = await install(selected, client, 44, otherRack, true)
+    expect(added.input.modules[2]).toMatchObject(empty)
+    const first = await install(added, client, 99, { ...empty, ammo: true }, true)
+    expect(first.input.modules.map(m => m.chargeTypeId)).toEqual([99, 98, undefined])
+    await expect(install(added, client, 99, { ...empty, ammo: true })).rejects.toMatchObject({ message: 'fitting.incompatibleAmmo' })
+  })
+
+  it.each(['loadedCharges', 'mutation', 'crystal', 'unknown'])('never flattens %s on replace, swap or unload', async key => {
+    const fit = draft()
+    Object.assign(fit.input.modules[0]!, { [key]: 1 })
+    const before = structuredClone(fit)
+    for (const action of [() => install(fit, client, 44, left), () => transferInstalled(fit, client, left, right),
+      () => transferInstalled(fit, client, ammo, 'browser')]) {
+      await expect(action()).rejects.toMatchObject({ message: 'fitting.transferUnavailable' })
+    }
+    expect(fit).toEqual(before)
+  })
+})
 
 describe('catalog-driven GUI fitting edits', () => {
   it('keeps unavailable catalog reasons opaque and preserves rejection inputs at every capability seam', async () => {
@@ -60,7 +158,9 @@ describe('catalog-driven GUI fitting edits', () => {
     expect(filled.input.modules[1]?.index).toBe(0)
     await expect(install(filled, catalog, 44, null)).rejects.toMatchObject({ diagnostic: { key: 'fitting.noSlot', params: {} } })
     await expect(install(next, catalog, 42, { rack: 'high', index: 0 })).rejects.toMatchObject({ diagnostic: { key: 'fitting.rackMismatch', params: {} } })
-    await expect(install(next, catalog, 42, { rack: 'med', index: 1 })).rejects.toMatchObject({ diagnostic: { key: 'fitting.occupied', params: {} } })
+    const replaced = await install(next, catalog, 43, { rack: 'med', index: 1 })
+    expect(replaced.input.modules).toEqual([{ rack: 'med', index: 1, typeId: 43, state: 'online' }])
+    expect(next.input.modules[0]?.typeId).toBe(42)
     await expect(install(original, catalog, 42, { rack: 'med', index: -1 })).rejects.toMatchObject({ diagnostic: { key: 'fitting.noSlot', params: {} } })
     await expect(install(original, catalog, 42, { rack: 'med', index: 2 })).rejects.toMatchObject({ diagnostic: { key: 'fitting.noSlot', params: {} } })
   })

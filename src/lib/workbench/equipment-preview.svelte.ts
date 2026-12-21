@@ -75,6 +75,12 @@ export class EquipmentPreview {
         try {
           const item = await request.catalog.type(request.typeId)
           if (!valid()) return
+          // Explicit replacement belongs to the accepted drop, not the
+          // detached preview's empty-slot installation contract.
+          if (selected && selectedTarget && 'rack' in selectedTarget && !selectedTarget.ammo) {
+            this.state = { ...state, phase: 'unavailable' }
+            return
+          }
           const candidate = await install(structuredClone(request.fitting), request.catalog, request.typeId, request.target)
           if (!valid()) return
           const module = candidate.input.modules.find(m => {

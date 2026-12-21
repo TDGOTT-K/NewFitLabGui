@@ -127,6 +127,8 @@
 
 <div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={t('catalog.shipAction', { name: hullName })}
   onclick={shipAction}
+  ondragover={event => { workbench.equipmentPreview.cancel(); workbench.activeDrag?.over(event, 'ship') }}
+  ondrop={event => workbench.dropEquipment(event, 'ship')}
   oncontextmenu={openShipMenu}
   onkeydown={event => {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { void openShipMenu(event); return }

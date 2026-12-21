@@ -44,6 +44,126 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.defineProperty(personalLibrary, 'bridge', { value: undefined, configurable: true }) })
 
+describe('owned fitting drag queue', () => {
+  const first = { rack: 'med', index: 0 } as const, second = { ...first, index: 1 }
+  function setup(client: CatalogClient = catalog) {
+    const store = new WorkbenchStore()
+    store.catalogClient = client
+    store.fitting.input.modules = [
+      { ...first, typeId: 42, state: 'active', chargeTypeId: 99 },
+      { ...second, typeId: 42, state: 'offline' },
+    ]
+    return store
+  }
+  function event() {
+    const values = new Map<string, string>()
+    return { preventDefault() {}, stopPropagation() {}, dataTransfer: {
+      get types() { return [...values.keys()] },
+      setData(key: string, value: string) { values.set(key, value) },
+      getData(key: string) { return values.get(key) ?? '' },
+    } } as unknown as DragEvent
+  }
+
+  it('consumes one gesture, retains an accepted edit after dragend, and restores the entire draft on undo/redo', async () => {
+    const reply = deferred<Availability<number[]>>()
+    const store = setup({ ...catalog, charges: () => reply.promise })
+    const before = store.snapshot(), drag = event()
+    store.startEquipmentDrag(drag, { ...first, ammo: true })
+    const accepted = store.dropEquipment(drag, second)
+    store.endEquipmentDrag()
+    expect(store.dropEquipment(drag, 'browser')).toBeUndefined()
+    reply.resolve(available([99]))
+    await accepted
+    const after = store.snapshot()
+    expect(after.fitting.input.modules).toEqual([
+      { ...first, typeId: 42, state: 'active' }, { ...second, typeId: 42, state: 'offline', chargeTypeId: 99 },
+    ])
+    expect(store.past).toHaveLength(1)
+    store.undo(); expect(store.snapshot()).toEqual(before)
+    store.redo(); expect(store.snapshot()).toEqual(after)
+  })
+
+  it('does not unload the same type in a slot changed by the preceding queued swap', async () => {
+    const reply = deferred<Availability<CatalogItem>>()
+    const store = setup({ ...catalog, type: () => reply.promise })
+    const swap = event(), unload = event()
+    store.startEquipmentDrag(swap, first)
+    const accepted = store.dropEquipment(swap, second)
+    store.startEquipmentDrag(unload, first)
+    const stale = store.dropEquipment(unload, 'browser')
+    reply.resolve(item(42))
+    await Promise.all([accepted, stale])
+    expect(store.input.modules).toEqual([
+      { ...first, typeId: 42, state: 'offline' }, { ...second, typeId: 42, state: 'active', chargeTypeId: 99 },
+    ])
+    expect(store.past).toHaveLength(1)
+    expect(store.message).toMatchObject({ key: 'fitting.staleTransfer' })
+  })
+
+  it.each(['source', 'catalog', 'undo', 'reject'] as const)('does not commit a late charge reply after %s', async change => {
+    const reply = deferred<Availability<number[]>>()
+    const charges = vi.fn(() => reply.promise)
+    const store = setup({ ...catalog, charges })
+    const drag = event()
+    store.startEquipmentDrag(drag, { ...first, ammo: true })
+    const pending = store.dropEquipment(drag, second)
+    await vi.waitFor(() => expect(charges).toHaveBeenCalled())
+    if (change === 'source') store.fitting.input.modules[0] = { ...first, typeId: 42, state: 'online', chargeTypeId: 99 }
+    if (change === 'catalog') store.catalogClient = catalog
+    if (change === 'undo') store.undo()
+    const expected = store.snapshot()
+    if (change === 'reject') reply.reject(new Error('private metadata'))
+    else reply.resolve(available([99]))
+    await pending
+    expect(store.snapshot()).toEqual(expected)
+    expect(store.past).toHaveLength(0)
+    if (change === 'reject') expect(store.message).toMatchObject({ key: 'fitting.queryFailed' })
+  })
+
+  it.each(['accepted', 'unavailable', 'late', 'rejected'] as const)('checks the engine candidate and its lifetime: %s', async outcome => {
+    const store = setup({ ...catalog, source: 'engine' })
+    const reply = deferred<import('../engine/types').FitResult>()
+    const result = { schemaVersion: 'fit-eval-v1' as const, items: {}, stats: { 'hp.shield': 1 }, issues: [] }
+    const evaluateFit = vi.fn().mockResolvedValueOnce(outcome === 'unavailable' ? { ...result, stats: {} } : result)
+      .mockImplementation(() => reply.promise)
+    store.engineClient = { evaluateFit }
+    await store.computation.update({ input: store.input, client: store.engineClient })
+    const before = store.snapshot(), drag = event()
+    store.startEquipmentDrag(drag, 43)
+    const pending = store.dropEquipment(drag, first)
+    if (outcome !== 'unavailable') {
+      await vi.waitFor(() => expect(evaluateFit).toHaveBeenCalledTimes(2))
+      expect(evaluateFit.mock.calls[1]![0].modules[0]).toEqual({ ...first, typeId: 43, state: 'active', chargeTypeId: 99 })
+      if (outcome === 'late') store.engineClient = { evaluateFit: vi.fn() }
+      if (outcome === 'rejected') reply.reject(new Error('untrusted'))
+      else reply.resolve(result)
+    }
+    await pending
+    if (outcome === 'accepted') {
+      expect(store.input.modules[0]?.typeId).toBe(43)
+      expect(store.past).toHaveLength(1)
+    } else {
+      expect(store.snapshot()).toEqual(before)
+      expect(store.past).toHaveLength(0)
+      if (outcome === 'unavailable') expect(evaluateFit).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('rejects a retired token, a bare catalog MIME and an installed drop after a generation change', async () => {
+    const store = setup(), old = event(), current = event(), external = event()
+    const before = store.snapshot()
+    store.startEquipmentDrag(old, first)
+    store.startEquipmentDrag(current, second)
+    external.dataTransfer!.setData('application/x-newfitlab-catalog-type', '42')
+    await store.dropEquipment(old, 'browser')
+    await store.dropEquipment(external, 'browser')
+    await store.computation.update({ input: store.input, client: store.engineClient })
+    await store.dropEquipment(current, 'browser')
+    expect(store.snapshot()).toEqual(before)
+    expect(store.past).toHaveLength(0)
+  })
+})
+
 it('retires the visible application target immediately without mutating the retained fit or publishing a late reply', async () => {
   const store = new WorkbenchStore(), pending = deferred<import('../engine/derived-contract').TurretApplication>()
   const target = { signatureRadiusMeters: 10, rangeMeters: 7, angularSpeedRadPerSecond: 0, speedMetersPerSecond: 0 }

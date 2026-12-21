@@ -34,7 +34,7 @@
   })
   // Hiding this view does not discard its store-owned draft or queued edits.
   // Only an explicit guarded replacement/quit, undo or catalog switch cancels.
-  onDestroy(() => { workbench.equipmentDrag = null; workbench.equipmentPreview.cancel(); itemInfo.close(false) })
+  onDestroy(() => { workbench.endEquipmentDrag(); itemInfo.close(false) })
   const infoInputVersion = $derived(workbench.computation.inputVersion)
   $effect(() => {
     // Old scheduleAnalysis retires details when the editable calculation is
@@ -45,9 +45,9 @@
   })
 </script>
 
-<svelte:window onblur={() => workbench.equipmentPreview.cancel()} onhashchange={() => workbench.equipmentPreview.cancel()}
-  ondragend={() => workbench.equipmentPreview.cancel()}
-  onkeydown={event => { if (event.key === 'Escape') workbench.equipmentPreview.cancel() }}
+<svelte:window onblur={() => workbench.endEquipmentDrag()} onhashchange={() => workbench.endEquipmentDrag()}
+  ondragend={() => workbench.endEquipmentDrag()} ondrop={() => workbench.endEquipmentDrag()}
+  onkeydown={event => { if (event.key === 'Escape') workbench.endEquipmentDrag() }}
   ondragover={event => {
     if (workbench.equipmentPreview.current?.source === 'drag' && !(event.target instanceof Element && event.target.closest('#slots .slot'))) workbench.equipmentPreview.cancel()
   }}
@@ -56,12 +56,19 @@
 <main id="editor-page" aria-label={personalLibrary.bridge ? t('personal.workbench') : t('workbench.fixtureLabel')}>
   <WorkbenchTitle />
   <div class="workspace">
-    <aside class="browser" aria-label={t('catalog.browserTitle')}>
+    <aside class="browser" aria-label={t('catalog.browserTitle')} class:unload-drop-target={!!workbench.activeDrag?.source}
+      ondragover={event => {
+        workbench.equipmentPreview.cancel()
+        workbench.activeDrag?.over(event, 'browser')
+      }} ondrop={event => workbench.dropEquipment(event, 'browser')}>
       {#if browser}{@render browser()}{:else}<EquipmentBrowser bind:this={equipmentBrowser} reentryOffset={initialScroll?.tree} {ownsScroll} />{/if}
     </aside>
     <section class="fitting" bind:this={fitting} aria-label={t('slots.title')}
       onscroll={fittingScroll.cancel} onwheel={fittingScroll.cancel} ondrop={event => workbench.dropEquipment(event)}
-      ondragover={event => { if (workbench.equipmentDrag !== null) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' } }}>
+      ondragover={event => {
+        workbench.equipmentPreview.cancel()
+        workbench.activeDrag?.over(event, null)
+      }}>
       {#if slots}{@render slots()}{:else}<FittingSlots onLayoutReady={slotsReady} />{/if}
     </section>
     <aside class="inspector" bind:this={inspectorPane} class:install-preview-active={!!workbench.equipmentPreview.result} aria-label={t('workbench.inspectorLabel')}>
@@ -79,6 +86,7 @@
   .browser, .fitting, .inspector { min-width: 0; min-height: 0; overflow: auto; }
   .fitting { scrollbar-width: thin; scrollbar-gutter: stable; overflow-anchor: none; }
   .browser { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--line); }
+  .browser.unload-drop-target { outline: 1px dashed var(--hot); outline-offset: -3px; }
   .inspector { border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; scrollbar-gutter: stable; overflow-anchor: none; }
   @media (max-width: 1100px) { .workspace { grid-template-columns: 260px minmax(300px, 1fr) 220px; } }
   @media (max-width: 820px) { .workspace { grid-template-columns: 240px minmax(0, 1fr); } .inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: start; } }

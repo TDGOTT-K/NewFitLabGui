@@ -50,6 +50,110 @@ async function readState(page: Page) {
 }
 const slot = (page: Page, index = 0) => page.locator(`.slot[data-rack="high"][data-index="${index}"]`)
 
+async function transferFixture(page: Page) {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts'
+    const { workbench } = await import(/* @vite-ignore */ path)
+    const base = workbench.catalogClient
+    workbench.catalogClient = {
+      ...base,
+      type: (id: number) => id === 43 ? Promise.resolve({ status: 'available', value: {
+        typeId: 43, name: '测试装置', englishName: 'Synthetic B', groupId: 0, path: ['测试'],
+      } }) : base.type(id),
+      rack: async (id: number) => id === 42 || id === 43 ? { status: 'available', value: 'high' } : { status: 'unavailable', reason: 'no rack' },
+      charges: async (id: number) => ({ status: 'available', value: id === 43 ? [99, 100] : [99] }),
+    }
+    workbench.fitting.input.modules = [
+      { rack: 'high', index: 0, typeId: 42, state: 'active', chargeTypeId: 99 },
+      { rack: 'high', index: 1, typeId: 43, state: 'offline' },
+    ]
+    workbench.selectedTarget = { rack: 'high', index: 0 }
+  })
+  await expect(slot(page, 1).locator('.ammo')).toBeVisible()
+}
+
+test('installed module and nested ammo use move, swap and browser unload, one undo per drop', async ({ page }) => {
+  await transferFixture(page)
+  const left = slot(page), right = slot(page, 1), hole = slot(page, 2)
+  const before = await readState(page)
+  await left.locator('.module').dragTo(right.locator('.module'))
+  await expect(right.locator('.ammo')).toHaveAttribute('data-fitted-type-id', '99')
+  await expect(left).toHaveClass(/offline/)
+  const swapped = await readState(page)
+  expect(swapped.input.modules).toEqual([
+    { ...before.input.modules[1], index: 0 }, { ...before.input.modules[0], index: 1 },
+  ])
+  expect(swapped.past).toBe(before.past + 1)
+  await right.locator('.ammo').dragTo(left.locator('.module'))
+  await expect(left.locator('.ammo')).toHaveAttribute('data-fitted-type-id', '99')
+  await left.locator('.ammo').dragTo(right.locator('.ammo'))
+  await expect(right.locator('.ammo')).toHaveAttribute('data-fitted-type-id', '99')
+  await right.locator('.ammo').dragTo(page.locator('.browser .panel-title'))
+  await expect(right.locator('.ammo')).not.toHaveAttribute('data-fitted-type-id', '99')
+  await expect(right.locator('.module')).toHaveAttribute('data-fitted-type-id', '42')
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(swapped.fitting)
+  await right.locator('.module').dragTo(hole.locator('.module'))
+  await expect(hole.locator('.ammo')).toHaveAttribute('data-fitted-type-id', '99')
+  await hole.locator('.module').dragTo(page.locator('#tree'))
+  await expect(hole.locator('.module')).not.toHaveAttribute('data-fitted-type-id', '42')
+  expect((await readState(page)).input.modules).toEqual([swapped.input.modules[0]])
+})
+
+test('portrait ignores selected slot: first hole, never replace, then load every compatible module', async ({ page }) => {
+  await transferFixture(page)
+  const module = page.locator('#tree [data-id="42"]'), charge = page.locator('#tree [data-id="99"]')
+  const ship = page.locator('#ship'), right = slot(page, 1)
+  await module.dragTo(ship)
+  await expect(slot(page, 2).locator('.module')).toHaveAttribute('data-fitted-type-id', '42')
+  const full = await readState(page)
+  await module.dragTo(ship)
+  await expect(page.locator('#message')).toContainText('拖到指定槽位')
+  expect(await readState(page)).toEqual(full)
+  await charge.dragTo(ship)
+  await expect(page.locator('#slots .ammo[data-fitted-type-id="99"]')).toHaveCount(3)
+  expect((await readState(page)).past).toBe(full.past + 1)
+  await module.dragTo(right.locator('.module'))
+  await expect(right.locator('.module')).toHaveAttribute('data-fitted-type-id', '42')
+  await expect(right).toHaveClass(/offline/)
+  await expect(right.locator('.ammo')).toHaveAttribute('data-fitted-type-id', '99')
+  await page.locator('#undo').click()
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(full.fitting)
+})
+
+test('owned drag feedback and cancellation never turn installed sources into catalog copies', async ({ page }) => {
+  await transferFixture(page)
+  const source = slot(page).locator('.module'), dest = slot(page, 1), browser = page.locator('.browser')
+  const before = await readState(page)
+  for (const end of ['Escape', 'dragend', 'blur']) {
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    await expect(source).toHaveCSS('opacity', '0.45')
+    await expect(dest).toHaveClass(/compatible/)
+    await expect(page.locator('.slot[data-rack="med"]').first()).toHaveCSS('opacity', '0.4')
+    await expect(browser).toHaveCSS('outline-style', 'dashed')
+    await expect(browser).toHaveCSS('outline-offset', '-3px')
+    await dest.dispatchEvent('dragover', { dataTransfer })
+    await expect(dest).toHaveCSS('outline-offset', '2px')
+    if (end === 'Escape') await page.keyboard.press('Escape')
+    else if (end === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    else await source.dispatchEvent('dragend', { dataTransfer })
+    await expect(page.locator('.installed-drag-source, .compatible, .incompatible, .unload-drop-target, .preview-target')).toHaveCount(0)
+    await browser.dispatchEvent('drop', { dataTransfer })
+    await dataTransfer.dispose()
+  }
+  for (const target of [source, dest.locator('.ammo'), page.locator('.slot[data-rack="med"]').first(),
+    page.locator('#ship'), page.locator('[data-bay="cargo"]')]) {
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    await target.dispatchEvent('drop', { dataTransfer })
+    await dataTransfer.dispose()
+  }
+  expect(await readState(page)).toEqual(before)
+})
+
 for (const theme of ['dark', 'light']) test(`rack ammo-only removal preserves modules and other racks, cancels quietly and undoes once (${theme})`, async ({ page }) => {
   await connectTestCatalog(page)
   await page.evaluate(async theme => {

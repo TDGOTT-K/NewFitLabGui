@@ -28,7 +28,8 @@ export function fittingFromInput(request: FitInput): FittingState {
   return { input, drones, cargo: cargo?.map(c => ({ typeId: c.typeId, count: c.quantity })) ?? [],
     ...(cargo === undefined ? { cargoForm: 'absent' as const } : cargo === null ? { cargoForm: 'null' as const } : {}) }
 }
-export type EditTarget = { rack: Rack; index: number; ammo?: boolean } | { bay: 'drone' | 'cargo' }
+export type SlotTarget = { rack: Rack; index: number; ammo?: boolean }
+export type EditTarget = SlotTarget | { bay: 'drone' | 'cargo' }
 export class FittingUnavailable extends Error {
   readonly diagnostic: Message
   constructor(diagnostic: Message) { super(diagnostic.key); this.diagnostic = diagnostic }
@@ -36,12 +37,78 @@ export class FittingUnavailable extends Error {
 const fail = (diagnostic: Message): never => { throw new FittingUnavailable(diagnostic) }
 const missing: Message = { key: 'fitting.catalogUnavailable', params: {} } satisfies Message
 
-/** Prepare an edit against one immutable GUI snapshot; never infer compatibility from names/paths. */
-export async function install(state: FittingState, client: CatalogClient, typeId: number, target: EditTarget | null): Promise<FittingState> {
+const incompatible: Message = { key: 'fitting.incompatibleAmmo', params: {} }
+const mismatch: Message = { key: 'fitting.rackMismatch', params: {} }
+const noSlot: Message = { key: 'fitting.noSlot', params: {} }
+
+/** Only the editable basic request has a lossless equipment edit path. In
+ * particular, never copy just the type from a richer installed payload. */
+function checkEditable(state: FittingState) {
+  if (state.share) fail({ key: 'fitting.importImmutable', params: {} })
+  const seen = new Set<string>()
+  if (Object.keys(state).some(k => !['input', 'drones', 'cargo', 'cargoForm', 'appliedPlan'].includes(k)) ||
+    Object.keys(state.input).some(k => !['hullTypeId', 'modules', 'implants', 'boosters', 'skills'].includes(k)) ||
+    state.input.modules.some(module => {
+      const key = module.rack + ':' + module.index
+      if (seen.has(key)) return true
+      seen.add(key)
+      if (module.chargeTypeId != null && !Number.isSafeInteger(module.chargeTypeId)) return true
+      return Object.keys(module).some(k => !['rack', 'index', 'typeId', 'state', 'chargeTypeId'].includes(k))
+    })) fail({ key: 'fitting.transferUnavailable', params: {} })
+}
+
+export function moduleAt(state: FittingState, target: SlotTarget) {
+  return state.input.modules.find(m => m.rack === target.rack && m.index === target.index)
+}
+async function resolved(client: CatalogClient, typeId: number) {
   const item = await client.type(typeId)
-  if (item.status !== 'available') return fail(missing)
+  if (item.status !== 'available' || item.value.typeId !== typeId) fail(missing)
+}
+async function rackSize(state: FittingState, client: CatalogClient, rack: Rack) {
+  const layout = await client.layout?.(state.input.hullTypeId)
+  if (layout?.status !== 'available' || layout.value.source !== 'engine') return fail(missing)
+  const count = layout.value.racks[rack]
+  if (count === null || !Number.isSafeInteger(count) || count < 0) return fail(missing)
+  return count
+}
+function checkIndex(index: number, count: number) {
+  if (!Number.isInteger(index) || index < 0 || index >= count) fail(noSlot)
+}
+async function accepts(client: CatalogClient, module: FitModule, charge: number) {
+  const charges = await client.charges(module.typeId)
+  if (charges.status !== 'available') return fail(missing)
+  return charges.value.includes(charge)
+}
+
+/** Ship loads every declared match; ordinary automatic activation chooses
+ * the first in rack order, independent of the order modules were installed. */
+async function loadCharges(next: FittingState, client: CatalogClient, typeId: number, target: SlotTarget | 'ship' | null, prefer: boolean) {
+  const order: Rack[] = ['high', 'med', 'low', 'rig', 'sub']
+  const slot = target && target !== 'ship' ? target : null
+  const selected = slot && moduleAt(next, slot)
+  if (slot && !selected && !prefer) return fail({ key: 'fitting.emptyAmmo', params: {} })
+  const modules = [...next.input.modules].sort((a, b) => order.indexOf(a.rack) - order.indexOf(b.rack) || a.index - b.index)
+  const candidates = selected ? [selected, ...(prefer ? modules.filter(m => m !== selected) : [])] : modules
+  const compatible = new Map<number, boolean>()
+  let loaded = false
+  for (const module of candidates) {
+    if (!compatible.has(module.typeId)) compatible.set(module.typeId, await accepts(client, module, typeId))
+    if (!compatible.get(module.typeId)) continue
+    module.chargeTypeId = typeId
+    loaded = true
+    if (target !== 'ship') break
+  }
+  if (!loaded) return fail(target ? incompatible : missing)
+  return next
+}
+
+/** Prepare one immutable candidate. Only an explicit slot can replace a module. */
+export async function install(state: FittingState, client: CatalogClient, typeId: number, target: EditTarget | 'ship' | null,
+  prefer = false): Promise<FittingState> {
+  checkEditable(state)
+  await resolved(client, typeId)
   const next = structuredClone(state)
-  if (target && 'bay' in target) {
+  if (target && target !== 'ship' && 'bay' in target) {
     if (target.bay === 'drone') {
       const kind = await client.inventory?.(typeId)
       if (kind?.status !== 'available') return fail(missing)
@@ -58,30 +125,87 @@ export async function install(state: FittingState, client: CatalogClient, typeId
     }
     return next
   }
-  if (target?.ammo) {
-    const module = next.input.modules.find(m => m.rack === target.rack && m.index === target.index)
-    if (!module) return fail({ key: 'fitting.emptyAmmo', params: {} } satisfies Message)
-    const charges = await client.charges(module.typeId)
-    if (charges.status !== 'available') return fail(missing)
-    if (!charges.value.includes(typeId)) return fail({ key: 'fitting.incompatibleAmmo', params: {} } satisfies Message)
-    module.chargeTypeId = typeId
-    return next
-  }
+  let slot = target === 'ship' ? null : target
+  if (slot?.ammo) return loadCharges(next, client, typeId, slot, prefer)
   const rack = await client.rack(typeId)
-  if (rack.status !== 'available') return fail(missing)
-  if (target && target.rack !== rack.value) return fail({ key: 'fitting.rackMismatch', params: {} } satisfies Message)
-  const layout = await client.layout?.(state.input.hullTypeId)
-  if (layout?.status !== 'available' || layout.value.source !== 'engine') return fail(missing)
-  const count = layout.value.racks[rack.value]
-  if (count === null) return fail(missing)
-  if (rack.value === 'sub' && layout.value.unsupported?.includes('subsystem.contributions')) return fail(missing)
-  const index = target?.index ?? Array.from({ length: count }, (_, i) => i).find(i =>
+  // Absence of a rack is not proof of ammo. Only a positive catalog charge
+  // declaration can admit it, including a drop on the module itself.
+  if (rack.status !== 'available') return loadCharges(next, client, typeId, target, prefer)
+  if (slot && slot.rack !== rack.value) {
+    if (!prefer) return fail(mismatch)
+    slot = null
+  }
+  // The basic catalog cannot certify rig size or hull subsystem candidates.
+  if (rack.value === 'rig' || rack.value === 'sub') return fail(missing)
+  const count = await rackSize(state, client, rack.value)
+  if (prefer && slot && (slot.index < 0 || slot.index >= count)) slot = null
+  const index = slot?.index ?? Array.from({ length: count }, (_, i) => i).find(i =>
     !next.input.modules.some(m => m.rack === rack.value && m.index === i))
-  if (index === undefined || !Number.isInteger(index) || index < 0 || index >= count) return fail({ key: 'fitting.noSlot', params: {} } satisfies Message)
-  if (next.input.modules.some(m => m.rack === rack.value && m.index === index)) return fail({ key: 'fitting.occupied', params: {} } satisfies Message)
+  if (index === undefined) return fail(target === 'ship' ? { key: 'fitting.noEmptySlot', params: {} } : noSlot)
+  checkIndex(index, count)
+  const previous = moduleAt(next, { rack: rack.value, index })
   const states = await client.states?.(typeId)
   if (states?.status !== 'available' || !states.value.length) return fail(missing)
-  next.input.modules.push({ rack: rack.value, index, typeId, state: states.value.includes('online') ? 'online' : states.value[0]! })
+  let supported = states.value
+  if (client.acceptedStates) {
+    const accepted = await client.acceptedStates(typeId)
+    if (accepted.status !== 'available') return fail(missing)
+    supported = supported.filter(state => accepted.value.includes(state))
+    if (!supported.length) return fail(missing)
+  }
+  const replacement: FitModule = { rack: rack.value, index, typeId,
+    state: previous && supported.includes(previous.state) ? previous.state :
+      supported.includes('online') ? 'online' : supported[0]! }
+  if (previous) {
+    if (previous.chargeTypeId == null || await accepts(client, replacement, previous.chargeTypeId)) {
+      if ('chargeTypeId' in previous) replacement.chargeTypeId = previous.chargeTypeId
+    }
+    next.input.modules[next.input.modules.indexOf(previous)] = replacement
+  } else next.input.modules.push(replacement)
+  return next
+}
+
+/** Preserve slot coordinates and exchange the complete payloads, not type IDs. */
+export async function transferInstalled(state: FittingState, client: CatalogClient, source: SlotTarget,
+  target: SlotTarget | 'browser'): Promise<FittingState> {
+  checkEditable(state)
+  const next = structuredClone(state)
+  const a = moduleAt(next, source)
+  if (!a || source.ammo && a.chargeTypeId == null) return fail(noSlot)
+  if (target === 'browser') return remove(state, source)
+  if (source.rack === target.rack && source.index === target.index) return state
+  const b = moduleAt(next, target)
+  const count = await rackSize(state, client, target.rack)
+  checkIndex(target.index, count)
+  checkIndex(source.index, source.rack === target.rack ? count : await rackSize(state, client, source.rack))
+  if (source.ammo) {
+    if (!b || a.chargeTypeId == null) return fail({ key: 'fitting.emptyAmmo', params: {} })
+    await resolved(client, a.chargeTypeId)
+    if (b.chargeTypeId != null) await resolved(client, b.chargeTypeId)
+    if (!await accepts(client, b, a.chargeTypeId) ||
+      b.chargeTypeId != null && !await accepts(client, a, b.chargeTypeId)) return fail(incompatible)
+    const charge = a.chargeTypeId
+    if ('chargeTypeId' in b) a.chargeTypeId = b.chargeTypeId
+    else delete a.chargeTypeId
+    b.chargeTypeId = charge
+  } else {
+    if (target.ammo) return fail(incompatible)
+    if (source.rack !== target.rack) return fail(mismatch)
+    for (const module of b ? [a, b] : [a]) {
+      await resolved(client, module.typeId)
+      const rack = await client.rack(module.typeId)
+      if (rack.status !== 'available') return fail(missing)
+      if (rack.value !== source.rack) return fail(mismatch)
+    }
+    const modules = next.input.modules
+    const from = modules.indexOf(a)
+    a.index = target.index
+    if (b) {
+      b.index = source.index
+      modules[modules.indexOf(b)] = a
+      modules[from] = b
+    }
+  }
   return next
 }
 

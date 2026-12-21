@@ -362,7 +362,10 @@ export interface MessageParams {
   'fitting.leave': Record<string, never>
   'fitting.noSlot': Record<string, never>
   'fitting.notDrone': Record<string, never>
-  'fitting.occupied': Record<string, never>
+  'fitting.transferUnavailable': Record<string, never>
+  'fitting.noEmptySlot': Record<string, never>
+  'fitting.staleTransfer': Record<string, never>
+  'fitting.installationFailed': Record<string, never>
   'fitting.pending': { typeId: string | number }
   'fitting.queryFailed': Record<string, never>
   'fitting.rackChanged': Record<string, never>
