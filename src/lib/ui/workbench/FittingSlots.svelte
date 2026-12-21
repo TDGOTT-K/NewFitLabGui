@@ -8,6 +8,7 @@
   import type { Message } from '../../i18n/keyed/messages'
   import { itemInfo } from '../../item-info/state.svelte'
   import { modulePath } from '../../engine/types'
+  import TacticalMode from './TacticalMode.svelte'
 
   let { onLayoutReady }: { onLayoutReady?: () => void } = $props()
 
@@ -165,6 +166,7 @@
   : layout ? t('fit.nativeLayout')
   : t('slots.disconnectedNotice')}</span>
 <div id="slots" data-source={layout?.source ?? 'unavailable'} aria-describedby="fitting-source">
+  {#if workbench.modeEditor}<TacticalMode />{/if}
   {#if !layout}
     <div class="hint" role="status">{layoutNotice ? renderMessage(layoutNotice) : t('slots.layoutUnavailable')}</div>
   {/if}

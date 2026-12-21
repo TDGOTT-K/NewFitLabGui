@@ -894,6 +894,13 @@ export interface MessageParams {
   'slots.low': Record<string, never>
   'slots.med': Record<string, never>
   'slots.menu': Record<string, never>
+  'slots.modeChanged': Record<string, never>
+  'slots.modeHint': Record<string, never>
+  'slots.modeLabel': Record<string, never>
+  'slots.modeList': Record<string, never>
+  'slots.modePlaceholder': Record<string, never>
+  'slots.modeStatic': Record<string, never>
+  'slots.modeUnavailable': Record<string, never>
   'slots.moduleLabel': { index: string | number; name: string | number; rack: string | number }
   'slots.offline': Record<string, never>
   'slots.online': Record<string, never>

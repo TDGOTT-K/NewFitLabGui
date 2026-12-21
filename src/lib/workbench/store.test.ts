@@ -10,7 +10,7 @@ import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { renderMessage, type Message } from '../i18n/keyed/messages'
 import { languages, type Language } from '../i18n/languages'
 import codes from '../share/fixtures.json'
-import { decodeFitCodes } from '../share/codec'
+import { decodeFitCodes, evaluationLimit } from '../share/codec'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
 const item = (typeId: number) => available<CatalogItem>({ typeId, name: 'Synthetic', englishName: 'Synthetic', groupId: 0, path: [] })
@@ -159,6 +159,194 @@ describe('keyed title seam', () => {
     expect(store.fit.name).toBe('Opaque {name}')
     expect(store.input.modules).toEqual([])
   })
+})
+
+describe('static hull modes (synthetic renderer adapter only)', () => {
+  type Editor = NonNullable<WorkbenchStore['modeEditor']>
+  // A private in-memory fixture projection. Neither Host nor the desktop
+  // validator accepts this; no production client or saved file is used.
+  type FixtureInput = Parameters<Editor['read']>[0] & { fixtureChoice?: number | null }
+  const signal = () => new AbortController().signal
+  const connected = () => true
+  function setup() {
+    Object.defineProperty(personalLibrary, 'bridge', { value: {}, configurable: true })
+    const save = vi.spyOn(personalLibrary, 'save').mockResolvedValue(true)
+    vi.spyOn(personalLibrary, 'select').mockResolvedValue(true)
+    const store = new WorkbenchStore()
+    store.catalogClient = catalog
+    store.engineClient = { evaluateFit: vi.fn() }
+    const admit = vi.fn<Editor['admit']>().mockResolvedValue(true)
+    const editor: Editor = {
+      catalog, engine: store.engineClient, admit,
+      discover: async hullTypeId => ({ hullTypeId, candidates: [
+        { typeId: 71, labels: { en: 'Same' } }, { typeId: 45, labels: { en: 'Same' } },
+      ] }),
+      read: (input: FixtureInput) => input.fixtureChoice,
+      write(input: FixtureInput, value) {
+        if (value === undefined) delete input.fixtureChoice
+        else input.fixtureChoice = value
+      },
+    }
+    store.modeEditor = editor
+    return { store, editor, admit, save }
+  }
+
+  it('hides undeclared, wrong-hull, malformed, duplicate or untranslated choices and ignores retired discovery', async () => {
+    const { store, editor, admit, save } = setup()
+    const before = store.snapshot()
+    store.modeEditor = null
+    expect(await store.tacticalModes('en', signal())).toBeNull()
+    store.modeEditor = editor
+    const hullTypeId = store.fit.shipId, candidate = { typeId: 71, labels: { en: 'Name' } }
+    for (const candidates of [[], [candidate, candidate], [{ ...candidate, typeId: 1.5 }],
+      [{ ...candidate, labels: { en: ' ' } }], [{ ...candidate, labels: { de: 'Name' } }]]) {
+      editor.discover = async () => ({ hullTypeId, candidates })
+      expect(await store.tacticalModes('en', signal())).toBeNull()
+    }
+    editor.discover = async () => ({ hullTypeId: hullTypeId + 1, candidates: [candidate] })
+    expect(await store.tacticalModes('en', signal())).toBeNull()
+    const late = deferred<Awaited<ReturnType<Editor['discover']>>>()
+    editor.discover = () => late.promise
+    const pending = store.tacticalModes('en', signal())
+    store.catalogClient = { ...catalog }
+    late.resolve({ hullTypeId, candidates: [candidate] })
+    expect(await pending).toBeNull()
+    expect(store.snapshot()).toEqual(before)
+    expect(store.dirty).toBe(false)
+    expect(admit).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('retires both a late discovery error and the old chooser on a same-ID reopen', async () => {
+    const { store, editor, save, admit } = setup()
+    await store.newPersonal(587)
+    await store.savePersonal()
+    const modes = (await store.tacticalModes('en', signal()))!
+    const late = deferred<Awaited<ReturnType<Editor['discover']>>>()
+    editor.discover = () => late.promise
+    const pending = store.tacticalModes('en', signal())
+    await store.openPersonal(save.mock.calls[0]![0])
+    const message = store.message
+    late.reject(new Error('retired lookup'))
+    expect(await pending).toBeNull()
+    expect(await modes.choose(71, signal(), connected)).toBe(false)
+    expect(store.message).toBe(message)
+    expect(admit).not.toHaveBeenCalled()
+    expect(store.dirty).toBe(false)
+  })
+
+  it('rejects a detached projection that changes equipment before admission', async () => {
+    const { store, editor, save, admit } = setup()
+    const write = editor.write
+    editor.write = (input, value) => {
+      write(input, value)
+      input.modules.push({ rack: 'sub', typeId: 90, index: 1, state: 'online' })
+    }
+    const before = store.snapshot()
+    const modes = (await store.tacticalModes('en', signal()))!
+    expect(await modes.choose(71, signal(), connected)).toBe(false)
+    expect(store.snapshot()).toEqual(before)
+    expect(store.dirty).toBe(false)
+    expect(store.past).toHaveLength(0)
+    expect(admit).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('retains the whole draft, queues one change per distinct ID, and round-trips absent, value and null on explicit Save', async () => {
+    const { store, editor, admit, save } = setup()
+    await store.newPersonal(587)
+    store.fit.notes = 'Keep'
+    store.fit.characterId = 'local'
+    store.fitting.input.modules = [{ rack: 'sub', index: 3, typeId: 8, state: 'online' },
+      { rack: 'high', index: 1, typeId: 42, chargeTypeId: 99, state: 'active' }]
+    store.fitting.input.skills.levels[2] = 4
+    store.fitting.cargo = [{ typeId: 99, count: 12 }]
+    store.fitting.drones = [{ typeId: 6, index: 0, count: 2, active: 1 }]
+    store.fitting.appliedPlan = { plan: { id: 'local', name: 'Plan', items: [] }, customized: false }
+    const before = store.snapshot()
+    for (const value of [undefined, 45, null]) {
+      const modes = (await store.tacticalModes('en', signal()))!
+      const count = save.mock.calls.length
+      if (value !== undefined) {
+        expect(await modes.choose(value, signal(), connected)).toBe(true)
+        expect(store.past).toHaveLength(1)
+        expect(store.dirty).toBe(true)
+        const changed = store.snapshot()
+        store.undo()
+        expect(editor.read(store.input)).toBe(value === 45 ? undefined : 45)
+        store.redo()
+        expect(store.snapshot()).toEqual(changed)
+      }
+      expect(await modes.choose(value ?? null, signal(), connected)).toBe(false)
+      expect(await modes.choose(999, signal(), connected)).toBe(false)
+      expect(save).toHaveBeenCalledTimes(count)
+      expect(await store.savePersonal()).toBe(true)
+      expect(await store.openPersonal(save.mock.calls[count]![0])).toBe(true)
+      const actual = store.snapshot()
+      expect(editor.read(actual.fitting.input)).toBe(value)
+      editor.write(actual.fitting.input, undefined)
+      expect(actual).toEqual(before)
+      expect(store.dirty).toBe(false)
+    }
+    expect(admit).toHaveBeenCalledTimes(2)
+    expect(admit.mock.calls[0]![0]).toMatchObject({ fixtureChoice: 45, cargo: [{ typeId: 99, quantity: 12 }] })
+  })
+
+  it.each([undefined, null, 999])('keeps unknown selections opaque and retains an immutable import with mode %s', async value => {
+    const { store, editor, admit, save } = setup()
+    editor.write(store.fitting.input, 999)
+    const modes = (await store.tacticalModes('en', signal()))!
+    expect(modes.selected()).toBeUndefined()
+    expect(await modes.choose(null, signal(), connected)).toBe(false)
+    expect(editor.read(store.input)).toBe(999)
+    editor.write(store.fitting.input, undefined)
+    const share = { format: 'EVF4' as const, hullTypeId: 587, name: 'Imported', notes: '', tags: [], pilot: '',
+      ...(value === undefined ? { crystals: [{ typeId: 42, quantity: 3 }] } : { options: { tacticalModeTypeId: value } }),
+      slots: [], drones: [] }
+    await store.importShare(share)
+    expect(await store.tacticalModes('en', signal())).toBeNull()
+    expect(await modes.choose(45, signal(), connected)).toBe(false)
+    expect(store.fitting.share).toStrictEqual(share)
+    expect(evaluationLimit(store.snapshot().fitting.share!)?.key).toBe('share.limitUnsupported')
+    expect(admit).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    expect(await store.savePersonal()).toBe(true)
+    expect(await store.openPersonal(save.mock.calls[0]![0])).toBe(true)
+    expect(store.snapshot().fitting.share).toStrictEqual(share)
+  })
+
+  it.each(['reject', 'error', 'hull', 'deleted', 'engine', 'catalog', 'disconnected', 'abort', 'undo', 'success'])(
+    'publishes deferred admission only to its live owner: %s', async outcome => {
+      const { store, admit, save } = setup()
+      const gate = deferred<boolean>(), owner = new AbortController()
+      admit.mockImplementationOnce(input => { input.modules.length = 0; return gate.promise })
+      store.fitting.input.modules = [{ rack: 'med', index: 2, typeId: 44, state: 'online' }]
+      const modes = (await store.tacticalModes('en', signal()))!
+      let attached = true
+      const change = modes.choose(71, owner.signal, () => attached)
+      await vi.waitFor(() => expect(admit).toHaveBeenCalledOnce())
+      if (outcome === 'hull') store.fitting.input.hullTypeId++
+      if (outcome === 'deleted') store.editorDeleted = true
+      if (outcome === 'engine') store.engineClient = { evaluateFit: vi.fn() }
+      if (outcome === 'catalog') store.catalogClient = { ...catalog }
+      if (outcome === 'disconnected') attached = false
+      if (outcome === 'abort') owner.abort()
+      if (outcome === 'undo') store.undo()
+      const before = store.snapshot()
+      if (outcome === 'error') gate.reject(new Error('private'))
+      else gate.resolve(outcome !== 'reject')
+      expect(await change).toBe(outcome === 'success')
+      if (outcome === 'success') {
+        owner.abort()
+        expect(modes.selected()?.typeId).toBe(71)
+        expect(store.past).toHaveLength(1)
+        store.undo()
+      }
+      expect(store.snapshot()).toEqual(before)
+      expect(store.past).toHaveLength(0)
+      expect(save).not.toHaveBeenCalled()
+      expect(JSON.stringify(store.message)).not.toContain('private')
+    })
 })
 
 describe('complete personal saves and edit ordering', () => {

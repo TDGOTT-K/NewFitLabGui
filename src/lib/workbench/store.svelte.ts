@@ -13,6 +13,7 @@ import { personalLibrary, type PersonalFit } from '../library/personal.svelte'
 import { copyPayload, type FitCopy } from '../library/clipboard.svelte'
 import { HOST_SCHEMA, HostClientError } from '../engine/host-contract'
 import { sameDraftValue } from './draft-values'
+import { modeChoices, prepareMode, type TacticalModeEditor, type TacticalModes } from './tactical-mode'
 import { WorkbenchComputation } from './computation.svelte'
 import { DerivedComputation, type TargetProfile } from './derived.svelte'
 import { EquipmentPreview, type PreviewSource } from './equipment-preview.svelte'
@@ -268,7 +269,8 @@ export class WorkbenchStore {
   private enqueueEdit(apply: (current: FittingState) => FittingState | Promise<FittingState>, message: Message,
     client = this.catalogClient,
     failure: (error: unknown) => WorkbenchNotice = fittingFailure,
-    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>, signal?: AbortSignal): Promise<boolean> {
+    identity?: (current: NonNullable<Snapshot['identity']>) => NonNullable<Snapshot['identity']>, signal?: AbortSignal,
+    ownsEdit?: () => boolean): Promise<boolean> {
     if (signal?.aborted) return Promise.resolve(false)
     this.equipmentPreview.cancel()
     if (client !== this.catalogClient) {
@@ -292,13 +294,13 @@ export class WorkbenchStore {
       if (!this.pendingEdits.has(edit)) return false
       try {
         const next = await apply($state.snapshot(this.fitting))
-        if (!this.pendingEdits.has(edit)) return false
+        if (!this.pendingEdits.has(edit) || (ownsEdit && !ownsEdit())) return false
         this.commit({ metadata: metadata(this.fit), fitting: next,
           ...(identity ? { identity: identity(displayIdentity(this.fit)) } : {}) }, personalLibrary.bridge
           ? { key: 'personal.edited', params: {} } satisfies Message : message)
         return true
       } catch (error) {
-        if (this.pendingEdits.has(edit)) this.message = failure(error)
+        if (this.pendingEdits.has(edit) && (!ownsEdit || ownsEdit())) this.message = failure(error)
         return false
       }
     })
@@ -318,6 +320,57 @@ export class WorkbenchStore {
     this.message = personalLibrary.bridge ? { key: 'personal.importImmutable', params: {} } satisfies Message
       : { key: 'fitting.importImmutable', params: {} } satisfies Message
     return true
+  }
+  // Neither the current Host nor the display fixture declares an editable static mode.
+  modeEditor = $state.raw<TacticalModeEditor | null>(null)
+  private modeOwner = $derived(this.viewOwner)
+  private modeHull = $derived(this.fitting.input.hullTypeId)
+  private activeModeEditor = $derived(this.modeEditor && this.modeEditor.engine === this.engineClient &&
+    this.modeEditor.catalog === this.catalogClient && this.fit.shipId === this.modeHull &&
+    !this.fitting.share && !this.editorDeleted && this.deletingId !== this.fit.id ? this.modeEditor : null)
+
+  async tacticalModes(locale: Language, lifetime: AbortSignal): Promise<TacticalModes | null> {
+    const editor = this.activeModeEditor
+    if (!editor || lifetime.aborted) return null
+    const owner = this.modeOwner, hull = this.modeHull
+    const current = () => !lifetime.aborted && this.viewOwner === owner && this.modeHull === hull && this.activeModeEditor === editor
+    const unavailable = { key: 'slots.modeUnavailable', params: {} } satisfies Message
+    try {
+      const choices = await modeChoices(editor, hull, locale, lifetime)
+      if (!current() || !choices.length) return null
+      const read = () => editor.read($state.snapshot(this.fitting.input))
+      const find = (value: number | null | undefined) => choices.find(choice => choice.typeId === value)
+      const initial = read()
+      if (initial != null && !find(initial)) this.message = unavailable
+      return {
+        choices,
+        selected: () => {
+          if (!current()) return undefined
+          try { return find(read()) } catch { return undefined }
+        },
+        choose: async (id, signal, connected) => {
+          const owns = () => current() && !signal.aborted && connected()
+          if (!owns() || (id !== null && !find(id))) return false
+          // Unknown values share the placeholder with unset. Choosing it must
+          // never silently clear an opaque stored value or turn absence into null.
+          let previous: ReturnType<typeof read>
+          try { previous = read() } catch { this.message = unavailable; return false }
+          if ((find(previous)?.typeId ?? null) === id) return false
+          let base: FittingState | undefined
+          const stillOwned = () => owns() && (!base || sameDraftValue(base, this.fitting))
+          return this.enqueueEdit(async fitting => {
+            base = fitting
+            if (!stillOwned() || fitting.share || editor.read(structuredClone(fitting.input)) !== previous)
+              throw new FittingUnavailable(unavailable)
+            return prepareMode(editor, fitting, id, signal)
+          }, { key: 'slots.modeChanged', params: {} } satisfies Message, editor.catalog,
+          () => unavailable, undefined, signal, stillOwned)
+        },
+      }
+    } catch {
+      if (current()) this.message = unavailable
+      return null
+    }
   }
   async applyLoadout(plan: LoadoutPlan | null, options: { signal?: AbortSignal; source?: PlanVersion; customized?: boolean } = {}): Promise<boolean> {
     if (options.signal?.aborted) return false
