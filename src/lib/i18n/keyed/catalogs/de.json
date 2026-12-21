@@ -237,6 +237,8 @@
   "library.allFits": "Alle Fits",
   "library.resultsLabel": "Fit-Liste",
   "library.fitCount": "{visible} / {count, plural, one {# Fit} other {# Fits}}",
+  "library.loading": "Fitting-Bibliothek wird gelesen…",
+  "library.knownFitCount": "Bekannte Fits: {visible} / {count, plural, one {# Fit} other {# Fits}}",
   "library.untagged": "Ohne Tags",
   "library.unknownHull": "Unbekanntes Schiff",
   "library.noNotes": "Keine Notizen",

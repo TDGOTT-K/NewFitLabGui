@@ -237,6 +237,8 @@
   "library.allFits": "Все фиты",
   "library.resultsLabel": "Список фитов",
   "library.fitCount": "{visible} / {count, plural, one {# фит} few {# фита} many {# фитов} other {# фита}}",
+  "library.loading": "Чтение библиотеки фитов…",
+  "library.knownFitCount": "Известно: {visible} / {count, plural, one {# фит} few {# фита} many {# фитов} other {# фита}}",
   "library.untagged": "Без меток",
   "library.unknownHull": "Неизвестный корабль",
   "library.noNotes": "Нет заметок",

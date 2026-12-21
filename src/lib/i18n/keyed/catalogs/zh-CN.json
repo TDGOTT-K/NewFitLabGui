@@ -237,6 +237,8 @@
   "library.allFits": "全部装配",
   "library.resultsLabel": "装配列表",
   "library.fitCount": "{visible} / {count, plural, other {# 份装配}}",
+  "library.loading": "正在读取装配库…",
+  "library.knownFitCount": "已知：{visible} / {count, plural, other {# 份装配}}",
   "library.untagged": "无标签",
   "library.unknownHull": "未知舰船",
   "library.noNotes": "暂无备注",

@@ -237,6 +237,8 @@
   "library.allFits": "Tous les ajustements",
   "library.resultsLabel": "Liste des ajustements",
   "library.fitCount": "{visible} / {count, plural, one {# ajustement} many {# ajustements} other {# ajustements}}",
+  "library.loading": "Lecture de la bibliothèque d’ajustements…",
+  "library.knownFitCount": "Ajustements connus : {visible} / {count, plural, one {# ajustement} many {# ajustements} other {# ajustements}}",
   "library.untagged": "Sans tag",
   "library.unknownHull": "Vaisseau inconnu",
   "library.noNotes": "Aucune note",

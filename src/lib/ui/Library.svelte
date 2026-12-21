@@ -51,6 +51,11 @@
     return first ? [first, ...fits.filter(fit => fit.id !== first.id)] : fits
   })
   const visibleFits = $derived(filterFits(allFits, filter, tags, query, official ? officialHulls : undefined))
+  const reading = $derived(personalLibrary.listState.status === 'loading' || personalLibrary.listState.status === 'idle')
+  const readError = $derived(personalLibrary.listState.status === 'failed' ? personalLibrary.listState.error : null)
+  // With no personal bridge the fixed example domain is complete in its own right.
+  const incomplete = $derived(reading || !!readError)
+  const counts = $derived({ visible: visibleFits.length, count: allFits.length })
   const hullName = (id: number) => official ? officialHulls[id] ? language.item(officialHulls[id]!)
     : hullStatus[id] === 'unavailable' ? t('catalog.itemUnavailable', { typeId: id }) : t('catalog.loading')
     : hullIndex.has(id) ? language.item({ name: hullIndex.get(id)!.name, englishName: hullIndex.get(id)!.en,
@@ -488,6 +493,11 @@
   {/each}
 {/snippet}
 
+{#snippet readStatus()}
+  {#if reading}<div role="status" class:library-empty={!visibleFits.length}>{t('library.loading')}</div>
+  {:else if readError}<div role="alert" class:library-empty={!visibleFits.length}>{renderMessage(readError)}</div>{/if}
+{/snippet}
+
 <main id="library-page" {hidden} aria-label={t('library.fixtureLabel')}>
   <div class="library-heading">
     <div><small>{t('library.kicker')}</small><h1>{t('shell.library')}</h1></div>
@@ -502,7 +512,7 @@
   </div>
   {#if personalLibrary.error}<p role="alert">{renderMessage(personalLibrary.error)}</p>{/if}
   <div class="library-workspace">
-    <aside id="library-nav" aria-label={t('library.categories')}>
+    <aside id="library-nav" aria-label={t('library.categories')} aria-describedby={incomplete ? 'library-count' : undefined}>
       <div class="library-nav-heading">{t('library.categories')}</div>
       <div class="library-nav-search"><input id="library-search" aria-label={t('library.searchLabel')} placeholder={t('library.searchPlaceholder')} bind:value={query} oninput={() => viewVersion++} /></div>
       <div class="library-tag-filter">
@@ -532,10 +542,12 @@
       </div>
     </aside>
     <section class="library-results" aria-label={t('library.resultsLabel')}>
-      <div class="library-searchbar"><span id="library-count" role="status">{t('library.fitCount', { visible: visibleFits.length, count: allFits.length })}</span>
+      <div class="library-searchbar">
+        <span id="library-count" role="status">{incomplete ? t('library.knownFitCount', counts) : t('library.fitCount', counts)}</span>
+        {#if visibleFits.length}{@render readStatus()}{/if}
         {#if notice}<span class="library-notice" role="status">{notice === 'renamed' ? t('library.renamed') : t('library.deleted')}</span>{/if}
         {#if copyNotice}<span class="library-notice" role="status">{renderMessage(copyNotice)}</span>{/if}</div>
-      <div id="library-list">
+      <div id="library-list" aria-busy={reading}>
         {#each visibleFits as fit (fit.id)}
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}
             disabled={renameBusy && renameTarget === fit.id || notesBusy && notesTarget?.id === fit.id || workbench.deletingId === fit.id}
@@ -551,7 +563,10 @@
             <span class="library-fit-notes" class:is-empty={!fit.notes} title={fit.notes || t('library.noNotes')}>{fit.notes || t('library.noNotes')}</span>
             <span class="library-fit-price" title={t('library.priceHint')}><small>{t('library.referencePrice')}</small><b>{t('fit.unavailable')}</b></span>
           </button>
-        {:else}<div class="library-empty" role="status">{t('library.noMatches')}</div>{/each}
+        {:else}
+          {#if incomplete}{@render readStatus()}
+          {:else}<div class="library-empty" role="status">{t('library.noMatches')}</div>{/if}
+        {/each}
         <div class="library-paste-space" role="button" tabindex="0" aria-label={t('library.fitActions')}
           aria-haspopup="menu" aria-expanded={blankMenuOpen}
           oncontextmenu={event => openRowMenu(event)}
@@ -659,7 +674,7 @@
   #library-nav button.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
   .library-results { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .library-searchbar { display: flex; align-items: center; gap: 18px; padding: 10px 14px; margin: 0; min-height: 51px; flex-shrink: 0; border-bottom: 1px solid var(--line); }
-  #library-count { color: var(--muted); font-size: 12px; }
+  #library-count, .library-searchbar > div { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   #library-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; gap: 0; padding: 10px; scrollbar-width: thin; }
   .library-row { display: grid; grid-template-columns: 56px minmax(160px, 1fr) minmax(100px, 1fr) minmax(110px, auto); align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--panel); padding: 16px; margin: 0 0 7px; min-width: 0; min-height: 85px; flex-shrink: 0; }
   .library-row:hover { background: var(--row); }

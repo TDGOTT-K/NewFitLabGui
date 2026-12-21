@@ -237,6 +237,8 @@
   "library.allFits": "すべての装備構成",
   "library.resultsLabel": "装備構成一覧",
   "library.fitCount": "{visible} / {count, plural, other {# 件の装備構成}}",
+  "library.loading": "装備構成ライブラリを読み込んでいます…",
+  "library.knownFitCount": "取得済み：{visible} / {count, plural, other {# 件の装備構成}}",
   "library.untagged": "タグなし",
   "library.unknownHull": "不明な艦船",
   "library.noNotes": "メモなし",

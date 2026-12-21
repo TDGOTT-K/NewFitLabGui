@@ -34,15 +34,38 @@
   })
   const scrollFor = (owner: string) => savedScroll?.owner === owner ? savedScroll.offsets : undefined
 
+  let previousRoute: typeof route.current | undefined
+  let startupOwner = true
   onMount(() => {
     const stopComputation = workbench.startComputation()
     const revision = workbench.revision
     let mounted = true
     void personalLibrary.load().then(async loaded => {
+      if (!loaded || !startupOwner) return
       const selected = personalLibrary.fits.find(fit => fit.id === personalLibrary.selectedId)
-      if (loaded && selected && await workbench.restoreSelected(selected, revision)) location.hash = '#fitting'
+      if (selected && await workbench.restoreSelected(selected, revision) && startupOwner) location.hash = '#fitting'
     }).finally(() => { if (mounted) initialRouteReady = true })
-    return () => { mounted = false; stopComputation() }
+    return () => {
+      mounted = false
+      startupOwner = false
+      personalLibrary.retireLoad()
+      stopComputation()
+    }
+  })
+
+  // Only navigation owns a refresh. The startup selection above is never replayed.
+  $effect.pre(() => {
+    const previous = previousRoute
+    const current = route.current
+    previousRoute = current
+    if (!previous) return
+    startupOwner = false
+    untrack(() => {
+      personalLibrary.retireLoad()
+      if (current !== 'library' || !personalLibrary.bridge) return
+      if (previous === 'characters' && personalLibrary.listState.status === 'ready') return
+      void personalLibrary.load()
+    })
   })
 
   $effect(() => {

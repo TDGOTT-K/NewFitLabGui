@@ -494,6 +494,8 @@ export interface MessageParams {
   'library.fixtureLabel': Record<string, never>
   'library.importImage': Record<string, never>
   'library.kicker': Record<string, never>
+  'library.knownFitCount': { count: number; visible: string | number }
+  'library.loading': Record<string, never>
   'library.noMatches': Record<string, never>
   'library.noMatchingTags': Record<string, never>
   'library.noMoreTags': Record<string, never>
