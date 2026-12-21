@@ -30,6 +30,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Use canonical temporary paths for evidence checks
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - name: Test review retention and manual rotation with synthetic evidence
         run: |
           node --test tools/retain-review.test.cjs
@@ -47,6 +51,10 @@ jobs:
           persist-credentials: false
       - name: Reproduce the pinned Host from source
         run: ./tools/ci-host.ps1
+      - name: Use canonical temporary paths for evidence checks
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
           DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet
