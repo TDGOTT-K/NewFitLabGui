@@ -5,6 +5,7 @@
   import { workbench } from '../../workbench/store.svelte'
   import { metadata } from '../../workbench/drafts'
   import ShareDialog from '../ShareDialog.svelte'
+  import { shareImage } from '../../share/image.svelte'
   import { personalLibrary } from '../../library/personal.svelte'
   import PersonalFitActions from '../PersonalFitActions.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
@@ -27,6 +28,47 @@
   type Feature = 'pilot' | 'implants' | 'scenario'
   let unavailable = $state<Feature>('pilot')
   let shareOpen = $state(false)
+  let exportButton: HTMLButtonElement
+  let exportMenu: HTMLDivElement
+  let exportOpen = $state(false)
+
+  $effect(() => {
+    const menu = exportMenu
+    const sync = () => { exportOpen = menu.matches(':popover-open') }
+    menu.addEventListener('toggle', sync)
+    return () => menu.removeEventListener('toggle', sync)
+  })
+  function openExport(last = false) {
+    exportMenu.showPopover()
+    exportOpen = true
+    const anchor = exportButton.getBoundingClientRect()
+    const width = exportMenu.offsetWidth, height = exportMenu.offsetHeight
+    exportMenu.style.left = Math.max(0, Math.min(anchor.left, innerWidth - width)) + 'px'
+    exportMenu.style.top = Math.max(0, anchor.bottom + height <= innerHeight ? anchor.bottom : anchor.top - height) + 'px'
+    exportMenu.querySelector<HTMLButtonElement>(last ? 'button:last-child' : 'button')?.focus()
+  }
+  function closeExport() {
+    exportMenu.hidePopover()
+    exportOpen = false
+    if (exportButton.isConnected) exportButton.focus({ preventScroll: true })
+  }
+  function exportKeys(event: KeyboardEvent) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.target === exportButton && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault()
+      openExport(event.key === 'ArrowUp')
+    } else if (event.target instanceof Node && exportMenu.contains(event.target)) {
+      if (event.key === 'Escape' || event.key === 'Tab') {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation() }
+        closeExport()
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault()
+        const items = exportMenu.querySelectorAll('button')
+        const last = event.key === 'End' || (event.key !== 'Home' && items[0] === event.target)
+        items[last ? 1 : 0]?.focus()
+      }
+    }
+  }
   let loadoutDialog: HTMLDialogElement
   let loadoutOpen = $state(false)
   let loadoutButton = $state<HTMLButtonElement>()
@@ -93,7 +135,7 @@
   }
 </script>
 
-<svelte:window onkeydown={shortcut} />
+<svelte:window onkeydown={event => { exportKeys(event); shortcut(event) }} />
 
 {#snippet pencil()}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z" /></svg>
@@ -163,7 +205,9 @@
         <button id="undo" disabled={!workbench.past.length} title={t('workbenchTitle.undoHint')} onclick={() => workbench.undo()}>{t('workbenchTitle.undo')}</button>
         <button id="redo" disabled={!workbench.future.length} title={t('workbenchTitle.redoHint')} onclick={() => workbench.redo()}>{t('workbenchTitle.redo')}</button>
         <button id="save-fit" disabled={workbench.saving} title={personalLibrary.bridge ? t('personal.save') : t('workbenchTitle.saveHint')} onclick={() => workbench.retain(true)}>{t('workbenchTitle.save')}</button>
-        <button id="export-fit" aria-haspopup="dialog" onclick={() => { shareOpen = true }}>{t('workbenchTitle.export')}</button>
+        <button id="export-fit" bind:this={exportButton} aria-haspopup="menu" aria-expanded={exportOpen}
+          aria-controls="fit-export-menu" popovertarget="fit-export-menu"
+          onclick={event => { event.preventDefault(); if (exportMenu.matches(':popover-open')) closeExport(); else openExport() }}>{t('workbenchTitle.export')}</button>
       </div>
       <button class="scenario-context" aria-haspopup="dialog" title={personalLibrary.bridge ? t('fit.scenarioUnavailable') : t('workbenchTitle.scenarioHint')} onclick={() => explain('scenario')}>{personalLibrary.bridge ? t('fit.scenarioControls') : t('workbenchTitle.scenario')}</button>
     </div>
@@ -182,6 +226,11 @@
 </dialog>
 <dialog class="title-unavailable-dialog" bind:this={unavailableDialog} aria-label={t('workbenchTitle.unavailable')}><p>{personalLibrary.bridge ? unavailable === 'scenario' ? t('fit.scenarioUnavailable') : t('personal.selectionUnavailable')
   : unavailable === 'pilot' ? t('workbenchTitle.pilotUnavailable') : unavailable === 'implants' ? t('workbenchTitle.implantsUnavailable') : t('workbenchTitle.scenarioUnavailable')}</p><button onclick={() => unavailableDialog.close()}>{t('workbenchTitle.close')}</button></dialog>
+<div id="fit-export-menu" class="fit-export-menu" bind:this={exportMenu} popover="auto" role="menu"
+  aria-label={t('workbenchTitle.export')}>
+  <button id="export-text" role="menuitem" aria-haspopup="dialog" onclick={() => { closeExport(); shareOpen = true }}>{t('shareImage.text')}</button>
+  <button id="export-image" role="menuitem" aria-haspopup="dialog" onclick={() => { closeExport(); shareImage.editor(exportButton) }}>{t('shareImage.image')}</button>
+</div>
 <ShareDialog bind:open={shareOpen} mode="export" />
 <dialog class="loadout-dialog" bind:this={loadoutDialog} aria-label={t('workbenchTitle.implantPlan')} onclose={closeLoadouts}>
   <div class="dialog-heading"><b>{t('workbenchTitle.implantPlan')}</b><button aria-label={t('workbenchTitle.close')} onclick={() => loadoutDialog.close()}>×</button></div>
@@ -246,6 +295,8 @@
   .title.personal .fit-edit-tools button { white-space: normal; overflow-wrap: anywhere; }
   .title.personal .scenario-context { white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: 100%; }
   dialog { width: 620px; max-width: calc(100vw - 30px); max-height: 85vh; padding: 18px; border: 1px solid var(--accent); background: var(--panel); color: var(--text); box-shadow: 0 18px 60px var(--shadow); }
+  .fit-export-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 90px; max-width: 100vw; max-height: 100vh; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 8px 25px var(--shadow); color: var(--text); }
+  .fit-export-menu button { display: block; width: 100%; text-align: left; border: 0; padding: 9px 16px; overflow-wrap: anywhere; }
   .notes-dialog { padding: 0; }
   .loadout-dialog { width: 1050px; height: 85vh; padding: 0; overflow: hidden; }
   .loadout-dialog[open] { display: flex; flex-direction: column; }

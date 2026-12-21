@@ -79,7 +79,7 @@ test('extended import retains portable inputs, blocks partial engine evaluation 
   await dialog.getByRole('button', { name: '导入为本窗口新草稿' }).click()
   await expect(page.locator('.inspector')).toContainText('当前 Host 无法表达')
   expect((await state(page)).fitting.share.slots[0].loadedCharges).toBe(0)
-  await page.locator('#export-fit').click()
+  await page.locator('#export-fit').click(); await page.locator('#export-text').click()
   const exported = page.getByRole('dialog', { name: '导出 EVF2 分享码' })
   await expect(exported.getByRole('status')).toContainText('不会降级或丢弃数据')
   await expect(exported.getByRole('textbox', { name: '分享码' })).toHaveValue('')
@@ -100,7 +100,7 @@ test('extended import retains portable inputs, blocks partial engine evaluation 
 })
 test('explicit EVF2 export reimports in both themes and clipboard is not required', async ({ page }) => {
   await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
-  await page.locator('.library-row').click(); await page.locator('#export-fit').click()
+  await page.locator('.library-row').click(); await page.locator('#export-fit').click(); await page.locator('#export-text').click()
   const exported = page.getByRole('dialog', { name: '导出 EVF2 分享码' }), input = exported.getByRole('textbox', { name: '分享码' })
   await expect(input).toHaveValue(/^EVFB:/)
   const value = await input.inputValue()

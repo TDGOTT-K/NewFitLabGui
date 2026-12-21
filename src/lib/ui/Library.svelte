@@ -8,6 +8,7 @@
     type LibraryBranch, type LibraryFilter, type LibraryFit } from '../library/model'
   import { librarySelection } from '../library/selection.svelte'
   import ShareDialog from './ShareDialog.svelte'
+  import { shareImage } from '../share/image.svelte'
   import { personalLibrary, personalRow } from '../library/personal.svelte'
   import { libraryClipboard } from '../library/clipboard.svelte'
   import type { Message } from '../i18n/keyed/messages'
@@ -173,7 +174,7 @@
     if (restore) focusRow()
   }
   async function openRowMenu(event: MouseEvent | KeyboardEvent, fit: LibraryFit | null = null) {
-    if (fit && (!personalLibrary.bridge || !fit.id.startsWith('personal-'))) return
+    if (shareImage.current || shareOpen || renameBusy || notesBusy) return
     event.preventDefault(); event.stopPropagation()
     if (hidden || workbench.saving || workbench.deletingId || renameDialog?.open || notesDialog?.open || deleteDialog?.open) return
     viewVersion++
@@ -196,6 +197,13 @@
     // Keep the actual blank trigger as the owner's focus target across both dialogs.
     origin.focus({ preventScroll: true })
     void shipPicker.open(origin)
+  }
+  function generateImage() {
+    const id = menuFit?.id, origin = menuOrigin
+    closeMenu()
+    if (hidden || !origin?.isConnected || workbench.saving || workbench.deletingId || renameBusy || notesBusy) return
+    const row = visibleFits.find(fit => fit.id === id)
+    if (row) shareImage.row(origin, row)
   }
   function copyFit() {
     const source = menuFit && workbench.copyPersonal(menuFit.id)
@@ -391,7 +399,7 @@
   }
 
   async function navigate(event: KeyboardEvent) {
-    if (hidden || hullContext) return
+    if (hidden || hullContext || shareImage.current) return
     if (menuOpen && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); return }
     const target = event.target
     if (!(target instanceof HTMLElement)) return
@@ -540,6 +548,7 @@
           <button class="library-row" data-fit-id={fit.id} onclick={() => librarySelection.open(fit)}
             disabled={renameBusy && renameTarget === fit.id || notesBusy && notesTarget?.id === fit.id || workbench.deletingId === fit.id}
             aria-busy={renameBusy && renameTarget === fit.id || notesBusy && notesTarget?.id === fit.id || workbench.deletingId === fit.id ? true : undefined}
+            aria-haspopup="menu" aria-expanded={menuFit?.id === fit.id}
             oncontextmenu={event => openRowMenu(event, fit)}
             onkeydown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openRowMenu(event, fit) }}>
             <img src={fit.shipId === 587 ? 'rifter.png' : `https://images.evetech.net/types/${fit.shipId}/icon?size=64`} alt="" />
@@ -566,10 +575,16 @@
     style:left={pixels(menuPosition.x)} style:top={pixels(menuPosition.y)}>
     <div class="menu-title" translate="no">{menuFit?.name ?? t('shell.library')}</div>
     {#if menuFit}
-    <button role="menuitem" onclick={openNotes}>{t('library.editNotes')}</button>
-    <button role="menuitem" onclick={openRename}>{t('library.rename')}</button>
-    <button role="menuitem" onclick={copyFit}>{t('library.copy')}</button>
-    <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
+      {@const personal = personalLibrary.bridge && menuFit.id.startsWith('personal-')}
+      {#if personal}
+        <button role="menuitem" onclick={openNotes}>{t('library.editNotes')}</button>
+        <button role="menuitem" onclick={openRename}>{t('library.rename')}</button>
+        <button role="menuitem" onclick={copyFit}>{t('library.copy')}</button>
+      {/if}
+      <button role="menuitem" aria-haspopup="dialog" onclick={generateImage}>{t('shareImage.generate')}</button>
+      {#if personal}
+        <button class="danger" role="menuitem" onclick={openDelete}>{t('library.delete')}</button>
+      {/if}
     {:else}
     <button role="menuitem" disabled={blankNewDisabled} onclick={newFitFromBlank}>{t('libraryHull.new')}</button>
     <button role="menuitem" disabled={!personalLibrary.bridge || !libraryClipboard.available || pasteBusy || workbench.saving || !!workbench.deletingId} onclick={pasteFit}>{t('library.paste')}</button>

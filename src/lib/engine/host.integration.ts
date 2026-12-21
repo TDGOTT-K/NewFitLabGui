@@ -301,6 +301,7 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
         .toEqual({ ...initialStorage, 'fitlab-language': initialStorage['fitlab-language'], 'fitlab.theme': initialStorage['fitlab.theme'] })
       // Re-export verifies all fitting inputs and opaque metadata, not just visible names.
       await page.locator('#export-fit').click()
+      await page.locator('#export-text').click()
       await page.locator('.share-dialog[open] [role="status"]').filter({ hasText: t(locale, 'share.exportGenerated') }).waitFor()
       const exported = await page.locator('.share-dialog[open] textarea').inputValue()
       expect(await decodeFitCodes(exported.split('\n'))).toEqual(portable)

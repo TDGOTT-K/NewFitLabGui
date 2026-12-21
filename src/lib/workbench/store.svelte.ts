@@ -561,18 +561,23 @@ export class WorkbenchStore {
     this.message = cancelled ? { key: 'personal.cancelled', params: {} } satisfies Message : this.personalStatus
   }
 
+  /** Complete detached GUI inputs for read-only consumers, including non-personal editors. */
+  captureFit(): FitCopy {
+    const snapshot = this.snapshot()
+    return copyPayload({ ...snapshot.metadata, characterName: this.fit.characterName,
+      ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
+      request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
+      ...(snapshot.fitting.appliedPlan ? { appliedPlan: snapshot.fitting.appliedPlan } : {}),
+      ...(snapshot.fitting.share ? { share: snapshot.fitting.share } : {}) })
+  }
+
   /** Copy exactly the accepted visible snapshot now, not a later queued edit or
    * the saved version of a dirty current row. No compute, save or history edit. */
   copyPersonal(id: string): FitCopy | null {
     if (!id.startsWith('personal-')) return null
     if (id === this.fit.id) {
       if (this.editorDeleted || this.deletingId === id) return null
-      const snapshot = this.snapshot()
-      return copyPayload({ ...snapshot.metadata, characterName: this.fit.characterName,
-        ...(snapshot.identity?.characterId === undefined ? {} : { characterId: snapshot.identity.characterId }),
-        request: { ...engineInput(snapshot.fitting), schemaVersion: HOST_SCHEMA },
-        ...(snapshot.fitting.appliedPlan ? { appliedPlan: snapshot.fitting.appliedPlan } : {}),
-        ...(snapshot.fitting.share ? { share: snapshot.fitting.share } : {}) })
+      return this.captureFit()
     }
     const saved = personalLibrary.fits.find(fit => fit.id === id)
     return saved && this.deletingId !== id ? copyPayload(saved) : null

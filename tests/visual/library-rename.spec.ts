@@ -97,6 +97,57 @@ async function state(page: Page) {
   })
 }
 
+test('image handoff captures the exact saved row or dirty working row without opening or saving either', async ({ page }) => {
+  test.skip(test.info().project.name !== 'new', 'New GUI regression only')
+  await setup(page)
+  await page.evaluate(async other => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const libraryPath = '/src/lib/library/personal.svelte.ts', { personalLibrary } = await import(/* @vite-ignore */ libraryPath)
+    const saved = personalLibrary.fits.find((fit: PersonalFit) => fit.id === other)
+    saved.request.cargo = [{ typeId: 34, quantity: 99 }]
+    const next = workbench.snapshot()
+    next.metadata.name = 'Dirty fit'
+    delete next.fitting.cargoForm
+    next.fitting.cargo = [{ typeId: 34, count: 12 }]
+    workbench.commit(next, { key: 'workbenchTitle.nameChanged', params: {} })
+  }, otherId)
+  const before = await state(page), disk = await stored(page)
+  const row = page.locator(`[data-fit-id="${otherId}"]`)
+  await row.click({ button: 'right' })
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    const requests: FitInput[] = []
+    Object.assign(window, { requests })
+    workbench.engineClient.evaluateFit = async (input: FitInput) => {
+      requests.push(structuredClone(input))
+      return { stats: {}, items: {}, issues: [{ code: 'ENGINE_UNAVAILABLE' }] }
+    }
+  })
+  const dialog = page.locator('.share-image-dialog[open]')
+  const entry = page.getByRole('menuitem', { name: '生成图片', exact: true })
+  await entry.click()
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('.library-row-menu')).toHaveCount(0)
+  await expect(dialog.getByRole('status')).toContainText('无法验证装配来源')
+  await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
+  const working = page.locator(`[data-fit-id="${first.id}"]`)
+  await working.press('Shift+F10')
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowUp')
+  await expect(entry).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('status')).toContainText('无法验证装配来源')
+  await dialog.getByRole('checkbox').last().uncheck()
+  await dialog.locator('.flow-head button').click()
+  await expect(working).toBeFocused()
+  expect(await page.evaluate(() => (window as unknown as { requests: FitInput[] }).requests.map(r => r.cargo)))
+    .toEqual([[{ typeId: 34, quantity: 99 }], [{ typeId: 34, quantity: 12 }]])
+  expect(await state(page)).toBe(before)
+  expect(await stored(page)).toEqual(disk)
+  expect(await page.evaluate(() => (window as unknown as Harness).renameWrites)).toEqual([])
+})
+
 test('quiet Library rename: keyboard menu and cancellation preserve the draft and return row focus', async ({ page }) => {
   test.skip(test.info().project.name !== 'new', 'New GUI regression only')
   await setup(page)

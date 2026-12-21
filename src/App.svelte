@@ -11,6 +11,8 @@
   import type { WorkbenchScroll } from './lib/ui/workbench/pane-scroll'
   import { personalLibrary } from './lib/library/personal.svelte'
   import { workbench } from './lib/workbench/store.svelte'
+  import ShareImageDialog from './lib/ui/ShareImageDialog.svelte'
+  import { shareImage } from './lib/share/image.svelte'
   import DraftTransitionDialog from './lib/ui/DraftTransitionDialog.svelte'
 
   let editor = $state<Workbench>()
@@ -64,3 +66,8 @@
   <Sandbox />
 {/if}
 <DraftTransitionDialog />
+{#if shareImage.current}
+  {#key shareImage.current}
+    <ShareImageDialog request={shareImage.current} />
+  {/key}
+{/if}

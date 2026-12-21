@@ -853,6 +853,30 @@ export interface MessageParams {
   'share.preview': { cargo: number; drones: number; hull: string | number; modules: number }
   'share.previewMissingCargo': { drones: number; hull: string | number; modules: number }
   'share.previewTitle': Record<string, never>
+  'shareImage.calculating': Record<string, never>
+  'shareImage.calculationFailed': Record<string, never>
+  'shareImage.cargo': Record<string, never>
+  'shareImage.close': Record<string, never>
+  'shareImage.copied': Record<string, never>
+  'shareImage.copy': Record<string, never>
+  'shareImage.details': Record<string, never>
+  'shareImage.downloadFailed': Record<string, never>
+  'shareImage.failed': Record<string, never>
+  'shareImage.fallback': Record<string, never>
+  'shareImage.generate': Record<string, never>
+  'shareImage.generating': Record<string, never>
+  'shareImage.handoff': Record<string, never>
+  'shareImage.image': Record<string, never>
+  'shareImage.language': Record<string, never>
+  'shareImage.loss': Record<string, never>
+  'shareImage.notes': Record<string, never>
+  'shareImage.preview': Record<string, never>
+  'shareImage.ready': { bytes: string | number; height: string | number; missing: string | number; width: string | number }
+  'shareImage.save': Record<string, never>
+  'shareImage.text': Record<string, never>
+  'shareImage.title': Record<string, never>
+  'shareImage.tooTall': Record<string, never>
+  'shareImage.unavailable': Record<string, never>
   'shell.characters': Record<string, never>
   'shell.documentTitle': { application: string | number; section: string | number }
   'shell.fitting': Record<string, never>
