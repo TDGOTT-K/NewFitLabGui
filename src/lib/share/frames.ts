@@ -8,11 +8,12 @@ export function crc32c(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0
 }
 interface Part { format: 'EVFL1' | 'EVF2' | 'EVF3' | 'EVF4'; hash: string; index: number; total: number; data: Uint8Array | string; codec: number }
-function v4(bytes: Uint8Array): Part {
+function v4(bytes: Uint8Array, plan = false): Part {
   if (bytes.length < 8 || bytes.length > 24000 || new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(bytes.length - 4, true) !== crc32c(bytes.subarray(0, -4))) throw new ShareError({ key: 'share.errorChecksum', params: {} } satisfies Message)
   const r = new Reader(bytes.subarray(0, -4)), magic = r.bits(8), second = r.bits(8), control = r.bits(8)
   if (second !== 0xf1 || (control & 7) !== 4 || (control & 0xc0)) throw new ShareError({ key: 'share.errorVersion', params: {} } satisfies Message)
-  if (control & 8) throw new ShareError({ key: 'share.errorKind', params: {} } satisfies Message)
+  if (plan && !(control & 8)) throw new ShareError({ key: 'planShare.wrongKind', params: {} } satisfies Message)
+  if (!plan && (control & 8)) throw new ShareError({ key: 'share.errorKind', params: {} } satisfies Message)
   if (magic === 0x4b) {
     const codec = control >> 4; if (codec > 1) invalid()
     const data = r.raw(r.u(200000)); r.end()
@@ -42,7 +43,34 @@ export function splitCodes(text: string): string[] {
 export async function decodeFrames(codes: readonly string[]): Promise<{ format: Part['format']; raw: Uint8Array }> {
   if (!codes.length || codes.length > 48 || codes.some(code => typeof code !== 'string' || code.length > 34005)) invalid()
   if (codes.reduce((n, code) => n + code.length, 0) > 60000) throw new ShareError({ key: 'share.errorTooLarge', params: {} } satisfies Message)
-  const parts = [...new Set(codes)].map(parse), first = parts[0]!
+  return assemble([...new Set(codes)].map(parse), false)
+}
+
+/** Only transport integrity. Kind 1 still needs its own document and source admission. */
+export async function inspectPlanFrames(codes: readonly string[]) {
+  const unique = [...new Set(codes)]
+  if (!unique.length) return invalid()
+  if (unique.length > 48 || unique.reduce((n, code) => n + code.length, 0) > 60000)
+    throw new ShareError({ key: 'share.errorTooLarge', params: {} } satisfies Message)
+  if (unique.some(code => code.startsWith('FPLAN1:'))) {
+    if (!unique.every(code => code.startsWith('FPLAN1:'))) throw new ShareError({ key: 'share.errorMixed', params: {} } satisfies Message)
+    throw new ShareError({ key: 'planShare.legacy', params: {} } satisfies Message)
+  }
+  const parts = unique.map(code => {
+    if (!code.startsWith('EVF4:')) throw new ShareError({ key: 'planShare.wrongKind', params: {} } satisfies Message)
+    return v4(from64(code.slice(5)), true)
+  })
+  const total = parts[0]!.total, count = new Set(parts.map(part => part.index)).size
+  try {
+    await assemble(parts, true)
+  } catch (error) {
+    if (!(error instanceof ShareError && error.diagnostic.key === 'share.errorIncomplete')) throw error
+  }
+  return { count, total }
+}
+
+async function assemble(parts: Part[], plan: boolean) {
+  const first = parts[0]!
   if (parts.some(p => p.format !== first.format || p.hash !== first.hash || p.total !== first.total || p.codec !== first.codec)) throw new ShareError({ key: 'share.errorMixed', params: {} } satisfies Message)
   const map = new Map<number, Part['data']>()
   for (const p of parts) {
@@ -61,7 +89,7 @@ export async function decodeFrames(codes: readonly string[]): Promise<{ format: 
   if (first.format === 'EVF4') {
     const packet = first.total === 1 ? first : await (async () => {
       if (await digest(bytes) !== first.hash) throw new ShareError({ key: 'share.errorChecksum', params: {} } satisfies Message)
-      const p = v4(bytes); if (p.total !== 1) invalid(); return p
+      const p = v4(bytes, plan); if (p.total !== 1) invalid(); return p
     })()
     const data = packet.data as Uint8Array
     if (!packet.codec) return { format: first.format, raw: data }

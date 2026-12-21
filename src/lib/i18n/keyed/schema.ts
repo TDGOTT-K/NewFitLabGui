@@ -684,6 +684,23 @@ export interface MessageParams {
   'planPicker.search': Record<string, never>
   'planPicker.searchLabel': Record<string, never>
   'planPicker.updated': Record<string, never>
+  'planShare.batch': Record<string, never>
+  'planShare.check': Record<string, never>
+  'planShare.clear': Record<string, never>
+  'planShare.exportUnavailable': Record<string, never>
+  'planShare.header': Record<string, never>
+  'planShare.image': Record<string, never>
+  'planShare.import': Record<string, never>
+  'planShare.importAsNew': Record<string, never>
+  'planShare.importTitle': Record<string, never>
+  'planShare.legacy': Record<string, never>
+  'planShare.noCode': Record<string, never>
+  'planShare.readFailed': Record<string, never>
+  'planShare.reading': Record<string, never>
+  'planShare.scanner': Record<string, never>
+  'planShare.text': Record<string, never>
+  'planShare.unverified': Record<string, never>
+  'planShare.wrongKind': Record<string, never>
   'sandbox.all': Record<string, never>
   'sandbox.api': Record<string, never>
   'sandbox.apiDescription': Record<string, never>

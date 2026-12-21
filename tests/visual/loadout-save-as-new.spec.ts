@@ -119,6 +119,58 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
   })
 }
 
+for (const [surface, theme] of [['characters', 'light'], ['fitting', 'dark']] as const) {
+  test(`portable plan exchange keeps the active draft and rejects unverified input ${surface}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new')
+    const root = await prepare(page, 'en', theme, surface)
+    const editor = root.locator('.plan-editor')
+    await root.locator('.plan-list .plan-entry-name').filter({ hasText: /^Fixture Alpha$/ }).click()
+    const more = editor.getByRole('button', { name: t('en', 'loadouts.moreActions'), exact: true })
+    const dialog = root.locator('.plan-share-dialog[open]')
+    for (const mode of ['planShare.text', 'planShare.image'] as const) {
+      if (mode === 'planShare.image') await renamePlan(editor, 'en', 'Unsaved snapshot')
+      const before = await state(page, surface)
+      await more.press('Enter')
+      await root.getByRole('menuitem', { name: t('en', mode), exact: true }).press('Enter')
+      await expect(root.locator('.plan-actions-menu')).toBeHidden()
+      await expect(dialog).toHaveAccessibleName(t('en', mode))
+      await expect(dialog.locator('[translate=no]')).toHaveText(before.plan.name)
+      await expect(dialog.getByRole('status')).toHaveText(t('en', 'planShare.exportUnavailable'))
+      await expect(dialog.locator('textarea, img, a[download]')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(more).toBeFocused()
+      expect(await state(page, surface)).toEqual(before)
+    }
+
+    const before = await state(page, surface)
+    const open = root.locator('.plan-library-import')
+    await open.click()
+    const confirm = page.locator('.plan-confirm[open]')
+    await confirm.getByRole('button', { name: t('en', 'workbenchTitle.cancel'), exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await open.click()
+    await confirm.getByRole('button', { name: t('en', 'characters.confirm'), exact: true }).click()
+    const field = dialog.locator('textarea'), feedback = dialog.getByRole('status')
+    await expect(field).toBeFocused()
+    await field.fill('{}')
+    await dialog.getByRole('button', { name: t('en', 'planShare.check') }).click()
+    await expect(feedback).toHaveText(t('en', 'planShare.header'))
+    await dialog.locator('input[type=file]').setInputFiles([
+      { name: 'header.txt', mimeType: 'text/plain', buffer: Buffer.from('FITLAB-PLAN/4\r\n{}') },
+      { name: 'ignored.json', mimeType: 'application/json', buffer: Buffer.from('not JSON') },
+    ])
+    await expect(field).toHaveValue('FITLAB-PLAN/4\n{}')
+    await expect(feedback).toHaveText(t('en', 'planShare.unverified'))
+    await expect(dialog.getByRole('button', { name: t('en', 'planShare.importAsNew') })).toBeDisabled()
+    await dialog.getByRole('button', { name: t('en', 'planShare.clear') }).click()
+    await expect(field).toHaveValue('')
+    await expect(field).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+    expect(await state(page, surface)).toEqual(before)
+  })
+}
+
 for (const theme of ['dark', 'light']) {
   test(`saved plan menu keyboard, measured tokens and repeated collision ${theme}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'new')
@@ -131,9 +183,13 @@ for (const theme of ['dark', 'light']) {
     await renamePlan(editor, 'en', 'Saved Alpha')
     await more.click(); await expect(save).toBeFocused()
     await page.keyboard.press('ArrowDown'); await expect(rollback).toBeFocused()
+    const text = root.getByRole('menuitem', { name: t('en', 'planShare.text'), exact: true })
+    const image = root.getByRole('menuitem', { name: t('en', 'planShare.image'), exact: true })
+    await page.keyboard.press('ArrowDown'); await expect(text).toBeFocused()
+    await page.keyboard.press('ArrowDown'); await expect(image).toBeFocused()
     await page.keyboard.press('ArrowDown'); await expect(save).toBeFocused()
-    await page.keyboard.press('ArrowUp'); await expect(rollback).toBeFocused()
-    await page.keyboard.press('Home'); await expect(save).toBeFocused(); await page.keyboard.press('End'); await expect(rollback).toBeFocused()
+    await page.keyboard.press('ArrowUp'); await expect(image).toBeFocused()
+    await page.keyboard.press('Home'); await expect(save).toBeFocused(); await page.keyboard.press('End'); await expect(image).toBeFocused()
     const menu = root.locator('.plan-actions-menu')
     expect(await menu.evaluate(node => {
       const style = getComputedStyle(node), item = getComputedStyle(node.querySelector('button')!), frame = getComputedStyle(node.parentElement!.querySelector('.loadout-plans')!)

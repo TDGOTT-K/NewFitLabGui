@@ -35,6 +35,7 @@
   import { clampWorkspaceSize, DEFAULT_PLAN_WORKSPACE_SIZE, readWorkspaceSize, workspaceSizeBounds, writeWorkspaceSize,
     type WorkspaceAxis, type WorkspaceSize } from '../../loadouts/workspace-size'
   import PlanBenefitFloat from './PlanBenefitFloat.svelte'
+  import PlanShareDialog, { type PlanExchange } from './PlanShareDialog.svelte'
 
   let { active = true, onapplied, workspace = 'fitting' }: { active?: boolean; onapplied?: () => void; workspace?: keyof typeof loadoutDrafts } = $props()
   const workspaceId = $props.id()
@@ -587,6 +588,31 @@
     if (restoreFocus && !naming && active && !editor.busy && location.hash === current.hash &&
       current.owner === editor && editor.plan === current.edit.plan) renameButton?.focus()
   }
+  const exchangeOwner = $derived({
+    workspace, active, route: route.current, engine: workbench.engineClient, catalog: workbench.catalogClient,
+    plan: editor.plan, revision: editor.baseRevision, busy: editor.busy, clipboardBusy,
+  })
+  let exchange = $state.raw<PlanExchange | null>(null)
+  $effect(() => {
+    if (exchange && !exchange.current()) exchange = null
+  })
+  async function openExchange(mode: PlanExchange['mode'], origin = moreButton) {
+    if (!origin || !mounted || !active || editor.busy || clipboardBusy || answer || exchange) return
+    const owner = exchangeOwner, hash = location.hash
+    const current = () => mounted && owner === exchangeOwner && hash === location.hash &&
+      origin.isConnected && !origin.closest('dialog:not([open]), [hidden]')
+    if (mode === 'import') {
+      if (blocked || !await guard() || !current() || exchange) return
+      // Consent to replace the draft is not a save. Retain it until a new record is acknowledged.
+      exchange = { mode, current }
+    } else {
+      closeActions()
+      if (!current() || !owner.plan) return
+      const { name, items } = owner.plan
+      exchange = { mode, current, snapshot: { name, items: $state.snapshot(items) } }
+    }
+  }
+
   function closeActions(restoreFocus = true) {
     if (actionsMenu?.matches(':popover-open')) actionsMenu.hidePopover()
     if (restoreFocus) moreButton?.focus()
@@ -1073,6 +1099,8 @@
     <div class="plan-library-head" bind:this={libraryHead}>
       <b>{t('characters.planLibrary')}</b>
       <div class="plan-library-actions">
+        <button class="plan-library-import" disabled={editor.busy || clipboardBusy || !!blocked} aria-haspopup="dialog"
+          title={t('planShare.importTitle')} onclick={event => openExchange('import', event.currentTarget)}>{t('planShare.import')}</button>
         <button bind:this={newButton} disabled={editor.busy} onclick={create}>{t('loadouts.new')}</button>
         <button disabled={editor.busy || !!workbench.fitting.share} onclick={useCurrent}>{t('loadouts.useCurrent')}</button>
         <button bind:this={folderRootButton} disabled={!canOrganize} onclick={() => beginFolderEdit({ kind: 'create', parent: '' })}
@@ -1247,7 +1275,14 @@
   ontoggle={event => { actionsOpen = event.newState === 'open' }} onkeydown={actionsKey}>
   <button role="menuitem" disabled={editor.busy || !!blocked || !active} onclick={saveAsNew}>{t('loadouts.saveAsNew')}</button>
   {#if dirty}<button role="menuitem" onclick={rollback}>{hasSavedVersion ? t('loadouts.restoreSaved') : t('loadouts.discardUnsaved')}</button>{/if}
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !active} aria-haspopup="dialog"
+    onclick={() => openExchange('text')}>{t('planShare.text')}</button>
+  <button role="menuitem" disabled={editor.busy || clipboardBusy || !active} aria-haspopup="dialog"
+    onclick={() => openExchange('image')}>{t('planShare.image')}</button>
 </div>
+{#if exchange}
+  <PlanShareDialog request={exchange} onclose={() => { exchange = null }} />
+{/if}
 <dialog class="plan-confirm" use:liftConfirmation bind:this={confirmDialog} aria-label={t('characters.confirm')} oncancel={event => { event.preventDefault(); finish(false) }}>
   <p>{renderMessage(confirmation)}</p><button onclick={() => finish(true)}>{t('characters.confirm')}</button><button onclick={() => finish(false)}>{t('workbenchTitle.cancel')}</button>
 </dialog>
@@ -1263,6 +1298,7 @@
   .plan-library-head b { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
   .plan-library-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
   .plan-library-actions button { padding: 4px 10px; font-size: 11px; }
+  .plan-library-actions .plan-library-import { padding: 4px 9px; color: var(--muted); }
   .plan-library-body { box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; height: var(--plan-library-height); padding: 0 12px 10px; overflow: auto; }
   .plan-library-body:global([hidden]), .plan-splitter[hidden] { display: none; }
   .plan-splitter { position: absolute; z-index: 2; touch-action: none; }
