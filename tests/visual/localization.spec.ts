@@ -1,3 +1,4 @@
+import { openCodeImport } from '../helpers/share-import'
 import { expect, test } from '@playwright/test'
 import shareCodes from '../../src/lib/share/fixtures.json' with { type: 'json' }
 
@@ -84,7 +85,7 @@ test('English character editing survives a switch with opaque custom names and i
 
 test('English share preview keeps portable codes and imported user text opaque', async ({ page }) => {
   const name = await page.locator('.library-fit-identity b').textContent()
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.getByRole('dialog', { name: 'Import share code', exact: true })
   const codes = shareCodes.evf2.join('\n')
   await dialog.getByRole('textbox', { name: 'Share code', exact: true }).fill(codes)

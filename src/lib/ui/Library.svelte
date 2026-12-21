@@ -8,6 +8,7 @@
     type LibraryBranch, type LibraryFilter, type LibraryFit } from '../library/model'
   import { librarySelection } from '../library/selection.svelte'
   import ShareDialog from './ShareDialog.svelte'
+  import ImageImportDialog from './ImageImportDialog.svelte'
   import { personalLibrary, personalRow } from '../library/personal.svelte'
   import { libraryClipboard } from '../library/clipboard.svelte'
   import type { Message } from '../i18n/keyed/messages'
@@ -29,6 +30,13 @@
   let tagSearch: HTMLInputElement
   let addTagButton: HTMLButtonElement
   let shareOpen = $state(false)
+  let imageOrigin = $state.raw<HTMLElement | null>(null)
+  $effect(() => { if (hidden) imageOrigin = null })
+  function openImage(origin: HTMLElement) {
+    if (hidden || imageOrigin) return
+    viewVersion++
+    imageOrigin = origin
+  }
   let hullContext = $state.raw<HullContext | null>(null)
   let creationRequest = $state.raw<HullContext | null>(null)
   let shipPicker = $state.raw<{ open(origin: HTMLElement): Promise<void> }>()
@@ -494,7 +502,7 @@
     {#if personalLibrary.bridge}<ShipPicker bind:this={shipPicker} {hidden} {filter} {hullName}
       oncreate={request => { creationRequest = request }} onreveal={ids => { pickerHulls = ids }} />{/if}
     <button id="import-fit-image" class="scan-fit-image" aria-label={t('library.importImage')} title={t('library.scanHint')}
-      onclick={() => { shareOpen = true }}>
+      onclick={event => openImage(event.currentTarget)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M2 12h20" /><path d="M7 7h3v3H7zm7 0h3v3h-3zM7 15h3v3H7zm7 0h3v3h-3z" />
       </svg>
@@ -609,7 +617,16 @@
   <p class="delete-error" role={deleteError ? 'alert' : undefined}>{#if deleteError}{personalLibrary.error ? renderMessage(personalLibrary.error) : t('library.deleteFailed')}{/if}</p>
 </dialog>
 <ShareDialog bind:open={shareOpen} />
-<LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimport={() => { shareOpen = true }}
+{#if imageOrigin && !hidden}
+  <ImageImportDialog origin={imageOrigin} blocked={pasteBusy || workbench.saving || !!workbench.deletingId}
+    dismiss={() => { imageOrigin = null }}
+    saved={fit => {
+      acknowledgedFirstId = fit.id
+      notice = null
+      copyNotice = { key: 'imageImport.saved', params: { name: fit.name } } satisfies Message
+    }} />
+{/if}
+<LibraryHullActions bind:context={hullContext} bind:request={creationRequest} {hidden} {hullName} onimage={openImage} onimport={() => { shareOpen = true }}
   oncreationchange={id => { creationHull = id }} />
 
 <style>

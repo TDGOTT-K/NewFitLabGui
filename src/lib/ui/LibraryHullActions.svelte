@@ -7,8 +7,9 @@
   import { itemInfo, type ItemInfoRequest } from '../item-info/state.svelte'
   import ItemInfoWindow from './ItemInfoWindow.svelte'
 
-  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport, oncreationchange = () => {} }: {
+  let { context = $bindable(null), request = $bindable(null), hidden, hullName, onimport, onimage, oncreationchange = () => {} }: {
     context: HullContext | null; request?: HullContext | null; hidden: boolean; hullName: (id: number) => string; onimport: () => void
+    onimage: (origin: HTMLElement) => void
     oncreationchange?: (typeId: number | null) => void
   } = $props()
   let menu = $state<HTMLDivElement>()
@@ -179,7 +180,12 @@
       <div class="create-fit-actions"><button type="submit" disabled={busy}>{t('libraryHull.create')}</button>
         <div class="create-fit-imports">
           <button type="button" disabled={busy} onclick={importFit}>{t('share.importTitle')}</button>
-          <button type="button" disabled={busy} onclick={importFit}>{t('library.importImage')}</button>
+          <button type="button" disabled={busy} onclick={() => {
+            const origin = creation?.origin
+            if (!origin || busy) return
+            closeCreation()
+            onimage(origin)
+          }}>{t('library.importImage')}</button>
         </div>
       </div>
     </form>

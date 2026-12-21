@@ -1,3 +1,4 @@
+import { openCodeImport } from '../helpers/share-import'
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { catalogs, t } from '../../src/lib/i18n/keyed/messages'
 import { languages, type Language } from '../../src/lib/i18n/languages'
@@ -53,7 +54,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       await page.goto('/#library')
       const catalog = catalogs[locale]
       const tag = `${locale}-${theme}`
-      await page.locator('#import-fit-image').click()
+      await openCodeImport(page)
       const dialog = page.locator('.share-dialog[open]')
       const input = dialog.locator('textarea')
       const status = dialog.getByRole('status')
@@ -115,7 +116,7 @@ for (const locale of Object.keys(languages) as Language[]) {
       await expect(page.locator('#export-fit')).toBeFocused()
 
       await page.locator('#fit-library').click()
-      await page.locator('#import-fit-image').click()
+      await openCodeImport(page)
       await input.fill(codes.extended3.join('\n')); await parse.click()
       await dialog.getByRole('button', { name: catalog['share.apply'], exact: true }).click()
       await page.locator('#draft-transition-dialog [data-draft-choice="discard"]').click()
@@ -141,7 +142,7 @@ test('share user-authored names, notes, tags and pilots are opaque across locale
   const pilot = '设置 <script>{format}</script>'
   const portable = await exportV2({ ...fixture.fits[0]!, name, notes, tags }, emptyFitting(587), pilot)
   await page.goto('/#library')
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.locator('.share-dialog[open]')
   await dialog.locator('textarea').fill(portable.join('\n'))
   await dialog.getByRole('button', { name: '解析分享码', exact: true }).click()

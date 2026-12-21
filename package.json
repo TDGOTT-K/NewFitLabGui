@@ -32,6 +32,7 @@
   "description": "EVE FitLab desktop UI for the NewFitlab engine",
   "main": "desktop/main.cjs",
   "dependencies": {
-    "@fontsource/rajdhani": "5.2.7"
+    "@fontsource/rajdhani": "5.2.7",
+    "jsqr": "1.4.0"
   }
 }

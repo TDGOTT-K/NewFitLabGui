@@ -11,11 +11,14 @@ test('fixed fitting, unavailable valuation and import boundary', async ({ page }
   await expect(page.locator('.library-fit-price')).toHaveText('参考估价暂不可用')
   await expect(page.locator('.library-fit-price')).toHaveAttribute('title', /演示模式/)
   await page.getByRole('button', { name: '从图片导入装配', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '导入分享码' })
-  await expect(dialog).toContainText('不读取或写入个人存档')
-  await expect(dialog).toContainText('图片扫描尚未接入')
+  const dialog = page.getByRole('dialog', { name: '从图片导入装配' })
+  await expect(dialog).toContainText('图片不会上传')
+  await expect(dialog.locator('input[type=file]')).toBeFocused()
+  await expect(dialog.getByRole('combobox')).toHaveValue('')
+  await expect(dialog.getByRole('button', { name: '导入为新装配' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
+  await expect(page.locator('#import-fit-image')).toBeFocused()
 })
 
 test('searches fitting, hull aliases, tags and notes and recovers from empty results', async ({ page }) => {

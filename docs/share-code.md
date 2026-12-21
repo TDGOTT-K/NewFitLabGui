@@ -17,9 +17,21 @@ production dependency. No SSO or market code is ported by this change.
 | EVF4 | `EVF4:base64` | Numeric bitstream, shortest uint32 LEB128, strict UTF-8, exact finite doubles, zero alignment padding; raw or raw-DEFLATE; CRC32C, multipart SHA-256; up to 24 parts |
 
 EVF2 and EVF3 do **not** use `EVF2:` / `EVF3:` text prefixes. Paste transport keys
-in the library's existing import dialog, separating parts with whitespace. Image
-scanning, QR generation and share-image export remain pending. The dialog explicitly
-states that it accepts codes rather than claiming to scan an image.
+via the creation form’s share-code action, separating parts with whitespace.
+
+The Library scan button and the creation form’s image action open the same local
+importer. Choose, drop or paste up to 24 images per batch (25 MiB and 50 million
+pixels per image). The renderer uses jsQR locally and passes accumulated text
+or binary parts to the same bounded reader. Add missing parts in later batches;
+Reset clears the set. Closing retires the preview; it does not abort an in-flight
+bitmap decode, Host call or issued storage write.
+
+Image import requires an explicit local pilot, catalog validation and a returned
+Host analysis with data. Issues are shown, not treated as proof of legality.
+Unverified EVF4 bindings and unrepresentable fields still block evaluation.
+Import as new fitting saves an independent personal record with the original
+portable snapshot and separate recipient skills. Only the acknowledged row
+enters the Library; the active workbench and its history are not replaced.
 
 Parsing rejects incomplete/mixed/conflicting parts, checksum failures, wrong document
 kinds, unknown versions/control bits, malformed UTF-8, integer overflow, unknown trailing

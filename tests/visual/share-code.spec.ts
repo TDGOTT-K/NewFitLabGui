@@ -1,3 +1,4 @@
+import { openCodeImport } from '../helpers/share-import'
 import { expect, test, type Page } from '@playwright/test'
 import codes from '../../src/lib/share/fixtures.json' with { type: 'json' }
 import fixture from '../../reference/fixture.json' with { type: 'json' }
@@ -22,7 +23,7 @@ for (const key of ['evfl1', 'evf2', 'evf3', 'evf4'] as const) test(`preview and 
   await expect(page.locator('#save')).toHaveText(catalogs['zh-CN']['workbenchTitle.retainedDraft'])
   const saved = await page.evaluate(key => localStorage.getItem(key), KEY)
   await page.getByRole('link', { name: '← 装配库', exact: true }).click()
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.getByRole('dialog', { name: '导入分享码' })
   await expect(dialog.getByRole('textbox', { name: '分享码' })).toBeFocused()
   await dialog.getByRole('textbox', { name: '分享码' }).fill(codes[key].join('\n'))
@@ -53,7 +54,7 @@ for (const key of ['evfl1', 'evf2', 'evf3', 'evf4'] as const) test(`preview and 
   expect((await state(page)).input.modules).toEqual([])
 })
 test('malformed code never imports; changing text invalidates preview; cancel restores focus', async ({ page }) => {
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.getByRole('dialog', { name: '导入分享码' }), input = dialog.getByRole('textbox', { name: '分享码' })
   await input.fill(codes.evf2.join('\n')); await dialog.getByRole('button', { name: '解析分享码', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '导入为本窗口新草稿' })).toBeVisible()
@@ -63,10 +64,10 @@ test('malformed code never imports; changing text invalidates preview; cancel re
   await expect(dialog.getByRole('status')).toContainText('无效')
   expect((await state(page)).input.modules).toEqual([])
   await page.keyboard.press('Escape')
-  await expect(page.locator('#import-fit-image')).toBeFocused()
+  await expect(page.locator('[data-library-filter="h:587"]')).toBeFocused()
 })
 test('extended import retains portable inputs, blocks partial engine evaluation and refuses export', async ({ page }) => {
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.getByRole('dialog', { name: '导入分享码' })
   await dialog.getByRole('textbox', { name: '分享码' }).fill(codes.extended3.join('\n'))
   await dialog.getByRole('button', { name: '解析分享码', exact: true }).click()
@@ -105,7 +106,7 @@ test('explicit EVF2 export reimports in both themes and clipboard is not require
   await expect(input).toHaveValue(/^EVFB:/)
   const value = await input.inputValue()
   await page.keyboard.press('Escape'); await page.getByRole('link', { name: '← 装配库', exact: true }).click()
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.getByRole('dialog', { name: '导入分享码' })
   await dialog.getByRole('textbox', { name: '分享码' }).fill(value)
   await dialog.getByRole('button', { name: '解析分享码', exact: true }).click()

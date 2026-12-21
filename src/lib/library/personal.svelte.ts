@@ -43,6 +43,22 @@ export class PersonalLibraryStore {
   }
   async load() { return this.bridge ? this.receive(this.bridge.list()) : false }
   async save(fit: PersonalFit) { return this.bridge ? this.receive(this.bridge.save(fit)) : false }
+  /** An image import owns only its fresh row, never the editor selection,
+   * another operation's error, or an entire potentially stale library reply. */
+  async insertImage(record: PersonalFit): Promise<PersonalFit | Message> {
+    const failed: Message = { key: 'draftGuard.saveFailed', params: {} }
+    if (!this.bridge || this.fits.some(fit => fit.id === record.id)) return failed
+    try {
+      const reply = await this.bridge.save(structuredClone(record))
+      if (!reply.ok) return { key: 'personal.failure', params: { code: reply.code } } satisfies Message
+      const saved = reply.library.fits.find(fit => fit.id === record.id)
+      if (!saved) return failed
+      if (!this.fits.some(fit => fit.id === saved.id)) this.fits.push(saved)
+      return saved
+    } catch {
+      return { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } } satisfies Message
+    }
+  }
   async rename(id: string, name: string) {
     if (!this.bridge?.rename) {
       this.error = { key: 'personal.failure', params: { code: 'LIBRARY_IPC' } }

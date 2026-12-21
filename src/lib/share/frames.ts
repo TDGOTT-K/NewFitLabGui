@@ -35,6 +35,11 @@ function parse(code: string): Part {
   if (!m || +m[2]! < 1 || +m[2]! > +m[3]! || +m[3]! > 16) return invalid()
   return { format: 'EVFL1', hash: m[1]!, index: +m[2]!, total: +m[3]!, data: m[4]!, codec: 1 }
 }
+export class IncompleteShare extends ShareError {
+  constructor(readonly received: number, readonly total: number) {
+    super({ key: 'share.errorIncomplete', params: {} } satisfies Message)
+  }
+}
 export function splitCodes(text: string): string[] {
   if (text.length > 60000) throw new ShareError({ key: 'share.errorTooLarge', params: {} } satisfies Message)
   return text.trim().split(/\s+/).filter(Boolean)
@@ -49,7 +54,7 @@ export async function decodeFrames(codes: readonly string[]): Promise<{ format: 
     if (map.has(p.index) && JSON.stringify(map.get(p.index)) !== JSON.stringify(p.data)) throw new ShareError({ key: 'share.errorConflict', params: {} } satisfies Message)
     map.set(p.index, p.data)
   }
-  if (map.size !== first.total) throw new ShareError({ key: 'share.errorIncomplete', params: {} } satisfies Message)
+  if (map.size !== first.total) throw new IncompleteShare(map.size, first.total)
   let bytes: Uint8Array
   if (first.format === 'EVFL1') bytes = from64(Array.from({ length: first.total }, (_, i) => map.get(i + 1) as string).join(''))
   else {

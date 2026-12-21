@@ -279,7 +279,8 @@ for (const locale of Object.keys(languages) as Language[]) for (const theme of [
       const opaque = { name: '设置 {name} $& · フィット', notes: '界面语言 {notes} $1 · заметки', tags: ['参考 {tag}', 'タグ $&'] }
       const code = (await exportV2(opaque, state, '角色 {pilot} $&')).join('\n')
       const portable = await decodeFitCodes([code])
-      await page.locator('#import-fit-image').click()
+      const { openCodeImport } = await import('../../../tests/helpers/share-import')
+      await openCodeImport(page)
       await page.locator('.share-dialog[open] textarea').fill(code)
       await page.getByRole('button', { name: t('zh-CN', 'share.parse'), exact: true }).click()
       await page.getByRole('button', { name: t('zh-CN', 'share.apply'), exact: true }).click()

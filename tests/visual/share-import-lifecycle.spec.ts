@@ -1,3 +1,4 @@
+import { openCodeImport } from '../helpers/share-import'
 import { expect, test, type Page } from '@playwright/test'
 import codes from '../../src/lib/share/fixtures.json' with { type: 'json' }
 
@@ -13,6 +14,8 @@ test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]))
 async function start(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('fitlab-language', 'zh-CN')
+    const path = ['舰船', '护卫舰', '标准护卫舰', '米玛塔尔']
+    localStorage.setItem('fitlab.examples.library-expanded', JSON.stringify(path.map((_, i) => JSON.stringify(path.slice(0, i + 1)))))
     const state: Harness = { writes: 0, evaluations: 0, fail: false, saved: [] }
     Object.assign(window, { importLifecycleTest: state, fitlabPersonalFits: {
       list: async () => ({ ok: true, library: { version: 1, fits: [], selectedId: null } }),
@@ -44,7 +47,7 @@ async function snapshot(page: Page) {
   })
 }
 async function preview(page: Page) {
-  await page.locator('#import-fit-image').click()
+  await openCodeImport(page)
   const dialog = page.locator('.share-dialog[open]')
   await dialog.locator('textarea').fill(codes.evf2.join('\n'))
   await dialog.getByRole('button', { name: '解析分享码', exact: true }).click()
@@ -80,7 +83,7 @@ for (const success of [true, false]) test(`closed import cannot navigate or over
   await dialog.getByRole('button', { name: '导入为个人装配', exact: true }).click()
   await expect.poll(() => page.evaluate(() => (window as unknown as { importLifecycleTest: Harness }).importLifecycleTest.writes)).toBe(1)
   await dialog.locator('.heading button').click()
-  await expect(page.locator('#import-fit-image')).toBeFocused()
+  await expect(page.locator('[data-library-filter="h:587"]')).toBeFocused()
   const reopened = await preview(page), status = await reopened.getByRole('status').textContent()
   await page.evaluate(fail => {
     const state = (window as unknown as { importLifecycleTest: Harness }).importLifecycleTest
@@ -182,8 +185,8 @@ test('failed explicit import save remains visible and usable; Escape closes and 
   await expect(dialog.getByRole('button', { name: '导入为个人装配', exact: true })).toBeEnabled()
   await expect(page).toHaveURL(/#library$/)
   await page.keyboard.press('Escape')
-  await expect(page.locator('#import-fit-image')).toBeFocused()
-  await page.locator('#import-fit-image').click()
+  await expect(page.locator('[data-library-filter="h:587"]')).toBeFocused()
+  await openCodeImport(page)
   await expect(page.locator('.share-dialog[open] textarea')).toHaveValue('')
   await expect(page.locator('.share-dialog[open] section')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { importLifecycleTest: Harness }).importLifecycleTest.writes)).toBe(1)
@@ -211,7 +214,7 @@ for (const boundary of ['reset', 'close', 'Escape', 'route'] as const) {
         } finally { state.settled = true }
       }
     })
-    await page.locator('#import-fit-image').click()
+    await openCodeImport(page)
     let dialog = page.locator('.share-dialog[open]')
     await dialog.locator('textarea').fill(codes.evf2.join('\n'))
     await dialog.getByRole('button', { name: '解析分享码', exact: true }).click()

@@ -388,6 +388,20 @@ export interface MessageParams {
   'header.navigation': Record<string, never>
   'header.settings': Record<string, never>
   'header.utilities': Record<string, never>
+  'imageImport.batch': Record<string, never>
+  'imageImport.bytes': Record<string, never>
+  'imageImport.imageError': Record<string, never>
+  'imageImport.import': Record<string, never>
+  'imageImport.noCode': Record<string, never>
+  'imageImport.noLibrary': Record<string, never>
+  'imageImport.note': Record<string, never>
+  'imageImport.parts': { received: string | number; total: string | number }
+  'imageImport.pixels': Record<string, never>
+  'imageImport.report': Record<string, never>
+  'imageImport.reset': Record<string, never>
+  'imageImport.saved': { name: string | number }
+  'imageImport.scan': { index: string | number; total: string | number }
+  'imageImport.summary': { drones: string | number; hull: string | number; modules: string | number }
   'inspector.ammoUnavailable': Record<string, never>
   'inspector.applyScenario': Record<string, never>
   'inspector.calculating': Record<string, never>
