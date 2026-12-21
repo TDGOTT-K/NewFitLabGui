@@ -2,6 +2,7 @@
   import { language, renderMessage, t } from "../settings/language.svelte"
   import { tick } from 'svelte'
   import { itemInfo } from '../item-info/state.svelte'
+  import { explain } from './explanations/details'
   import { readItemInformation, type ItemInformation } from '../item-info/model'
   import { readItemRequirements, type ItemRequirements } from '../item-info/requirements'
   import type { ItemInfoRequest } from '../item-info/state.svelte'

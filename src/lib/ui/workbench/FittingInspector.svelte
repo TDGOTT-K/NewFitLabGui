@@ -72,6 +72,22 @@
     return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
       : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: label })
   }
+  import { explain, type Explanation } from '../explanations/details'
+
+  // These are independent supplied readings. Neither the final numbers nor
+  // statInfo unit provenance identify any ordered modifier steps.
+  function resourceDetail(key: string, title: string, unit: string | undefined): Explanation {
+    const terms = (['used', 'total'] as const).map(part => {
+      const label = part === 'used' ? t('explanation.used') : t('explanation.total')
+      const metric = key + '.' + part
+      const reading = value(metric, outputStatUnit(result, metric, officialUnit, unit))
+      return { label, value: reading, child: stat(result, metric) === undefined ? undefined : {
+        title: label, result: reading, conditions: [{ label: t('explanation.trace'), value: t('fit.unavailable') }],
+      } }
+    })
+    return { title, terms, result: meterValue(result, key, unit) }
+  }
+
   const meterBefore = (key: string, unit: string | undefined) => {
     const used = stat(previous, key + '.used'), total = stat(previous, key + '.total')
     const label = outputStatUnit(previous, key + '.used', officialUnit, unit)
@@ -162,7 +178,8 @@
       {@const total = stat(result, resource.key + '.total')}
       {@const unit = resource.key === 'calibration' ? resource.unit
         : outputStatUnit(result, resource.key + '.used', officialUnit, language.official(resourceUnit(officialHull, input.hullTypeId, resource.key)))}
-      <div class="resource" class:preview-changed={changed(resource.key + '.used') || changed(resource.key + '.total')}><span>{renderMessage(resource.label)}</span>
+      <div class="resource" use:explain={() => resourceDetail(resource.key, renderMessage(resource.label), unit)}
+        class:preview-changed={changed(resource.key + '.used') || changed(resource.key + '.total')}><span>{renderMessage(resource.label)}</span>
         <output data-stat={resource.key + '.used'} data-value={used}>{#if changed(resource.key + '.used') || changed(resource.key + '.total')}<small class="preview-old">{meterBefore(resource.key, unit)}{' → '}</small>{/if}{meterValue(result, resource.key, unit)}</output>
         {#if used !== undefined && total !== undefined && total > 0}
           <meter min="0" max={total} value={used} aria-label={renderMessage(resource.label)}></meter>
@@ -180,18 +197,21 @@
     {#each defenses as defense}
       {@const hitpoints = 'hp.' + defense.key}
       {@const hitpointUnit = outputStatUnit(result, hitpoints, officialUnit, language.official(directStatUnit(officialHull, input.hullTypeId, hitpoints)))}
-      <section class="stat-block defense"><div class="stat-line" class:preview-changed={changed(hitpoints)}><span>{renderMessage(defense.label)}</span>
+      <section class="stat-block defense"><div class="stat-line" use:explain={() => ({ title: renderMessage(defense.label), result: value(hitpoints, hitpointUnit) })}
+        class:preview-changed={changed(hitpoints)}><span>{renderMessage(defense.label)}</span>
         <output data-stat={hitpoints} data-value={stat(result, hitpoints)} data-unit={hitpointUnit}>{@render previewValue(hitpoints, hitpointUnit)}</output></div>
         <div class="resists">{#each channels as channel}
           {@const resistance = `resist.${defense.key}.${channel.key}`}
-          <span class:preview-changed={changed(resistance)}>{renderMessage(channel.label)}<output data-stat={resistance}>{@render previewValue(resistance, '', true)}</output></span>
+          <span use:explain={() => ({ title: renderMessage(channel.label), result: value(resistance, '', true) })}
+            class:preview-changed={changed(resistance)}>{renderMessage(channel.label)}<output data-stat={resistance}>{@render previewValue(resistance, '', true)}</output></span>
         {/each}</div>
       </section>
     {/each}
     <section class="stat-block">
       {#each shipStats as entry}
         {@const unit = outputStatUnit(result, entry.key, officialUnit, entry.key === 'speed.max' ? speedUnit : entry.unit ?? language.official(directStatUnit(officialHull, input.hullTypeId, entry.key)))}
-        <div class="stat-line" class:preview-changed={changed(entry.key)}><span>{renderMessage(entry.label)}</span>
+        <div class="stat-line" use:explain={() => ({ title: renderMessage(entry.label), result: value(entry.key, unit) })}
+          class:preview-changed={changed(entry.key)}><span>{renderMessage(entry.label)}</span>
           <output data-stat={entry.key} data-value={stat(result, entry.key)} data-unit={unit}>{@render previewValue(entry.key, unit)}</output></div>{/each}
     </section>
     {#if desktopHost()}<ApplicationPanel />{/if}

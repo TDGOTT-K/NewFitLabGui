@@ -18,6 +18,14 @@
   --close-hover: #c42b1c;
   --on-close-hover: #ffffff;
   --shadow: #0008;
+  --explain-border: #76613b;
+  --explain-locked: #be9a50;
+  --explain-lock-text: #e3bf71;
+  --explain-orbit: #c9a45a;
+  --explain-tail: #e9b84d;
+  --explain-head: #fff1b2;
+  --explain-head-glow: #f6c55c99;
+  --explain-orbit-glow: #bb90374d;
   --preview-shadow: #0006;
   --plan-float-shadow: #0006;
   --plan-float-open-shadow: #0007;

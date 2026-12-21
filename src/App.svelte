@@ -11,6 +11,7 @@
   import type { WorkbenchScroll } from './lib/ui/workbench/pane-scroll'
   import { personalLibrary } from './lib/library/personal.svelte'
   import { workbench } from './lib/workbench/store.svelte'
+  import ExplanationLayer from './lib/ui/explanations/ExplanationLayer.svelte'
   import DraftTransitionDialog from './lib/ui/DraftTransitionDialog.svelte'
 
   let editor = $state<Workbench>()
@@ -55,6 +56,7 @@
   })
 </script>
 
+<ExplanationLayer />
 <AppHeader {initialRouteReady} />
 <Library hidden={route.current !== 'library'} />
 <Characters hidden={route.current !== 'characters'} />
