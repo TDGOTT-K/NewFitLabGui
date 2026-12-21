@@ -61,6 +61,58 @@ async function review(page: Page, root: Locator, info: TestInfo, name: string) {
   }
 }
 
+for (const theme of ['dark', 'light'] as const) {
+  test('resized fitting notes scroll inside the form · ' + theme, async ({ page }, info) => {
+    test.skip(info.project.name !== 'new')
+    await page.addInitScript(theme => {
+      localStorage.setItem('fitlab.theme', theme)
+      localStorage.setItem('fitlab-language', 'de')
+    }, theme)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/#fitting')
+    const opener = page.locator('#edit-fit-notes')
+    await expect(opener).toBeVisible()
+    const before = await state(page)
+    await opener.click()
+    const dialog = page.locator('.notes-dialog[open]'), body = dialog.locator('#fit-notes-form')
+    const textarea = body.locator('textarea')
+    await expect(textarea).toBeFocused()
+    await expect(textarea).toHaveAttribute('maxlength', '4000')
+    await expect(textarea).toHaveCSS('resize', 'vertical')
+    await expect(body).toHaveCSS('padding', '16px')
+    await expect(body).toHaveCSS('overflow-y', 'auto')
+    await expect(body).toHaveCSS('scrollbar-width', 'thin')
+    const notes = 'Notes <b>{literal}</b> $&\n'.repeat(160).slice(0, 4000)
+    await textarea.fill(notes)
+    // Set the resized height directly, independent of platform resize-handle geometry.
+    await textarea.evaluate(element => { element.style.height = '100vh' })
+    for (const height of [900, 480]) {
+      if (height === 480) await page.setViewportSize({ width: 1024, height }) // Browser only.
+      await expect(body).toHaveCSS('max-height', height * 0.65 + 'px')
+      await expect(dialog).toHaveCSS('max-height', height * 0.85 + 'px')
+      await expect(textarea).toHaveValue(notes)
+      await noOverflow(dialog)
+      await review(page, body, info, theme + '-notes-body-' + height)
+      // review() scrolls its root to the end. The form itself must expose both actions.
+      const bounds = await body.evaluate(form => {
+        const rect = form.getBoundingClientRect()
+        return {
+          height: rect.height, scrolled: form.scrollTop > 0,
+          inset: form.querySelector('textarea')!.getBoundingClientRect().left - rect.left,
+          actions: [...form.querySelectorAll('button')].map(button => {
+            const box = button.getBoundingClientRect()
+            return box.top >= rect.top && box.bottom <= rect.bottom
+          }),
+        }
+      })
+      expect(bounds).toEqual({ height: height * 0.65, scrolled: true, inset: 16, actions: [true, true] })
+    }
+    await body.getByRole('button', { name: t('de', 'workbenchTitle.cancel'), exact: true }).click()
+    await expect(opener).toBeFocused()
+    expect(await state(page)).toBe(before)
+  })
+}
+
 for (const locale of Object.keys(languages) as Language[]) for (const theme of ['dark', 'light'] as const) {
   test('workbench title ' + locale + '/' + theme + ': copy, retained state, editing and strict overflow', async ({ page }, info) => {
     test.skip(info.project.name !== 'new', 'Review evidence, never frozen references')
