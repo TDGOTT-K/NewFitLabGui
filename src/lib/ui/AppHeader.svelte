@@ -79,6 +79,7 @@
   header {
     display: flex;
     align-items: center;
+    gap: 0;
     height: var(--header-min-height);
     padding: 0 0 0 16px;
     box-sizing: border-box;
@@ -109,9 +110,11 @@
     text-decoration: none;
   }
   .official-site:hover { text-decoration: underline; color: var(--text); }
-  /* Keep the frozen Chinese geometry. Longer localized downloads reserve space
-     instead of painting over the navigation when its full labels wrap. */
-  header:not(:lang(zh)) .brand { min-width: 280px; }
+  /* Keep the download in flow under the smaller wordmark. Reserve the full
+     localized width when available, but allow a second line in a tight row. */
+  header:not(:lang(zh-CN)) .brand { font-size: 22px; letter-spacing: 1px; padding-bottom: 0; }
+  header:not(:lang(zh-CN)) .official-site { position: static; display: block; white-space: normal; }
+  header:not(:lang(zh)) .brand { flex: 0 1 280px; }
 
   .main-navigation { display: flex; align-items: center; align-self: stretch; margin-left: 32px; min-width: 0; }
   .main-navigation a {
@@ -170,4 +173,46 @@
 
   .head-actions { display: flex; align-items: center; gap: 6px; }
   .head-actions button { white-space: nowrap; }
+
+  /* The locale rule also applies to utility links and outranks compact padding. */
+  header:not(:lang(zh-CN)) .main-navigation a {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+
+  @media (max-width: 1045px) {
+    .main-navigation a { padding-inline: 6px; }
+    .utility-navigation { flex-wrap: wrap; }
+  }
+
+  /* Until the header itself can wrap, share the row with the download
+     button and fit multi-line labels without the body's extra leading. */
+  @media (820px < width <= 1045px) {
+    header:not(:lang(zh)) .utility-navigation { flex-shrink: 1; }
+    header:not(:lang(zh)) .main-navigation a { line-height: normal; }
+  }
+
+  @media (max-width: 820px) {
+    header {
+      height: auto;
+      min-height: var(--header-min-height);
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 8px;
+      padding-block: 6px;
+    }
+    .main-navigation { margin-right: auto; }
+    .utility-navigation { margin-inline: 12px; }
+  }
+
+  @media (max-width: 700px) {
+    header { overflow-x: auto; }
+    .main-navigation { flex-shrink: 0; margin-left: 12px; }
+    .utility-navigation { min-height: 32px; }
+  }
+
+  @media (max-width: 550px) {
+    header:lang(zh-CN) .brand { font-size: 20px; letter-spacing: 1px; }
+    header:lang(zh-CN) .main-navigation:not(.utility-navigation) a { font-size: 13px; }
+  }
 </style>
