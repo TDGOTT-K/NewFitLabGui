@@ -10,8 +10,10 @@
   import type { HostNames } from '../../catalog/metadata'
   import { workbench } from '../../workbench/store.svelte'
   import { itemInfo } from '../../item-info/state.svelte'
-  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
+  import { resources, defenses, channels, shipStats, stat, maximumSpeedUnit, resourceUnit, outputStatUnit, directStatAttributes, directStatUnit } from '../../workbench/stats'
   import type { FitResult } from '../../engine/types'
+  import CapacitorPanel from './CapacitorPanel.svelte'
+  import ApplicationPanel from './ApplicationPanel.svelte'
 
   const input = $derived(workbench.input)
   const client = $derived(workbench.engineClient)
@@ -51,23 +53,28 @@
     ? t('fit.available') : t('inspector.unavailable'))
   const result = $derived(evaluation?.result)
   const changed = (key: string) => !!workbench.equipmentPreview.result && stat(previous, key) !== stat(result, key)
+  const officialUnit = (names: HostNames | undefined) => language.official(names)
   const value = (key: string, unit: string | undefined, percent = false, source: FitResult | null | undefined = result) => {
     const number = stat(source, key)
     if (number === undefined) return t('fit.unavailable')
-    const formatted = language.number(number, { maximumFractionDigits: percent ? 1 : 2, ...(percent ? { style: 'percent' } : {}) })
+    const percentage = source?.statInfo?.[key] ? source.statInfo[key].scale === 'fraction' : percent
+    const formatted = language.number(number, { maximumFractionDigits: percentage ? 1 : 2, ...(percentage ? { style: 'percent' } : {}) })
     // Missing display metadata must not erase a real direct-stat number or invent a label.
     // data-unit distinguishes absent metadata from an explicitly empty official unit.
-    if (unit === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
-    return t('fit.value', { value: formatted, unit })
+    const label = outputStatUnit(source, key, officialUnit, unit)
+    if (label === undefined) return Object.hasOwn(directStatAttributes, key) ? formatted : t('fit.unavailable')
+    return t('fit.value', { value: formatted, unit: label })
   }
   const meterValue = (source: FitResult | null | undefined, key: string, unit: string | undefined) => {
     const used = stat(source, key + '.used'), total = stat(source, key + '.total')
-    return used === undefined || total === undefined || unit === undefined ? t('fit.unavailable')
-      : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit })
+    const label = outputStatUnit(source, key + '.used', officialUnit, unit)
+    return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
+      : t('fit.meter', { used: language.number(used, { maximumFractionDigits: 2 }), total: language.number(total, { maximumFractionDigits: 2 }), unit: label })
   }
   const meterBefore = (key: string, unit: string | undefined) => {
     const used = stat(previous, key + '.used'), total = stat(previous, key + '.total')
-    return used === undefined || total === undefined || unit === undefined ? t('fit.unavailable')
+    const label = outputStatUnit(previous, key + '.used', officialUnit, unit)
+    return used === undefined || total === undefined || label === undefined ? t('fit.unavailable')
       : language.number(used, { maximumFractionDigits: 2 })
   }
   $effect(() => { workbench.computation.inputVersion; imageFailed = false })
@@ -153,7 +160,7 @@
       {@const used = stat(result, resource.key + '.used')}
       {@const total = stat(result, resource.key + '.total')}
       {@const unit = resource.key === 'calibration' ? resource.unit
-        : language.official(resourceUnit(officialHull, input.hullTypeId, resource.key))}
+        : outputStatUnit(result, resource.key + '.used', officialUnit, language.official(resourceUnit(officialHull, input.hullTypeId, resource.key)))}
       <div class="resource" class:preview-changed={changed(resource.key + '.used') || changed(resource.key + '.total')}><span>{renderMessage(resource.label)}</span>
         <output data-stat={resource.key + '.used'} data-value={used}>{#if changed(resource.key + '.used') || changed(resource.key + '.total')}<small class="preview-old">{meterBefore(resource.key, unit)}{' → '}</small>{/if}{meterValue(result, resource.key, unit)}</output>
         {#if used !== undefined && total !== undefined && total > 0}
@@ -167,10 +174,11 @@
   ? t('inspector.fixtureNotice')
   : t('inspector.disconnectedNotice'))}</div>
 <div id="ship-stats" class:live={!!desktopHost()}>
+  {#if desktopHost() && evaluation?.status === 'received'}<CapacitorPanel />{/if}
   {#if evaluation?.status === 'received'}
     {#each defenses as defense}
       {@const hitpoints = 'hp.' + defense.key}
-      {@const hitpointUnit = language.official(directStatUnit(officialHull, input.hullTypeId, hitpoints))}
+      {@const hitpointUnit = outputStatUnit(result, hitpoints, officialUnit, language.official(directStatUnit(officialHull, input.hullTypeId, hitpoints)))}
       <section class="stat-block defense"><div class="stat-line" class:preview-changed={changed(hitpoints)}><span>{renderMessage(defense.label)}</span>
         <output data-stat={hitpoints} data-value={stat(result, hitpoints)} data-unit={hitpointUnit}>{@render previewValue(hitpoints, hitpointUnit)}</output></div>
         <div class="resists">{#each channels as channel}
@@ -181,10 +189,11 @@
     {/each}
     <section class="stat-block">
       {#each shipStats as entry}
-        {@const unit = entry.key === 'speed.max' ? speedUnit : entry.unit ?? language.official(directStatUnit(officialHull, input.hullTypeId, entry.key))}
+        {@const unit = outputStatUnit(result, entry.key, officialUnit, entry.key === 'speed.max' ? speedUnit : entry.unit ?? language.official(directStatUnit(officialHull, input.hullTypeId, entry.key)))}
         <div class="stat-line" class:preview-changed={changed(entry.key)}><span>{renderMessage(entry.label)}</span>
           <output data-stat={entry.key} data-value={stat(result, entry.key)} data-unit={unit}>{@render previewValue(entry.key, unit)}</output></div>{/each}
     </section>
+    {#if desktopHost()}<ApplicationPanel />{/if}
   {:else}<div class="stat-block profile-note" role="status">{t('inspector.statsUnavailable')}</div>{/if}
   {#each result?.issues.filter(issue => issue.path === null || !/^(high|med|low|rig|sub|drone):/.test(issue.path)) ?? [] as issue}
     <p class="notice" role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path ?? 'ship', code: issue.code, message: issue.message })}</p>

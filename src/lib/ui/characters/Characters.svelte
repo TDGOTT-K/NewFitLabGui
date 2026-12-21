@@ -2,7 +2,7 @@
   import { language, renderMessage, t } from "../../settings/language.svelte"
   import { accountDiagnostic } from '../../providers/accounts'
   import type { Message } from '../../i18n/keyed/messages'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import Portrait from './Portrait.svelte'
   import LoadoutPlans from '../loadouts/LoadoutPlans.svelte'
   import { workbench } from '../../workbench/store.svelte'
@@ -11,7 +11,7 @@
   import { matchesOfficialName } from '../../catalog/localization'
   import { ALL_FIVE, NO_SKILLS, type SkillProfile } from '../../engine/types'
   import { defaultCharacterSkillClient, type CharacterSkillClient, type SkillCatalog } from '../../characters/adapter'
-  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
+  import { ALL_FIVE_NAME, NO_SKILLS_NAME, DEFAULT_FOLDER_NAME, COPY_SUFFIX, copyProfile, readCharacters, writeCharacters, reorderCharacters, validProfile, type GuiCharacter, type CharacterStorage, type CharacterReadProblem } from '../../characters/model'
 
   let { hidden = false, client = defaultCharacterSkillClient }: { hidden?: boolean; client?: CharacterSkillClient } = $props()
   const builtins: GuiCharacter[] = [
@@ -47,6 +47,8 @@
   let dialogAccept = $state<Message>({ key: 'characters.confirm', params: {} })
   let answer: (value: string | boolean | null) => void = () => {}
   let roster: HTMLDivElement
+  let draggedId: string | null = null
+  let dropTarget = $state<{ id: string; after: boolean } | null>(null)
   const people = $derived([...builtins, ...data.characters])
   const current = $derived(draft ?? people.find(c => c.id === selectedId) ?? builtins[1]!)
   const levelOf = (profile: SkillProfile, id: number) => profile.levels[id] ?? profile.defaultLevel
@@ -67,7 +69,7 @@
     (!query || (s.names ? matchesOfficialName(s.names, s.englishName, query) : matchesName(s.name, s.englishName, query)) || String(s.typeId).includes(query)) &&
     (!learned || !!query || levelOf(current.profile, s.typeId) > 0)))
   const groups = $derived([...new Set(visibleSkills.map(s => s.group))])
-  const folders = $derived([{ id: 'default', name: DEFAULT_FOLDER_NAME }, ...data.folders])
+  const folders = $derived([{ id: 'default', name: DEFAULT_FOLDER_NAME, open: true }, ...data.folders])
   const matches = (c: GuiCharacter, folderName = '') => (c.name + ' ' + (characterName(c)) + ' ' + folderName + ' ' + (c.folder === 'default' ? t('characters.defaultFolder') : '')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   const characterName = (c: GuiCharacter) => c.id === 'all5' ? t('characters.allFive') : c.id === 'none' ? t('characters.none') : c.name
   const builtin = (c: GuiCharacter) => ['none','all5'].includes(c.id)
@@ -112,11 +114,17 @@
     }
     return () => { cancelled = true }
   })
-  function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
+  async function ask(title: Message, message: Message, value: string | null = null, accept: Message = { key: 'characters.confirm', params: {} } satisfies Message) {
     menu = null
     dialogTitle = title; dialogMessage = message; dialogValue = value; dialogAccept = accept
+    const result = new Promise<string | boolean | null>(resolve => { answer = resolve })
+    // Like the old ask handler, open only after the prompt exists, then put
+    // keyboard input on its fully selected name rather than the close button.
+    await tick()
     dialog.showModal()
-    return new Promise<string | boolean | null>(resolve => { answer = resolve })
+    const input = dialog.querySelector('input')
+    input?.focus(); input?.select()
+    return result
   }
   function finish(value: string | boolean | null) { dialog.close(); answer(value) }
   async function guard() {
@@ -134,6 +142,38 @@
     }
     data = next; return true
   }
+  function toggleFolder(id: string, element: HTMLDetailsElement) {
+    const folder = data.folders.find(f => f.id === id)
+    // Search opens a temporary result view, not the user's saved preference.
+    // Ignore initial/programmatic toggles and detached search results as in the old handler.
+    if (!folder || !element.isConnected || search.trim() || (folder.open !== false) === element.open) return
+    persist({ ...data, folders: data.folders.map(f => f.id === id ? { ...f, open: element.open } : f) })
+  }
+  function cancelDrag() { draggedId = null; dropTarget = null }
+  function startDrag(event: DragEvent, c: GuiCharacter) {
+    cancelDrag()
+    if (builtin(c) || busy || storageProblem || !event.dataTransfer) { event.preventDefault(); return }
+    draggedId = c.id
+    event.dataTransfer.setData('text/plain', c.id)
+    event.dataTransfer.effectAllowed = 'move'
+  }
+  function dragOver(event: DragEvent, c: GuiCharacter) {
+    const source = data.characters.find(p => p.id === draggedId)
+    if (!source || busy || source.id === c.id || source.folder !== c.folder || builtin(c)) { dropTarget = null; return }
+    event.preventDefault(); event.stopPropagation()
+    const row = event.currentTarget as HTMLButtonElement
+    dropTarget = { id: c.id, after: event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2 }
+  }
+  function drop(event: DragEvent, c: GuiCharacter) {
+    const id = draggedId
+    cancelDrag()
+    if (id === null || busy || !(event.currentTarget as HTMLElement).isConnected) return
+    event.preventDefault(); event.stopPropagation()
+    const row = event.currentTarget as HTMLButtonElement
+    const next = reorderCharacters(data, id, c.id, event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2)
+    // Ordering is roster metadata, not a character edit: never select/discard/save a draft.
+    if (next) persist(next)
+  }
   async function select(c: GuiCharacter) {
     menu = null
     if (!await guard()) return
@@ -142,7 +182,7 @@
   }
   async function create(copy?: GuiCharacter) {
     if (!await guard()) return
-    const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
+    const name = await ask(copy ? { key: 'characters.copyTitle', params: {} } satisfies Message : { key: 'characters.newTitle', params: {} } satisfies Message, copy ? { key: 'characters.copyName', params: {} } satisfies Message : { key: 'characters.name', params: {} } satisfies Message, copy ? (copy.name+COPY_SUFFIX).slice(0,80) : '', copy ? { key: 'characters.copy', params: {} } satisfies Message : { key: 'characters.create', params: {} } satisfies Message)
     if (typeof name !== 'string') return
     draft = { id: crypto.randomUUID(), name, folder: copy && !builtin(copy) ? copy.folder : '', profile: copyProfile(copy?.profile ?? NO_SKILLS) }
     dirty = true; learned = false; skillSearch = ''; search = ''; status = { key: 'characters.draftNotice', params: {} } satisfies Message
@@ -154,7 +194,8 @@
   function save() {
     if (!draft || busy) return
     const saved = { ...draft, profile: copyProfile(draft.profile) }
-    if (!persist({ ...data, characters: [...data.characters.filter(c => c.id !== saved.id), saved] })) return
+    const exists = data.characters.some(c => c.id === saved.id)
+    if (!persist({ ...data, characters: exists ? data.characters.map(c => c.id === saved.id ? saved : c) : [...data.characters, saved] })) return
     selectedId = saved.id; draft = null; dirty = false; learned = true; status = { key: 'characters.saved', params: {} } satisfies Message
   }
   async function rename(c: GuiCharacter) {
@@ -248,7 +289,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') menu = null }} />
+<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.character-context-menu')) menu = null }} onkeydown={(event) => { if (event.key === 'Escape') { menu = null; cancelDrag() } }} ondragend={cancelDrag} onblur={cancelDrag} onhashchange={cancelDrag} />
 <main id="characters-page" {hidden}>
   <div class="character-heading"><div><small>{t('characters.kicker')}</small>{#if !hidden}<h1>{t('shell.characters')}</h1>{/if}</div></div>
   {#if storageError}<p id="character-storage-error" role="alert">{renderMessage(storageError)}</p>{/if}
@@ -263,11 +304,14 @@
       <div id="character-list" bind:this={roster} tabindex="0" role="listbox" aria-label={t('characters.list')} onkeydown={keys} oncontextmenu={(event) => context(event)}>
         {#each folders as f (f.id)}
           {#if people.some(c => c.folder === f.id && matches(c, f.name)) || f.name.includes(search)}
-            <details class="character-folder" open>
+            <!-- Old search redraws the result tree, restoring preferences after temporary search toggles. -->
+            {#key search}
+            <details class="character-folder" open={!!search.trim() || f.open !== false} ontoggle={(event) => toggleFolder(f.id, event.currentTarget)}>
               <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3Z" /></svg><span>{f.id === 'default' ? t('characters.defaultFolder') : f.name}</span><small>{people.filter(c => c.folder === f.id).length}</small></summary>
               {#each people.filter(c => c.folder === f.id && matches(c,f.name)) as c (c.id)}{@render row(c)}{/each}
               {#if f.id !== 'default'}<div class="folder-actions"><button onclick={() => editFolder(f.id)}>{t('characters.renameFolder')}</button><button onclick={() => editFolder(f.id,true)}>{t('characters.deleteFolder')}</button></div>{/if}
             </details>
+            {/key}
           {/if}
         {/each}
         <div class="character-root"><div class="character-root-label">{t('characters.ungrouped')}</div>{#each people.filter(c => !c.folder && matches(c)) as c (c.id)}{@render row(c)}{/each}</div>
@@ -281,8 +325,9 @@
           <b id="character-skill-count">{renderMessage(skillCount(current, true))}</b>
           <button id="character-avatar" aria-label={t('characters.avatar')} onclick={showAvatarNotice}><Portrait level={current.id === 'all5' ? 5 : 0} custom={!builtin(current)} /></button>
           {#if draft}<button disabled={busy} onclick={() => preset(0)}>{t('characters.clear')}</button><span id="skill-presets">{#each [1,2,3,4,5] as n}<button disabled={busy || !catalog} onclick={() => preset(n)}>{t('characters.preset', { level: ['','I','II','III','IV','V'][n]! })}</button>{/each}</span>{/if}
-          <span id="character-skill-points" title={t('characters.pointsHint')}><span>{t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
+          <span id="character-skill-points" title={client.pointSemantics ? t('catalog.minimumPointsNote') : t('characters.pointsHint')}><span>{client.pointSemantics ? t('catalog.minimumSkillPoints') : t('characters.totalPoints')}</span><strong>{sp(points)}</strong><small>{t('characters.sp')}</small></span>
         </div>
+        {#if client.pointSemantics}<p class="profile-note">{t('catalog.minimumPointsNote')}</p>{/if}
         <div class="character-skill-filters"><input id="skill-search" aria-label={t('characters.searchSkills')} placeholder={t('characters.searchSkills')} bind:value={skillSearch} /><label><input id="skills-learned" type="checkbox" bind:checked={learned} />{t('characters.learnedOnly')}</label></div>
         <div id="character-skills">
           {#if catalogNotice}<p class="pilot-empty">{renderMessage(catalogNotice)}</p>{/if}
@@ -314,7 +359,10 @@
 </main>
 
 {#snippet row(c: GuiCharacter)}
-  <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
+  <button class="character-person" data-id={c.id} aria-pressed={selectedId === c.id} draggable={!builtin(c) && !busy && !storageProblem}
+    class:drop-target={dropTarget?.id === c.id} class:drop-after={dropTarget?.id === c.id && dropTarget.after}
+    ondragstart={(event) => startDrag(event,c)} ondragend={cancelDrag} ondragover={(event) => dragOver(event,c)} ondragleave={() => dropTarget = null} ondrop={(event) => drop(event,c)}
+    onclick={() => select(c)} oncontextmenu={(event) => { event.stopPropagation(); context(event,c) }} onkeydown={(event) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); menu = { character: c, x: r.left, y: r.top } } }}>
     <span class="portrait"><Portrait level={c.id === 'all5' ? 5 : 0} custom={!builtin(c)} /></span><span>{characterName(c)}<small>{renderMessage(skillCount(c))}</small><small class="character-row-sp">{t('characters.groupPoints', { points: '—' })}</small></span>
   </button>
 {/snippet}
@@ -365,6 +413,8 @@
   .character-folder .character-person { width:calc(100% - 18px); margin-left:18px; }
   .character-person { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border-color:transparent; margin:3px 0; padding:7px 6px; }
   .character-person[aria-pressed=true] { background:var(--row); border-color:var(--accent); }
+  .character-person.drop-target { box-shadow:inset 0 2px var(--accent); }
+  .character-person.drop-target.drop-after { box-shadow:inset 0 -2px var(--accent); }
   .portrait { width:26px; height:26px; flex-shrink:0; color:var(--accent); }
   .character-person span { overflow-wrap:anywhere; font-size:12px; }
   .character-person small { display:block; color:var(--muted); font-size:10px; margin-top:3px; }
@@ -418,11 +468,11 @@
   .character-context-menu { position:fixed; z-index:220; background:var(--panel); border:1px solid var(--line); box-shadow:0 8px 28px var(--shadow); padding:5px; min-width:175px; max-height:calc(100vh - 16px); overflow:auto; }
   .character-context-menu button { display:block; width:100%; border:0; text-align:left; font-size:12px; padding:8px 10px; }
   .character-action-dialog { padding:0; width:410px; max-width:calc(100vw - 30px); color:var(--text); background:var(--panel); border:1px solid var(--line); }
+  .character-action-dialog,.character-action-dialog :global(*) { box-sizing:border-box; }
   .character-action-dialog::backdrop { background:var(--dialog-backdrop); }
-  .character-action-dialog input { width:100%; padding:9px; }
-  .flow-head { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); }
-  .flow-head button { border:0; padding:0 5px; }
-  .flow-body { padding:16px; }
+  .character-action-dialog input { width:100%; padding:9px; margin:0 0 12px; }
+  .flow-head { display:flex; align-items:center; justify-content:space-between; padding:12px 18px; border-bottom:1px solid var(--line); }
+  .flow-body { padding:16px; max-height:65vh; overflow:auto; scrollbar-width:thin; }
   .character-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
   .loadout-management { flex:1; min-height:0; }
   .connected-plans { height:100%; }

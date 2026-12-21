@@ -103,7 +103,9 @@ it('real Host successful Item Info retires on edit/undo/redo without extra mutat
       await page.locator('#save-fit').click()
       await ui(page.locator('#save')).toHaveText(t('zh-CN', 'personal.saved'))
       saved = await readFile(file, 'utf8')
-      expect(JSON.parse(saved).fits[0].request).toEqual(final)
+      const { includeStatInfo: displayOnly, ...storedRequest } = final!
+      expect(displayOnly).toBe(true)
+      expect(JSON.parse(saved).fits[0].request).toEqual(storedRequest)
       // Justified light-theme success view; no new calculation merely to show it.
       await page.getByRole('button', { name: '☼ 日间', exact: true }).click()
       await showRequirements(page)

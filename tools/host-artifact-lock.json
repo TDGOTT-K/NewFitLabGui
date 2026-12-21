@@ -1,16 +1,88 @@
 {
-  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-fe828641",
-  "commit": "fe8286417b6211ae4e39138646937d80fe6a55bb",
+  "commit": "3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f",
+  "root": "D:/AI/ar-gui/host-runtimes/newfitlab-3bb534cb02bfd1214e23e8e5e4718cbd303dfc5f",
   "schemaVersion": "fit-eval-v1",
   "engineVersion": "0.1.0",
   "sdk": "10.0.401",
   "dotnetVersion": "10.0.12",
   "dotnetArchiveSha512": "844fa99e16fd6f44e0a7c29def7a82d7846902334d6a955248a9519a4dddb3f5acceb9c9223bef69f8c83b8ae2417537e5b76dddf79fb7117dc85b5039bc1297",
-  "cliSha256": "8b1cabdead1548bbaf1b9e5010ce240d97403f38a1b51a2574a265b88cbc6d5d",
+  "cliSha256": "302042e12b8e106df4236fe3da2d7bf321c837057f0b77ceed5978512c08a096",
   "dataBuild": 3503375,
   "dataSourceBytes": 99102935,
   "dataSourceSha256": "ae0c9a8f2b695f3d425fa32db3f6087e6c8e7094e016d9c7f78b147a30a182d2",
-  "dataBytes": 32594851,
-  "dataSha256": "9de8d06cbb2fcd623704b2a4120ffb358cab08b34a402bd66a3658b2951650e0",
-  "manifestSha256": "e149578d1bfa325fd5fd08c44545d11a9ad19115c253269e5471f817b3e7b2bf"
+  "dataBytes": 162102456,
+  "dataSha256": "a746e52360815e1e1be48054be63238083272789262c1dd6d834e46a4a8dd64c",
+  "manifestSha256": "e33de09aed77ba7d1994d5366ad6e08e0da7d9fd07fbf7198a32ea0fc735e02e",
+  "schemaFiles": [
+    {
+      "path": "capacitor-average-v1.schema.json",
+      "bytes": 4015,
+      "sha256": "86cbd54fc8fa0b957e885a4e9b04627a74165c1089f9b6c205612c38a6e26d9f"
+    },
+    {
+      "path": "capacitor-discrete-v1.schema.json",
+      "bytes": 6453,
+      "sha256": "969ba32575c663e9862e13afcfe12ed41ba61f402a842e7be55fbd53f33aae52"
+    },
+    {
+      "path": "capacitor-usage-v1.schema.json",
+      "bytes": 4630,
+      "sha256": "03bbae8b11c84a2f515d7af040930c8fe4fd16c56c1ac83979fdc4612d3a8067"
+    },
+    {
+      "path": "character-skills-v1.schema.json",
+      "bytes": 5304,
+      "sha256": "7be2a83bda32c644dd521530fea96e878a2997263798a64505438e5b809ccf6f"
+    },
+    {
+      "path": "fit-eval-v1.schema.json",
+      "bytes": 14602,
+      "sha256": "d4d739e13755dcb46b1745694f697d0de239740fc2d264573b9971b3e9a36a1a"
+    },
+    {
+      "path": "market-taxonomy-v1.schema.json",
+      "bytes": 3011,
+      "sha256": "ef72e9249cb0ab0e91a309e96b3aa7602053ba96ab7e2953033178751cc25adc"
+    },
+    {
+      "path": "missile-application-v1.schema.json",
+      "bytes": 6001,
+      "sha256": "cc2bd06d35a77e64f3b2dd30e0d2d9edec7e3f5d393a6d7aba96be0856539e41"
+    },
+    {
+      "path": "mutation-catalog-v1.schema.json",
+      "bytes": 7098,
+      "sha256": "f47d0b109015f1e145afbdf167881aec011bc8ad78603140ea355e849c2827c6"
+    },
+    {
+      "path": "mutation-catalog-v2.schema.json",
+      "bytes": 7636,
+      "sha256": "f7a4429c985d3f354f8e0103a79f84268701e13f0585273c5685ce2d0242d01f"
+    },
+    {
+      "path": "skill-points-v1.schema.json",
+      "bytes": 4730,
+      "sha256": "b85aea2d2dd8209436cadf3057d72d8d61187ae343f3d2d019dde87016eb0762"
+    },
+    {
+      "path": "turret-application-v1.schema.json",
+      "bytes": 6638,
+      "sha256": "8720c8d81284c84961d22fd1aeb6b631b74b52880bf989c2ab7acc6fee058a28"
+    },
+    {
+      "path": "type-description-v1.schema.json",
+      "bytes": 1714,
+      "sha256": "ac634c03a033a677c7f94629f1d8a2563adf79d3a028e34a778a2c743641dc19"
+    },
+    {
+      "path": "type-effects-v1.schema.json",
+      "bytes": 6461,
+      "sha256": "0c51bbb066f22118289f110218b600508273768bc9820d828012ff911956d151"
+    },
+    {
+      "path": "type-traits-v1.schema.json",
+      "bytes": 4739,
+      "sha256": "d55ebc412e9892f93141676d9b72aa6138d0d9f66268780b4139d35d91200e94"
+    }
+  ]
 }

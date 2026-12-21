@@ -53,6 +53,7 @@ export interface MessageParams {
   'catalog.abyssEntry': Record<string, never>
   'catalog.abyssHint': Record<string, never>
   'catalog.abyssUnavailable': Record<string, never>
+  'catalog.attributeIdentity': { id: string | number }
   'catalog.attributeLabel': Record<string, never>
   'catalog.attributeMetadata': Record<string, never>
   'catalog.browserTitle': Record<string, never>
@@ -63,8 +64,11 @@ export interface MessageParams {
   'catalog.clearFilter': Record<string, never>
   'catalog.closeNotice': Record<string, never>
   'catalog.demoCapability': Record<string, never>
+  'catalog.dischargeAttribute': Record<string, never>
   'catalog.disconnectedHint': Record<string, never>
   'catalog.droneFilter': Record<string, never>
+  'catalog.durationAttribute': Record<string, never>
+  'catalog.effectIdentity': Record<string, never>
   'catalog.engineConnectionFailed': { code: string | number }
   'catalog.engineCountHint': Record<string, never>
   'catalog.engineDisconnected': { code: string | number }
@@ -91,18 +95,28 @@ export interface MessageParams {
   'catalog.menuLabel': Record<string, never>
   'catalog.metadataReady': Record<string, never>
   'catalog.metadataUnavailable': Record<string, never>
+  'catalog.minimumPointsNote': Record<string, never>
+  'catalog.minimumSkillPoints': Record<string, never>
+  'catalog.miscBonuses': Record<string, never>
+  'catalog.modifiedAttribute': Record<string, never>
+  'catalog.modifyingAttribute': Record<string, never>
   'catalog.moreFailed': Record<string, never>
+  'catalog.noDeclarations': Record<string, never>
   'catalog.noLoadedMatches': Record<string, never>
   'catalog.noMatches': Record<string, never>
   'catalog.noticeTitle': Record<string, never>
+  'catalog.operation': Record<string, never>
   'catalog.rackCapability': Record<string, never>
   'catalog.rackFilter': { index: string | number; rack: string | number }
+  'catalog.rangeAttribute': Record<string, never>
   'catalog.requirementsCapability': Record<string, never>
+  'catalog.roleBonuses': Record<string, never>
   'catalog.searchFailed': Record<string, never>
   'catalog.searchLabel': Record<string, never>
   'catalog.searchPlaceholder': Record<string, never>
   'catalog.shipAction': { name: string | number }
   'catalog.sourceMetadata': Record<string, never>
+  'catalog.staticDeclarations': Record<string, never>
   'catalog.unavailable': Record<string, never>
   'catalog.unavailableLabel': Record<string, never>
   'catalog.unitLabel': Record<string, never>
@@ -122,6 +136,7 @@ export interface MessageParams {
   'characters.copied': Record<string, never>
   'characters.copy': Record<string, never>
   'characters.copyAction': Record<string, never>
+  'characters.copyName': Record<string, never>
   'characters.copyTitle': Record<string, never>
   'characters.create': Record<string, never>
   'characters.custom': Record<string, never>
@@ -201,6 +216,31 @@ export interface MessageParams {
   'characters.ungrouped': Record<string, never>
   'characters.unsaved': Record<string, never>
   'characters.views': Record<string, never>
+  'derived.angular': Record<string, never>
+  'derived.application': Record<string, never>
+  'derived.applicationBoundary': Record<string, never>
+  'derived.applyTarget': Record<string, never>
+  'derived.average': Record<string, never>
+  'derived.averageStable': { value: string | number }
+  'derived.averageUnstable': Record<string, never>
+  'derived.capBoundary': Record<string, never>
+  'derived.capacitor': Record<string, never>
+  'derived.clearTarget': Record<string, never>
+  'derived.curvePending': Record<string, never>
+  'derived.discrete': Record<string, never>
+  'derived.discreteFailure': { seconds: string | number }
+  'derived.discreteStable': { value: string | number }
+  'derived.missile': Record<string, never>
+  'derived.peak': Record<string, never>
+  'derived.previewUnavailable': Record<string, never>
+  'derived.range': Record<string, never>
+  'derived.selectModule': Record<string, never>
+  'derived.signature': Record<string, never>
+  'derived.speed': Record<string, never>
+  'derived.subtotal': Record<string, never>
+  'derived.targetInvalid': Record<string, never>
+  'derived.turret': Record<string, never>
+  'derived.usage': Record<string, never>
   'draftGuard.cancel': Record<string, never>
   'draftGuard.changedDuringSave': Record<string, never>
   'draftGuard.discard': Record<string, never>

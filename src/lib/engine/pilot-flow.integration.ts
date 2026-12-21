@@ -85,7 +85,7 @@ it('real pinned Host receives selected local skills; undo, save, restart and ros
       saved = await library(page)
       expect(saved.fits).toHaveLength(1)
       expect(saved.fits[0]).toMatchObject({ characterId: person.id, characterName: person.name, request: { skills: person.profile } })
-      const reply = await page.evaluate(request => window.fitlabEngine!.evaluateFit(request), saved.fits[0]!.request)
+      const reply = await page.evaluate(request => window.fitlabEngine!.evaluateFit({ ...request, includeStatInfo: true }), saved.fits[0]!.request)
       expect(reply).toEqual({ ok: true, result: manual })
       expect(JSON.parse(await readFile(join(directory, 'newfitlab-gui/personal-fits.v1.json'), 'utf8'))).toEqual(saved)
       // The fitting owns a snapshot, not a live link to the independent roster.
