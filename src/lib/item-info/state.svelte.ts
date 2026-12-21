@@ -4,13 +4,18 @@ export interface ItemInfoRequest { typeId: number; ship: boolean; client: Catalo
 
 class ItemInfoState {
   request = $state.raw<ItemInfoRequest | null>(null)
-  private locator: ((request: ItemInfoRequest) => void) | null = null
-  registerLocator(locator: (request: ItemInfoRequest) => void) {
+  private locator: ((request: ItemInfoRequest, current: () => boolean) => void) | null = null
+  registerLocator(locator: (request: ItemInfoRequest, current: () => boolean) => void) {
     this.locator = locator
     return () => { if (this.locator === locator) this.locator = null }
   }
   locate() {
-    if (this.request && !this.request.ship) this.locator?.(this.request)
+    const request = this.request
+    if (request && !request.ship) this.locator?.(request, () => this.request === request)
+  }
+  locateFitted(typeId: number, client: CatalogClient, origin: HTMLElement, current: () => boolean) {
+    const info = this.request
+    this.locator?.({ typeId, client, origin, ship: false }, () => this.request === info && current())
   }
   open(typeId: number, client: CatalogClient, origin: HTMLElement | null, ship = false) {
     this.request = { typeId, client, origin, ship }

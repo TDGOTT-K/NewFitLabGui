@@ -2,6 +2,7 @@
   import { language, renderMessage, t } from "../../settings/language.svelte"
   import type { CatalogClient, CatalogItem } from '../../catalog/types'
   import type { Message } from '../../i18n/keyed/messages'
+  import FittingMenu, { menuAnchor } from './FittingMenu.svelte'
   import { tick } from 'svelte'
   import { defaultEngineClient } from '../../engine/client'
   import { desktopHost } from '../../engine/host-contract'
@@ -26,9 +27,7 @@
   let feature = $state<Message>({ key: 'inspector.scenarioDialog', params: {} } satisfies Message)
   let imageFailed = $state(false)
   let shipElement: HTMLDivElement
-  let menu = $state<HTMLElement>()
-  let menuOpen = $state(false), menuLeft = $state(8), menuTop = $state(8)
-  const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
+  let shipMenu = $state.raw<ReturnType<typeof menuAnchor> | null>(null)
   const hull = $derived(hullIndex.get(input.hullTypeId))
   // Ancillary display only: canonical records and Host metadata stay untouched.
   const inspectorNames: Readonly<Record<string, HostNames>> = import.meta.env.DEV ? companion.namesByTypeId : {}
@@ -94,36 +93,20 @@
     explain(calculation ? { key: 'inspector.calculationDialog', params: {} } satisfies Message
       : { key: 'inspector.scenarioDialog', params: {} } satisfies Message)
   }
-  async function openShipMenu(event: MouseEvent | KeyboardEvent) {
-    event.preventDefault(); event.stopPropagation()
-    const bounds = shipElement.getBoundingClientRect()
-    menuOpen = true
-    await tick()
-    if (!menu) return
-    menuLeft = Math.max(8, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - menu.offsetWidth - 8))
-    menuTop = Math.max(8, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - menu.offsetHeight - 8))
-    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  function openShipMenu(event: MouseEvent | KeyboardEvent) {
+    const anchor = menuAnchor(event)
+    shipMenu = anchor.current() ? anchor : null
   }
   function closeShipMenu(restore = true) {
-    if (!menuOpen) return
-    menuOpen = false
-    if (restore) shipElement.focus({ preventScroll: true })
-  }
-  function menuKeys(event: KeyboardEvent) {
-    if (event.key === 'Escape' || event.key === 'Tab') { if (event.key === 'Escape') event.preventDefault(); closeShipMenu(); return }
-    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault(); menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
-    }
+    const anchor = shipMenu
+    shipMenu = null
+    if (restore && anchor?.current()) anchor.origin.focus({ preventScroll: true })
   }
 </script>
 
 {#snippet previewValue(key: string, unit: string | undefined, percent = false)}
   {#if changed(key)}<small class="preview-old">{value(key, unit, percent, previous)}{' → '}</small>{/if}{value(key, unit, percent)}
 {/snippet}
-
-<svelte:window onpointerdown={event => {
-  if (event.target instanceof Element && !event.target.closest('.ship-menu')) closeShipMenu(false)
-}} onblur={() => closeShipMenu(false)} />
 
 <div id="ship" bind:this={shipElement} tabindex="0" role="button" aria-label={t('catalog.shipAction', { name: hullName })}
   onclick={shipAction}
@@ -142,15 +125,22 @@
   {/if}
   <div class="ship-caption">{hullName}<small>{desktopHost() ? t('fit.equipmentHint') : t('inspector.equipmentUnavailable')}</small></div>
 </div>
-{#if menuOpen}
-  <div class="ship-menu" role="menu" aria-label={t('inspector.shipActions')} tabindex="-1" bind:this={menu}
-    style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
-    <div class="menu-title">{hullName}</div>
-    <button role="menuitem" disabled title={t('inspector.ammoUnavailable')}>{t('inspector.unloadAmmo')}</button>
-    <button role="menuitem" onclick={() => {
-      closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
-    }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>{t('inspector.showInfo')}</span></button>
-  </div>
+{#if shipMenu}
+  {#key shipMenu}
+    <FittingMenu anchor={shipMenu} kind="ship" label={t('inspector.shipActions')} close={closeShipMenu}>
+      <div class="menu-title">{hullName}</div>
+      {#if input.modules.some(module => module.chargeTypeId != null)}
+        <button role="menuitem" disabled={!!workbench.fitting.share} title={workbench.fitting.share ? t('fitting.importImmutable') : undefined}
+          onclick={() => { closeShipMenu(); workbench.removeAllAmmo() }}>
+          <svg class="menu-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5M9 12h12m-4-4 4 4-4 4" /></svg>
+          <span>{t('inspector.unloadAmmo')}</span>
+        </button>
+      {/if}
+      <button role="menuitem" onclick={() => {
+        closeShipMenu(); itemInfo.open(input.hullTypeId, workbench.catalogClient, shipElement, true)
+      }}><svg class="menu-action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" /></svg><span>{t('inspector.showInfo')}</span></button>
+    </FittingMenu>
+  {/key}
 {/if}
 <div class="panel-title"><span>{t('inspector.resources')}</span><small id="engine-status" role="status">{status}</small></div>
 <!-- Preserve the empty resource area in the frozen unavailable-engine state.
@@ -223,11 +213,6 @@
   :global(.inspector.install-preview-active) #resources, :global(.inspector.install-preview-active) #ship-stats { border-left: 2px solid var(--hot); }
   .preview-old { font-size: 10px; font-weight: normal; color: var(--muted); white-space: normal; }
   .preview-changed { color: var(--hot); background: color-mix(in srgb, var(--hot) 7%, transparent); }
-  .ship-menu { position: fixed; z-index: 100; width: 250px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 5px; background: var(--panel); border: 1px solid var(--floating-border); box-shadow: 0 14px 50px var(--shadow); }
-  .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-  .ship-menu button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; padding: 9px; font-size: 12px; text-align: left; }
-  .ship-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
-  .ship-menu svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   #ship { position: relative; background: radial-gradient(ellipse, var(--ship-glow), var(--ship-bg) 70%); border-bottom: 1px solid var(--line); cursor: default; }
   #ship img { width: 100%; display: block; aspect-ratio: 1; object-fit: contain; }
   .image-unavailable { aspect-ratio: 1; display: grid; place-items: center; color: var(--muted); font-size: 11px; }

@@ -424,10 +424,17 @@ export class WorkbenchStore {
     // Compatibility belongs to the previous fitting; category navigation and selection do not.
     if (this.catalogFilter && !('path' in this.catalogFilter)) this.catalogFilter = null
   }
-  removeEquipment(target: EditTarget) {
+  removeEquipment(target: EditTarget, expected?: FitModule) {
     if (this.importedEquipment()) return
     const selected = structuredClone($state.snapshot(target))
-    this.editFitting(current => remove(current, selected), { key: 'fitting.removed', params: {} } satisfies Message)
+    const source = expected && { ...expected }
+    this.editFitting(current => {
+      if (source && 'rack' in selected) {
+        const item = current.input.modules.find(m => m.rack === selected.rack && m.index === selected.index)
+        if (item?.typeId !== source.typeId || (selected.ammo && item.chargeTypeId !== source.chargeTypeId)) return current
+      }
+      return remove(current, selected)
+    }, { key: 'fitting.removed', params: {} } satisfies Message)
   }
   removeRack(rack: Rack) {
     if (this.importedEquipment()) return
@@ -436,13 +443,15 @@ export class WorkbenchStore {
       return next
     }, { key: 'fitting.rackRemoved', params: {} } satisfies Message)
   }
-  removeRackAmmo(rack: Rack) {
+  removeRackAmmo(rack: Rack) { this.unloadAmmo(rack) }
+  removeAllAmmo() { this.unloadAmmo() }
+  private unloadAmmo(rack?: Rack) {
     if (this.importedEquipment()) return
     // Use the latest queued fitting and commit once, like single-slot removal.
     // Unloaded members (including explicit null) and every non-ammo field stay intact.
     this.editFitting(next => {
       for (const module of next.input.modules) {
-        if (module.rack === rack && module.chargeTypeId != null) delete module.chargeTypeId
+        if ((rack === undefined || module.rack === rack) && module.chargeTypeId != null) delete module.chargeTypeId
       }
       return next
     }, { key: 'fitting.removed', params: {} } satisfies Message)

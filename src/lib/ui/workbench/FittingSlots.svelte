@@ -1,6 +1,7 @@
 <script lang="ts">
   import { language, renderMessage, t } from "../../settings/language.svelte"
-  import { tick, untrack } from 'svelte'
+  import { untrack } from 'svelte'
+  import FittingMenu, { menuAnchor } from './FittingMenu.svelte'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
   import type { ModuleState, Rack } from '../../engine/types'
@@ -37,12 +38,8 @@
   let items = $state<Record<number, CatalogItem>>({})
   let supportedStates = $state<Record<number, ModuleState[]>>({})
   let supportedCharges = $state<Record<number, number[]>>({})
-  let menuTarget = $state<EditTarget | null>(null)
-  let menuRack = $state<Rack | null>(null)
-  let menu = $state<HTMLElement>()
-  let menuOrigin: HTMLElement | null = null
-  let menuLeft = $state(0), menuTop = $state(0)
-  const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
+  type SlotTarget = Extract<EditTarget, { rack: Rack }>
+  let context = $state.raw<{ anchor: ReturnType<typeof menuAnchor>; target: SlotTarget | null; rack: Rack | null } | null>(null)
   const hardpoint = (point: string) => {
     const value = layout?.hardpoints?.[point as 'turret' | 'launcher']
     return value == null ? '—' : language.number(value)
@@ -91,54 +88,37 @@
 
   const name = (id: number) => items[id] ? language.item(items[id]!) : t('catalog.itemUnavailable', { typeId: id })
   function selected(target: EditTarget) { return JSON.stringify(workbench.selectedTarget) === JSON.stringify(target) }
-  function select(target: EditTarget, toggle = true) {
+  function select(target: EditTarget) {
     workbench.equipmentPreview.cancel()
     closeMenu(false)
-    const next = toggle && selected(target) ? null : target
+    const next = selected(target) ? null : target
     workbench.selectedTarget = next
     if (next && 'rack' in next && next.ammo) {
       const module = workbench.fitting.input.modules.find(m => m.rack === next.rack && m.index === next.index)
       workbench.catalogFilter = module ? { moduleTypeId: module.typeId, rack: next.rack, index: next.index } : null
     } else workbench.catalogFilter = next
   }
-  function keySelect(event: KeyboardEvent, target: EditTarget) {
+  function keySelect(event: KeyboardEvent, target: SlotTarget) {
     if (event.target !== event.currentTarget) return
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(target) }
     if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, target)
     if (event.key === 'Delete') { event.preventDefault(); workbench.removeEquipment(target) }
   }
-  async function openMenu(event: MouseEvent | KeyboardEvent, target: EditTarget | null, rack: Rack | null = null) {
-    event.preventDefault(); event.stopPropagation()
-    menuOrigin = event.currentTarget as HTMLElement
-    const bounds = menuOrigin.getBoundingClientRect()
-    menuLeft = rack ? (event instanceof MouseEvent && event.clientX || bounds.left) :
-      Math.max(0, Math.min(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - 210))
-    menuTop = rack ? (event instanceof MouseEvent && event.clientY || bounds.bottom) :
-      Math.max(0, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - 250))
-    menuTarget = target; menuRack = rack
-    await tick()
-    if (menu) {
-      const inset = rack ? 8 : 0
-      menuLeft = Math.max(inset, Math.min(menuLeft, innerWidth - menu.offsetWidth - inset))
-      menuTop = Math.max(inset, Math.min(menuTop, innerHeight - menu.offsetHeight - inset))
-      menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  function openMenu(event: MouseEvent | KeyboardEvent, target: SlotTarget | null, rack: Rack | null = null) {
+    const anchor = menuAnchor(event)
+    closeMenu(false)
+    if (!anchor.current()) return
+    if (target) {
+      const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)
+      // An empty slot can still be clicked to filter, but has no item actions.
+      if (!module || (target.ammo && module.chargeTypeId == null)) return
     }
+    context = { anchor, target, rack }
   }
-  function closeMenu(focus = true) {
-    if (!menuTarget && !menuRack) return
-    menuTarget = null; menuRack = null
-    if (focus) menuOrigin?.focus()
-  }
-  function menuKeys(event: KeyboardEvent) {
-    if (event.key === 'Escape') { event.preventDefault(); closeMenu(); return }
-    if (event.key === 'Tab') { closeMenu(false); return }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    event.preventDefault()
-    const buttons = [...menu!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
-    const index = buttons.indexOf(event.target as HTMLButtonElement)
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
-      (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
-    buttons[next]?.focus()
+  function closeMenu(restore = true) {
+    const anchor = context?.anchor
+    context = null
+    if (restore && anchor?.current()) anchor.origin.focus({ preventScroll: true })
   }
   function drop(event: DragEvent, target: EditTarget) { workbench.dropEquipment(event, target) }
   function previewDrop(event: DragEvent, target: EditTarget) {
@@ -152,12 +132,6 @@
     await workbench.setRackState(rack, state)
   }
 </script>
-
-<svelte:window onpointerdown={event => {
-  if (event.target instanceof Element && !event.target.closest('.fitting-menu, .rack-operations')) closeMenu(false)
-}} onwheel={event => {
-  if (event.target instanceof Element && !event.target.closest('.fitting-menu')) closeMenu(false)
-}} onresize={() => closeMenu(false)} onblur={() => closeMenu(false)} />
 
 <div class="panel-title">{t('slots.title')} <small>{t('slots.contextHint')}</small></div>
 <span class="sr-only" id="fitting-source">{layout?.source === 'display-fixture'
@@ -267,47 +241,74 @@
   {/each}
 </div>
 <div class="hint">{t('slots.selectionHint')}<br />{t('slots.keyboardHint')}</div>
-{#snippet rackIcon(action: ModuleState | 'remove')}
+{#snippet actionIcon(action: ModuleState | 'remove' | 'load' | 'locate' | 'info')}
   <svg class="menu-action-icon" viewBox="0 0 24 24" aria-hidden="true">
     {#if action === 'active'}<path d="m8 5 10 7-10 7Z" />
     {:else if action === 'online'}<rect x="6" y="6" width="12" height="12" rx="1" />
     {:else if action === 'offline'}<path d="M12 3v8M6.4 5.8a8 8 0 1 0 11.2 0" />
     {:else if action === 'overload'}<path d="m13 2-8 12h6l-1 8 9-13h-6Z" />
+    {:else if action === 'locate'}<circle cx="12" cy="12" r="7" /><path d="M12 2v5m0 10v5M2 12h5m10 0h5" />
+    {:else if action === 'info'}<circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7v.5" />
+    {:else if action === 'load'}<path d="M14 5h5v14h-5M3 12h12m-4-4 4 4-4 4" />
     {:else}<path d="M10 5H5v14h5M9 12h12m-4-4 4 4-4 4" />{/if}
   </svg>
 {/snippet}
-{#if menuTarget || menuRack}
-  <div class="fitting-menu" class:rack-menu={menuRack !== null} role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
-    {#if menuRack}
-      {@const rack = menuRack}
-      <div class="menu-title">{t('slots.rackTitle', { rack: renderMessage(labels[rack]) })}</div>
-      {#each batchStates as state}<button role="menuitem" class:rack-overload={state === 'overload'} aria-label={t('slots.rackState', { state: renderMessage(batchLabels[state]) })} disabled={
-        !workbench.fitting.input.modules.some(m => m.rack === rack && m.state !== state && supportedStates[m.typeId]?.includes(state))}
-        onclick={() => rackState(rack, state)}>{@render rackIcon(state)}<span>{t('slots.rackState', { state: renderMessage(batchLabels[state]) })}</span></button>{/each}
-      <button role="menuitem" aria-label={t('slots.removeRack')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { workbench.removeRack(rack); closeMenu() }}>{@render rackIcon('remove')}<span>{t('slots.removeRack')}</span></button>
-      <button role="menuitem" aria-label={t('slots.removeAmmo')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack && m.chargeTypeId != null)}
-        onclick={() => { workbench.removeRackAmmo(rack); closeMenu() }}>{@render rackIcon('remove')}<span>{t('slots.removeAmmo')}</span></button>
-    {:else if menuTarget && 'rack' in menuTarget}
-      {@const target = menuTarget}
-      {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
-      <button role="menuitem" onclick={() => { select(target, false); menuOrigin?.focus() }}>{target.ammo ? t('slots.filterAmmo') : t('slots.filterModule')}</button>
-      {#if module}
-        {#if !target.ammo}{#each supportedStates[module.typeId] ?? [] as state}<button role="menuitem" class="module-state-action"
-          disabled={module.state === state} aria-current={module.state === state ? 'true' : undefined}
-          onclick={() => { const selected = module; closeMenu(); void workbench.setModuleState(selected, state) }}>
-          <span class="menu-action-label">{renderMessage(stateLabels[state])}</span>
-          {#if module.state === state}<svg class="menu-selected-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>{/if}
-        </button>{/each}{/if}
-        <button role="menuitem" onclick={() => { workbench.removeEquipment(target); closeMenu() }}>{target.ammo ? t('slots.removeAmmo') : t('slots.removeModule')}</button>
-        {#if !target.ammo || module.chargeTypeId}
+{#if context}
+  {@const anchor = context.anchor}
+  {@const target = context.target}
+  {@const rack = context.rack}
+  {#key anchor}
+    <FittingMenu {anchor} kind={rack ? 'rack' : 'slot'} label={t('slots.menu')} close={closeMenu}>
+      {#if rack}
+        <div class="menu-title">{t('slots.rackTitle', { rack: renderMessage(labels[rack]) })}</div>
+        {#each batchStates as state}<button role="menuitem" class:rack-overload={state === 'overload'} aria-label={t('slots.rackState', { state: renderMessage(batchLabels[state]) })} disabled={
+          !workbench.fitting.input.modules.some(m => m.rack === rack && m.state !== state && supportedStates[m.typeId]?.includes(state))}
+          onclick={() => rackState(rack, state)}>{@render actionIcon(state)}<span>{t('slots.rackState', { state: renderMessage(batchLabels[state]) })}</span></button>{/each}
+        <button role="menuitem" aria-label={t('slots.removeRack')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack)} onclick={() => { closeMenu(); workbench.removeRack(rack) }}>{@render actionIcon('remove')}<span>{t('slots.removeRack')}</span></button>
+        <button role="menuitem" aria-label={t('slots.removeAmmo')} disabled={!workbench.fitting.input.modules.some(m => m.rack === rack && m.chargeTypeId != null)}
+          onclick={() => { closeMenu(); workbench.removeRackAmmo(rack) }}>{@render actionIcon('remove')}<span>{t('slots.removeAmmo')}</span></button>
+      {:else if target}
+        {@const module = workbench.fitting.input.modules.find(m => m.rack === target.rack && m.index === target.index)}
+        {@const typeId = target.ammo ? module?.chargeTypeId : module?.typeId}
+        {#if module && typeId != null}
+          {@const immutable = !!workbench.fitting.share}
+          <div class="menu-title" translate="no">{name(typeId)}</div>
+          {#if target.ammo}
+            <!-- A type-only assignment cannot preserve magazine counts or crystal identity. -->
+            <button role="menuitem" disabled title={immutable ? t('fitting.importImmutable') : t('inspector.ammoUnavailable')}>
+              {@render actionIcon('load')}<span>{t('slots.fitLoadAll')}</span>
+            </button>
+          {:else if target.rack !== 'rig' && target.rack !== 'sub'}
+            {@const declared = supportedStates[module.typeId] ?? []}
+            {@const activatable = declared.includes('active')}
+            {#each batchStates as state}
+              {#if declared.includes(state) && (state !== 'overload' || activatable)}
+                {@const current = module.state === state}
+                <button role="menuitem" class="module-state-action" class:rack-overload={state === 'overload'}
+                  disabled={immutable || current} aria-current={current ? 'true' : undefined}
+                  onclick={() => { closeMenu(); void workbench.setModuleState(module, state) }}>
+                  {@render actionIcon(state)}
+                  <span class="menu-action-label">{state === 'online' ? activatable ? t('slots.rackDisable') : t('slots.fitPassive') : renderMessage(stateLabels[state])}</span>
+                  {#if current}<svg class="menu-selected-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>{/if}
+                </button>
+              {/if}
+            {/each}
+          {/if}
+          <button role="menuitem" class="danger" disabled={immutable} onclick={() => { closeMenu(); workbench.removeEquipment(target, module) }}>
+            {@render actionIcon('remove')}
+            <span>{target.ammo ? t('slots.removeAmmo') : target.rack === 'rig' ? t('slots.fitRemoveRig')
+              : target.rack === 'sub' ? t('slots.fitRemoveSubsystem') : t('slots.removeModule')}</span>
+          </button>
           <button role="menuitem" onclick={() => {
-            const typeId = target.ammo ? module.chargeTypeId! : module.typeId
-            closeMenu(); itemInfo.open(typeId, workbench.catalogClient, menuOrigin)
-          }}>{t('slots.showInfo')}</button>
+            closeMenu(); itemInfo.locateFitted(typeId, workbench.catalogClient, anchor.origin, anchor.current)
+          }}>{@render actionIcon('locate')}<span>{t('catalog.locateItem')}</span></button>
+          <button role="menuitem" onclick={() => {
+            closeMenu(); itemInfo.open(typeId, workbench.catalogClient, anchor.origin)
+          }}>{@render actionIcon('info')}<span>{t('slots.showInfo')}</span></button>
         {/if}
       {/if}
-    {/if}
-  </div>
+    </FittingMenu>
+  {/key}
 {/if}
 
 <style>
@@ -356,17 +357,4 @@
   .bay-capacity { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .drone-bay-resources { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px 14px; }
   .hint { color: var(--muted); font-size: 11px; padding: 16px 18px; line-height: 1.9; }
-  .fitting-menu { position: fixed; z-index: 10; min-width: 200px; max-width: min(360px, 100vw); padding: 6px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px var(--shadow); }
-  .fitting-menu button { display: block; width: 100%; text-align: left; border: 0; white-space: normal; overflow-wrap: anywhere; }
-  .fitting-menu .module-state-action { display: flex; align-items: center; gap: 10px; }
-  .menu-action-label { flex: 1; }
-  .menu-selected-icon { width: 13px; height: 13px; flex-shrink: 0; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .fitting-menu.rack-menu { z-index: 100; width: 250px; min-width: 0; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 5px; border-color: var(--floating-border); box-shadow: 0 14px 50px var(--shadow); animation: appear .1s ease-out; }
-  .menu-title { padding: 7px 9px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow-wrap: anywhere; }
-  .rack-menu button { display: flex; align-items: center; gap: 10px; padding: 9px; font-size: 12px; }
-  .rack-menu button:focus { background: var(--row); outline: 1px solid var(--accent); }
-  .rack-menu button.rack-overload { color: var(--rack-menu-overload); }
-  .menu-action-icon { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  @keyframes appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .fitting-menu.rack-menu { animation: none; } }
 </style>

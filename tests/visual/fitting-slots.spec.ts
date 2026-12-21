@@ -162,18 +162,21 @@ test('current module state is marked and inert while another state remains one u
   })
   const before = await snapshot()
   await module.press('Shift+F10')
-  const current = menu.getByRole('menuitem', { name: '在线', exact: true })
+  const current = menu.getByRole('menuitem', { name: '关闭', exact: true })
   await expect(current).toBeDisabled()
   await expect(current).toHaveAttribute('aria-current', 'true')
   await expect(current.locator('.menu-selected-icon')).toBeVisible()
   // The disabled HTML button's click cannot enqueue even a no-op edit.
   await current.evaluate(button => (button as HTMLButtonElement).click())
   expect(await snapshot()).toEqual(before)
-  await expect(menu.getByRole('menuitem', { name: '筛选槽位装备', exact: true })).toBeFocused()
+  await expect(menu.locator('.menu-title')).toHaveText('测试装备')
+  await expect(menu.getByRole('menuitem')).toHaveText(['激活', '关闭', '离线', '超载', '卸载装备', '在装备浏览器中定位此物品', '查看信息'])
+  await expect(menu.locator('.menu-action-icon')).toHaveCount(7)
+  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: '超载', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
@@ -202,7 +205,7 @@ test('current module state is marked and inert while another state remains one u
   await module.press('Shift+F10')
   await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toBeDisabled()
   await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toHaveAttribute('aria-current', 'true')
-  await expect(menu.getByRole('menuitem', { name: '在线', exact: true })).toBeEnabled()
+  await expect(menu.getByRole('menuitem', { name: '关闭', exact: true })).toBeEnabled()
   await page.keyboard.press('Escape')
   await page.locator('#undo').click()
   expect((await readState(page)).fitting).toEqual(before.fitting)
@@ -234,7 +237,7 @@ test('module state menu retains declared capabilities without inventing unsuppor
     await expect(menu.getByRole('menuitem', { name: '激活', exact: true })).toHaveCount(0)
     await expect(menu.getByRole('menuitem', { name: '超载', exact: true })).toHaveCount(0)
     if (declared.length) {
-      await expect(menu.getByRole('menuitem', { name: '在线', exact: true })).toBeDisabled()
+      await expect(menu.getByRole('menuitem', { name: '在线 · 被动', exact: true })).toBeDisabled()
       await expect(menu.getByRole('menuitem', { name: '离线', exact: true })).toBeEnabled()
     }
     await page.keyboard.press('Escape')
@@ -438,26 +441,97 @@ test('rack actions are atomic, mixed metadata/fitting undo restores full GUI sta
   await page.locator('#undo').click(); await expect(page.locator('.state-overload')).toHaveCount(2)
 })
 
-test('context-menu filtering is idempotent for an already selected slot or ammo row', async ({ page }) => {
+test('empty targets keep click filtering without a phantom object menu; loaded charge locates independently', async ({ page }) => {
   await connectTestCatalog(page)
-  const module = slot(page).locator('.module')
+  const module = slot(page).locator('.module'), menu = page.locator('.fitting-menu')
   await module.click()
-  await expect(slot(page)).toHaveClass(/selected/)
   await module.press('Shift+F10')
-  await page.getByRole('menuitem', { name: '筛选槽位装备', exact: true }).click()
+  await expect(menu).toHaveCount(0)
   await expect(slot(page)).toHaveClass(/selected/)
   await expect(page.locator('#filter')).toContainText('高槽 · 槽位 1')
-  await expect(module).toBeFocused()
   await page.locator('#tree [data-id="42"]').dblclick()
   const ammo = slot(page).locator('.ammo')
   await ammo.click()
-  await expect(ammo).toHaveClass(/selected/)
   await ammo.press('Shift+F10')
-  await page.getByRole('menuitem', { name: '筛选兼容弹药', exact: true }).click()
+  await expect(menu).toHaveCount(0)
   await expect(ammo).toHaveClass(/selected/)
   await expect(page.locator('#filter')).toContainText('兼容弹药 · 42')
-  await expect(page.locator('#tree [data-id="99"]')).toBeVisible()
-  await expect(ammo).toBeFocused()
+  await page.locator('#tree [data-id="99"]').press('Enter')
+  await expect(ammo).toContainText('测试弹药')
+  await module.click()
+  const before = await readState(page)
+  await ammo.click({ button: 'right' })
+  await expect(menu.locator('.menu-title')).toHaveText('测试弹药')
+  await expect(menu.getByRole('menuitem')).toHaveText(['同种弹药装填全部兼容装备', '卸载弹药', '在装备浏览器中定位此物品', '查看信息'])
+  await expect(menu.getByRole('menuitem').first()).toBeDisabled()
+  await expect(menu.getByRole('menuitem').nth(1)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#tree [data-id="99"].located')).toBeFocused()
+  await expect(slot(page)).toHaveClass(/selected/)
+  await expect(page.locator('#info-window')).not.toBeVisible()
+  expect(await readState(page)).toEqual(before)
+})
+
+test('rig and subsystem removal has no ordinary states or confirmation', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.catalogClient = { ...workbench.catalogClient, layout: async () => ({ status: 'available',
+      value: { source: 'engine', racks: { high: 3, med: 3, low: 4, rig: 1, sub: 1 } } }) }
+    workbench.fitting.input.modules = [
+      { typeId: 42, rack: 'rig', index: 0, state: 'online' },
+      { typeId: 100, rack: 'sub', index: 0, state: 'online' },
+    ]
+  })
+  for (const [rack, label] of [['rig', '卸载改装件'], ['sub', '卸载子系统']] as const) {
+    const row = page.locator('.slot[data-rack="' + rack + '"] .module')
+    await expect(row).toHaveAttribute('data-fitted-type-id', /\d+/)
+    const before = await readState(page)
+    await row.press('ContextMenu')
+    const menu = page.locator('.fitting-menu')
+    await expect(menu.locator('.module-state-action')).toHaveCount(0)
+    await expect(menu.locator('button.danger')).toHaveText(label)
+    await page.keyboard.press('Enter')
+    await expect(row).not.toHaveAttribute('data-fitted-type-id', /\d+/)
+    await page.locator('#undo').click()
+    expect((await readState(page)).fitting).toEqual(before.fitting)
+  }
+})
+
+test('ship menu unloads every rack as one undo step and hides the action when empty', async ({ page }) => {
+  await connectTestCatalog(page)
+  await page.evaluate(async () => {
+    const path = '/src/lib/workbench/store.svelte.ts', { workbench } = await import(/* @vite-ignore */ path)
+    workbench.fitting.input.modules = [
+      { typeId: 42, rack: 'high', index: 0, state: 'active', chargeTypeId: 99 },
+      { typeId: 42, rack: 'med', index: 0, state: 'offline', chargeTypeId: 99 },
+    ]
+  })
+  const ship = page.locator('#ship'), menu = page.locator('.ship-menu')
+  const before = await readState(page)
+  await ship.press('Shift+F10')
+  const unload = menu.getByRole('menuitem', { name: '卸载所有弹药' })
+  await expect(unload).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitem').last()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(unload).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(ship).toBeFocused()
+  const after = await readState(page)
+  expect(after.past).toBe(before.past + 1)
+  expect(after.input.modules).toEqual([
+    { typeId: 42, rack: 'high', index: 0, state: 'active' },
+    { typeId: 42, rack: 'med', index: 0, state: 'offline' },
+  ])
+  await ship.click({ button: 'right' })
+  await expect(menu.getByRole('menuitem')).toHaveText(['查看信息'])
+  await page.keyboard.press('Escape')
+  await page.locator('#undo').click()
+  expect((await readState(page)).fitting).toEqual(before.fitting)
+  await page.locator('#redo').click()
+  expect((await readState(page)).fitting).toEqual(after.fitting)
 })
 
 test('drone/cargo quantities and removal undo separately; cargo enters Host FitInput as quantity stacks', async ({ page }) => {
