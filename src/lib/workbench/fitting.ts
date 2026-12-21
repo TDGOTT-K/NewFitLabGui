@@ -4,6 +4,7 @@ import type { PortableFit } from '../share/types'
 import type { Message } from '../i18n/keyed/messages'
 import type { AppliedPlan } from '../loadouts/model'
 
+export const droneGroupSize = 5
 export interface CargoEntry { typeId: number; count: number }
 /** GUI inventories project into the complete Host request at evaluation time. */
 export interface FittingState {
@@ -28,6 +29,43 @@ export function fittingFromInput(request: FitInput): FittingState {
   return { input, drones, cargo: cargo?.map(c => ({ typeId: c.typeId, count: c.quantity })) ?? [],
     ...(cargo === undefined ? { cargoForm: 'absent' as const } : cargo === null ? { cargoForm: 'null' as const } : {}) }
 }
+/** Preserve native rows verbatim until their own quantity changes. Only a
+ * positional inventory needs renumbering; sparse Host paths are identities. */
+function newDroneIndex(rows: FitDrone[]) {
+  const used = new Set(rows.map(row => row.index))
+  let index = rows.length
+  return () => {
+    while (used.has(index)) index++
+    return index++
+  }
+}
+
+export function resizeDrone(rows: FitDrone[], position: number, count: number, active?: number) {
+  const entry = rows[position]!
+  if (entry.count === count && count > 0) {
+    if (active !== undefined) entry.active = active
+    return
+  }
+  // library-v1 accepts up to 10,000 rows. Don't create an unsaveable draft.
+  if (rows.length - 1 + Math.ceil(count / droneGroupSize) > 10000) return false
+  const positional = rows.every((row, i) => row.index === i)
+  const allocate = newDroneIndex(rows)
+  const groups: FitDrone[] = []
+  let deployed = active ?? entry.active
+  while (count > 0) {
+    const size = Math.min(count, droneGroupSize)
+    const group = { ...entry, index: groups.length ? allocate() : entry.index, count: size }
+    if (deployed !== undefined) {
+      group.active = Math.min(deployed, size)
+      deployed -= group.active
+    }
+    groups.push(group)
+    count -= size
+  }
+  rows.splice(position, 1, ...groups)
+  if (positional) rows.forEach((row, i) => { row.index = i })
+}
+
 export type EditTarget = { rack: Rack; index: number; ammo?: boolean } | { bay: 'drone' | 'cargo' }
 export class FittingUnavailable extends Error {
   readonly diagnostic: Message
@@ -46,9 +84,14 @@ export async function install(state: FittingState, client: CatalogClient, typeId
       const kind = await client.inventory?.(typeId)
       if (kind?.status !== 'available') return fail(missing)
       if (kind.value !== 'drone') return fail({ key: 'fitting.notDrone', params: {} } satisfies Message)
-      const entry = next.drones.find(entry => entry.typeId === typeId)
-      if (entry) { if (entry.count >= 100000) return fail({ key: 'fitting.inventoryLimit', params: {} } satisfies Message); entry.count++ }
-      else next.drones.push({ typeId, index: next.drones.length, count: 1, active: 0 })
+      // Five groups the draft for display. It says nothing about deployment limits.
+      const entry = next.drones.find(entry => entry.typeId === typeId && entry.count > 0 && entry.count < droneGroupSize)
+      if (entry) entry.count++
+      else {
+        if (next.drones.length >= 10000 || next.drones.some(row => row.typeId === typeId && row.count >= 100000))
+          return fail({ key: 'fitting.inventoryLimit', params: {} } satisfies Message)
+        next.drones.push({ typeId, index: newDroneIndex(next.drones)(), count: 1, active: 0 })
+      }
     } else {
       delete next.cargoForm
       // Cargo is GUI inventory, not installation: any catalog-resolved item may be carried.

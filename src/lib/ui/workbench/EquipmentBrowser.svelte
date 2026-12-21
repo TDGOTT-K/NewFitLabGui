@@ -45,18 +45,18 @@
   let activeSearch: { adapter: CatalogClient; request: CatalogQuery; controller: AbortController; current: number } | undefined
   let mounted = true
   let locateVersion = $state(0)
-  let pendingLocation: ItemInfoRequest | null = null
+  let pendingLocation: { request: ItemInfoRequest; info: ItemInfoRequest | null } | null = null
   let located = $state<number | null>(null)
   let locatingFocus = false
   const removeLocator = itemInfo.registerLocator(request => {
-    if (request.client !== client || request !== itemInfo.request) return
+    if (request.client !== client || (request.inventory ? !request.inventory.current() : request !== itemInfo.request)) return
     closeMenu(false); workbench.equipmentPreview.cancel()
     query = ''; workbench.catalogFilter = null
     // Old locateItem clears filter, not selectedSlots. Preserve an independent
     // rack selection; bay/charge targets exist only as the cleared filter.
     const target = workbench.selectedTarget
     if (target && ('bay' in target || target.ammo)) workbench.selectedTarget = null
-    pendingLocation = request; locateVersion++
+    pendingLocation = { request, info: itemInfo.request }; locateVersion++
   })
   onDestroy(() => { removeLocator(); mounted = false; workbench.equipmentDrag = null; workbench.equipmentPreview.cancel() })
   const tree = $derived(buildCatalogTree(results.items))
@@ -86,7 +86,7 @@
 
   $effect(() => {
     locateVersion
-    const location = pendingLocation
+    const pending = pendingLocation, location = pending?.request
     pendingLocation = null
     const controller = new AbortController()
     const request = { query, filter, signal: controller.signal }
@@ -102,11 +102,13 @@
     results = { items: [], source: adapter.source ?? 'unavailable' }
     selected = null; located = null; menuItem = null; menuPath = null
     const isCurrent = () => mounted && !controller.signal.aborted && current === sequence
-    const locationCurrent = () => isCurrent() && itemInfo.request === location
+    const locationCurrent = () => isCurrent() && itemInfo.request === pending?.info &&
+      (!location?.inventory || location.inventory.current())
     // Abort superseded work immediately; only sending the replacement is debounced (200 ms).
     const timer = setTimeout(() => {
       void (location ? catalogLocation(adapter, request, location.typeId, locationCurrent) : adapter.search(request)).then(async response => {
         if (!isCurrent()) return
+        if (location?.inventory && !locationCurrent()) { locateVersion++; return }
         results = response; loading = false
         if (current === 1 && !location) {
           if (response.unavailable) treeScroll.cancel()
@@ -131,6 +133,7 @@
         workbench.message = { key: 'catalog.located', params: { name: language.item(item) } } satisfies Message
       }).catch(error => {
         if (!isCurrent()) return
+        if (location?.inventory && !locationCurrent()) { locateVersion++; return }
         treeScroll.cancel()
         searchError = catalogFailure(error, { key: 'catalog.searchFailed', params: {} } satisfies Message)
         results = { items: [], source: 'unavailable' }

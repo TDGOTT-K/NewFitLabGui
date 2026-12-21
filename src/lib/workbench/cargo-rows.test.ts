@@ -6,7 +6,8 @@ import { WorkbenchStore } from './store.svelte'
 
 const originalCargo = () => [{ typeId: 42, count: 2 }, { typeId: 42, count: 7 }]
 const requestCargo = (rows: ReturnType<typeof originalCargo>) => rows.map(row => ({ typeId: row.typeId, quantity: row.count }))
-function personalCargo() {
+const droneRows = () => [{ typeId: 42, index: 0, count: 2, active: 1 }, { typeId: 42, index: 1, count: 4, active: 3 }]
+function personalCargo(drones: ReturnType<typeof droneRows> = []) {
   Object.defineProperty(personalLibrary, 'bridge', { value: {}, configurable: true })
   vi.spyOn(personalLibrary, 'select').mockResolvedValue(true)
   const save = vi.spyOn(personalLibrary, 'save').mockResolvedValue(true)
@@ -14,7 +15,7 @@ function personalCargo() {
   const source: PersonalFit = {
     id: 'personal-12345678-1234-1234-1234-123456789abc', name: 'Duplicate cargo fixture', tags: [], notes: '', characterName: '',
     request: { schemaVersion: 'fit-eval-v1', hullTypeId: fixture.fits[0]!.shipId,
-      modules: [], drones: [], implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} }, cargo: requestCargo(originalCargo()) },
+      modules: [], drones, implants: [], boosters: [], skills: { defaultLevel: 0, levels: {} }, cargo: requestCargo(originalCargo()) },
   }
   const store = new WorkbenchStore()
   store.openPersonal(source)
@@ -206,5 +207,115 @@ describe('cargo row identity, not item type identity', () => {
     store.undo()
     expect(store.input.drones).toEqual([{ typeId: 42, index: 0, count: 3, active: 2 }])
     expect(store.fitting.cargo).toEqual(originalCargo())
+  })
+})
+
+describe('drone stack ownership in the ordered editor', () => {
+  it.each(['quantity', 'decrease', 'recall', 'remove', 'split'])('targets just the second stack: %s', async action => {
+    const { store, source, save } = personalCargo(droneRows())
+    const expected = droneRows()
+    if (action === 'remove') {
+      store.editInventory('drone', { index: 1 }, 0)
+      expected.pop()
+    } else if (action === 'quantity') {
+      store.editInventory('drone', { index: 1 }, 2)
+      Object.assign(expected[1]!, { count: 2, active: 2 })
+    } else if (action === 'split') {
+      store.editInventory('drone', { index: 1 }, 7)
+      expected[1]!.count = 5
+      expected.push({ typeId: 42, index: 2, count: 2, active: 0 })
+    } else {
+      expected[1]!.active = action === 'recall' ? 0 : 1
+      store.setDroneActive(1, expected[1]!.active)
+    }
+    expect(store.input.drones).toEqual(expected)
+    expect(store.past).toHaveLength(1)
+    expect(save).not.toHaveBeenCalled()
+    store.undo()
+    expect(store.input.drones).toEqual(droneRows())
+    store.redo()
+    expect(await store.savePersonal()).toBe(true)
+    const saved = save.mock.calls[0]![0]
+    expect(saved.request).toEqual({ ...source.request, drones: expected })
+    const reopened = new WorkbenchStore()
+    await reopened.openPersonal(saved)
+    expect(reopened.input).toEqual(store.input)
+    expect(source.request.drones).toEqual(droneRows())
+  })
+
+  it('ignores ambiguity, missing rows, malformed values and no-ops without history', () => {
+    const { store } = personalCargo(droneRows())
+    store.editInventory('drone', 42, 0)
+    store.editInventory('drone', { index: 2 }, 1)
+    store.editInventory('drone', { index: 1 }, 4)
+    for (const n of [NaN, -1, 1.5, 100001]) {
+      store.editInventory('drone', { index: 1 }, n)
+      store.setDroneActive(1, n)
+    }
+    store.setDroneActive(1, 5)
+    expect(store.input.drones).toEqual(droneRows())
+    expect(store.past).toHaveLength(0)
+    expect(store.dirty).toBe(false)
+  })
+
+  it.each([0, 6])('reconciles a pending resize and recall after the first count becomes %i', async count => {
+    const { store } = personalCargo(droneRows()), pending = delayedAdd(store)
+    await vi.waitFor(() => expect(pending.type).toHaveBeenCalled())
+    store.editInventory('drone', { index: 0 }, count)
+    if (!count) store.setDroneActive(0, 0) // The first row has already been removed at execution.
+    const target = { index: 1 }
+    store.editInventory('drone', target, 2)
+    target.index = 0
+    store.setDroneActive(1, 1)
+    pending.release(); await pending.adding
+    expect(await store.savePersonal()).toBe(true)
+    expect(store.input.drones).toEqual([
+      ...(count ? [{ index: 0, typeId: 42, count: 5, active: 1 }, { index: 1, typeId: 42, count: 1, active: 0 }] : []),
+      { index: count ? 2 : 0, typeId: 42, count: 2, active: 1 },
+    ])
+    expect(store.past).toHaveLength(4)
+  })
+
+  it('discards queued drone intent when the draft is replaced, even if both rows look identical', async () => {
+    const { store, source, save } = personalCargo(droneRows()), pending = delayedAdd(store)
+    await vi.waitFor(() => expect(pending.type).toHaveBeenCalled())
+    store.editInventory('drone', { index: 0 }, 0)
+    store.setDroneActive(1, 0)
+    const opening = store.openPersonal({ ...source, id: 'personal-22345678-1234-1234-1234-123456789abc' })
+    await store.resolveTransition('discard')
+    expect(await opening).toBe(true)
+    pending.release(); await pending.adding
+    expect(store.input.drones).toEqual(droneRows())
+    expect(store.past).toHaveLength(0)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('preserves every row and history when catalog admission fails before commit', async () => {
+    const { store, save } = personalCargo(droneRows())
+    let fail!: () => void
+    const result = new Promise<Availability<CatalogItem>>(resolve => {
+      fail = () => resolve({ status: 'unavailable', reason: 'synthetic' })
+    })
+    const type = vi.fn(() => result)
+    store.catalogClient = { ...store.catalogClient, type }
+    const before = store.snapshot()
+    const adding = store.requestEquipmentEdit({ typeId: 42, gesture: 'keyboard', target: { bay: 'drone' } })
+    await vi.waitFor(() => expect(type).toHaveBeenCalled())
+    fail(); await adding
+    expect(store.snapshot()).toEqual(before)
+    expect(store.past).toHaveLength(0)
+    expect(store.dirty).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('does not apply a pending stack edit after replacing the catalog client', async () => {
+    const { store } = personalCargo(droneRows()), pending = delayedAdd(store)
+    await vi.waitFor(() => expect(pending.type).toHaveBeenCalled())
+    store.editInventory('drone', { index: 1 }, 0)
+    store.catalogClient = { ...store.catalogClient }
+    await pending.adding; pending.release(); await Promise.resolve()
+    expect(store.input.drones).toEqual(droneRows())
+    expect(store.past).toHaveLength(0)
+    expect(store.dirty).toBe(false)
   })
 })

@@ -76,6 +76,13 @@ export function stat(result: FitResult | null | undefined, key: string): number 
   const value = result.stats[key]
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
+/** Only two explicit zero totals rule out an empty drone bay. Neither
+ * total is a reading of usage or permission to add or deploy anything. */
+export function showDroneBay(result: FitResult | null, drones: readonly unknown[]) {
+  return drones.length > 0 || !result || result.issues.some(issue => issue.severity === 'error') ||
+    stat(result, 'drone.bay_m3') !== 0 || stat(result, 'drone.bandwidth_total_mbit_s') !== 0
+}
+
 /** Whole-output metadata takes precedence over legacy raw-attribute labels. No rescaling. */
 export function outputStatUnit(result: FitResult | null | undefined, key: string,
   official: (names: HostNames | undefined) => string | undefined, legacy?: string): string | undefined {

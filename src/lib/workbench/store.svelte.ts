@@ -2,7 +2,7 @@ import { exampleFits, type LibraryFit } from '../library/model'
 import { metadata, readDraft, writeDraft, type DraftStorage, type FitMetadata } from './drafts'
 import type { CatalogClient, CatalogFilter, EquipmentEditRequest } from '../catalog/types'
 import { defaultCatalogClient } from '../catalog/adapter'
-import { changeRackState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, type EditTarget, type FittingState } from './fitting'
+import { changeRackState, changeState, emptyFitting, engineInput, fittingFromInput, filterTarget, FittingUnavailable, install, remove, resizeDrone, type CargoEntry, type EditTarget, type FittingState } from './fitting'
 import type { FitModule, ModuleState, Rack } from '../engine/types'
 import { defaultEngineClient, type EngineClient } from '../engine/client'
 import { evaluationLimit, fittingFromShare } from '../share/codec'
@@ -248,14 +248,17 @@ export class WorkbenchStore {
   }
   private editQueue: Promise<void> = Promise.resolve()
   private pendingEdits = new Set<{ cancel: () => void }>()
-  private pendingCargoRows = new Set<{ index: number }>()
+  // Live row references survive reordering. Transfer them across the store's
+  // own snapshot clones only on commit, never while preparing a candidate.
+  private pendingRows = new Set<{ bay: 'drones' | 'cargo'; entry: CargoEntry | undefined }>()
+  private inventorySplices = new WeakMap<FittingState, { bay: 'drones' | 'cargo'; position: number; delta: number }>()
   cancelPending(reason: CancellationReason = 'leave') {
     this.equipmentPreview.cancel()
     const cancelled = this.pendingEdits.size > 0
     for (const edit of this.pendingEdits) edit.cancel()
     this.pendingEdits.clear()
     this.pendingCount = 0
-    this.pendingCargoRows.clear()
+    this.pendingRows.clear()
     this.editQueue = Promise.resolve()
     this.equipmentDrag = null
     if (cancelled) this.message = { kind: 'cancelled', notice: cancellation[reason] }
@@ -384,7 +387,13 @@ export class WorkbenchStore {
     this.message = { key: 'fitting.pending', params: { typeId: request.typeId } } satisfies Message
     const typeId = request.typeId
     const target = structuredClone($state.snapshot(filterTarget(this.equipmentRequest.target, this.selectedTarget)))
-    await this.enqueueEdit(current => install(current, client, typeId, target),
+    const owner = this.viewOwner, engine = this.engineClient
+    await this.enqueueEdit(async current => {
+      const candidate = await install(current, client, typeId, target)
+      if (target && 'bay' in target && target.bay === 'drone' && (owner !== this.viewOwner || engine !== this.engineClient))
+        throw new FittingUnavailable({ key: 'fitting.leave', params: {} } satisfies Message)
+      return candidate
+    },
       personalLibrary.bridge ? { key: 'personal.edited', params: {} } satisfies Message : { key: 'fitting.applied', params: {} } satisfies Message, client,
       error => ({ kind: 'rejected', typeId, diagnostic: fittingFailure(error) }))
   }
@@ -416,7 +425,29 @@ export class WorkbenchStore {
     this.revision++; this.quitApproved = false
     this.fit = { ...this.fit, ...next.identity, ...metadata(next.metadata) }
     if (next.identity && next.identity.characterId === undefined) delete this.fit.characterId
+    const prior = this.fitting
     this.fitting = structuredClone($state.snapshot(next.fitting))
+    const splice = this.inventorySplices.get(next.fitting)
+    for (const row of this.pendingRows) {
+      if (!row.entry) continue
+      const before: CargoEntry[] = prior[row.bay]
+      let position = before.indexOf(row.entry)
+      if (splice?.bay === row.bay) {
+        if (position > splice.position) position += splice.delta
+        else if (position === splice.position && splice.delta < 0) position = -1
+      }
+      // A non-positional restored path can move without a local split.
+      // An ambiguous or missing path is not permission to select a neighbor.
+      if (row.bay === 'drones' && position >= 0 && splice?.bay !== 'drones') {
+        const path = prior.drones[position]!.index
+        if (this.fitting.drones[position]?.index !== path) {
+          const reordered = this.fitting.drones
+          position = reordered.findIndex(drone => drone.index === path)
+          if (reordered.some((drone, i) => i !== position && drone.index === path)) position = -1
+        }
+      }
+      row.entry = this.fitting[row.bay][position]
+    }
     this.computation.invalidate()
   }
   private restoreHistory(next: Snapshot) {
@@ -458,41 +489,49 @@ export class WorkbenchStore {
     const client = this.catalogClient, selected = { ...module }
     await this.enqueueEdit(current => changeState(current, client, selected, state), { key: 'fitting.stateChanged', params: {} } satisfies Message, client)
   }
-  editInventory(bay: 'drone', typeId: number, count: number, active?: number): void
+  editInventory(bay: 'drone', row: { index: number } | number, count: number, active?: number): void
   editInventory(bay: 'cargo', row: { index: number }, count: number): void
   editInventory(bay: 'drone' | 'cargo', identity: number | { index: number }, count: number, active?: number) {
-    if (this.importedEquipment()) return
-    if (!Number.isSafeInteger(count) || count < 0 || count > 100000 ||
-      active !== undefined && (!Number.isSafeInteger(active) || active < 0 || active > count)) return
-    // Cargo rows may share a typeId. Copy the clicked position, not its item type.
-    const row = bay === 'cargo' && typeof identity !== 'number' ? { index: identity.index } : null
-    if (bay === 'cargo' && (!row || !Number.isSafeInteger(row.index) || row.index < 0 || !this.fitting.cargo[row.index])) return
-    if (row) this.pendingCargoRows.add(row)
+    // Legacy single-type callers may not select among duplicates.
+    if (typeof identity === 'number') {
+      const rows = this.fitting.drones
+      const index = rows.findIndex(row => row.typeId === identity)
+      if (bay !== 'drone' || index < 0 || rows.some((row, i) => i !== index && row.typeId === identity)) return
+      identity = { index }
+    }
+    this.changeRow(bay === 'drone' ? 'drones' : 'cargo', identity.index, count, active)
+  }
+
+  // A deployment gesture must not replay a stale carried quantity over a queued resize.
+  setDroneActive(position: number, active: number) {
+    this.changeRow('drones', position, undefined, active)
+  }
+
+  private changeRow(bay: 'drones' | 'cargo', index: number, count?: number, active?: number) {
+    if (this.importedEquipment() || this.editorDeleted || !Number.isSafeInteger(index) || index < 0) return
+    const entry = this.fitting[bay][index]
+    if (!entry || count !== undefined && (!Number.isSafeInteger(count) || count < 0 || count > 100000) ||
+      active !== undefined && (!Number.isSafeInteger(active) || active < 0 || active > (count ?? entry.count))) return
+    const row: { bay: 'drones' | 'cargo'; entry: CargoEntry | undefined } = { bay, entry }
+    const owner = this.viewOwner, engine = this.engineClient
+    this.pendingRows.add(row)
     this.editFitting(next => {
-      try {
-        if (bay === 'drone') {
-          const entry = next.drones.find(entry => entry.typeId === identity)
-          if (!entry) return next
-          entry.count = count; entry.active = Math.min(active ?? entry.active, count)
-          next.drones = next.drones.filter(entry => entry.count > 0).map((entry, index) => ({ ...entry, index }))
-        } else if (row) {
-          const entry = next.cargo[row.index]
-          if (!entry) return next
-          if (count === 0) {
-            next.cargo.splice(row.index, 1)
-            // Earlier queued removals shift later positions. Invalidate requests
-            // for this removed row; never retarget them to its same-type neighbor.
-            for (const pending of this.pendingCargoRows) {
-              if (pending === row) continue
-              if (pending.index === row.index) pending.index = -1
-              else if (pending.index > row.index) pending.index--
-            }
-          } else entry.count = count
-        }
-        return next
-      } finally {
-        if (row) this.pendingCargoRows.delete(row)
-      }
+      this.pendingRows.delete(row)
+      if (!row.entry || owner !== this.viewOwner || next.share || (bay === 'drones' && engine !== this.engineClient)) return next
+      const live: CargoEntry[] = this.fitting[bay]
+      const position = live.indexOf(row.entry)
+      if (position < 0) return next
+      const length = next[bay].length
+      if (bay === 'drones') {
+        const carried = count ?? next.drones[position]!.count
+        if (count === undefined && carried <= 0 || active !== undefined && active > carried) return next
+        if (resizeDrone(next.drones, position, carried, active) === false)
+          this.message = { key: 'fitting.inventoryLimit', params: {} } satisfies Message
+      } else if (count === 0) next.cargo.splice(position, 1)
+      else if (count !== undefined) next.cargo[position]!.count = count
+      const delta = next[bay].length - length
+      if (delta) this.inventorySplices.set(next, { bay, position, delta })
+      return next
     }, { key: 'fitting.inventoryChanged', params: {} } satisfies Message)
   }
 

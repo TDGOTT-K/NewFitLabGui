@@ -142,6 +142,16 @@
             {renderMessage(quoteLabel(quote, quote.status === 'available' ? language.number(quote.value!, { maximumFractionDigits: 2 }) : '', language.number(0.01)))}
           </p></div>
         </div>
+        {#if request.inventory}
+          {@const row = request.inventory}
+          <p class="profile-note" data-inventory-position={row.position} data-drone-index={row.drone?.index}>
+            {row.bay === 'drone' ? t('slots.droneBay') : t('slots.cargoBay')} · {language.number(row.position + 1)}
+            · {t('slots.carried')} {language.number(row.count)}
+            {#if row.drone && row.drone.active !== undefined}
+              · {t('slots.deployed')} {language.number(row.drone.active)}
+            {/if}
+          </p>
+        {/if}
         <span id="info-price-source" class="sr-only">{renderMessage(quoteTitle)}</span>
         {#if description?.status === 'received'}
           {#if description.value.description !== null}<p class="info-description" data-description-state="present">{language.official(description.value.description as HostNames) ?? t('catalog.metadataUnavailable')}</p>{/if}

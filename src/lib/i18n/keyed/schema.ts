@@ -871,6 +871,7 @@ export interface MessageParams {
   'slots.cargoCapacityHint': Record<string, never>
   'slots.cargoCapacityUnavailable': Record<string, never>
   'slots.cargoInventory': Record<string, never>
+  'slots.cargoUndeclared': Record<string, never>
   'slots.carried': Record<string, never>
   'slots.carriedLabel': { name: string | number }
   'slots.contextHint': Record<string, never>
@@ -889,6 +890,7 @@ export interface MessageParams {
   'slots.fixtureSlots': Record<string, never>
   'slots.high': Record<string, never>
   'slots.keyboardHint': Record<string, never>
+  'slots.launchDrones': { count: string | number; name: string | number }
   'slots.layoutUnavailable': Record<string, never>
   'slots.loading': Record<string, never>
   'slots.low': Record<string, never>
@@ -905,6 +907,7 @@ export interface MessageParams {
   'slots.rackMenu': Record<string, never>
   'slots.rackState': { state: string | number }
   'slots.rackTitle': { rack: string | number }
+  'slots.recallDrones': { name: string | number }
   'slots.removeAmmo': Record<string, never>
   'slots.removeItem': { name: string | number }
   'slots.removeModule': Record<string, never>

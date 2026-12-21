@@ -1,12 +1,19 @@
+<script module lang="ts">
+  // Disclosure belongs to the window, not to the saved fit or undo history.
+  const foldedBays = new Set<string>()
+</script>
+
 <script lang="ts">
   import { language, renderMessage, t } from "../../settings/language.svelte"
-  import { tick, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { workbench, fittingFailure } from '../../workbench/store.svelte'
   import type { FittingLayout, CatalogItem } from '../../catalog/types'
-  import type { ModuleState, Rack } from '../../engine/types'
-  import type { EditTarget } from '../../workbench/fitting'
+  import type { FitDrone, ModuleState, Rack } from '../../engine/types'
+  import type { CargoEntry, EditTarget } from '../../workbench/fitting'
   import type { Message } from '../../i18n/keyed/messages'
-  import { itemInfo } from '../../item-info/state.svelte'
+  import DroneStack from './DroneStack.svelte'
+  import { showDroneBay } from '../../workbench/stats'
+  import { itemInfo, type ItemInfoRequest } from '../../item-info/state.svelte'
   import { modulePath } from '../../engine/types'
 
   let { onLayoutReady }: { onLayoutReady?: () => void } = $props()
@@ -41,6 +48,54 @@
   let menuRack = $state<Rack | null>(null)
   let menu = $state<HTMLElement>()
   let menuOrigin: HTMLElement | null = null
+  let menuVersion = 0
+  let rowMenu = $state.raw<ItemInfoRequest | null>(null)
+  let rowInfo = $state.raw<ItemInfoRequest | null>(null)
+  let mounted = true
+  const inventoryClients = $derived([workbench.catalogClient, workbench.engineClient])
+  const report = $derived(workbench.computation.evaluation)
+  const bays = $derived(showDroneBay(report?.status === 'received' ? report.result : null, workbench.fitting.drones)
+    ? ['drone', 'cargo'] as const : ['cargo'] as const)
+
+  function retireRow() {
+    if (rowMenu && !rowMenu.inventory?.current()) closeMenu(false)
+    if (rowInfo && (itemInfo.request !== rowInfo || !rowInfo.inventory?.current())) {
+      if (itemInfo.request === rowInfo) itemInfo.close(false)
+      rowInfo = null
+    }
+  }
+  $effect(retireRow)
+  onDestroy(() => { mounted = false; menuVersion++; retireRow() })
+
+  function openRow(event: MouseEvent | KeyboardEvent, bay: 'drone' | 'cargo', position: number, entry: FitDrone | CargoEntry) {
+    if (event instanceof KeyboardEvent && !(event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) return
+    const origin = event.currentTarget as HTMLElement
+    const client = workbench.catalogClient, clients = inventoryClients, owner = workbench.viewOwner
+    const list = bay === 'drone' ? 'drones' : 'cargo'
+    if (workbench.fitting[list][position] !== entry || !origin.isConnected) return
+    const request: ItemInfoRequest = {
+      origin, client, typeId: entry.typeId, ship: false,
+      inventory: { bay, position, count: entry.count,
+        ...('index' in entry ? { drone: { index: entry.index, active: entry.active } } : {}),
+        current: () => mounted && owner === workbench.viewOwner && clients === inventoryClients &&
+          workbench.fitting[list][position] === entry && origin.isConnected && !!origin.closest('details')?.open },
+    }
+    void openMenu(event, { bay }, null, request)
+  }
+  function rowAction(request: ItemInfoRequest, action: 'locate' | 'info' | 'remove') {
+    if (request !== rowMenu) return
+    const row = request.inventory
+    closeMenu()
+    if (!row?.current()) return
+    if (action === 'locate') itemInfo.locate(request)
+    else if (action === 'info') { rowInfo = request; itemInfo.request = request }
+    else {
+      const fallback = request.origin?.closest('details')?.querySelector<HTMLButtonElement>('.bay-config-empty')
+      if (row.bay === 'drone') workbench.editInventory('drone', { index: row.position }, 0)
+      else workbench.editInventory('cargo', { index: row.position }, 0)
+      fallback?.focus({ preventScroll: true })
+    }
+  }
   let menuLeft = $state(0), menuTop = $state(0)
   const menuPosition = $derived({ left: `${menuLeft}px`, top: `${menuTop}px` })
   const hardpoint = (point: string) => {
@@ -107,8 +162,10 @@
     if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') void openMenu(event, target)
     if (event.key === 'Delete') { event.preventDefault(); workbench.removeEquipment(target) }
   }
-  async function openMenu(event: MouseEvent | KeyboardEvent, target: EditTarget | null, rack: Rack | null = null) {
+  async function openMenu(event: MouseEvent | KeyboardEvent, target: EditTarget | null, rack: Rack | null = null, request: ItemInfoRequest | null = null) {
     event.preventDefault(); event.stopPropagation()
+    const version = ++menuVersion
+    rowMenu = request
     menuOrigin = event.currentTarget as HTMLElement
     const bounds = menuOrigin.getBoundingClientRect()
     menuLeft = rack ? (event instanceof MouseEvent && event.clientX || bounds.left) :
@@ -117,6 +174,7 @@
       Math.max(0, Math.min(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - 250))
     menuTarget = target; menuRack = rack
     await tick()
+    if (version !== menuVersion || !mounted || (request && !request.inventory?.current())) return
     if (menu) {
       const inset = rack ? 8 : 0
       menuLeft = Math.max(inset, Math.min(menuLeft, innerWidth - menu.offsetWidth - inset))
@@ -126,8 +184,9 @@
   }
   function closeMenu(focus = true) {
     if (!menuTarget && !menuRack) return
-    menuTarget = null; menuRack = null
-    if (focus) menuOrigin?.focus()
+    menuVersion++
+    menuTarget = null; menuRack = null; rowMenu = null
+    if (focus && menuOrigin?.isConnected && menuOrigin.checkVisibility()) menuOrigin.focus({ preventScroll: true })
   }
   function menuKeys(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.preventDefault(); closeMenu(); return }
@@ -233,37 +292,68 @@
   {/each}
 </div>
 <div id="bay-config">
-  {#each ['drone', 'cargo'] as kind}
-    {@const bay = kind as 'drone' | 'cargo'}
+  {#each bays as bay (bay)}
+    {@const foldKey = JSON.stringify([workbench.fit.id, hullTypeId, bay])}
     {@const entries = bay === 'drone' ? workbench.fitting.drones : workbench.fitting.cargo}
-    <section class="bay-config-section" role="group" aria-label={bay === 'drone' ? t('slots.droneInventory') : t('slots.cargoInventory')} class:bay-selected={selected({ bay })} data-bay={bay} ondrop={event => drop(event, { bay })}>
-      <div class="slot-heading"><button class="bay-filter" onclick={() => select({ bay })}>{bay === 'drone' ? t('slots.droneBay') : t('slots.cargoBay')}</button>
-        {#if bay === 'drone'}<span class="drone-bay-resources"><span class="bay-capacity">{t('slots.bandwidthUnavailable')}</span><span class="bay-capacity">{t('slots.droneCapacityUnavailable')}</span></span>
-        {:else}<span class="bay-capacity" title={t('slots.cargoCapacityHint')}>{t('slots.cargoCapacityUnavailable')}</span>{/if}</div>
-      {#each entries as entry, index (index)}
-        <div class="bay-config-item" data-type-id={entry.typeId}>
-          {#each workbench.evaluation?.issues.filter(issue => bay === 'drone' && 'index' in entry && issue.path === 'drone:' + entry.index) ?? [] as issue}
-            <div class="slot-issue" data-issue-path={issue.path} role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path!, code: issue.code, message: issue.message })}</div>
-          {/each}
-          <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
-          <label>{bay === 'drone' ? t('slots.quantity') : t('slots.carried')}<input type="number" min="1" max="100000" value={entry.count}
-            aria-label={t('slots.carriedLabel', { name: name(entry.typeId) })} onchange={event => {
-              if (bay === 'cargo') workbench.editInventory('cargo', { index }, Number(event.currentTarget.value))
-              else workbench.editInventory('drone', entry.typeId, Number(event.currentTarget.value))
-              event.currentTarget.value = String(entry.count)
-            }} /></label>
-          {#if 'active' in entry}<label>{t('slots.deployed')}<input type="number" min="0" max={entry.count} value={entry.active} aria-label={t('slots.deployedLabel', { name: name(entry.typeId) })}
-            title={t('slots.deployedHint')} onchange={event => {
-              workbench.editInventory('drone', entry.typeId, entry.count, Number(event.currentTarget.value)); event.currentTarget.value = String(entry.active)
-            }} /></label>{/if}
-          <button aria-label={t('slots.removeItem', { name: name(entry.typeId) })} onclick={() => {
-            if (bay === 'cargo') workbench.editInventory('cargo', { index }, 0)
-            else workbench.editInventory('drone', entry.typeId, 0)
-          }}>×</button>
-        </div>
-      {/each}
-      <button class="bay-config-empty" onclick={() => select({ bay })}><span>＋</span> {bay === 'drone' ? t('slots.addDrone') : t('slots.addCargo')}</button>
-    </section>
+    {#key foldKey}
+      <details class="bay-compartment" class:bay-selected={selected({ bay })} data-bay={bay}
+        open={!foldedBays.has(foldKey)} ondrop={event => drop(event, { bay })}
+        ontoggle={event => {
+          const details = event.currentTarget
+          if (!details.isConnected) return
+          if (details.open) foldedBays.delete(foldKey)
+          else { foldedBays.add(foldKey); retireRow() }
+        }}>
+        <summary>
+          <span>{bay === 'drone' ? t('slots.droneBay') : t('slots.cargoBay')}</span>
+          {#if !report}
+            <span class="bay-capacity">{t('inspector.calculating')}</span>
+          {:else if report.error}
+            <span class="bay-capacity">{renderMessage(report.error)}</span>
+          {:else if bay === 'drone'}
+            <span class="drone-bay-resources">
+              <span class="bay-capacity">{t('slots.bandwidthUnavailable')}</span>
+              <span class="bay-capacity">{t('slots.droneCapacityUnavailable')}</span>
+            </span>
+          {:else if workbench.input.cargo == null}
+            <span class="bay-capacity">{t('slots.cargoUndeclared')}</span>
+          {:else}
+            <span class="bay-capacity" title={t('slots.cargoCapacityHint')}>{t('slots.cargoCapacityUnavailable')}</span>
+          {/if}
+        </summary>
+        <section class="bay-config-section" aria-label={bay === 'drone' ? t('slots.droneInventory') : t('slots.cargoInventory')}>
+          {#key inventoryClients}
+            {#each entries as entry, index (entry)}
+              <div class="bay-config-item" data-type-id={entry.typeId} data-position={index}
+                role="toolbar" tabindex="0" aria-haspopup="menu" aria-label={name(entry.typeId)}
+                oncontextmenu={event => openRow(event, bay, index, entry)} onkeydown={event => openRow(event, bay, index, entry)}>
+                {#each workbench.evaluation?.issues.filter(issue => 'index' in entry && issue.path === 'drone:' + entry.index) ?? [] as issue}
+                  <div class="slot-issue" data-issue-path={issue.path} role="status">{t('fit.issue', { severity: issue.severity === 'error' ? t('fit.error') : t('fit.warning'), path: issue.path!, code: issue.code, message: issue.message })}</div>
+                {/each}
+                <img src={`https://images.evetech.net/types/${entry.typeId}/icon?size=64`} alt="" /><span>{name(entry.typeId)}</span>
+                {#if 'index' in entry}
+                  <DroneStack row={entry} position={index} name={name(entry.typeId)} />
+                {:else}
+                  <label>{t('slots.carried')}<input type="number" min="1" max="100000" value={entry.count}
+                    disabled={!!workbench.fitting.share} aria-label={t('slots.carriedLabel', { name: name(entry.typeId) })} onchange={event => {
+                      const count = event.currentTarget.valueAsNumber
+                      if (workbench.fitting.cargo[index] === entry && Number.isSafeInteger(count) && count > 0 && count <= 100000)
+                        workbench.editInventory('cargo', { index }, count)
+                      event.currentTarget.value = String(entry.count)
+                    }} /></label>
+                {/if}
+                <button aria-label={t('slots.removeItem', { name: name(entry.typeId) })} disabled={!!workbench.fitting.share}
+                  onclick={() => {
+                    if (bay === 'cargo' && workbench.fitting.cargo[index] === entry) workbench.editInventory('cargo', { index }, 0)
+                    else if (bay === 'drone' && workbench.fitting.drones[index] === entry) workbench.editInventory('drone', { index }, 0)
+                  }}>×</button>
+              </div>
+            {/each}
+          {/key}
+          <button class="bay-config-empty bay-filter" onclick={() => select({ bay })}><span>＋</span> {bay === 'drone' ? t('slots.addDrone') : t('slots.addCargo')}</button>
+        </section>
+      </details>
+    {/key}
   {/each}
 </div>
 <div class="hint">{t('slots.selectionHint')}<br />{t('slots.keyboardHint')}</div>
@@ -278,7 +368,13 @@
 {/snippet}
 {#if menuTarget || menuRack}
   <div class="fitting-menu" class:rack-menu={menuRack !== null} role="menu" tabindex="-1" aria-label={t('slots.menu')} bind:this={menu} style:left={menuPosition.left} style:top={menuPosition.top} onkeydown={menuKeys}>
-    {#if menuRack}
+    {#if rowMenu}
+      {@const request = rowMenu}
+      <button role="menuitem" onclick={() => rowAction(request, 'locate')}>{t('catalog.locateItem')}</button>
+      <button role="menuitem" onclick={() => rowAction(request, 'info')}>{t('slots.showInfo')}</button>
+      <button role="menuitem" disabled={!!workbench.fitting.share}
+        onclick={() => rowAction(request, 'remove')}>{t('slots.removeItem', { name: name(request.typeId) })}</button>
+    {:else if menuRack}
       {@const rack = menuRack}
       <div class="menu-title">{t('slots.rackTitle', { rack: renderMessage(labels[rack]) })}</div>
       {#each batchStates as state}<button role="menuitem" class:rack-overload={state === 'overload'} aria-label={t('slots.rackState', { state: renderMessage(batchLabels[state]) })} disabled={
@@ -342,9 +438,15 @@
   .ammo img { height: 22px; width: 22px; flex-shrink: 0; }
   .ammo > span { min-width: 0; overflow-wrap: anywhere; }
   #bay-config { padding: 0 18px 16px; }
-  .bay-config-section { margin-top: 16px; }
-  .bay-config-section .slot-heading { padding-left: 0; padding-right: 0; flex-wrap: wrap; gap: 8px; }
-  .bay-filter { border: 0; padding: 0; font-size: 13px; }
+  .bay-compartment { margin: 12px 0; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, var(--row)); }
+  .bay-compartment > summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; padding: 11px 10px; margin: 0; list-style: none; letter-spacing: 0; font-size: 11px; color: var(--text); cursor: pointer; }
+  .bay-compartment > summary::before { content: '▸'; color: var(--muted); }
+  .bay-compartment[open] > summary::before { content: '▾'; }
+  .bay-compartment > summary > span:first-of-type { flex: 1; }
+  .bay-compartment > summary::-webkit-details-marker { display: none; }
+  .bay-compartment > .bay-config-section { padding: 0 10px 10px; margin: 0; }
+  .bay-compartment[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .drone-bay-resources .bay-capacity { white-space: nowrap; }
   .bay-config-empty { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px; color: var(--muted); border-style: dashed; text-align: left; font-size: 12px; }
   .bay-config-empty > span { font-size: 20px; color: var(--accent); }
   .bay-selected { border-left: 2px solid var(--accent); padding-left: 8px; }

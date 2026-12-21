@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DisplayCatalogAdapter } from '../catalog/adapter'
 import type { Availability, CatalogClient, FittingLayout } from '../catalog/types'
 import type { ModuleState, Rack } from '../engine/types'
+import { showDroneBay } from './stats'
 import { changeRackState, changeState, emptyFitting, engineInput, filterTarget, install, remove } from './fitting'
 
 const available = <T>(value: T): Availability<T> => ({ status: 'available', value })
@@ -130,6 +131,29 @@ describe('catalog-driven GUI fitting edits', () => {
     }
     expect(calls).toEqual([])
   })
+  it('uses an eligible group, then appends an inactive group without normalizing native rows', async () => {
+    const state = emptyFitting(587)
+    state.drones = [{ index: 2, typeId: 123, count: 7, active: 6 }, { index: 8, typeId: 123, count: 4, active: 3 }]
+    const filled = await install(state, catalog, 123, { bay: 'drone' })
+    const added = await install(filled, catalog, 123, { bay: 'drone' })
+    expect(added.drones).toEqual([state.drones[0], { index: 8, typeId: 123, count: 5, active: 3 },
+      { index: 3, typeId: 123, count: 1, active: 0 }])
+    expect(state.drones[1]!.count).toBe(4)
+  })
+
+  it('hides an empty bay only with two known zero totals from the current report', () => {
+    const capacity = 'drone.bay_m3', bandwidth = 'drone.bandwidth_total_mbit_s'
+    const zero = { issues: [], items: {}, stats: { [capacity]: 0, [bandwidth]: 0 } }
+    expect(showDroneBay(zero, [])).toBe(false)
+    expect(showDroneBay(zero, [{ index: 0, typeId: 123, count: 1, active: 0 }])).toBe(true)
+    expect(showDroneBay(null, [])).toBe(true)
+    for (const key of [capacity, bandwidth]) {
+      expect(showDroneBay({ ...zero, stats: { [key]: 0 } }, [])).toBe(true)
+      expect(showDroneBay({ ...zero, stats: { ...zero.stats, [key]: 1 } }, [])).toBe(true)
+      expect(showDroneBay({ ...zero, unsupported: [key] }, [])).toBe(true)
+    }
+  })
+
   it('keeps GUI inventories separate and projects drones and ordered cargo into the Host fit', async () => {
     let state = await install(emptyFitting(587), catalog, 123, { bay: 'drone' })
     state = await install(state, catalog, 123, { bay: 'drone' })
