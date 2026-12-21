@@ -140,7 +140,7 @@ describe('actual workflow failure policy', () => {
     expect(workflow).toContain('persist-credentials: false')
     expect(workflow).toContain('fetch-depth: 0')
     expect(workflow).not.toContain('pull-requests: write')
-    expect(workflow).toContain('!github.event.pull_request.head.repo.fork')
+    expect(workflow).toContain('runs-on: windows-latest')
   })
 
   it('keeps all original product gates and evidence packaging blocking and unchanged', () => {
@@ -184,19 +184,16 @@ describe('actual workflow failure policy', () => {
       !step.includes('continue-on-error: true'))
     expect(failedJob(['uses: actions/upload-artifact@v4'])).toBe(false)
     for (const gate of ['run: npm run ci', 'run: npm.cmd run test:visual', 'name: Test reviewed real Host',
-      'name: Package and verify lossless', 'name: Check local review retention capacity',
+      'name: Package and verify lossless', 'name: Reproduce the pinned Host',
       'name: Report local review evidence']) expect(failedJob([gate, 'uses: actions/upload-artifact@v4'])).toBe(true)
   })
 
-  it('checks retention capacity under the lease before expensive work and always closes storage', () => {
-    const index = (name: string) => steps.findIndex(step => step.startsWith(name))
-    const capacity = index('name: Check local review retention capacity')
-    expect(capacity).toBeGreaterThan(index('name: Select review uploads'))
-    expect(index('name: Select review uploads')).toBeGreaterThan(index('name: Admit shared FitLab storage'))
-    expect(index('run: npm ci')).toBeGreaterThan(capacity)
-    expect(steps[capacity]).toContain('steps.review_uploads.outputs.upload')
-    expect(steps[index('name: Check working storage before packing')]).toContain("steps.review_capacity.outcome == 'success'")
-    expect(steps[index('name: Close shared FitLab storage')]).toContain("if: always() && steps.storage.outcome == 'success'")
+  it('rebuilds and verifies the pinned Host without the operator machine', () => {
+    const build = steps.findIndex(step => step.startsWith('name: Reproduce the pinned Host'))
+    expect(build).toBeGreaterThan(steps.findIndex(step => step.includes('repository: TDGOTT-K/NewFitlab')))
+    expect(steps[build]).toContain('run: ./tools/ci-host.ps1')
+    expect(steps.findIndex(step => step.includes('node tools/verify-host-artifact.cjs'))).toBeGreaterThan(build)
+    expect(workflow).not.toMatch(/self-hosted|fitlab_job_storage|--retain/)
   })
 
   it('always emits exact-head local paths and per-upload outcomes on skipped/rejected paths', () => {

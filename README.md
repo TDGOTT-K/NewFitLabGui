@@ -1,5 +1,7 @@
 # NewFitLabGui
 
+Development is paused indefinitely. Original project code is licensed under the [GNU AGPL v3.0](LICENSE) (`AGPL-3.0-only`). Third-party code, data and game assets retain their own terms.
+
 EVE FitLab desktop UI for the NewFitlab engine. Svelte 5, TypeScript, Vite and Electron.
 The header, fitting library (tree, rows and light theme), workbench title/editing actions
 and status footer are implemented. The equipment browser has search/tree/filtering and

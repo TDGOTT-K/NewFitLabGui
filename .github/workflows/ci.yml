@@ -10,29 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ci:
-    # Never route untrusted PR code to the operator's machine.
-    if: >-
-      github.repository_id == '1413368826' && github.event.repository.private &&
-      github.actor_id == '256029873' && github.triggering_actor == 'TDGOTT-K' &&
-      (github.event_name == 'push' ||
-       (github.event.pull_request.head.repo.id == github.event.repository.id &&
-        !github.event.pull_request.head.repo.fork &&
-        github.event.pull_request.user.id == 256029873 &&
-        github.event.pull_request.author_association == 'OWNER'))
-    runs-on: [self-hosted, Windows, newfitlabgui]
+    runs-on: windows-latest
     timeout-minutes: 75
-    env:
-      NPM_CONFIG_CACHE: D:/FitLabData/local-active/gui-dependencies/npm
-      NPM_CONFIG_PREFER_OFFLINE: "true"
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Admit shared FitLab storage
-        id: storage
-        shell: pwsh
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py open
-
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -44,42 +27,34 @@ jobs:
       - name: Select review uploads from exact changed paths
         id: review_uploads
         run: node tools/ci-review-policy.cjs select
-      - name: Check local review retention capacity
-        id: review_capacity
-        env:
-          REVIEW_SELECTED: ${{ steps.review_uploads.outputs.upload }}
-        run: node tools/retain-review.cjs --preflight "$env:REVIEW_SELECTED"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Use canonical temporary paths for evidence checks
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - name: Test review retention and manual rotation with synthetic evidence
         run: |
           node --test tools/retain-review.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          C:/Main/IT/Python/3.9/python.exe -B tools/reclaim-review_test.py
-      - name: Reuse dependency caches within the shared active budget
-        run: |
-          if (-not $env:FITLAB_JOB_ROOT -or -not (Test-Path -LiteralPath $env:FITLAB_JOB_ROOT -PathType Container)) {
-            throw 'Missing admitted FITLAB_JOB_ROOT'
-          }
-          $cacheRoot = Split-Path $env:NPM_CONFIG_CACHE
-          $cachePaths = @(
-            "PLAYWRIGHT_BROWSERS_PATH=$(Join-Path $cacheRoot 'playwright')"
-            "electron_config_cache=$(Join-Path $cacheRoot 'electron-cache')"
-          )
-          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value $cachePaths
-          $cachePaths | Write-Output
-      - name: Check active storage before npm install
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
+          python -B tools/reclaim-review_test.py
       - run: npm ci
-      - name: Check active storage before Chromium install
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npx playwright install chromium
-      - name: Check active storage before GUI build
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm run ci
-      - name: Check active storage before visual tests
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - run: npm.cmd run test:visual -- --workers=1 --reporter=list
-      - name: Check active storage before Host tests
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
+      - uses: actions/checkout@v4
+        with:
+          repository: TDGOTT-K/NewFitlab
+          ref: 585e45cf5d11824d7719e2ae23327080e2c91fea
+          path: upstream
+          persist-credentials: false
+      - name: Reproduce the pinned Host from source
+        run: ./tools/ci-host.ps1
+      - name: Use canonical temporary paths for evidence checks
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - name: Test reviewed real Host artifact and sandboxed Electron
         env:
           DOTNET_ROOT: D:/AI/ar-gui/host-runtimes/newfitlab-585e45cf5d11824d7719e2ae23327080e2c91fea/dotnet
@@ -94,13 +69,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm.cmd run test:host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Check working storage before packing
-        id: pack_storage
-        if: always() && steps.storage.outcome == 'success' && steps.review_capacity.outcome == 'success'
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py check
       - name: Package and verify lossless screenshot review evidence
         id: evidence
-        if: always() && steps.pack_storage.outcome == 'success'
+        if: always() && steps.review_uploads.outcome == 'success'
         env:
           EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -153,9 +124,4 @@ jobs:
           UPLOAD_SHARE: ${{ steps.upload_share.outcome }}
           UPLOAD_HOST: ${{ steps.upload_host.outcome }}
           UPLOAD_FAILURES: ${{ steps.upload_failures.outcome }}
-        run: node tools/ci-review-policy.cjs report --retain
-
-      - name: Close shared FitLab storage
-        if: always() && steps.storage.outcome == 'success'
-        shell: pwsh
-        run: C:/Main/IT/Python/3.9/python.exe D:/AI/disk-relief/fitlab_job_storage.py close --status '${{ job.status }}'
+        run: node tools/ci-review-policy.cjs report

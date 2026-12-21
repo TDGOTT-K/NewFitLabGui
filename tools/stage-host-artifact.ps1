@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$CliEvidence,
     [Parameter(Mandatory)][string]$RuntimeReviewDirectory
 )
-# One-time provisioning only. Never run this from GUI CI or against a shared checkout.
+# Provision only on a fresh runner or isolated checkout.
 # Backend provisioning owns the isolated build/import. This script does neither.
 # Every destination is fresh; originals and partial failures are retained, never cleaned up.
 $ErrorActionPreference = 'Stop'
